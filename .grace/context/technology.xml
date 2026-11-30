@@ -55,7 +55,7 @@
   <Scripts>
     <Script name="build">Compiles TypeScript with tsconfig.build.json, recreates dist, and copies workflow system instruction markdown into dist.</Script>
     <Script name="typecheck">Runs tsc --noEmit against tsconfig.json.</Script>
-    <Script name="lint">Runs oxlint --deny warnings src.</Script>
+    <Script name="lint">Runs oxlint --deny-warnings src so warning-level findings fail the gate with a non-zero exit code.</Script>
     <Script name="fmt">Runs oxfmt --write src.</Script>
     <Script name="fmt:check">Runs oxfmt --check src.</Script>
     <Script name="test">Runs bun test.</Script>
