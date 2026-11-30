@@ -12,13 +12,13 @@
 // START_MODULE_MAP
 //   GuardianPlugin, HashlineEditPlugin, ModelRolesPlugin, SystemContextInjectionPlugin, WorkflowPlugin, SecretsRedactionPlugin, WebToolsPlugin, ToolHistoryCompactionPlugin, AnalyticsPlugin, PeakHoursPlugin, SpecGuardPlugin, TelegramBridgePlugin - Public plugin exports available from @osovv/vv-opencode.
 //   VVOC_SERVER_PLUGINS - The native server plugins in deterministic setup order (model roles first so the shared snapshot runtime exists before consumers; the telegram bridge last as a standalone gateway).
-//   VvocPlugin - Native aggregate server plugin that sets up all eleven plugins on one Context and tears them down in reverse order.
+//   VvocPlugin - Native aggregate server plugin that sets up all twelve plugins on one Context and tears them down in reverse order.
 //   default - Native default server plugin definition loaded by OpenCode from the package or a local directory.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Added the native aggregate default that sets up all eleven plugins on one shared Context with reverse-order teardown and partial-setup rollback.]
-//   PREVIOUS: [C-SPEC-IDENTITY-LINT - Added SpecGuardPlugin to the package-root exports.]
+//   LAST_CHANGE: [DIRECT-FIX - Updated the aggregate and plugin-count wording to the twelve-plugin registry now that the telegram bridge ships as a public server plugin.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Added the native aggregate default that sets up all eleven plugins on one shared Context with reverse-order teardown and partial-setup rollback.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -50,7 +50,7 @@ export { TelegramBridgePlugin } from "./plugins/telegram/index.js";
 
 // START_BLOCK_AGGREGATE
 /**
- * The eleven native server plugins in deterministic setup order. Model roles is
+ * The twelve native server plugins in deterministic setup order. Model roles is
  * first so the shared snapshot runtime exists before every consumer acquires it;
  * every plugin still tolerates being set up standalone.
  */

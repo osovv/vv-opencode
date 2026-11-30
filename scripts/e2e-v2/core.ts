@@ -49,7 +49,7 @@
 //   PARENT_CANCEL_RE - Pinned 2.0.18 parent subagent failure shapes on the native assistant tool part.
 //   lastWorkItemId - Last work-item id visible in a request body (latest open wins across history).
 //   runWorkflowParity - Drive real-host workflow parity for resumed cancellation settlement, background launch, and root interrupt.
-//   ROOT_PLUGIN_EXPORTS - The eleven native server plugin named exports the packed root aggregate must publish.
+//   ROOT_PLUGIN_EXPORTS - The twelve native server plugin named exports the packed root aggregate must publish.
 //   OWNED_TOOL_IDS - The nine vvoc-owned tool ids; the host subagent tool is never a tenth owned registration.
 //   InstalledSurfaceCheck - One installed-artifact surface check.
 //   InstalledSurfaceResult - Outcome of the installed-artifact surface checks.
@@ -58,8 +58,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - System-context and peak-hours parity use the retained repository_memory marker after controller guidance consolidation.]
-//   PREVIOUS: [Direct fix - Default evidence paths now resolve under the harness scratch base (vvoc-e2e-evidence) instead of the workspace GRACE change tree, so a run never leaves evidence files that turn `grace lint` red.]
+//   LAST_CHANGE: [DIRECT-FIX - Aligned ROOT_PLUGIN_EXPORTS and the standalone-subpath count with the twelve-plugin package registry by adding TelegramBridgePlugin.]
+//   PREVIOUS: [DIRECT-FIX - System-context and peak-hours parity use the retained repository_memory marker after controller guidance consolidation.]
 // END_CHANGE_SUMMARY
 
 import { createServer } from "node:net";
@@ -1054,7 +1054,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         "Same-model switch emits no native event and is not a criterion.",
         "Equal-time cross-session acceptance ordering is covered by engine/integration tests; the host case delays preparation after the real prompt hook without implementing admission.",
         "Secrets/SSE placeholder restoration product parity belongs to T-005/T-009; this run only probes hook availability.",
-        "Full-product parity (all eleven plugins, CLI/config/setup, presets, workflow, full TUI) is not claimed; see parity.json.",
+        "Full-product parity (all twelve plugins, CLI/config/setup, presets, workflow, full TUI) is not claimed; see parity.json.",
       ],
     };
     if (options.evidencePath !== undefined) {
@@ -2508,7 +2508,7 @@ export async function runWorkflowParity(input: {
 }
 // END_BLOCK_WORKFLOW_PARITY
 // START_BLOCK_INSTALLED_SURFACE
-/** The eleven native server plugin named exports the packed root aggregate must publish. */
+/** The twelve native server plugin named exports the packed root aggregate must publish. */
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
   "HashlineEditPlugin",
@@ -2521,6 +2521,7 @@ export const ROOT_PLUGIN_EXPORTS = [
   "AnalyticsPlugin",
   "PeakHoursPlugin",
   "SpecGuardPlugin",
+  "TelegramBridgePlugin",
 ] as const;
 
 /** The nine vvoc-owned tool ids; the host `subagent` tool is never a tenth owned registration. */
@@ -2562,7 +2563,7 @@ function nativeEntryIssue(value: unknown): string | undefined {
 
 /**
  * Verify the INSTALLED packed artifact's public native surface in-process: the
- * root aggregate default plus all eleven named plugins, every standalone plugin
+ * root aggregate default plus all twelve named plugins, every standalone plugin
  * subpath, and the nine-owned-tool catalog census. The installed module graph
  * resolves its own declared dependencies under the isolated project.
  */
@@ -2629,9 +2630,9 @@ export async function runInstalledSurface(input: {
   }
   record(
     "standalone-subpaths",
-    subpaths.length === 11 && subpathFailures.length === 0,
-    subpaths.length === 11 && subpathFailures.length === 0
-      ? `11 standalone plugin subpaths loaded as native entries`
+    subpaths.length === 12 && subpathFailures.length === 0,
+    subpaths.length === 12 && subpathFailures.length === 0
+      ? `12 standalone plugin subpaths loaded as native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 
