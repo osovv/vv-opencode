@@ -279,7 +279,7 @@ File-local reference:
 | Managed agent or skill content | `templates/`, the owning loader test (`src/lib/managed-agents.test.ts` for agents; `src/lib/managed-skills.test.ts` plus `src/lib/opencode.test.ts` for skills — the latter asserts global install/sync file counts), README when user-facing behavior changes | `bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (skills) or `bun test src/lib/managed-agents.test.ts` (agents), then `bun run check` |
 | Workflow protocol/state/transitions/persistence | All affected files under `src/plugins/workflow/`, graph, verification | `bun test src/plugins/workflow.integration.test.ts`, `bun run typecheck`, `bun run build` |
 | Release behavior or package/schema versioning | `.grace/context/deployment.xml`, release scripts/tests, changelog/schema/package metadata | `bun run release:check`, `bun run check`, `bun run pack:check` |
-| Native host window, native dependency pins, or the live host contract gate | `package.json` (`engines.opencode`, pins), `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml`, README | Targeted config tests, `bun run check`, and `bun run contracts:host` against the pinned 2.2.5 host |
+| Native host window, native dependency pins, or the live host contract gate | `package.json` (`engines.opencode`, pins), `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml`, README | Targeted config tests, `bun run check`, and `bun run contracts:host` against the verified host per `src/hosts.json` (currently 2.2.5) |
 | Documentation only | Referenced commands, paths, and current code/schema | Review the diff, validate every changed command/path, and run `bun run docs:check` whenever plugin counts, host/pin versions, or the CLI command table change; code tests are optional unless the docs expose uncertain behavior |
 
 ## Verification Commands
@@ -303,7 +303,7 @@ bun run docs:check                  # README/AGENTS claims vs code registries (o
 bun run build                       # regenerate dist/ from source
 bun run pack:check                  # build, import public exports, dry-run npm pack
 bun run release:check               # package/schema/release consistency
-bun run contracts:host              # isolated live-host contract gate vs the pinned 2.2.5 host (needs local opencode + built dist)
+bun run contracts:host              # isolated live-host contract gate vs the verified host per src/hosts.json (currently 2.2.5); needs local opencode + built dist
 bun run e2e:v2                      # installed-package real-host parity harness (bun scripts/e2e-v2.ts --full)
 grace lint --path .
 grace status --path .

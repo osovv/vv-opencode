@@ -10,6 +10,7 @@
         <V-M-CLI-CONFIG />
         <V-M-HOST-COMPAT />
         <V-M-RELEASE-AUTOMATION />
+        <V-M-BRANCH-HYGIENE />
         <V-M-CLI-MANAGED-AGENTS />
         <V-M-CLI-MANAGED-SKILLS />
         <V-M-CLI-AGENT-MODELS />

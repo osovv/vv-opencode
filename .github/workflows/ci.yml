@@ -47,7 +47,7 @@ jobs:
         run: bun run docs:check
 
       - name: Unit and integration tests
-        run: bun test
+        run: bun test ./src/ ./scripts/
 
       - name: Build and package surface
         run: bun run pack:check
