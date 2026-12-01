@@ -2,7 +2,7 @@
 // VERSION: 0.8.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify vvoc-managed agent prompt template loading, scoped runtime lookup, and correctness-obligation instruction contracts.
-//   SCOPE: Bundled template reads, the complete canonical seven-section controller with preserved memory, verification, delegation, authority, recovery and handoff obligations; absence of superseded prompt sections and duplicated skill/artifact manuals; existing worker/reviewer/investigator contracts, metadata, protocol examples, scoped lookup and missing-prompt errors.
+//   SCOPE: Bundled template reads, the complete canonical controller including the stable work-policy-default section with preserved memory, verification, delegation, authority, recovery and handoff obligations; absence of superseded prompt sections and duplicated skill/artifact manuals; existing worker/reviewer/investigator contracts, metadata, protocol examples, scoped lookup and missing-prompt errors.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts, src/plugins/workflow/protocol.ts]
 //   LINKS: [M-CLI-MANAGED-AGENTS, M-WORKFLOW-PROTOCOL, V-M-CLI-MANAGED-AGENTS]
 //   ROLE: TEST
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Pin the approved consolidated controller requirements and native skill/artifact ownership while retaining worker and lookup regression coverage.]
+//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -30,7 +30,7 @@ import {
   loadManagedAgentPromptTemplate,
   loadManagedAgentPromptText,
 } from "./managed-agents.js";
-import { loadManagedSkillReference } from "./managed-skills.js";
+import { loadManagedSkillReference, loadManagedSkillScript } from "./managed-skills.js";
 import { installManagedSkillFiles, syncManagedSkillFiles } from "./opencode/agent-registrations.js";
 import type { ResolvedPaths } from "./opencode/paths.js";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocAgentsDir } from "./vvoc-paths.js";
@@ -117,6 +117,7 @@ describe("managed agent prompts", () => {
     expect(MANAGED_PRIMARY_AGENT_NAMES.filter((name) => name === "vv-controller")).toHaveLength(1);
     expect([...template.matchAll(/^<([a-z_]+)>$/gm)].map((match) => match[1])).toEqual([
       "task_and_scope",
+      "work_policy_default",
       "project_context",
       "repository_memory",
       "evidence_discipline",
@@ -129,7 +130,12 @@ describe("managed agent prompts", () => {
     expect(normalized).toContain(
       "Keep system-level prompts and workflow artifacts in English unless their owning format requires otherwise",
     );
-    expect(normalized).toContain("Follow the concrete work policy supplied for this session");
+    expect(normalized).toContain(
+      "Follow the work policy in this prompt or supplied for this session",
+    );
+    expect(normalized).toContain(
+      "Perform repository exploration, investigation, planning, implementation, and verification in the current session",
+    );
     expect(normalized).toContain(
       "For questions, reviews, investigations, and planning requests, present the requested findings or plan",
     );
@@ -674,6 +680,41 @@ describe("managed skill reference installation", () => {
       const copied = join(dir, "vv-execute", "references", "tool-contracts.md");
       const synced = await syncManagedSkillFiles(skillsPaths(dir), { force: true });
       expect(synced.find((result) => result.path === copied)?.action).toBe("kept");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("installManagedSkillFiles copies the vvoc-project-session-history script byte-identically", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vvoc-managed-project-history-"));
+    try {
+      const results = await installManagedSkillFiles(skillsPaths(dir), { force: false });
+      const copied = join(dir, "vvoc-project-session-history", "scripts", "project_history.py");
+      expect(existsSync(copied)).toBe(true);
+      expect(results.find((result) => result.path === copied)?.action).toBe("created");
+      expect(await readFile(copied, "utf8")).toBe(
+        await loadManagedSkillScript("vvoc-project-session-history", "project_history.py"),
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("syncManagedSkillFiles keeps an up-to-date script and refreshes a modified one", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vvoc-managed-project-history-sync-"));
+    try {
+      await installManagedSkillFiles(skillsPaths(dir), { force: false });
+      const copied = join(dir, "vvoc-project-session-history", "scripts", "project_history.py");
+
+      const kept = await syncManagedSkillFiles(skillsPaths(dir), { force: true });
+      expect(kept.find((result) => result.path === copied)?.action).toBe("kept");
+
+      await writeFile(copied, "# user-edited script\n", "utf8");
+      const refreshed = await syncManagedSkillFiles(skillsPaths(dir), { force: true });
+      expect(refreshed.find((result) => result.path === copied)?.action).toBe("updated");
+      expect(await readFile(copied, "utf8")).toBe(
+        await loadManagedSkillScript("vvoc-project-session-history", "project_history.py"),
+      );
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

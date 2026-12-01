@@ -10,6 +10,7 @@
         <M-CLI-CONFIG />
         <M-HOST-COMPAT />
         <M-RELEASE-AUTOMATION />
+        <M-BRANCH-HYGIENE />
         <M-CLI-MANAGED-AGENTS />
         <M-CLI-MANAGED-SKILLS />
         <M-CLI-AGENT-MODELS />
@@ -75,7 +76,6 @@
         <M-CLI-INIT />
         <M-CLI-UPGRADE />
         <M-ORCHESTRATION-PROFILES />
-        <M-CLI-ORCHESTRATION />
         <DF-PLUGIN-INSTALL />
         <DF-CONFIG-SYNC />
         <DF-LAYERED-CONFIG />

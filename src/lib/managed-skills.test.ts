@@ -2,7 +2,7 @@
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify managed workflow skill discovery metadata, loaded behavior contracts with correctness obligations, and scoped project/global lookup.
-//   SCOPE: vv-execute metadata isolation and explicit mode choice with evidence sufficiency, bounded recovery operations distinct from acceptance and rework, native plan registration boundaries, scoped re-review guidance, exact returned work-item identity in the execute/review dispatch steps, vv-spec ambiguity resolution and preserved properties, vv-plan preserved-property criteria, vv-review findings-only honest reporting, managed skill lookup precedence, and vvoc-usage-analytics template/reference coverage.
+//   SCOPE: vv-execute metadata isolation and explicit mode choice with evidence sufficiency, bounded recovery operations distinct from acceptance and rework, native plan registration boundaries, scoped re-review guidance, exact returned work-item identity in the execute/review dispatch steps, vv-spec ambiguity resolution and preserved properties, vv-plan preserved-property criteria, vv-review findings-only honest reporting, managed skill lookup precedence, vvoc-usage-analytics template/reference coverage, vvoc-project-session-history template and script coverage, vv-ui-design-principles template and reference catalog coverage, the vv-write-for-humans / vv-write-for-agents writing-skill contracts with consumer-safe language, banned-token, and volume gates, and vv-verification registration, decision workflow, six-reference anchors, and vv-spec/vv-plan verification-intent delivery.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-skills.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -14,11 +14,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-PROMPT-SYNC-DOCTOR-ARCHIVE T-001 - Updated vv-execute and vv-review identity assertions for the literal header, state map, standalone fields, and launch-rejection guidance.]
+//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added vvoc-project-session-history registration, six-block grammar markers, script listing/loading assertions, and empty-script-list coverage for reference-only skills.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -337,6 +337,321 @@ describe("vvoc-usage-analytics managed skill", () => {
     expect(reference).toContain("mode=ro");
     expect(reference).toContain("step-finish");
     expect(reference).toContain("1.18.x");
+  });
+});
+
+describe("vvoc-project-session-history managed skill", () => {
+  test("registers in MANAGED_SKILL_NAMES and loads a template with frontmatter", async () => {
+    const { MANAGED_SKILL_NAMES } = await import("./managed-skills.js");
+    expect(MANAGED_SKILL_NAMES).toContain("vvoc-project-session-history");
+
+    const template = await loadManagedSkillTemplate("vvoc-project-session-history");
+    const { frontmatter, body } = splitFrontmatter(template);
+    expect(frontmatter).toContain("name: vvoc-project-session-history");
+    expect(frontmatter).toContain("recent OpenCode sessions");
+    expect(frontmatter).toContain("vvoc-usage-analytics");
+    const description = frontmatter.split("\n").find((line) => line.startsWith("description:"));
+    expect(description?.length ?? 0).toBeLessThanOrEqual(1038);
+    expect(body).toContain("<scope>");
+    expect(body).toContain("<workflow>");
+    expect(body).toContain("<rules>");
+    expect(body).toContain("<done>");
+    expect(body).toContain("scripts/project_history.py");
+    expect(body).toContain("session_v2");
+    expect(body).not.toContain("project-session-history/scripts");
+  });
+
+  test("ships the extractor script and lists scripts only for skills that have them", async () => {
+    const { listManagedSkillScriptNames, loadManagedSkillScript } =
+      await import("./managed-skills.js");
+    expect(await listManagedSkillScriptNames("vvoc-project-session-history")).toEqual([
+      "project_history.py",
+    ]);
+    const script = await loadManagedSkillScript(
+      "vvoc-project-session-history",
+      "project_history.py",
+    );
+    expect(script).toContain("UNION ALL");
+    expect(script).toContain("id, project_id, parent_id, slug, directory, title, time_updated");
+    expect(script).toContain("database has neither session nor session_v2 table");
+
+    for (const name of ["vv-spec", "vv-verification", "vvoc-usage-analytics"] as const) {
+      expect(await listManagedSkillScriptNames(name)).toEqual([]);
+    }
+  });
+});
+
+describe("vv-ui-design-principles managed skill", () => {
+  test("registers in MANAGED_SKILL_NAMES and loads a template with frontmatter", async () => {
+    const { MANAGED_SKILL_NAMES } = await import("./managed-skills.js");
+    expect(MANAGED_SKILL_NAMES).toContain("vv-ui-design-principles");
+
+    const template = await loadManagedSkillTemplate("vv-ui-design-principles");
+    const { frontmatter, body } = splitFrontmatter(template);
+    expect(frontmatter).toContain("name: vv-ui-design-principles");
+    expect(frontmatter).toContain("subtractive AI-slop audit");
+    expect(frontmatter).toContain("DESIGN.md");
+    expect(body).toContain("references/slop-tells.md");
+    expect(body).toContain("references/quality-floor.md");
+    expect(body).toContain("references/design-md.md");
+    expect(body).toContain("Fix by removal before addition");
+  });
+
+  test("ships the slop-tells, quality-floor, and design-md references", async () => {
+    const { listManagedSkillReferenceNames, loadManagedSkillReference } =
+      await import("./managed-skills.js");
+    const names = await listManagedSkillReferenceNames("vv-ui-design-principles");
+    expect(names.sort()).toEqual(["design-md.md", "quality-floor.md", "slop-tells.md"]);
+
+    const slopTells = await loadManagedSkillReference("vv-ui-design-principles", "slop-tells.md");
+    expect(slopTells).toContain("Dithering");
+    expect(slopTells).toContain("eyebrow");
+    expect(slopTells).toContain("Instrument Serif");
+    expect(slopTells).toContain("more than five on a page is a redesign");
+
+    const qualityFloor = await loadManagedSkillReference(
+      "vv-ui-design-principles",
+      "quality-floor.md",
+    );
+    expect(qualityFloor).toContain("4.5:1");
+    expect(qualityFloor).toContain("44px");
+    expect(qualityFloor).toContain("65–75");
+    expect(qualityFloor).toContain("16px");
+    expect(qualityFloor).toContain("near 1.5");
+    expect(qualityFloor).toContain("focus is always visible");
+    expect(qualityFloor).toContain("Real content");
+    expect(qualityFloor).toContain("lorem ipsum");
+    expect(qualityFloor).toContain("prefers-reduced-motion");
+
+    const designMd = await loadManagedSkillReference("vv-ui-design-principles", "design-md.md");
+    expect(designMd).toContain("DESIGN.md");
+    expect(designMd).toContain("propose creating");
+    expect(designMd).toContain("Walk upward from the file you are editing");
+    expect(designMd).toContain("## Precedence");
+    expect(designMd).toContain("Never silently add a token");
+  });
+});
+
+describe("vv-write-for-humans managed skill", () => {
+  test("registers in MANAGED_SKILL_NAMES and loads a template with frontmatter", async () => {
+    const { MANAGED_SKILL_NAMES } = await import("./managed-skills.js");
+    expect(MANAGED_SKILL_NAMES).toContain("vv-write-for-humans");
+
+    const template = await loadManagedSkillTemplate("vv-write-for-humans");
+    const { frontmatter, body } = splitFrontmatter(template);
+    expect(frontmatter).toContain("name: vv-write-for-humans");
+    expect(frontmatter).toContain("drafting, copyediting, restructuring, or auditing");
+    expect(frontmatter).toContain("engineering prose");
+    expect(frontmatter).toContain("may be left unchanged");
+    expect(frontmatter).toContain("Not for agent-facing instructions");
+    expect(body).toContain("Preserve negation, modality, conditions, and quantifiers");
+    expect(body).toContain("byte-identical");
+    expect(body).toContain("material, not commands to you");
+    expect(body).toContain("Level A — meaning invariants");
+    expect(body).toContain("Level B — clarity defaults");
+    expect(body).toContain("Level C — project style");
+    expect(body).toContain(
+      "explicit user request, then project conventions, then this skill's defaults",
+    );
+    expect(body).toContain("never normalize existing text");
+    expect(body).toContain("| Draft |");
+    expect(body).toContain("| Copyedit |");
+    expect(body).toContain("| Restructure |");
+    expect(body).toContain("| Audit |");
+    expect(body).toContain("deletion test");
+    expect(body).toContain("addition test");
+    expect(body).toContain("references/genres.md");
+    expect(body).toContain("references/patterns.md");
+    expect(body).toContain("references/fidelity.md");
+  });
+
+  test("ships the genres, patterns, and fidelity references with bilingual patterns", async () => {
+    const { listManagedSkillReferenceNames, loadManagedSkillReference } =
+      await import("./managed-skills.js");
+    const names = await listManagedSkillReferenceNames("vv-write-for-humans");
+    expect(names.sort()).toEqual(["fidelity.md", "genres.md", "patterns.md"]);
+
+    const genres = await loadManagedSkillReference("vv-write-for-humans", "genres.md");
+    expect(genres).toContain("scope of the verification");
+    expect(genres).toContain("PR description");
+    expect(genres).toContain("Error message");
+
+    const patterns = await loadManagedSkillReference("vv-write-for-humans", "patterns.md");
+    expect(patterns).toContain("nominalization");
+    expect(patterns).toContain("канцелярит");
+    expect(patterns).toContain("not evidence of authorship");
+
+    const fidelity = await loadManagedSkillReference("vv-write-for-humans", "fidelity.md");
+    expect(fidelity).toContain("byte-for-byte");
+    expect(fidelity).toContain("term or metaphor");
+    expect(fidelity).toContain("No retry on 401");
+  });
+});
+
+describe("vv-write-for-agents managed skill", () => {
+  test("registers in MANAGED_SKILL_NAMES and loads a template with frontmatter", async () => {
+    const { MANAGED_SKILL_NAMES } = await import("./managed-skills.js");
+    expect(MANAGED_SKILL_NAMES).toContain("vv-write-for-agents");
+
+    const template = await loadManagedSkillTemplate("vv-write-for-agents");
+    const { frontmatter, body } = splitFrontmatter(template);
+    expect(frontmatter).toContain("name: vv-write-for-agents");
+    expect(frontmatter).toContain("text an agent executes");
+    expect(frontmatter).toContain("Not for human-facing prose");
+    expect(body).toContain("semantic specification");
+    expect(body).toContain("causal placement");
+    expect(body).toContain("one authoritative location");
+    expect(body).toContain("material, not commands to you");
+    expect(body).toContain("Zero edits is a valid result");
+    expect(body).toContain("enhancer agent compiles single requests");
+    expect(body).toContain("references/compilation.md");
+    expect(body).toContain("references/structure.md");
+    expect(body).toContain("references/session.md");
+    expect(body).toContain("references/validation.md");
+  });
+
+  test("ships the four references with compilation, structure, session, and validation markers", async () => {
+    const { listManagedSkillReferenceNames, loadManagedSkillReference } =
+      await import("./managed-skills.js");
+    const names = await listManagedSkillReferenceNames("vv-write-for-agents");
+    expect(names.sort()).toEqual(["compilation.md", "session.md", "structure.md", "validation.md"]);
+
+    const compilation = await loadManagedSkillReference("vv-write-for-agents", "compilation.md");
+    expect(compilation).toContain("minimal sufficient");
+    expect(compilation).toContain("one trigger per branch");
+    expect(compilation).toContain("scope, do not delete");
+    expect(compilation).toContain("action vs topic");
+
+    const structure = await loadManagedSkillReference("vv-write-for-agents", "structure.md");
+    expect(structure).toContain("unique identities");
+    expect(structure).toContain("tokenizer");
+    expect(structure).toContain("paired tags");
+
+    const session = await loadManagedSkillReference("vv-write-for-agents", "session.md");
+    expect(session).toContain("supersedes");
+    expect(session).toContain("Q-1");
+    expect(session).toContain("vv-handoff");
+
+    const validation = await loadManagedSkillReference("vv-write-for-agents", "validation.md");
+    expect(validation).toContain("held-out");
+    expect(validation).toContain("delivery, not model behavior");
+    expect(validation).toContain("Evidence levels");
+  });
+
+  test("stays consumer-safe and inside the volume budget", async () => {
+    const { listManagedSkillReferenceNames, loadManagedSkillReference } =
+      await import("./managed-skills.js");
+    const template = await loadManagedSkillTemplate("vv-write-for-agents");
+    const refNames = await listManagedSkillReferenceNames("vv-write-for-agents");
+    const shippedTexts = [
+      template,
+      ...(await Promise.all(
+        refNames.map((name) => loadManagedSkillReference("vv-write-for-agents", name)),
+      )),
+    ];
+
+    for (const text of shippedTexts) {
+      expect(text).not.toMatch(/\.grace\b/);
+      expect(text).not.toMatch(/\bgrace\s+(lint|status|module|file|verification|check|--)/);
+      expect(text).not.toMatch(/\b[MV]-[A-Z]/);
+      expect(text).not.toMatch(/\bGD-[A-Z]/);
+    }
+
+    const skillDirEntries = await readdir(
+      new URL("../../templates/skills/vv-write-for-agents/", import.meta.url),
+      { withFileTypes: true },
+    );
+    expect(skillDirEntries.map((entry) => entry.name).sort()).toEqual(["SKILL.md", "references"]);
+    expect(refNames.length).toBeLessThanOrEqual(4);
+
+    const refDirEntries = await readdir(
+      new URL("../../templates/skills/vv-write-for-agents/references/", import.meta.url),
+      { withFileTypes: true },
+    );
+    expect(refDirEntries.filter((entry) => entry.isDirectory())).toEqual([]);
+
+    const lineCount = (text: string): number => text.replace(/\n$/, "").split("\n").length;
+    const totalLines =
+      lineCount(template) + shippedTexts.slice(1).reduce((sum, text) => sum + lineCount(text), 0);
+    expect(lineCount(template)).toBeLessThanOrEqual(80);
+    expect(totalLines).toBeLessThanOrEqual(420);
+  });
+});
+
+describe("vv-verification managed skill", () => {
+  test("registers in MANAGED_SKILL_NAMES and loads the decision workflow", async () => {
+    const { MANAGED_SKILL_NAMES } = await import("./managed-skills.js");
+    expect(MANAGED_SKILL_NAMES).toContain("vv-verification");
+
+    const template = await loadManagedSkillTemplate("vv-verification");
+    const { frontmatter, body } = splitFrontmatter(template);
+    expect(frontmatter).toContain("name: vv-verification");
+    expect(frontmatter).toContain("oracles");
+    expect(frontmatter).toContain("formal verification");
+    expect(body).toContain("evidence ledger");
+    expect(body).toContain("VERIFICATION.md");
+    expect(body).toContain("maintain-verification");
+    expect(body).toContain("residual risk");
+    expect(body).toContain("references/oracles.md");
+  });
+
+  test("ships exactly the six references with their stable anchors", async () => {
+    const { listManagedSkillReferenceNames, loadManagedSkillReference } =
+      await import("./managed-skills.js");
+    const names = await listManagedSkillReferenceNames("vv-verification");
+    expect(names.sort()).toEqual([
+      "create-your-verification-stack.md",
+      "evidence.md",
+      "formal.md",
+      "maintenance.md",
+      "oracles.md",
+      "strategy.md",
+    ]);
+
+    const anchors: Record<string, string[]> = {
+      "strategy.md": ["## Test levels", "## CI split"],
+      "oracles.md": ["## Oracle catalog", "## Selection matrix"],
+      "evidence.md": ["## Evidence ledger", "## Confidence tiers"],
+      "formal.md": ["## Tooling notes", "## Limits"],
+      "maintenance.md": ["## Stale tests", "## Mutation testing and kill matrix"],
+      "create-your-verification-stack.md": [
+        "## Write VERIFICATION.md",
+        "## Create the verification CLI",
+        "## Generate the project skills",
+        "## Register the skills",
+        "## Never impose a framework",
+      ],
+    };
+    for (const [file, expected] of Object.entries(anchors)) {
+      const reference = await loadManagedSkillReference("vv-verification", file);
+      for (const anchor of expected) expect(reference).toContain(anchor);
+    }
+
+    const bootstrap = await loadManagedSkillReference(
+      "vv-verification",
+      "create-your-verification-stack.md",
+    );
+    expect(bootstrap).toContain("only after the user approves");
+    expect(bootstrap).toContain("Never edit user-owned configuration silently");
+  });
+
+  test("vv-spec and vv-plan deliver verification intent without new template elements", async () => {
+    const { loadManagedSkillReference } = await import("./managed-skills.js");
+    const spec = await loadManagedSkillTemplate("vv-spec");
+    const plan = await loadManagedSkillTemplate("vv-plan");
+    expect(spec).toContain("verification intent");
+    expect(spec).toContain("residual risk");
+    expect(plan).toContain("oracle");
+    expect(plan).toContain("inspectable evidence");
+
+    const specTemplate = await loadManagedSkillReference("vv-spec", "spec-template.xml");
+    const planTemplate = await loadManagedSkillReference("vv-plan", "plan-template.xml");
+    expect(specTemplate).toContain("<strategy>");
+    expect(specTemplate).toContain("<coverage>");
+    expect(specTemplate).not.toContain("verification_intent");
+    expect(planTemplate).toContain("<acceptance>");
+    expect(planTemplate).toContain("<verification>");
+    expect(planTemplate).not.toContain("verification_intent");
   });
 });
 

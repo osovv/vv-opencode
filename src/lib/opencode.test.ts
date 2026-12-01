@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Managed inline prompt reconciliation asserts the consolidated controller body and retained memory/delegation sections.]
+//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-006 - Managed-skill install/sync result counts now include script discovery, the install path-shape assertion accepts scripts/ paths, the suite spot-checks the vvoc-project-session-history script creation, and inspectInstallation warns on drifted managed skill scripts.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -404,10 +404,10 @@ describe("canonical vvoc config helpers", () => {
       properties?: {
         version?: { const?: number };
         plugins?: unknown;
-        orchestration?: { properties?: { profile?: { enum?: string[] } } };
+        orchestration?: unknown;
         presets?: {
           additionalProperties?: {
-            properties?: { orchestration?: { properties?: { profile?: { enum?: string[] } } } };
+            properties?: { orchestration?: unknown };
           };
         };
       };
@@ -418,16 +418,10 @@ describe("canonical vvoc config helpers", () => {
     expect(schema.required).toContain("plugins");
     expect(schema.required).not.toContain("orchestration");
     expect(schema.properties?.plugins).toBeDefined();
-    expect(schema.properties?.orchestration?.properties?.profile?.enum).toEqual([
-      "single-session",
-      "balanced",
-      "orchestrated",
-      "delegated",
-    ]);
+    expect(schema.properties?.orchestration).toBeUndefined();
     expect(
-      schema.properties?.presets?.additionalProperties?.properties?.orchestration?.properties
-        ?.profile?.enum,
-    ).toEqual(["single-session", "balanced", "orchestrated", "delegated"]);
+      schema.properties?.presets?.additionalProperties?.properties?.orchestration,
+    ).toBeUndefined();
     expect(schema.plugins).toBeUndefined();
   });
 
@@ -445,28 +439,24 @@ describe("canonical vvoc config helpers", () => {
 
     expect(validate.errors ?? []).toEqual([]);
     expect(valid).toBe(true);
-    expect(renderedConfig.orchestration).toEqual({ profile: "balanced" });
-    expect(renderedConfig.presets["vv-codex"]?.orchestration).toEqual({
-      profile: "single-session",
-    });
-    expect(renderedConfig.presets["vv-deepseek"]?.orchestration).toEqual({
-      profile: "balanced",
-    });
+    expect(renderedConfig).not.toHaveProperty("orchestration");
+    expect(renderedConfig.presets["vv-codex"]).not.toHaveProperty("orchestration");
+    expect(renderedConfig.presets["vv-deepseek"]).not.toHaveProperty("orchestration");
   });
 
-  test("old valid v3 config without orchestration parses with balanced effective behavior", () => {
+  test("a v3 config that still carries orchestration sections fails loudly", () => {
     const legacy = createDefaultVvocConfig() as ReturnType<typeof createDefaultVvocConfig> &
       Record<string, unknown>;
-    delete legacy.orchestration;
-    for (const preset of Object.values(legacy.presets)) {
-      delete preset.orchestration;
-    }
+    legacy.orchestration = { profile: "balanced" };
+    const legacyPresets = legacy.presets as unknown as Record<string, Record<string, unknown>>;
+    legacyPresets["vv-codex"] = {
+      ...legacyPresets["vv-codex"],
+      orchestration: { profile: "single-session" },
+    };
 
-    const parsed = parseVvocConfigText(JSON.stringify(legacy), "legacy v3 config");
-
-    expect(parsed.orchestration).toEqual({ profile: "balanced" });
-    expect(parsed.presets["vv-codex"]?.orchestration).toEqual({ profile: "single-session" });
-    expect(parsed.presets["vv-deepseek"]?.orchestration).toEqual({ profile: "balanced" });
+    expect(() => parseVvocConfigText(JSON.stringify(legacy), "legacy v3 config")).toThrow(
+      /orchestration/,
+    );
   });
 
   test("parseVvocConfigText rejects old, incomplete, and old-field documents", () => {
@@ -547,7 +537,7 @@ describe("canonical vvoc config helpers", () => {
       expect(vvocConfig?.roles.smart).toBeDefined();
       expect(vvocConfig?.roles.fast).toBeDefined();
       expect(vvocConfig?.roles.reviewer).toBeDefined();
-      expect(vvocConfig?.orchestration).toEqual({ profile: "balanced" });
+      expect(vvocConfig).not.toHaveProperty("orchestration");
       expect(Object.keys(vvocConfig?.presets ?? {})).toEqual([
         "vv-codex",
         "vv-zai",
@@ -560,10 +550,8 @@ describe("canonical vvoc config helpers", () => {
         "vv-astra-solo",
         "vv-astra-workers",
       ]);
-      expect(vvocConfig?.presets["vv-codex"]?.orchestration).toEqual({
-        profile: "single-session",
-      });
-      expect(vvocConfig?.presets["vv-zai"]?.orchestration).toEqual({ profile: "balanced" });
+      expect(vvocConfig?.presets["vv-codex"]).not.toHaveProperty("orchestration");
+      expect(vvocConfig?.presets["vv-zai"]).not.toHaveProperty("orchestration");
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }
@@ -585,7 +573,6 @@ describe("canonical vvoc config helpers", () => {
         JSON.stringify(
           {
             ...createDefaultVvocConfig(),
-            orchestration: { profile: "single-session" },
             guardian: {
               ...createDefaultVvocConfig().guardian,
               model: "openai/gpt-5.4",
@@ -601,14 +588,12 @@ describe("canonical vvoc config helpers", () => {
                 agents: {
                   default: "openai/gpt-5",
                 },
-                orchestration: { profile: "single-session" },
               },
               custom: {
                 description: "user preset",
                 agents: {
                   custom: "openai/gpt-5.4-mini",
                 },
-                orchestration: { profile: "orchestrated" },
               },
             },
             plugins: {
@@ -637,16 +622,16 @@ describe("canonical vvoc config helpers", () => {
       expect(synced?.guardian.model).toBe("openai/gpt-5.4");
       expect(synced?.guardian.timeoutMs).toBe(12_345);
       expect(synced?.roles.custom).toBe("openai/gpt-5.4-mini");
-      expect(synced?.orchestration).toEqual({ profile: "single-session" });
+      expect(synced).not.toHaveProperty("orchestration");
       expect(synced?.presets.custom?.agents.custom).toBe("openai/gpt-5.4-mini");
       expect(synced?.presets.custom?.description).toBe("user preset");
-      expect(synced?.presets.custom?.orchestration).toEqual({ profile: "orchestrated" });
+      expect(synced?.presets.custom).not.toHaveProperty("orchestration");
       expect(synced?.presets["vv-deepseek"]?.description).toBe(
         "Starter DeepSeek role assignments for built-in vvoc roles.",
       );
       expect(synced?.presets["vv-deepseek"]?.agents.default).toBe("deepseek/deepseek-flash#max");
       expect(synced?.presets["vv-deepseek"]?.agents.fast).toBe("deepseek/deepseek-flash#max");
-      expect(synced?.presets["vv-deepseek"]?.orchestration).toEqual({ profile: "balanced" });
+      expect(synced?.presets["vv-deepseek"]).not.toHaveProperty("orchestration");
       expect(synced?.presets["vv-zai"]?.agents.default).toBe("zai-coding-plan/glm-5.3-flash#max");
       expect(synced?.plugins["secrets-redaction"]).toBe(false);
     } finally {
@@ -654,7 +639,7 @@ describe("canonical vvoc config helpers", () => {
     }
   });
 
-  test("syncVvocConfig preserves retired saved presets, custom presets, and active role/profile", async () => {
+  test("syncVvocConfig preserves retired saved presets, custom presets, and active roles", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-retired-presets-"));
 
     try {
@@ -671,7 +656,6 @@ describe("canonical vvoc config helpers", () => {
             default: "deepseek/deepseek-v4-flash",
             smart: "openai/gpt-5.6-sol#xhigh",
           },
-          orchestration: { profile: "single-session" },
         },
         "vv-osovv-flash": {
           description: "saved retired flash preset",
@@ -687,7 +671,6 @@ describe("canonical vvoc config helpers", () => {
       } as const;
       const savedConfig = {
         ...defaults,
-        orchestration: { profile: "single-session" },
         roles: {
           ...defaults.roles,
           default: "deepseek/deepseek-v4-flash",
@@ -699,7 +682,6 @@ describe("canonical vvoc config helpers", () => {
           custom: {
             description: "user preset",
             agents: { custom: "openai/gpt-5.4-mini" },
-            orchestration: { profile: "orchestrated" },
           },
         },
       };
@@ -721,11 +703,10 @@ describe("canonical vvoc config helpers", () => {
       expect(synced.presets.custom).toEqual({
         description: "user preset",
         agents: { custom: "openai/gpt-5.4-mini" },
-        orchestration: { profile: "orchestrated" },
       });
       expect(synced.roles.default).toBe("deepseek/deepseek-v4-flash");
       expect(synced.roles.custom).toBe("openai/gpt-5.4-mini");
-      expect(synced.orchestration).toEqual({ profile: "single-session" });
+      expect(synced).not.toHaveProperty("orchestration");
       expect(synced.presets["vv-osovv-ds"]).toBeDefined();
       expect(synced.presets["vv-osovv-zai"]).toBeDefined();
       expect(synced.presets["vv-zai"]?.agents.default).toBe("zai-coding-plan/glm-5.3-flash#max");
@@ -741,7 +722,6 @@ describe("canonical vvoc config helpers", () => {
       expect(settled.presets["vv-osovv-sol"]).toEqual(retiredPresets["vv-osovv-sol"]);
       expect(settled.presets.custom).toEqual(synced.presets.custom);
       expect(settled.roles.default).toBe("deepseek/deepseek-v4-flash");
-      expect(settled.orchestration).toEqual({ profile: "single-session" });
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }
@@ -864,24 +844,59 @@ describe("managed prompt install", () => {
   });
 });
 describe("managed skill files", () => {
+  async function expectedManagedSkillResultCount(
+    options: { skippedSkill?: import("./managed-skills.js").ManagedSkillName } = {},
+  ) {
+    const { MANAGED_SKILL_NAMES, listManagedSkillReferenceNames, listManagedSkillScriptNames } =
+      await import("./managed-skills.js");
+    let count = 0;
+    for (const name of MANAGED_SKILL_NAMES) {
+      count +=
+        1 +
+        (await listManagedSkillReferenceNames(name)).length +
+        (await listManagedSkillScriptNames(name)).length;
+    }
+    if (options.skippedSkill) {
+      // A skipped skill still yields one result entry for its SKILL.md, but its
+      // references and scripts are not synced, so only those counts drop.
+      count -= (await listManagedSkillReferenceNames(options.skippedSkill)).length;
+      count -= (await listManagedSkillScriptNames(options.skippedSkill)).length;
+    }
+    return count;
+  }
+
   test("installManagedSkillFiles creates skill files for all managed skills", async () => {
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-managed-skills-"));
     try {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
       const results = await installManagedSkillFiles(paths, { force: true });
-      expect(results).toHaveLength(13); // 7 SKILL.md + 6 reference files
+      expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(results.every((r) => r.action === "created")).toBe(true);
+      expect(results.some((r) => r.path.endsWith(join("vv-verification", "SKILL.md")))).toBe(true);
+      expect(
+        results.some((r) => r.path.endsWith(join("vv-verification", "references", "strategy.md"))),
+      ).toBe(true);
       for (const r of results) {
         const isSkill = r.path.endsWith("SKILL.md");
-        const isReference =
-          r.path.endsWith(".xml") ||
-          r.path.endsWith(".py") ||
-          r.path.endsWith(join("references", "opencode-db-queries.md")) ||
-          r.path.endsWith(join("references", "tool-contracts.md"));
-        expect(isSkill || isReference).toBe(true);
+        const isReference = r.path.includes(join("references", ""));
+        const isScript = r.path.includes(join("scripts", ""));
+        expect(isSkill || isReference || isScript).toBe(true);
       }
       expect(results.some((r) => r.path.endsWith(join("vv-reflect", "SKILL.md")))).toBe(true);
       expect(results.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
+      expect(
+        results.some((r) => r.path.endsWith(join("vv-ui-design-principles", "SKILL.md"))),
+      ).toBe(true);
+      expect(
+        results.some((r) =>
+          r.path.endsWith(join("vvoc-project-session-history", "scripts", "project_history.py")),
+        ),
+      ).toBe(true);
+      expect(
+        results.some((r) =>
+          r.path.endsWith(join("vv-ui-design-principles", "references", "slop-tells.md")),
+        ),
+      ).toBe(true);
       expect(
         results.some((r) =>
           r.path.endsWith(join("vv-spec", "references", "design-context-template.xml")),
@@ -906,7 +921,9 @@ describe("managed skill files", () => {
       await writeFile(join(saveDir, "SKILL.md"), "# My custom skill\n", "utf8");
 
       const results = await installManagedSkillFiles(paths, { force: false });
-      expect(results).toHaveLength(11); // vv-spec skipped + 6 other SKILL.md + 4 refs (plan, usage-analytics, tool-contracts, session-graph; vv-spec refs not synced when vv-spec skipped)
+      expect(results).toHaveLength(
+        await expectedManagedSkillResultCount({ skippedSkill: "vv-spec" }),
+      ); // vv-spec yields a skipped SKILL.md entry; its references are not synced
       const vvSpec = results.find((r) => r.path.includes("vv-spec"));
       expect(vvSpec?.action).toBe("skipped");
       expect(vvSpec?.reason).toContain("has no YAML frontmatter");
@@ -936,10 +953,22 @@ describe("managed skill files", () => {
     try {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
       const results = await syncManagedSkillFiles(paths, { force: false });
-      expect(results).toHaveLength(13); // 7 SKILL.md + 6 reference files
+      expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(results.every((r) => r.action === "created")).toBe(true);
+      expect(results.some((r) => r.path.endsWith(join("vv-verification", "SKILL.md")))).toBe(true);
+      expect(
+        results.some((r) => r.path.endsWith(join("vv-verification", "references", "formal.md"))),
+      ).toBe(true);
       expect(results.some((r) => r.path.endsWith(join("vv-reflect", "SKILL.md")))).toBe(true);
       expect(results.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
+      expect(
+        results.some((r) => r.path.endsWith(join("vv-ui-design-principles", "SKILL.md"))),
+      ).toBe(true);
+      expect(
+        results.some((r) =>
+          r.path.endsWith(join("vv-ui-design-principles", "references", "slop-tells.md")),
+        ),
+      ).toBe(true);
       expect(
         results.some((r) =>
           r.path.endsWith(join("vv-spec", "references", "design-context-template.xml")),
@@ -1013,7 +1042,7 @@ describe("managed skill files", () => {
       await installManagedSkillFiles(paths, { force: true });
       const results = await syncManagedSkillFiles(paths, { force: false });
       const kept = results.filter((r) => r.action === "kept");
-      expect(kept).toHaveLength(13); // 7 SKILL.md + 6 reference files
+      expect(kept).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(kept.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
       expect(
         kept.some((r) => r.path.endsWith(join("vv-execute", "references", "tool-contracts.md"))),
@@ -1029,8 +1058,16 @@ describe("managed skill files", () => {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
       await installManagedSkillFiles(paths, { force: true });
       const results = await syncManagedSkillFiles(paths, { force: true });
-      expect(results).toHaveLength(13); // 7 SKILL.md + 6 reference files
+      expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(results.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
+      expect(
+        results.some((r) => r.path.endsWith(join("vv-ui-design-principles", "SKILL.md"))),
+      ).toBe(true);
+      expect(
+        results.some((r) =>
+          r.path.endsWith(join("vv-ui-design-principles", "references", "slop-tells.md")),
+        ),
+      ).toBe(true);
       for (const r of results) {
         expect(["kept", "updated"]).toContain(r.action);
       }
@@ -1423,7 +1460,7 @@ describe("inspectInstallation", () => {
 
       const inspection = await inspectInstallation(paths);
 
-      expect(inspection.orchestration.profile).toBe("balanced");
+      expect(inspection).not.toHaveProperty("orchestration");
       expect(inspection.roles.assignments.map((entry) => entry.roleId)).toEqual([
         "default",
         "smart",
@@ -1453,6 +1490,40 @@ describe("inspectInstallation", () => {
     } finally {
       await rm(configHome, { recursive: true, force: true });
       await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  test("warns when an installed managed skill script drifts from the template", async () => {
+    const configHome = await mkdtemp(join(tmpdir(), "vvoc-managed-script-drift-"));
+    try {
+      const paths = await resolvePaths({
+        scope: "global",
+        cwd: "/workspace/project",
+        configDir: configHome,
+      });
+      await ensurePackageInstalled(paths);
+      await installVvocConfig(paths);
+      await installManagedSkillFiles(paths, { force: true });
+
+      const scriptPath = join(
+        paths.managedSkillsDirPath,
+        "vvoc-project-session-history",
+        "scripts",
+        "project_history.py",
+      );
+
+      const fresh = await inspectInstallation(paths);
+      expect(fresh.warnings.some((warning) => warning.startsWith("managed skill script"))).toBe(
+        false,
+      );
+
+      await writeFile(scriptPath, "# drifted script\n", "utf8");
+      const drifted = await inspectInstallation(paths);
+      expect(drifted.warnings).toContain(
+        `managed skill script ${scriptPath} differs from the shipped template; run vvoc sync or vvoc sync --force`,
+      );
+    } finally {
+      await rm(configHome, { recursive: true, force: true });
     }
   });
 });
