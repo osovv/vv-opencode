@@ -94,12 +94,12 @@ the conflict rather than guessing.
   `effect` `4.0.6` (schema-owned peer used by `@opencode/schema` codecs),
   `zod` `4.1.8`, `@opentui/{core,keymap,solid}` `0.8.2`, `solid-js` `1.9.15`.
   There is no `@opencode-ai/*` dependency.
-- Public plugins: eleven native server plugins (Guardian, Hashline Edit, Model
+- Public plugins: twelve native server plugins (Guardian, Hashline Edit, Model
   Roles, System Context Injection, Workflow, Secrets Redaction, Web Tools, Tool
-  History Compaction, Analytics, Peak Hours, Spec Guard) plus the native TUI
-  plugin (`/context` inspector, analytics indicator, branding footer, peak-hours
-  banner). One pinned base-package entry in the native `plugins` array serves
-  both the `./server` and `./tui` exports.
+  History Compaction, Analytics, Peak Hours, Spec Guard, Telegram Bridge) plus
+  the native TUI plugin (`/context` inspector, analytics indicator, branding
+  footer, peak-hours banner). One pinned base-package entry in the native
+  `plugins` array serves both the `./server` and `./tui` exports.
 
 ## Repository Map
 
@@ -113,7 +113,7 @@ the conflict rather than guessing.
 | Native runtime | `src/runtime/*` | Shared native context/snapshot/client/permissions/model/auxiliary/coordination services and the read-only context-inspection RPC (`M-NATIVE-RUNTIME`). |
 | Managed agents/skills | `src/lib/managed-agents.ts`, `src/lib/managed-skills.ts`, `templates/` | Installed by `vvoc install`/`sync`. |
 | Model roles/presets | `src/lib/model-roles.ts`, `src/lib/agent-models.ts`, `src/lib/vvoc-preset-registry.ts` | Semantic role resolution and built-in presets. |
-| Plugins | `src/plugins/` | Eleven native server plugin entry points and plugin-local tests. |
+| Plugins | `src/plugins/` | Twelve native server plugin entry points and plugin-local tests. |
 | TUI plugin | `src/tui.tsx`, `src/tui/context/` | Default native TUI module, `/context` collection/analysis/dialog, and focused tests. |
 | Workflow engine | `src/plugins/workflow/` | Protocol, state, transitions, host/cancellation mapping, tooling, repair, and persistence. |
 | Real-host harness | `scripts/e2e-v2.ts`, `scripts/e2e-v2/*` | Installed-package native parity harness (`M-E2E-V2-HARNESS`); run with `bun run e2e:v2`. |
@@ -280,7 +280,7 @@ File-local reference:
 | Workflow protocol/state/transitions/persistence | All affected files under `src/plugins/workflow/`, graph, verification | `bun test src/plugins/workflow.integration.test.ts`, `bun run typecheck`, `bun run build` |
 | Release behavior or package/schema versioning | `.grace/context/deployment.xml`, release scripts/tests, changelog/schema/package metadata | `bun run release:check`, `bun run check`, `bun run pack:check` |
 | Native host window, native dependency pins, or the live host contract gate | `package.json` (`engines.opencode`, pins), `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml`, README | Targeted config tests, `bun run check`, and `bun run contracts:host` against the verified host per `src/hosts.json` (currently 2.2.5) |
-| Documentation only | Referenced commands, paths, and current code/schema | Review the diff and validate every changed command/path; code tests are optional unless the docs expose uncertain behavior |
+| Documentation only | Referenced commands, paths, and current code/schema | Review the diff, validate every changed command/path, and run `bun run docs:check` whenever plugin counts, host/pin versions, or the CLI command table change; code tests are optional unless the docs expose uncertain behavior |
 
 ## Verification Commands
 
@@ -298,7 +298,8 @@ bun test path/to/file.test.ts       # narrow test
 bun run typecheck                   # TypeScript only
 bun run lint                        # oxlint on src/
 bun run fmt:check                   # oxfmt check on src/
-bun run check                       # typecheck + lint + fmt check + GRACE markup + tool-contract gate + all tests
+bun run check                       # typecheck + lint + fmt check + GRACE markup + tool-contract gate + docs-sync gate + all tests
+bun run docs:check                  # README/AGENTS claims vs code registries (offline: plugin counts, host/pin versions, CLI table)
 bun run build                       # regenerate dist/ from source
 bun run pack:check                  # build, import public exports, dry-run npm pack
 bun run release:check               # package/schema/release consistency

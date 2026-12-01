@@ -17,7 +17,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-003 - Registered the session command group for explicit family-settings changes.]
+//   LAST_CHANGE: [DIRECT-FIX - Updated the CLI meta description plugin count to the twelve-plugin registry.]
+//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-003 - Registered the session command group for explicit family-settings changes.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand, runMain } from "citty";
@@ -50,7 +51,7 @@ const main = defineCommand({
     name: "vvoc",
     version: packageVersion,
     description:
-      "Portable OpenCode workflow toolkit — 6 plugins, managed agents & skills, a spec-to-code pipeline, security, and the vvoc CLI.",
+      "Portable OpenCode workflow toolkit — 12 plugins, managed agents & skills, a spec-to-code pipeline, security, and the vvoc CLI.",
   },
   subCommands: {
     analytics,

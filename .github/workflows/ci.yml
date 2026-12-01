@@ -43,6 +43,9 @@ jobs:
       - name: Tool contracts check
         run: bun run contracts:check
 
+      - name: Docs sync check
+        run: bun run docs:check
+
       - name: Unit and integration tests
         run: bun test ./src/ ./scripts/
 
