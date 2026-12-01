@@ -105,7 +105,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json && bun scripts/copy-dist-assets.ts",
     "prepublishOnly": "bun run build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "oxlint --deny warnings src",
+    "lint": "oxlint --deny-warnings src",
     "fmt": "oxfmt --write src",
     "fmt:check": "oxfmt --check src",
     "grace:check": "bun scripts/check-grace-markup.ts",
