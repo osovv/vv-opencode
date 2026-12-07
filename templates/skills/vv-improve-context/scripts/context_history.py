@@ -2,6 +2,7 @@
 """List project-local OpenCode V2 episodes without exporting message or tool payloads."""
 import argparse
 from datetime import date, datetime, time, timedelta, timezone
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -20,18 +21,26 @@ def tracked_files(root):
 def sessions(db, root, start, end, excluded):
     # A shared project_id alone also matches sibling worktrees. Only follow
     # children from a root launched in the requested directory, in that project.
+    @lru_cache(maxsize=1024)
+    def canonical_dir(path):
+        if isinstance(path, str) and os.path.isabs(path) and "\0" not in path:
+            return os.path.realpath(path)
+        return None
+
+    db.create_function("canonical_dir", 1, canonical_dir)
     rows = db.execute("""
         WITH RECURSIVE tree(id, parent_id, project_id, directory, updated) AS (
           SELECT id,parent_id,project_id,directory,time_updated FROM session_v2
-          WHERE parent_id IS NULL AND directory=? AND time_created<?
+          WHERE parent_id IS NULL AND time_created<? AND canonical_dir(directory)=?
           UNION
           SELECT s.id,s.parent_id,s.project_id,s.directory,s.time_updated FROM session_v2 s
           JOIN tree t ON s.parent_id=t.id AND
             (s.project_id=t.project_id OR
-             (s.project_id IS NULL AND t.project_id IS NULL AND s.directory=t.directory))
+             (s.project_id IS NULL AND t.project_id IS NULL AND
+              canonical_dir(s.directory)=canonical_dir(t.directory)))
           WHERE s.time_created<?
         ) SELECT * FROM tree ORDER BY id
-    """, (str(root), end, end)).fetchall()
+    """, (end, str(root), end)).fetchall()
     parents = {r["id"]: r["parent_id"] for r in rows}
 
     def eligible(sid):
@@ -48,10 +57,10 @@ def user_signal(text):
     labels = []
     for label, pattern in (
         ("possible-correction", r"\binstead\b|\bi meant\b|\bневерно\b|\bимел[аи]? в виду\b|\bне так\b"),
-        ("review", r"\breview\b|ревью|аудит"),
-        ("repair", r"\bfix\b|\bbug\b|исправ|почин"),
+        ("review", r"\breview(?:s|ed|ing)?\b|ревью|аудит"),
+        ("repair", r"\bfix(?:es|ed|ing)?\b|\bbugs?\b|исправ|почин"),
         ("documentation", r"\bdocs?\b|инструкци|документаци|agents\.md"),
-        ("tests", r"\btest\b|тест"),
+        ("tests", r"\btest(?:s|ed|ing)?\b|тест"),
     ):
         if re.search(pattern, text):
             labels.append(label)
@@ -75,7 +84,9 @@ def safe_tool(part, root, cwd, tracked):
         if isinstance(path, str) and "\0" not in path:
             # Only display names already present in Git, not arbitrary strings
             # from historical inputs or paths to files outside the checkout.
-            rel = os.path.relpath(os.path.normpath(os.path.join(cwd, path)), root)
+            absolute = os.path.normpath(os.path.join(cwd, path))
+            rel = os.path.relpath(os.path.join(os.path.realpath(os.path.dirname(absolute)),
+                                               os.path.basename(absolute)), root)
             if rel in tracked:
                 event["file"] = rel
                 if name == "read":
@@ -96,9 +107,18 @@ def events(db, row, root, tracked, start, end, tables):
     result, seen = [], set()
     missing_identity = 0
 
+    def record(raw):
+        if isinstance(raw, (str, bytes)):
+            value = json.loads(raw)
+            if isinstance(value, dict):
+                return value
+        raise ValueError("unsupported history record: expected a JSON object")
+
     def tool(part, when):
         nonlocal missing_identity
         key = part.get("id") or part.get("callID")
+        if not isinstance(key, str):
+            key = None
         if key and key in seen:
             return
         if key:
@@ -112,7 +132,7 @@ def events(db, row, root, tracked, start, end, tables):
         WHERE session_id=? AND time_created>=? AND time_created<? AND type IN ('user','assistant')
         ORDER BY time_created,seq
     """, (sid, start, end)):
-        data = json.loads(msg["data"])
+        data = record(msg["data"])
         when = msg["time_created"]
         if msg["type"] == "user":
             text = data.get("text", "")
@@ -121,7 +141,10 @@ def events(db, row, root, tracked, start, end, tables):
             result.append((when, {"kind": "user-turn", "hints": user_signal(text),
                                   "mentioned_files": sorted(mentioned)}))
         else:
-            for part in data.get("content") or []:
+            parts = data.get("content") or []
+            if not isinstance(parts, list):
+                raise ValueError("unsupported assistant content: expected a list of parts")
+            for part in parts:
                 if isinstance(part, dict) and part.get("type") == "tool":
                     tool(part, when)
     if "session_part" in tables:
@@ -130,7 +153,7 @@ def events(db, row, root, tracked, start, end, tables):
             WHERE session_id=? AND type='tool' AND time_created>=? AND time_created<?
             ORDER BY time_created,message_id,ordinal
         """, (sid, start, end)):
-            tool(json.loads(part["data"]), part["time_created"])
+            tool(record(part["data"]), part["time_created"])
     result.sort(key=lambda pair: pair[0])
     return [{"seq": i, "at_ms": t, **e} for i, (t, e) in enumerate(result, 1)], missing_identity
 

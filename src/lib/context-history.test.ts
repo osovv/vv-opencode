@@ -1,7 +1,7 @@
 // FILE: src/lib/context-history.test.ts
 // START_MODULE_CONTRACT
 //   PURPOSE: Exercise the shipped context-review reader at its SQLite and stdout boundaries.
-//   SCOPE: Project selection, descendants, pagination, event ordering, payload exclusion and missing sources.
+//   SCOPE: Canonical checkout selection, descendants, pagination, event ordering, hint labels, payload exclusion and unavailable or malformed history.
 //   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, templates/skills/vv-improve-context/scripts/context_history.py]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -11,12 +11,12 @@
 //   READER - Path to the shipped Python CLI exercised in an isolated checkout.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Pin complete scoped evidence without exposing raw payloads.]
+//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Cover symlinked root selection, inflected labels and fail-closed malformed records as well as scoped pagination.]
 // END_CHANGE_SUMMARY
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -62,6 +62,8 @@ test.skipIf(!Bun.which("python3"))(
       writeFileSync(join(dir, "AGENTS.md"), "fixture");
       for (let i = 4; i < 24; i++) writeFileSync(join(dir, `guide-${i}.md`), "fixture");
       execFileSync("git", ["-C", dir, "add", "."]);
+      const alias = join(dir, "alias");
+      symlinkSync(dir, alias, "dir");
       expect(run().status).not.toBe(0);
       expect(existsSync(file)).toBe(false);
       const db = new Database(file);
@@ -69,7 +71,7 @@ test.skipIf(!Bun.which("python3"))(
       CREATE TABLE session_message(id TEXT, session_id TEXT, type TEXT, data TEXT,time_created INTEGER, seq INTEGER);
       CREATE TABLE session_part(message_id TEXT, session_id TEXT, type TEXT,data TEXT,time_created INTEGER, ordinal INTEGER)`);
       for (const [id, parent, project, path] of [
-        ["one", null, "p", dir],
+        ["one", null, "p", alias],
         ["child", "one", "p", dir],
         ["other", null, "p", dir + "-sibling"],
         ["DO_NOT_PRINT", "one", "foreign", dir + "-foreign"],
@@ -86,7 +88,7 @@ test.skipIf(!Bun.which("python3"))(
         ]);
       }
       db.run("INSERT INTO session_message VALUES('u','one','user',?,?,0)", [
-        JSON.stringify({ text: "I meant review instead: DO_NOT_PRINT" }),
+        JSON.stringify({ text: "I meant reviewed and fixed tests instead: DO_NOT_PRINT" }),
         now,
       ]);
       for (let i = 0; i < 24; i++) {
@@ -97,7 +99,7 @@ test.skipIf(!Bun.which("python3"))(
           state: {
             status: i === 4 ? "error" : "completed",
             input: {
-              path: join(dir, i < 4 ? "AGENTS.md" : `guide-${i}.md`),
+              path: join(alias, i < 4 ? "AGENTS.md" : `guide-${i}.md`),
               content: "DO_NOT_PRINT",
             },
             content: "DO_NOT_PRINT",
@@ -129,7 +131,7 @@ test.skipIf(!Bun.which("python3"))(
       expect(first.total).toBe(25);
       expect(last.next_offset).toBeNull();
       expect(events.map((e) => e.seq)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
-      expect(events[0].hints).toContain("possible-correction");
+      expect(events[0].hints).toEqual(["possible-correction", "review", "repair", "tests"]);
       expect(events.slice(2, 5).map((e) => [e.tool, e.file])).toEqual([
         ["read", "AGENTS.md"],
         ["edit", "AGENTS.md"],
@@ -138,6 +140,21 @@ test.skipIf(!Bun.which("python3"))(
       expect(events[5].status).toBe("error");
       expect(new Set(events.slice(1).map((e) => e.file)).size).toBe(21);
       expect(page("--since", "2026-12-07", "--until", "2026-12-08").total).toBe(0);
+      const malformed = new Database(file);
+      malformed.run("INSERT INTO session_message VALUES('bad','child','user','null',?,0)", [now]);
+      malformed.run("INSERT INTO session_part VALUES('bad','unassigned','tool',?,?,0)", [
+        JSON.stringify(["DO_NOT_PRINT"]),
+        now,
+      ]);
+      malformed.close();
+      for (const id of ["child", "unassigned"]) {
+        const result = run("--session", id);
+        expect(result.status).toBe(1);
+        expect(result.stdout).toBe("");
+        expect(result.stderr.trim()).toBe(
+          "History unavailable: unsupported history record: expected a JSON object",
+        );
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
