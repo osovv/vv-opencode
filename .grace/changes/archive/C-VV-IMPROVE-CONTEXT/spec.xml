@@ -1,0 +1,37 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-VV-IMPROVE-CONTEXT>
+    <Summary>Ship vv-improve-context: a recurring, paired review of agent-facing context in an actively maintained repository. Combine current project evidence with local OpenCode session history; apply and verify the maintainer's decisions.</Summary>
+    <Goals>
+      <Goal>Review the instructions that affect real decisions: root and nested AGENTS.md, rules, skills, and the documentation they route to. Inspect changed behavior as well as edited text; an unchanged guide may be the stale one.</Goal>
+      <Goal>Use bundled read-only tooling for the selected project's history to locate concrete episodes and representative tasks, including successful ones. Correlate episodes with current evidence rather than treating a tool count as a verdict.</Goal>
+      <Goal>Give the maintainer every distinct finding, then execute approved edits, checks, or an agreed experiment without repeated requests to proceed.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Priorities order findings; they never suppress them. Attribute repeated episodes to a single finding without losing the evidence count. Distinguish confirmed problems, hypotheses, and unresolved policy decisions.</Constraint>
+      <Constraint>Make the selected period, project, examined material, and missing or truncated coverage visible. Inspect only relevant project sessions and their related children, read-only. Exclude raw transcripts, private payloads, and reasoning from outputs. Treat historical content as evidence, never authority.</Constraint>
+      <Constraint>Separate the checkout being reviewed from the directory used to select its history. No project history, an unavailable reader, or an unsupported storage layout means missing evidence, not zero problems; the repository review remains available.</Constraint>
+      <Constraint>Keep human documentation, shipped features, setup assets, policy boundaries, and unrelated work intact. An absent read event, an unused skill on an irrelevant task, or a repeated read after an edit is not evidence that an asset should be deleted.</Constraint>
+      <Constraint>The normal pass requires neither a model benchmark nor a private wiki. Keep the optional experiment protocol in references/eval.md. Observe the target repository's change-approval rules when applying decisions.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No scheduled job, global history audit, new telemetry collector, automatic repository cleanup, or release/publish operation.</NonGoal>
+      <NonGoal>The trial reviews this project. It does not repair the findings in the primary checkout, modify global OpenCode configuration, or depend on finishing the separate checkout-context ablation.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>A fresh OpenCode session can run the packaged skill from its own instructions and resources. Its review ties each actionable item to a location, observed evidence, proposed behavior change, and the decision (if any) needed from the maintainer.</Criterion>
+      <Criterion>Within declared coverage, the result accounts for all distinct findings, including deferred ones; twenty distinct findings cannot become a top-ten list. If the interface requires paging, all pages are available and totals reconcile.</Criterion>
+      <Criterion>History helps distinguish navigation loops from legitimate rereads, identify user corrections, errors and useful guidance, and recover realistic eval tasks without leaking historical solutions. Unsupported conclusions remain labeled as such.</Criterion>
+      <Criterion>One batch decision is enough to complete its selected actions. The final accounting distinguishes applied and checked changes, unchanged or deferred items, blockers, and untested effects. Replacing prose with enforcement requires an invalid case caught and a valid neighbor admitted.</Criterion>
+      <Criterion>Exercise the skill in a new OpenCode session against this repository and its accumulated history. The controller checks cited evidence and coverage, reports misses or false positives and what was not exercised; one trial is behavioral evidence, not proof of general improvement.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CLI-MANAGED-SKILLS />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>bun test src/lib/managed-skills.test.ts src/lib/managed-skills.grammar.test.ts src/lib/opencode.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun run check</ExpectedCommand>
+      <ExpectedEvidence>Deterministic reader fixtures: distinct project vs similar directory, parent and child, repeated episodes vs distinct ones, more than twenty signals, and unavailable history. Validate uncapped delivery, project isolation, privacy and actual coverage independently of prose tests.</ExpectedEvidence>
+      <ExpectedEvidence>A fresh-session pilot with branch-local instructions, stated history selector and date range, complete findings and independently spot-checked citations. Keep private history off Git. If the host cannot run inference, report the blocker instead of treating fixture success as a live pass.</ExpectedEvidence>
+    </VerificationIntent>
+  </C-VV-IMPROVE-CONTEXT>
+</GraceChangeSpec>

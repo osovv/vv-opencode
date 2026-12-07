@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.4.2
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify OpenCode runtime/TUI config mutation and canonical vvoc config path/helpers.
+//   PURPOSE: Verify OpenCode runtime/TUI config mutation, installed skill documents, readers and references, and canonical vvoc config path/helpers.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/plan scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-006 - Managed-skill install/sync result counts now include script discovery, the install path-shape assertion accepts scripts/ paths, the suite spot-checks the vvoc-project-session-history script creation, and inspectInstallation warns on drifted managed skill scripts.]
+//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Verify project installation includes both review guides, the local reader and the optional eval guide.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -872,6 +872,17 @@ describe("managed skill files", () => {
       const results = await installManagedSkillFiles(paths, { force: true });
       expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(results.every((r) => r.action === "created")).toBe(true);
+      for (const asset of [
+        "SKILL.md",
+        "scripts/context_history.py",
+        "references/agents-md.md",
+        "references/repository-docs.md",
+        "references/eval.md",
+      ]) {
+        expect(await exists(join(paths.managedSkillsDirPath, "vv-improve-context", asset))).toBe(
+          true,
+        );
+      }
       expect(results.some((r) => r.path.endsWith(join("vv-verification", "SKILL.md")))).toBe(true);
       expect(
         results.some((r) => r.path.endsWith(join("vv-verification", "references", "strategy.md"))),

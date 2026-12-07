@@ -1,0 +1,14 @@
+<GraceChangeDesignContext graceVersion="4.0">
+  <Change>C-VV-IMPROVE-CONTEXT</Change>
+  <NormativeStatus>non-normative</NormativeStatus>
+  <Rationale>Starting from a recent Git diff alone misses obsolete text in untouched files. Starting from a session scorecard alone confuses symptoms with causes. Join the two around a particular decision, such as selecting the command for testing a migration.</Rationale>
+  <Alternatives>
+    <Alternative>Reuse the read-only storage knowledge of vvoc-project-session-history and vv-reflect, not their output limits. A recap selects messages and a top-errors digest ranks signals; neither defines the universe of findings.</Alternative>
+    <Alternative>Unlike a general retrospective, keep only findings about the project's context. Unlike a text editor, consider a better pointer, check, or error message before adding prose.</Alternative>
+  </Alternatives>
+  <Scenarios>
+    <Scenario>Proposed skill loop: establish project, interval and coverage; inventory how scoped text reaches its audience; cross-check repository claims and history episodes in both directions; deliver the full evidence-backed ledger; apply the maintainer's batch decisions; verify the new behavior and reconcile every item.</Scenario>
+    <Scenario>Pilot prompt for a fresh OpenCode session: Use the branch-local vv-improve-context skill for a weekly review of this checkout. Select history from the specified original project directory for the last seven days. Conduct the review through the point where you need maintainer decisions, without editing the project. Return your findings and coverage. The caller supplies the actual skill and project paths at launch. Do not supply expected findings, the design conversation, or a solved example.</Scenario>
+    <Scenario>Pilot assessment: check whether the intended skill was read, whether the selected history actually contains matching sessions, and whether the ledger accounts for all evidence it claims to have inspected. Trace findings back to repository locations and recorded events. Test the paired apply step with an explicitly chosen reversible change in the trial worktree, not the primary checkout. Record gaps separately from quality judgments.</Scenario>
+  </Scenarios>
+</GraceChangeDesignContext>
