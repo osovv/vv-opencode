@@ -1,7 +1,7 @@
 // FILE: src/lib/managed-skills.test.ts
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify managed workflow skill discovery metadata, loaded behavior contracts with correctness obligations, and scoped project/global lookup.
+//   PURPOSE: Verify managed workflow skill discovery metadata, paired context-review resources, loaded behavior contracts with correctness obligations, and scoped project/global lookup.
 //   SCOPE: vv-execute metadata isolation and explicit mode choice with evidence sufficiency, bounded recovery operations distinct from acceptance and rework, native plan registration boundaries, scoped re-review guidance, exact returned work-item identity in the execute/review dispatch steps, vv-spec ambiguity resolution and preserved properties, vv-plan preserved-property criteria, vv-review findings-only honest reporting, managed skill lookup precedence, vvoc-usage-analytics template/reference coverage, vvoc-project-session-history template and script coverage, vv-ui-design-principles template and reference catalog coverage, the vv-write-for-humans / vv-write-for-agents writing-skill contracts with consumer-safe language, banned-token, and volume gates, and vv-verification registration, decision workflow, six-reference anchors, and vv-spec/vv-plan verification-intent delivery.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-skills.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added vvoc-project-session-history registration, six-block grammar markers, script listing/loading assertions, and empty-script-list coverage for reference-only skills.]
+//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Pin the discoverable context-review resource set.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -309,6 +309,14 @@ describe("managed workflow skill prompts", () => {
       await rm(projectDir, { recursive: true, force: true });
     }
   });
+});
+
+test("paired context review ships both the local reader and the optional eval protocol", async () => {
+  const { MANAGED_SKILL_NAMES, listManagedSkillScriptNames, listManagedSkillReferenceNames } =
+    await import("./managed-skills.js");
+  expect(MANAGED_SKILL_NAMES).toContain("vv-improve-context");
+  expect(await listManagedSkillScriptNames("vv-improve-context")).toEqual(["context_history.py"]);
+  expect(await listManagedSkillReferenceNames("vv-improve-context")).toEqual(["eval.md"]);
 });
 
 describe("vvoc-usage-analytics managed skill", () => {
