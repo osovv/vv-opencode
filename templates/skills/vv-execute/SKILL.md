@@ -99,11 +99,11 @@ Every material finding from plan.xml must be enumerated explicitly in the packet
 <step name="classic-dispatch">
 Open an implementation work item with work_item_open for this task: `{ items: [{ key, title, mode: "implementation", requiredReviewers: ["spec", "code"] }] }`.
 
-A standalone item takes only `key`, `title`, `mode`, and `requiredReviewers`. The fields `goal`, `acceptanceCriteria`, `verification`, `writeScope`, `dependsOn`, and `blockedBy` belong to `execution.tasks[]` and are rejected on a standalone open. Put those details in the assignment packet, not in work_item_open.
+Put the goal, acceptance criteria, verification and write scope in the worker's assignment.
 
 The work_item_open response includes a ready-to-copy `header` for each item. Dispatch vv-implementer with a packet whose FIRST meaningful line is exactly that header, in the form `VVOC_WORK_ITEM_ID: wi-<n>`: colon after the id, nothing else on that line (no `=`, no trailing prose), followed by the constructed packet.
 
-The launch gate allows exactly one tracked agent per workflow state — the artifact state table below is authoritative. If a launch is rejected, read the rejection instead of retrying the same transition. `LAUNCH_REJECTED_INVALID_TRANSITION` names the only allowed agent for the current state. `REVIEW_ROUND_NOT_ACTIVE` means the item has no active review round yet. `REVIEWER_ALREADY_IN_FLIGHT` means that reviewer is already running; wait for its report instead of launching it again.
+If the launch is rejected, inspect the tool's diagnostic and current work item; do not retry an unchanged transition.
 
 The implementer writes code, runs tests, and returns a status. This controller verifies acceptance criteria and commits after verification passes.
 </step>
@@ -247,17 +247,6 @@ Supported modes:
 | inline | current session | acceptance verification only | per task, or per wave when declared |
 | classic | vv-implementer per task | spec and code reviewer per task | per task |
 | delegated | vv-implementer in bounded packets | only declared checkpoints | per task |
-
-Launch-gate state map:
-
-| State | Allowed tracked agent |
-|---|---|
-| `open` (implementation) | `vv-implementer` |
-| `awaiting_implementer` | `vv-implementer` |
-| `awaiting_reviews` (active round) | the pending `vv-spec-reviewer` and `vv-code-reviewer` roles |
-| `awaiting_acceptance` | none; the controller calls `work_item_decide` |
-| `needs_context` / `blocked` | none until an explicit recovery decision |
-| `ready_to_close` / `closed` | none |
 
 Grep helpers:
 

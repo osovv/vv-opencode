@@ -15,6 +15,7 @@
 //
 // START_CHANGE_SUMMARY
 //   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Pin both audience-specific review guides alongside the optional eval protocol.]
+//   PREVIOUS: [Check returned work-item identity here; input validation and transition tests own standalone field and launch rejection behavior.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -272,8 +273,6 @@ describe("managed workflow skill prompts", () => {
       expect(body).toContain("VVOC_WORK_ITEM_ID");
     }
     expect(executeBody).toContain("VVOC_WORK_ITEM_ID: wi-<n>");
-    expect(executeBody).toContain("standalone item takes only");
-    expect(executeBody).toContain("LAUNCH_REJECTED_INVALID_TRANSITION");
     expect(reviewBody).toContain("VVOC_WORK_ITEM_ID: wi-<n>");
     expect(reviewBody).toContain("REVIEW_ROUND_NOT_ACTIVE");
     expect(reviewBody).toContain("carry no route");
