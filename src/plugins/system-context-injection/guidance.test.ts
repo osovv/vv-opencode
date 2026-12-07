@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prevent canonical prompt edits from silently dropping shared-primary instructions.
-//   SCOPE: Missing/duplicate sections, missing authority bullets and missing delivery guidance reject projection; prose reflow is preserved and CRLF templates retain the same instructions.
+//   SCOPE: Missing, duplicated, empty or nested shared fragments reject projection; harmless rewording is delivered to the same audiences without including controller-only neighbors.
 //   DEPENDS: [bun:test, src/lib/managed-agents.ts, ./guidance.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Cover instruction-loss counterexamples in the single-source primary projection.]
+//   LAST_CHANGE: [Exercise fragment identity and audience isolation, not English prefixes.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -29,16 +29,35 @@ test("rejects missing or duplicated repository-memory instructions", async () =>
   }
 });
 
-test("rejects loss of shared authority and delivery instead of silently omitting them", async () => {
+test("projects paraphrased rules by identity, not English wording", async () => {
   const template = await loadManagedAgentPromptTemplate("vv-controller");
-  expect(() =>
-    createPrimarySystemContexts(
-      template.replace("- Honor explicitly delegated autonomy", "- Removed autonomy"),
-    ),
-  ).toThrow("requires authority paragraph");
-  expect(() =>
-    createPrimarySystemContexts(template.replace("Keep scratch reasoning", "Removed delivery")),
-  ).toThrow("requires one delivery instruction");
+  const changed = template
+    .replace("Keep requirement source,", "Distinguish requirement source,")
+    .replace("Keep scratch reasoning", "Keep intermediate reasoning");
+  const { universal, controller } = createPrimarySystemContexts(changed);
+  for (const audience of [universal, controller]) {
+    expect(audience.join("\n")).toContain("Distinguish requirement source,");
+    expect(audience.join("\n")).toContain("Keep intermediate reasoning");
+  }
+  expect(universal.join("\n")).not.toContain("Own the correctness of delegated work");
+});
+
+test("rejects missing, duplicate, empty, unclosed or nested fragments", async () => {
+  const template = await loadManagedAgentPromptTemplate("vv-controller");
+  for (const id of ["source", "reviews", "autonomy", "reporting", "delivery"]) {
+    const tag = `<shared:${id}>`;
+    const close = `</shared:${id}>`;
+    const fragment = template.slice(template.indexOf(tag), template.indexOf(close) + close.length);
+    for (const replacement of [
+      "",
+      `${fragment}\n${fragment}`,
+      `${tag}\n \n${close}`,
+      tag,
+      `${tag}\n${fragment}\n${close}`,
+    ]) {
+      expect(() => createPrimarySystemContexts(template.replace(fragment, replacement))).toThrow();
+    }
+  }
 });
 
 test("shared sections use the canonical wording rather than a separately maintained copy", async () => {

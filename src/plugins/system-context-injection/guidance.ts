@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Project controller and shared-primary instruction sets from the canonical bundled controller template.
-//   SCOPE: LF/CRLF-tolerant extraction of the approved controller sections plus the stable work-policy-default fragment; shared project/memory/evidence/working-cycle sections; source/review/autonomy/reporting bullets and delivery sentence without controller role, dispatch or recovery instructions. Missing, duplicate or incomplete canonical fragments fail explicitly.
+//   SCOPE: LF/CRLF-tolerant extraction of controller sections, shared sections, and explicitly delimited authority/delivery fragments; no English text matching or controller-only dispatch/recovery rules in the shared projection.
 //   DEPENDS: [templates/agents/vv-controller.md]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-CLI-MANAGED-AGENTS, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: RUNTIME
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-003 - Added the stable work-policy-default fragment, projected separately so families without a recorded profile receive it and legacy families keep their tail policy instead.]
+//   LAST_CHANGE: [Select shared rules by stable identity so a wording change cannot drop them or prevent startup.]
 // END_CHANGE_SUMMARY
 
 export interface PrimarySystemContexts {
@@ -44,21 +44,32 @@ export function createPrimarySystemContexts(template: string): PrimarySystemCont
   const delegation = section("delegation_and_workflow");
   const communication = section("communication");
   const workPolicyDefault = section("work_policy_default");
-  const paragraphs = delegation.split("\n").slice(1, -1).join("\n").split("\n\n");
-  const sharedAuthority = [
-    "Keep requirement source,",
-    "Record and mechanically enforce",
-    "Honor explicitly delegated autonomy",
-    "Report completion as controller-accepted",
-  ].map((prefix) => {
-    const matches = paragraphs.filter((paragraph) => paragraph.startsWith(`- ${prefix}`));
-    if (matches.length !== 1)
-      throw new Error(`controller guidance requires authority paragraph: ${prefix}`);
-    return matches[0]!;
-  });
-  const delivery = communication.match(/Keep scratch reasoning[\s\S]*?stray markers\./g);
-  if (delivery?.length !== 1)
-    throw new Error("controller guidance requires one delivery instruction");
+  const fragment = (parent: string, id: string): string => {
+    const lines = parent.split("\n");
+    const open = `<shared:${id}>`;
+    const close = `</shared:${id}>`;
+    const start = lines.indexOf(open);
+    const end = lines.indexOf(close);
+    const content = lines
+      .slice(start + 1, end)
+      .join("\n")
+      .trim();
+    if (
+      start < 0 ||
+      end <= start ||
+      lines.lastIndexOf(open) !== start ||
+      lines.lastIndexOf(close) !== end ||
+      !content ||
+      /^<\/?shared:/m.test(content)
+    ) {
+      throw new Error(`controller guidance requires one complete shared fragment: ${id}`);
+    }
+    return content;
+  };
+  const sharedAuthority = ["source", "reviews", "autonomy", "reporting"].map((id) =>
+    fragment(delegation, id),
+  );
+  const delivery = fragment(communication, "delivery");
 
   return {
     controller: [
@@ -81,7 +92,7 @@ export function createPrimarySystemContexts(template: string): PrimarySystemCont
         ...sharedAuthority,
         "</execution_source_and_authority>",
       ].join("\n\n"),
-      ["<delivery_discipline>", delivery[0], "</delivery_discipline>"].join("\n"),
+      ["<delivery_discipline>", delivery, "</delivery_discipline>"].join("\n"),
     ],
   };
 }
