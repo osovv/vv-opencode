@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-VV-IMPROVE-CONTEXT>
     <Summary>Ship vv-improve-context: a recurring, paired review of agent-facing context in an actively maintained repository. Combine current project evidence with local OpenCode session history; apply and verify the maintainer's decisions.</Summary>
     <Goals>

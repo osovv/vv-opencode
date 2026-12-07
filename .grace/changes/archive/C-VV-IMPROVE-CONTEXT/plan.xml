@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-VV-IMPROVE-CONTEXT>
     <IntentSummary>Implement the agreed skill, project-scoped history reader and optional eval guide; try them in a fresh OpenCode session on this project's real history and check the findings before handing back the branch.</IntentSummary>
     <BaselineAssertions>
