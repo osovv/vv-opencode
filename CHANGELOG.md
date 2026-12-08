@@ -1,3 +1,12 @@
+## 2.12.0 (2026-12-08)
+
+### Summary
+
+Version 2.12.0 removes the WorkflowPlugin and its five work-item and checkpoint tools as a breaking change, so reviews and delegated implementation now run as plain native subagent calls with no protocol header, registration, or close step; this matters because a native reviewer can finish and deliver findings immediately, instead of the controller spending turns closing or relaunching work that had already completed. The root WorkflowPlugin export and the ./plugins/workflow subpath are gone with no compatibility shim or hidden replacement, and the model-visible tool catalog now carries only hashline_edit, str_replace_editor, web_search, and web_fetch. Fresh install, init, and sync no longer emit the managed workflow plugin toggle, while an existing vvoc.json key remains a valid, inert entry that survives sync untouched, and any saved workflow-state.json files are treated as inert history that is never read, migrated, resumed, or deleted. Plans that explicitly require the retired tracked classic or delegated execution modes now stop at the plan boundary with guidance to finish on a prior release or obtain an approved amendment, while ordinary and inline plans continue to run unchanged.
+
+* docs: drop the pre-release Unreleased changelog section ([445418d](https://github.com/osovv/vv-opencode/commit/445418d))
+* feat!: remove the WorkflowPlugin and its five tools ([cc3f90a](https://github.com/osovv/vv-opencode/commit/cc3f90a))
+
 ## 2.11.0 (2026-12-07)
 
 ### Summary
