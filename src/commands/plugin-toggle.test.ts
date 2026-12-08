@@ -14,7 +14,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN T-002 - Dropped the retired workflow toggle from the inventory expectations and pinned the surviving thirteen managed plugin names.]
+//   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
 // END_CHANGE_SUMMARY
 
 import { describe, test, expect } from "bun:test";
@@ -29,7 +30,7 @@ const WEB_TOOLS_PLUGIN_NAME = "web-tools";
 describe("plugin toggle", () => {
   test("PLUGIN_TOGGLE_NAMES contains expected names", async () => {
     const { PLUGIN_TOGGLE_NAMES } = await import("../lib/plugin-toggle-config.js");
-    const names = Array.from(PLUGIN_TOGGLE_NAMES);
+    const names: string[] = Array.from(PLUGIN_TOGGLE_NAMES);
     expect(names.includes("guardian")).toBe(true);
     expect(names.includes("secrets-redaction")).toBe(true);
     expect(names.includes("hashline-edit")).toBe(true);
@@ -38,7 +39,9 @@ describe("plugin toggle", () => {
     expect(names.includes("spec-guard")).toBe(true);
     expect(names.includes("systemone")).toBe(true);
     expect(names.includes("telegram")).toBe(true);
-    expect(names.length).toBe(14);
+    // The workflow plugin was removed; its toggle must not be a managed choice.
+    expect(names.find((name) => name === "workflow")).toBeUndefined();
+    expect(names.length).toBe(13);
   });
 
   test("vvoc.json toggle write round-trips", async () => {

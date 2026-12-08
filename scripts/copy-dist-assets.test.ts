@@ -33,7 +33,7 @@ const repoRoot = process.cwd();
 
 describe("asset rule", () => {
   test("classifies non-TS files as assets and TS files as code", () => {
-    expect(isSourceAssetPath("src/plugins/workflow/system-instruction.md")).toBe(true);
+    expect(isSourceAssetPath("src/hosts.json")).toBe(true);
     expect(isSourceAssetPath("src/lib/fixtures/catalog.json")).toBe(true);
     expect(isSourceAssetPath("src/index.ts")).toBe(false);
     expect(isSourceAssetPath("src/tui.tsx")).toBe(false);
@@ -41,10 +41,7 @@ describe("asset rule", () => {
   });
 
   test("the real src tree mirrors exactly its non-TS assets", () => {
-    expect(listSourceAssetPaths(repoRoot)).toEqual([
-      "src/hosts.json",
-      "src/plugins/workflow/system-instruction.md",
-    ]);
+    expect(listSourceAssetPaths(repoRoot)).toEqual(["src/hosts.json"]);
   });
 });
 
@@ -59,10 +56,10 @@ describe("asset copying", () => {
 
   beforeAll(() => {
     fixtureRoot = mkdtempSync(join(tmpdir(), "vvoc-copy-assets-"));
-    mkdirSync(join(fixtureRoot, "src/plugins/workflow"), { recursive: true });
+    mkdirSync(join(fixtureRoot, "src/plugins/hashline-edit"), { recursive: true });
     mkdirSync(join(fixtureRoot, "src/lib"));
-    writeFileSync(join(fixtureRoot, "src/plugins/workflow/template.md"), "template");
-    writeFileSync(join(fixtureRoot, "src/plugins/workflow/index.ts"), "export {};");
+    writeFileSync(join(fixtureRoot, "src/plugins/hashline-edit/template.md"), "template");
+    writeFileSync(join(fixtureRoot, "src/plugins/hashline-edit/index.ts"), "export {};");
     writeFileSync(join(fixtureRoot, "src/lib/data.json"), "{}\n");
   });
 
@@ -72,8 +69,8 @@ describe("asset copying", () => {
 
   test("mirrors nested non-TS assets and skips TS code", () => {
     const targets = copySourceAssets(fixtureRoot);
-    expect(targets).toEqual(["dist/lib/data.json", "dist/plugins/workflow/template.md"]);
-    expect(readFileSync(join(fixtureRoot, "dist/plugins/workflow/template.md"), "utf8")).toBe(
+    expect(targets).toEqual(["dist/lib/data.json", "dist/plugins/hashline-edit/template.md"]);
+    expect(readFileSync(join(fixtureRoot, "dist/plugins/hashline-edit/template.md"), "utf8")).toBe(
       "template",
     );
     expect(listDirectoryFilePaths(fixtureRoot, "dist")).toHaveLength(2);
@@ -84,16 +81,16 @@ describe("asset copying", () => {
     const distEntries = listDirectoryFilePaths(fixtureRoot, "dist");
     expect(verifyAssetMirror(sourceAssets, distEntries)).toEqual([]);
 
-    rmSync(join(fixtureRoot, "dist/plugins/workflow/template.md"));
+    rmSync(join(fixtureRoot, "dist/plugins/hashline-edit/template.md"));
     const issues = verifyAssetMirror(sourceAssets, listDirectoryFilePaths(fixtureRoot, "dist"));
     expect(issues).toEqual([
-      "src asset src/plugins/workflow/template.md is not mirrored to dist at dist/plugins/workflow/template.md",
+      "src asset src/plugins/hashline-edit/template.md is not mirrored to dist at dist/plugins/hashline-edit/template.md",
     ]);
   });
 
   test("copying again is idempotent", () => {
     const targets = copySourceAssets(fixtureRoot);
-    expect(targets).toEqual(["dist/lib/data.json", "dist/plugins/workflow/template.md"]);
+    expect(targets).toEqual(["dist/lib/data.json", "dist/plugins/hashline-edit/template.md"]);
     expect(verifyAssetMirror(listSourceAssetPaths(fixtureRoot), listDirectoryFilePaths(fixtureRoot, "dist"))).toEqual([]);
   });
 });

@@ -1,12 +1,12 @@
 ---
 name: vv-execute
-description: Use when the user explicitly selects the native plan-package execution workflow — validate an approved plan.xml, choose an execution mode with the user, and execute tasks with verification and commits
+description: Use when the user explicitly selects the native plan-package execution workflow — validate an approved plan.xml, execute tasks directly or with requested native delegation, with verification and commits
 ---
 
 <scope>
-Execute an approved plan.xml from .vvoc/specs/&lt;id&gt;/plan.xml: first validate the plan, resolve the execution mode, and execute tasks with verification and commits.
+Execute an approved plan.xml from .vvoc/specs/&lt;id&gt;/plan.xml: first validate the plan, then execute its tasks in dependency order with verification and commits.
 
-Do not mutate files until the execution mode is explicit. In classic mode, delegate implementation to vv-implementer and collect all required reviewers per task. In inline mode, write code yourself in the current session without subagent dispatch. In delegated mode, keep architecture, acceptance decisions, and verification in this session and delegate implementation edits, including reviewer-requested fixes, to workers.
+Work directly in this session by default. When the user explicitly requests delegation, dispatch native subagents — vv-implementer for bounded implementation packets, reviewer agents for independent review — and collect their ordinary reports. There is no vvoc work-item tracking: assignments and findings travel through plain subagent calls, and no registration, header, or close step exists.
 </scope>
 
 <workflow>
@@ -30,8 +30,18 @@ Checks:
 If any check fails, stop and report the issue with line numbers. Do not proceed with a broken plan.
 </step>
 
+<step name="check-retired-tracking">
+Before any write or dispatch, check the plan for retired tracked-execution requirements: run the vvoc spec-package linter (`vvoc lint` on the spec package, or lint the plan directly). A plan that declares an &lt;execution&gt;&lt;mode&gt; of classic or delegated, or a &lt;review_checkpoints&gt; section, is a legacy tracked plan: the vvoc work-item tracker was removed, so this skill must not interpret it as an ordinary plan.
+
+When the linter reports execution.retired, stop before any write or dispatch and tell the user both paths:
+- finish the plan on a prior vv-opencode release (2.11.0 or earlier), or
+- obtain an approved amendment that drops the tracked mode and replaces checkpoints with ordinary per-task verification entries — never rewrite or downgrade the approved plan yourself.
+
+Do not silently run a tracked plan inline. Prose that merely mentions checkpoints without a declared &lt;review_checkpoints&gt; section is historical text and does not block execution.
+</step>
+
 <step name="assess-complexity">
-Assess the plan after validation and before implementation. Task count is only a weak signal: 10-15 small, localized, clear tasks can still be better suited for inline execution, while a 2-3 task plan can require classic execution if it is risky or cross-cutting.
+Assess the plan after validation and before implementation. Task count is only a weak signal: 10-15 small, localized, clear tasks can still suit direct execution, while a 2-3 task plan can benefit from requested delegation if it is risky or cross-cutting.
 
 Consider:
 - total task count and whether tasks are small/mechanical or broad/ambiguous
@@ -41,47 +51,64 @@ Consider:
 - clarity and verifiability of acceptance criteria
 - whether the plan requires architectural decisions, broad refactors, or integration-heavy coordination
 
-Recommend inline when tasks are clear, localized, mechanically verifiable, and low-risk even if there are many small tasks. Recommend classic when tasks are ambiguous, high-risk, cross module boundaries, affect public/setup/config/security/persistence behavior, or require heavier review isolation. Recommend delegated when the plan has many mechanical tasks with clear contracts, the controller wants explicit per-task acceptance without a per-task reviewer barrier, and the plan declares meaningful review checkpoints. Delegation is not a token-saving trick: the controller still reads the material changed code and evidence before accepting.
+Recommend direct execution when tasks are clear, localized, mechanically verifiable, and low-risk even if there are many small tasks. Recommend requested native delegation when tasks are ambiguous, high-risk, cross module boundaries, affect public/setup/config/security/persistence behavior, or the user wants isolated implementation and independent review. Delegation is not a token-saving trick: you still read the material changed code and evidence before accepting the result.
 </step>
 
-<step name="select-execution-mode">
-Execution mode resolution — make the user explicitly choose an execution mode unless they already specified one.
+<step name="confirm-delivery">
+Delivery resolution — direct execution is the default. If the user explicitly requested native delegation (or already stated it for this run), reuse that choice; do not ask again. Otherwise confirm: present a compact assessment and recommendation in the user's language and ask whether to execute directly or delegate implementation to native subagents. Do not auto-pick delegation.
 
-If the user did not specify a mode, stop and ask them to choose. Do not auto-pick. Present a compact assessment and recommendation in the user's language, then offer exactly three choices:
-
-```
-Plan complexity assessment:
-- N tasks
-- M target files
-- dependency/coupling summary
-- risk signals found or not found
-- acceptance criteria clarity
-
-Recommended mode: inline|classic|delegated
-
-Choose execution mode:
-1. inline — execute in this session
-2. classic — delegate each task to vv-implementer with required reviewers per task
-3. delegated — delegate implementation, accept each attempt yourself, review at declared checkpoints
-```
-
-Wait for the user's answer before editing files, opening work items, dispatching vv-implementer, registering plans, or running implementation commands.
+Wait for the user's answer before editing files, dispatching vv-implementer, or running implementation commands.
 </step>
 
 <step name="create-todo">
 Create a TodoWrite with all task IDs in dependency order for progress tracking.
 </step>
 
-## Classic workflow
+## Direct execution (default)
 
-Use this workflow only when execution mode is classic. Each task runs as an independent unit with its own work item and implementer dispatch. The implementer receives the task's contract + criteria + files plus the material dependencies, affected consumers, and diagnostic scenarios the controller already knows — not the full plan. This keeps context lean while the packet stays complete enough to verify real impact.
+Use this workflow when the user chose direct execution. Write code yourself in the current session; the plan contract still governs dependency order, TodoWrite tracking, acceptance verification, and commit discipline.
 
-<step name="classic-extract">
-Use the extract-task helper to pull the full task content. Collect the task id and title, file path, code snippet from CDATA, acceptance criteria, and dependencies.
+<step name="direct-extract">
+Use the extract-task helper to pull the full task content: task id and title, file path, code snippet from CDATA, acceptance criteria, and dependencies.
 </step>
 
-<step name="classic-construct-packet">
-Build the vv-implementer assignment. The packet must contain:
+<step name="direct-prepare-context">
+Read the target file and any directly relevant local contracts, tests, or surrounding implementation before editing. Keep context bounded to the current task or wave. If the task depends on previous tasks, verify those dependencies are completed before editing.
+</step>
+
+<step name="direct-implement">
+Apply the smallest correct change that satisfies the task contract and acceptance criteria. Follow repository instructions, semantic markup rules, and existing patterns. If scope expands beyond the assessed complexity, stop and reroute instead of continuing speculatively.
+</step>
+
+<step name="direct-verify">
+Run the acceptance criteria for the task or wave. For each criterion:
+- Can you point to a test, command, or deterministic check that proves it?
+- Does the check pass?
+- Does the check actually exercise the changed behavior at the level the risk arises, or is it a green general check that cannot reach the changed path?
+- Did the implementation miss any edge cases?
+
+If criteria fail with a clear local cause, fix and rerun verification. If criteria fail and the root cause, expected behavior, or safe fix path is unclear, stop and ask the user whether to switch the remaining execution to requested native delegation.
+</step>
+
+<step name="direct-close">
+After the task's acceptance criteria pass and its task or wave commit is complete or intentionally skipped with a warning, mark the task complete in TodoWrite. If all tasks are done, proceed to completion. Otherwise move to the next task in dependency order.
+</step>
+
+<step name="direct-reroute">
+Direct execution is allowed only while the work remains clear, bounded, and low-risk. Stop and ask the user whether to switch to requested native delegation when:
+- the implementation crosses unexpected module or architecture boundaries
+- public API, CLI behavior, package exports, setup flow, config locations, persistence, security, migrations, or user data handling become materially affected and were not already part of the assessment
+- acceptance criteria are ambiguous or incomplete
+- verification fails without a clear local cause
+- repeated direct attempts do not converge
+</step>
+
+## Requested native delegation
+
+Use this workflow only when the user explicitly requested delegation. Implementation ownership belongs to workers; architecture, important code reading, acceptance decisions, and final synthesis stay in this session.
+
+<step name="delegated-dispatch-task">
+For the next dependency-ready task, dispatch one bounded vv-implementer subagent with a complete packet:
 
 ```
 &lt;assignment&gt;
@@ -90,163 +117,59 @@ Build the vv-implementer assignment. The packet must contain:
   &lt;acceptance&gt;...task's criteria...&lt;/acceptance&gt;
   &lt;dependencies&gt;...material dependencies, affected consumers, and a diagnostic scenario exercising the property at risk...&lt;/dependencies&gt;
   &lt;verification&gt;Run the tests, verify all criteria pass&lt;/verification&gt;
+  &lt;write_scope&gt;...task's declared files, when the plan declares them...&lt;/write_scope&gt;
 &lt;/assignment&gt;
 ```
 
-Every material finding from plan.xml must be enumerated explicitly in the packet body — the implementer has zero session context.
+Every material finding from plan.xml must be enumerated explicitly in the packet body — the implementer has zero session context. The worker completes its own local edit, test, and fix cycle before reporting; do not interrupt it mid-cycle. One active implementation worker is the default.
 </step>
 
-<step name="classic-dispatch">
-Open an implementation work item with work_item_open for this task: `{ items: [{ key, title, mode: "implementation", requiredReviewers: ["spec", "code"] }] }`.
+<step name="delegated-handle-report">
+Read the worker's ordinary report:
+- DONE: verify the material changed code and evidence yourself. Run the test command from the plan (if specified) and check each acceptance criterion against evidence that actually reaches the changed behavior. A DONE report is a completed attempt, not acceptance.
+- DONE_WITH_CONCERNS: read the concerns before proceeding. Address correctness or scope concerns by updating the packet; note observations and continue verification.
+- NEEDS_CONTEXT or BLOCKED: a hard stop. Do not re-dispatch the unchanged stopped worker. Diagnose the stop from the report and the changed code, then return to the user for an explicit decision (fresh dispatch with the missing context, a different approach, or a plan change).
 
-Put the goal, acceptance criteria, verification and write scope in the worker's assignment.
-
-The work_item_open response includes a ready-to-copy `header` for each item. Dispatch vv-implementer with a packet whose FIRST meaningful line is exactly that header, in the form `VVOC_WORK_ITEM_ID: wi-<n>`: colon after the id, nothing else on that line (no `=`, no trailing prose), followed by the constructed packet.
-
-If the launch is rejected, inspect the tool's diagnostic and current work item; do not retry an unchanged transition.
-
-The implementer writes code, runs tests, and returns a status. This controller verifies acceptance criteria and commits after verification passes.
+When verification fails, dispatch a follow-up vv-implementer with the specific failure details as a scoped correction packet.
 </step>
 
-<step name="classic-handle-status">
-Cases:
-- DONE: use the task-file helper to verify files exist. Run the test command from the plan (if specified). Verify each acceptance criterion. If verification fails, re-dispatch the implementer with failure details (the work item is still awaiting implementation). If verification passes, proceed to the review step.
-- DONE_WITH_CONCERNS: read the concerns before proceeding. If they are about correctness or scope, address them by updating the packet and re-dispatching the implementer. If they are observations (for example "file is getting large"), note them and proceed with verification as DONE, then to the review step.
-- NEEDS_CONTEXT: a hard stop. The runtime will not allow another tracked launch for this work item, so do not re-dispatch the implementer. Surface the preserved context from work_item_list to the user and require an explicit recovery decision — typically a fresh work item with the missing context supplied.
-- BLOCKED: a hard stop. The runtime will not allow another tracked launch for this work item, so do not re-dispatch the implementer. Escalate to the user with the captured blocker context and ask for a decision (a different approach, a different model via a fresh work item, or a plan change).
+<step name="delegated-review">
+Spend independent review where it matters: after materially risky or cross-cutting tasks, or when the user asks for it. Dispatch vv-spec-reviewer with a spec-compliance packet and/or vv-code-reviewer with the changed code and diff as native subagent calls — plain assignments, no protocol headers, no registration, no close step.
+
+Collect their findings:
+- PASS findings: proceed to commit.
+- Any FAIL: route the normalized findings to vv-implementer as a correction packet, verify the fix, and run a scoped re-review that checks the prior findings against the fix and its material effects; unrelated optional improvements do not renew the loop.
+- NEEDS_CONTEXT from a reviewer is a hard stop: surface it to the user instead of re-dispatching.
+
+A missing, cancelled, or failed review is never reported as a passed review. Review agents are read-only: a review never edits reviewed files.
 </step>
 
-<step name="classic-verify">
-Run the acceptance criteria. For each criterion:
-- Can you point to a test that proves it?
-- Does the test pass?
-- Does the check actually exercise the changed behavior at the level the risk arises, or is it a green general check that cannot reach the changed path?
-- Did the implementer miss any edge cases?
-
-If all criteria pass, proceed to review. If criteria fail, re-dispatch the implementer with specific failure details.
-</step>
-
-<step name="classic-review">
-A DONE implementer moves the work item to awaiting_reviews with a review round that requires EVERY role in requiredReviewers (spec and code). Dispatch and collect ALL required reviewers before closing:
-- Dispatch vv-spec-reviewer with the header line exactly as returned, `VVOC_WORK_ITEM_ID: wi-<n>`, followed by a spec-compliance packet.
-- Dispatch vv-code-reviewer with the same header line followed by the changed code and diff.
-
-Each reviewer prompt must start with the header as its FIRST meaningful line; prose or `VVOC_WORK_ITEM_ID=` before it is rejected.
-
-The launch gate allows exactly one agent per state. A reviewer launch is rejected while the item is open (`REVIEW_ROUND_NOT_ACTIVE`) or while another reviewer is in flight (`REVIEWER_ALREADY_IN_FLIGHT`); read the rejection and wait for that report instead of relaunching. To review a diff or PR that no implementation item owns, open a NEW item with `mode: "review_only"` and its reviewer roles first; a review-only item starts directly in awaiting_reviews.
-
-Collect both results:
-- Both PASS → the work item becomes ready_to_close → proceed to commit.
-- Any FAIL → the work item returns to awaiting_implementer. Re-dispatch the implementer with the normalized reviewer findings, then repeat handle-status, verify, and review (bounded by the runtime review-round limit). The repeat review is a scoped re-review: it verifies the prior findings against the fix and the fix's material effects — including directly affected consumers where necessary — rather than an unrestricted second full review; unrelated optional improvements do not renew the loop.
-- A reviewer returning NEEDS_CONTEXT is a hard stop: surface it to the user instead of re-dispatching.
-</step>
-
-<step name="classic-close">
-After all acceptance criteria pass and all required reviewers passed, commit the task's changes under the commit discipline in rules, mark the task complete in TodoWrite, and close the work item with work_item_close. If all tasks are done, proceed to completion. Otherwise move to the next task in dependency order.
-</step>
-
-## Delegated workflow
-
-Use this workflow only when execution mode is delegated. Implementation ownership belongs to workers; architecture, important code reading, acceptance decisions, and final synthesis stay in this controller session. The approved plan's declared checkpoints — not a per-task habit — decide when independent review happens.
-
-<step name="delegated-register-once">
-Register the approved plan exactly once with work_checkpoint (action register) using the plan path. work_checkpoint register accepts only its supported approved native plan package — the approved spec.xml and plan.xml pair under .vvoc/specs/. A provided plan or conversation-scoped execution stays on its own source and lifecycle: keep that source authoritative, and never disguise a managed reviewer as another agent to evade checkpoint enforcement. Registration derives every task and checkpoint obligation from the validated file; it dispatches no agents and runs no commands. Re-registering identical inputs is idempotent; if the approved plan or spec content changed, registration reports explicit plan drift — amend the plan instead of resetting progress. Track progress in TodoWrite and runtime state; do not update approved plan XML task or lifecycle statuses during execution.
-</step>
-
-<step name="delegated-dispatch-task">
-For the next dependency-ready task, dispatch one bounded vv-implementer packet using the task's registered work item: the VVOC_WORK_ITEM_ID header, the task's contract-level snippet, acceptance criteria, declared write scope, verification commands, and the material dependencies and diagnostic scenario the controller knows. One active implementation worker is the default. The worker completes its own local edit, test, and fix cycle before reporting; do not interrupt it mid-cycle.
-</step>
-
-<step name="delegated-decide-acceptance">
-A DONE worker result parks the item in awaiting_acceptance. It is not accepted and cannot close by itself. Inspect the material changed code and evidence yourself, then call work_item_decide:
-- accept with rationale and evidence references when the result matches the task contract and the evidence actually exercises the task's material claims.
-- request_changes with bounded rationale when it does not; the worker returns for one correction attempt before explicit recovery is required.
-
-Acceptance requires evidence sufficiency: a DONE report plus green general checks that never reach the changed behavior is not acceptance. DONE_WITH_CONCERNS requires an explicit concernsDisposition — never auto-accept it, and never let a stated concern substitute for an unverified material condition of the change. Attempt identity is bound to the host call: decisions must target the current completed attempt, and duplicate or stale decisions fail without side effects. The two-attempt budget (initial plus one correction) never resets on retries or re-decisions.
-
-Two bounded paths extend work without resetting history: a stopped or exhausted unaccepted task recovers through work_item_decide with decision recover — one autonomous grant per target, then further units only with an explicit root-user message referenced by userMessageId or a recorded advance authority referenced by runId and authorityId — and an accepted task covered by a failed checkpoint reopens through decision rework. Recovery authorizes the next bounded attempt; it never accepts a result or replaces a reviewer.
-</step>
-
-<step name="delegated-hard-stops">
-NEEDS_CONTEXT and BLOCKED from a worker are hard stops. Do not re-dispatch the unchanged stopped item or reset it under a new key to evade limits. Diagnose the stop yourself from the preserved excerpt in work_item_list and the changed code, then recover the same work item with work_item_decide decision recover: name the diagnosis, the changed condition or approach, the required verification, and a stable recoveryId. The first needed grant is autonomous; every further unit requires a fresh root-user message referenced by userMessageId or one recorded advance-authority unit referenced by runId and authorityId. Recovery resumes the same item with its history preserved — it never accepts the result or skips a reviewer. A stop suspends this task; it does not end the execution session.
-</step>
-
-<step name="delegated-run-due-checkpoints">
-Before starting tasks whose wave sits behind a declared checkpoint, run the due checkpoint: work_checkpoint (action start) opens exactly the declared reviewer set against a pinned snapshot of the covered scope. Launch those reviewers with the returned review work item header, collect every declared reviewer, then work_checkpoint (action verify) derives passed, failed, stale, or stopped.
-- Every declared reviewer must PASS for the pinned snapshot; a closed review-only FAIL report is a findings result, never approval.
-- Editing covered files during review makes the generation stale, not passing.
-- A failed checkpoint routes confirmed implementation fixes to workers: authorize rework with work_item_decide (decision rework) for the covered accepted task, then re-accept and start the checkpoint's one correction generation.
-- A checkpoint generation that stopped (NEEDS_CONTEXT) or exhausted its two ordinary generations recovers through work_checkpoint (action recover) with the same bounded fields as task recovery. Recovery preserves covered tasks, declared reviewers, and history, and it never seals the run — only a passing verified final review does.
-- Passed milestones stay historical; later planned edits are covered by later checkpoints, not by the old approval.
-</step>
-
-<step name="delegated-final-gate">
-The plan is complete only when every declared task is accepted, every earlier checkpoint passed, and the final checkpoint covers the complete current result. Call work_checkpoint (action verify, complete: true) on the final checkpoint after fresh verification; completion is refused while anything is unaccepted, failed, or stale.
-</step>
-
-## Inline workflow
-
-Use this workflow only when execution mode is inline. Execute tasks directly in the current session to reduce latency and token overhead for clear, localized plans. Inline execution preserves the plan contract: dependency order, TodoWrite tracking, acceptance verification, and commit discipline still apply.
-
-<step name="inline-extract">
-Use the extract-task helper to pull the full task content: task id and title, file path, code snippet from CDATA, acceptance criteria, and dependencies.
-</step>
-
-<step name="inline-prepare-context">
-Read the target file and any directly relevant local contracts, tests, or surrounding implementation before editing. Keep context bounded to the current task or wave. If the task depends on previous tasks, verify those dependencies are completed before editing.
-</step>
-
-<step name="inline-implement">
-Apply the smallest correct change that satisfies the task contract and acceptance criteria. Follow repository instructions, semantic markup rules, and existing patterns. If scope expands beyond the assessed inline complexity, stop and reroute instead of continuing speculatively.
-</step>
-
-<step name="inline-verify">
-Run the acceptance criteria for the task or wave. For each criterion:
-- Can you point to a test, command, or deterministic check that proves it?
-- Does the check pass?
-- Does the check actually exercise the changed behavior at the level the risk arises, or is it a green general check that cannot reach the changed path?
-- Did the inline implementation miss any edge cases?
-
-If criteria fail with a clear local cause, fix and rerun verification. If criteria fail and the root cause, expected behavior, or safe fix path is unclear, stop and ask the user whether to switch the remaining execution to classic mode. Do not silently dispatch vv-implementer from inline mode.
-</step>
-
-<step name="inline-close">
-After the task's acceptance criteria pass and its task or wave commit is complete or intentionally skipped with a warning, mark the task complete in TodoWrite. If all tasks are done, proceed to completion. Otherwise move to the next task in dependency order.
-</step>
-
-<step name="inline-reroute">
-Inline mode is allowed only while the work remains clear, bounded, and low-risk. Stop and ask the user whether to switch to classic mode when:
-- the implementation crosses unexpected module or architecture boundaries
-- public API, CLI behavior, package exports, setup flow, config locations, persistence, security, migrations, or user data handling become materially affected and were not already part of the inline assessment
-- acceptance criteria are ambiguous or incomplete
-- verification fails without a clear local cause
-- repeated inline attempts do not converge
+<step name="delegated-commit">
+After acceptance criteria pass and any requested reviews are collected, commit the task's changes under the commit discipline in rules, mark the task complete in TodoWrite, and move to the next task in dependency order.
 </step>
 </workflow>
 
 <rules>
 - Write execution output in English by default. Use the user's language only for dialogue; if the user explicitly requests a different output language, follow that request.
-- An execution mode that the user already stated explicitly is reused; do not ask for it again.
-- If the approved plan declares an &lt;execution&gt;&lt;mode&gt; and that intent is compatible with the user's explicit choice and the active session policy, reuse the declared mode without asking again.
+- Direct execution is the default. Native delegation happens only when the user explicitly requested it; an already-stated choice is reused without asking again.
+- If the approved plan declares an &lt;execution&gt;&lt;mode&gt;inline section compatible with the user's explicit choice, reuse the declared intent without asking again. A retired tracked mode stops at the check-retired-tracking step instead of being reused.
 - If execution intent is missing, or the plan and the user conflict, stop and ask for one explicit decision before any writes. Do not guess and do not silently switch policy mid-run.
-- Commit discipline: after the task's acceptance criteria pass, commit the task's changes. Derive a business task identifier in priority order from the branch name ticket reference, then the spec package directory name or plan summary, then the plan title, then ask the user. Match the repository's existing convention (`git log --oneline -10`). Format `&lt;business-ref&gt; &lt;type&gt;(&lt;scope&gt;): &lt;task title&gt;`; if no business identifier is available, omit it. Do NOT include internal T-NNN task IDs. If git is unavailable, skip with a warning; if the commit fails, report the failure and stop. Apply the same discipline to classic, delegated, and inline commits; inline commits per task by default, or per wave when the plan defines waves or several small tasks are tightly coupled. Do not collapse the whole plan into one final commit unless the plan is a single logical task or single logical wave.
+- Commit discipline: after the task's acceptance criteria pass, commit the task's changes. Derive a business task identifier in priority order from the branch name ticket reference, then the spec package directory name or plan summary, then the plan title, then ask the user. Match the repository's existing convention (`git log --oneline -10`). Format `&lt;business-ref&gt; &lt;type&gt;(&lt;scope&gt;): &lt;task title&gt;`; if no business identifier is available, omit it. Do NOT include internal T-NNN task IDs. If git is unavailable, skip with a warning; if the commit fails, report the failure and stop. Inline commits per task by default, or per wave when the plan defines waves or several small tasks are tightly coupled. Do not collapse the whole plan into one final commit unless the plan is a single logical task or single logical wave.
 - Verification: choose checks at the level where the risk arises. A green general check that cannot reach the changed path is not evidence for a material criterion.
-- Model selection respects the configured semantic roles; do not suggest escalating to the smart model for routine work. vv-implementer runs on the default role regardless of task size; do not route integration implementation to smart/Astra yourself. Reviewers run on the reviewer role; routine code or spec reviews do not need smart/Astra. If a worker returns BLOCKED because of task complexity, that is an explicit recovery decision for the user — not an automatic model escalation. Role assignments come from the vvoc configuration and presets; changing them requires an OpenCode restart, not a mid-run override.
-- NEEDS_CONTEXT and BLOCKED from a worker are hard stops.
-- A reviewer FAIL report is a findings result; a closed review-only FAIL report is a findings result, never approval.
+- Model selection respects the configured semantic roles; do not suggest escalating to the smart model for routine work. vv-implementer runs on the default role regardless of task size. Reviewers run on the reviewer role; routine code or spec reviews do not need the smart role. Role assignments come from the vvoc configuration and presets; changing them requires an OpenCode restart, not a mid-run override.
+- NEEDS_CONTEXT and BLOCKED from a worker or reviewer are hard stops.
+- A reviewer FAIL report is a findings result, never approval; a missing, cancelled, or failed review is never reported as passed.
 </rules>
 
 <artifact>
-Supported modes:
-- inline: walk tasks in dependency order and implement directly in the current session without subagent dispatch, while preserving TodoWrite tracking, acceptance verification, and per-task or per-wave commit discipline.
-- classic: walk tasks in dependency order, dispatch vv-implementer with the extracted contract and acceptance criteria per task, track progress with work_item_open/list/close in mode "implementation", collect every required reviewer per task, verify results, and commit per task.
-- delegated: register the approved plan once with work_checkpoint, dispatch bounded task packets to vv-implementer in mode "delegated", inspect changed code and evidence yourself, accept or request changes per attempt with work_item_decide, and spend independent review only at the plan's declared review checkpoints.
+Supported delivery:
+- direct: walk tasks in dependency order and implement directly in the current session without subagent dispatch, while preserving TodoWrite tracking, acceptance verification, and per-task or per-wave commit discipline.
+- requested native delegation: walk tasks in dependency order, dispatch vv-implementer with the extracted contract and acceptance criteria per task as a plain subagent call, read the material changed code and evidence yourself, spend independent review where it matters, and commit per task.
 
-| Mode | Implementer | Reviews | Commit |
+| Delivery | Implementer | Reviews | Commit |
 |---|---|---|---|
-| inline | current session | acceptance verification only | per task, or per wave when declared |
-| classic | vv-implementer per task | spec and code reviewer per task | per task |
-| delegated | vv-implementer in bounded packets | only declared checkpoints | per task |
+| direct | current session | acceptance verification only | per task, or per wave when declared |
+| requested native delegation | vv-implementer per task, plain subagent calls | independent review when risky or requested | per task |
 
 Grep helpers:
 
@@ -273,9 +196,9 @@ Grep helpers:
 </artifact>
 
 <refs>
-- `references/tool-contracts.md` — generated nine-tool contract reference; load only the tool section you need instead of the whole manual.
+- `references/tool-contracts.md` — generated four-tool contract reference; load only the tool section you need instead of the whole manual.
 </refs>
 
 <done>
-All tasks are complete, acceptance criteria passed, required reviews passed or declared checkpoints verified, and task or wave commits are complete. Then prepare archival: ensure .vvoc/specs/archive/ exists, resolve a non-clobbering destination .vvoc/specs/archive/&lt;id&gt;-&lt;timestamp&gt;/, update the linked spec and plan top-level statuses to applied, move the entire .vvoc/specs/&lt;id&gt;/ directory there, commit the workflow-state change separately, and report the selected mode, completed tasks, changed files, acceptance outcome, and archive paths. If the archive move fails, stop and report the exact source and destination paths; do not claim execution is complete. In delegated mode, complete: true on the final checkpoint is required before archival. After the summary, ask the user whether they want a review; vv-review can check the implementation against the spec.
+All tasks are complete, acceptance criteria passed, requested reviews delivered their findings (and every review that was required actually completed), and task or wave commits are complete. Then prepare archival: ensure .vvoc/specs/archive/ exists, resolve a non-clobbering destination .vvoc/specs/archive/&lt;id&gt;-&lt;timestamp&gt;/, update the linked spec and plan top-level statuses to applied, move the entire .vvoc/specs/&lt;id&gt;/ directory there, commit the archival change separately, and report the selected delivery, completed tasks, changed files, acceptance outcome, and archive paths. If the archive move fails, stop and report the exact source and destination paths; do not claim execution is complete. After the summary, ask the user whether they want a review; vv-review can check the implementation against the spec.
 </done>

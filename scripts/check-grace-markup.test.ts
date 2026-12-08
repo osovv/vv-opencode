@@ -53,13 +53,9 @@ function validGovernedFile(path: string): string {
 async function createFixtureRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "vvoc-grace-markup-"));
   await mkdir(join(root, "scripts"), { recursive: true });
-  await mkdir(join(root, "src", "plugins", "workflow"), { recursive: true });
+  await mkdir(join(root, "src"), { recursive: true });
   await writeFile(join(root, "src", "env.d.ts"), 'declare module "*.md?raw";\n', "utf8");
-  await writeFile(
-    join(root, "src", "plugins", "workflow", "system-instruction.md"),
-    "<workflow_protocol>raw</workflow_protocol>\n",
-    "utf8",
-  );
+  await writeFile(join(root, "src", "hosts.json"), "{}\n", "utf8");
   return root;
 }
 

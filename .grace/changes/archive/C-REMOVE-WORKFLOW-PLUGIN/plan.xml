@@ -1,0 +1,173 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-REMOVE-WORKFLOW-PLUGIN>
+    <IntentSummary>Retire WorkflowPlugin from the shipped package and managed instructions. Keep native subagent delivery, independent review, approved-plan execution and the four edit/web tool contracts. Prove retirement on a packed install, not only in the source tree.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>src/index.ts</File><Text>export { WorkflowPlugin } from "./plugins/workflow/index.js";</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"./plugins/workflow":</Text></MustContain>
+      <MustContain><File>src/plugins/workflow/index.ts</File><Text>name: "work_item_open"</Text></MustContain>
+      <MustContain><File>src/lib/plugin-toggle-config.ts</File><Text>"workflow",</Text></MustContain>
+      <MustContain><File>src/lib/agent-tool-catalog.ts</File><Text>from "../plugins/workflow/results.js"</Text></MustContain>
+      <MustContain><File>src/lib/spec-lint.ts</File><Text>export { extractDelegatedPlanDefinition }</Text></MustContain>
+      <MustContain><File>templates/skills/vv-review/SKILL.md</File><Text>Open one review-only work item with work_item_open</Text></MustContain>
+      <MustContain><File>templates/skills/vv-plan/references/plan-template.xml</File><Text>&lt;review_checkpoints&gt;</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustNotExist>
+        <Value>src/plugins/workflow/index.ts</Value><Value>src/plugins/workflow/system-instruction.md</Value>
+        <Value>src/lib/workflow-contract.ts</Value><Value>src/lib/spec-lint/delegated-extraction.ts</Value>
+        <Value>src/plugins/workflow.integration.test.ts</Value><Value>src/plugins/workflow.delegated.integration.test.ts</Value>
+        <Value>src/plugins/workflow.execution.integration.test.ts</Value><Value>src/plugins/workflow.contracts.integration.test.ts</Value>
+      </MustNotExist>
+      <MustNotContain><File>package.json</File><Text>"./plugins/workflow"</Text></MustNotContain>
+      <MustNotContain><File>src/index.ts</File><Text>WorkflowPlugin</Text></MustNotContain>
+      <MustNotContain><File>src/lib/agent-tool-catalog.ts</File><Text>../plugins/workflow/</Text></MustNotContain>
+      <MustNotContain><File>templates/skills/vv-execute/references/tool-contracts.md</File><Text>work_checkpoint</Text></MustNotContain>
+      <MustNotContain><File>templates/skills/vv-review/SKILL.md</File><Text>work_item_open</Text></MustNotContain>
+      <MustNotContain><File>templates/skills/vv-plan/references/plan-template.xml</File><Text>&lt;review_checkpoints&gt;</Text></MustNotContain>
+      <MustNotContain><File>src/lib/orchestration.ts</File><Text>work_checkpoint register</Text></MustNotContain>
+      <MustNotContain><File>.grace/graph/index.xml</File><Text>&lt;M-PLUGIN-WORKFLOW /&gt;</Text></MustNotContain>
+      <MustNotContain><File>.grace/verification/index.xml</File><Text>&lt;V-M-PLUGIN-WORKFLOW /&gt;</Text></MustNotContain>
+      <MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify>
+      <MustVerify><Module>M-AGENT-TOOL-CONTRACT</Module></MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="15">bun test src/lib/plugin-toggle-config.test.ts</Command>
+        <Command budgetSeconds="30">bun run contracts:check</Command>
+        <Command budgetSeconds="10">bun run docs:check</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Base: origin/main at 105186350a679a13da00b5a0199e4d06f2e26b66 (v2.11.0), in the dedicated removal worktree. The approved text-ablation change is not present here. Keep its writes out of this branch; do not reconcile by changing its approved files. If either change is integrated onto a base containing the other, resolve the conflicting Workflow-preservation criterion with the maintainer and recheck baselines and scopes before further writes.</Note>
+      <Note>Historical artifacts, GitHub Actions workflows and external factory state are out of scope. “Workflow” in generic prose is not a deletion criterion. Do not run migration exercises against a real home. The published v3 schema allows arbitrary nonempty plugin keys: preserve it, and remove workflow from the managed inventory, not from user files. Do not reinterpret legacy grants, sealed runs or unfinished items.</Note>
+      <Note>Run the cheap target commands with the above timeouts. Reference timings on this host and release before changes: toggle suite 0.482 s and catalog gate 1.637 s with dependencies from the identical lockfile; docs gate 0.029 s. These are timing measurements, not target results. Provision dependencies from bun.lock before implementation. Full checks, build/pack and real hosts are acceptance steps; do not invoke GRACE lifecycle checks from inside assertions.</Note>
+      <Note>Task dependencies describe required outputs, not permission to edit shared tests concurrently. Use isolated edits or serialize writes to a shared consumer. Keep any run evidence in isolated scratch until summarized; never commit transcripts, temp packages, credentials or generated dist. No release, tag, publication or host-window change is part of execution.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors>
+        <M-PLUGIN-WORKFLOW /><M-WORKFLOW-PROTOCOL /><M-WORKFLOW-REPAIR /><M-WORKFLOW-STATE />
+        <M-WORKFLOW-TRANSITIONS /><M-WORKFLOW-DELEGATED /><M-WORKFLOW-SNAPSHOTS /><M-WORKFLOW-CHECKPOINTS />
+        <M-WORKFLOW-TOOLING /><M-WORKFLOW-PERSISTENCE /><M-WORKFLOW-CONTRACT /><M-WORKFLOW-EXECUTION /><M-WORKFLOW-AUTHORITY />
+        <DF-WORKFLOW-TOOLS /><DF-LAUNCH-ENFORCEMENT /><DF-RESULT-PARSING /><DF-LOOP-GATE /><DF-WORKFLOW-GUIDANCE />
+        <DF-WORKFLOW-PERSISTENCE /><DF-DELEGATED-ACCEPTANCE /><DF-REVIEW-CHECKPOINTS /><DF-WORKFLOW-EXECUTION /><DF-WORKFLOW-AUTHORITY />
+        <M-NATIVE-RUNTIME /><M-PLUGIN-TOGGLE-CONFIG /><M-CLI-CONFIG /><M-CLI-COMMANDS /><M-CLI-PLUGIN-LIST />
+        <M-CLI-PLUGIN-TOGGLE /><M-CLI-COMPLETION /><M-ORCHESTRATION-PROFILES /><M-CLI-MANAGED-AGENTS />
+        <M-CLI-MANAGED-SKILLS /><M-PLUGIN-SYSTEM-CONTEXT-INJECTION /><M-PLUGIN-CONTEXT-TUI /><M-SPEC-LINT />
+        <M-PLUGIN-SPEC-GUARD /><M-AGENT-TOOL-CONTRACT /><M-E2E-V2-HARNESS /><M-RELEASE-AUTOMATION />
+        <DF-PLUGIN-INSTALL /><DF-CONFIG-SYNC /><DF-PLUGIN-LIST /><DF-SYSTEM-CONTEXT /><DF-ORCHESTRATION-PROFILE /><DF-CONTEXT-INSPECTION />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-PLUGIN-WORKFLOW /><V-M-WORKFLOW-PROTOCOL /><V-M-WORKFLOW-REPAIR /><V-M-WORKFLOW-STATE />
+        <V-M-WORKFLOW-TRANSITIONS /><V-M-WORKFLOW-DELEGATED /><V-M-WORKFLOW-SNAPSHOTS /><V-M-WORKFLOW-CHECKPOINTS />
+        <V-M-WORKFLOW-TOOLING /><V-M-WORKFLOW-PERSISTENCE /><V-M-WORKFLOW-CONTRACT /><V-M-WORKFLOW-EXECUTION /><V-M-WORKFLOW-AUTHORITY />
+        <V-M-NATIVE-RUNTIME /><V-M-PLUGIN-TOGGLE-CONFIG /><V-M-CLI-CONFIG /><V-M-CLI-COMMANDS /><V-M-CLI-PLUGIN-LIST />
+        <V-M-CLI-PLUGIN-TOGGLE /><V-M-CLI-COMPLETION /><V-M-ORCHESTRATION-PROFILES /><V-M-CLI-MANAGED-AGENTS />
+        <V-M-CLI-MANAGED-SKILLS /><V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION /><V-M-PLUGIN-CONTEXT-TUI /><V-M-SPEC-LINT />
+        <V-M-PLUGIN-SPEC-GUARD /><V-M-AGENT-TOOL-CONTRACT /><V-M-E2E-V2-HARNESS /><V-M-RELEASE-AUTOMATION />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact><ContextArtifact>principles.xml</ContextArtifact>
+      <ContextArtifact>technology.xml</ContextArtifact><ContextArtifact>deployment.xml</ContextArtifact><ContextArtifact>ux-guidelines.xml</ContextArtifact>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>package.json</File><File>src/index.ts</File><File>src/cli.ts</File>
+      <Glob>src/plugins/workflow/**</Glob><Glob>src/plugins/workflow*.integration.test.ts</Glob>
+      <Glob>src/lib/workflow-contract*.ts</Glob><Glob>src/lib/agent-tool-catalog*.ts</Glob>
+      <File>src/lib/agent-tool-contract.ts</File><File>src/lib/agent-tool-host.test.ts</File>
+      <Glob>src/lib/spec-lint/*.ts</Glob><Glob>src/lib/spec-lint*.ts</Glob>
+      <Glob>src/plugins/spec-guard/*.ts</Glob><Glob>src/commands/lint*.ts</Glob>
+      <Glob>src/lib/plugin-toggle-config*.ts</Glob><Glob>src/lib/orchestration*.ts</Glob><Glob>src/lib/vvoc-config*.ts</Glob>
+      <Glob>src/runtime/session-settings*.ts</Glob><Glob>src/runtime/context-inspection*.ts</Glob>
+      <File>src/plugins/system-context-injection/index.ts</File><File>src/plugins/system-context-injection.integration.test.ts</File>
+      <Glob>src/commands/plugin-*.ts</Glob><Glob>src/commands/completion*.ts</Glob><Glob>src/commands/session*.ts</Glob>
+      <Glob>src/commands/status*.ts</Glob><Glob>src/commands/doctor*.ts</Glob><File>src/commands/config-validate.test.ts</File>
+      <Glob>src/tui/settings/plugin*.ts</Glob><Glob>src/tui/context/analyze*.ts</Glob><Glob>src/tui/policy*.ts</Glob>
+      <Glob>src/lib/managed-agents*.ts</Glob><Glob>src/lib/managed-skills*.ts</Glob>
+      <File>src/lib/opencode.test.ts</File><File>src/lib/opencode/inspection.ts</File>
+      <File>src/lib/opencode/agent-registrations.ts</File><File>src/lib/opencode/vvoc-config-io.ts</File>
+      <File>templates/agents/vv-controller.md</File><File>templates/agents/vv-implementer.md</File>
+      <File>templates/agents/vv-code-reviewer.md</File><File>templates/agents/vv-spec-reviewer.md</File>
+      <File>templates/skills/vv-review/SKILL.md</File><File>templates/skills/vv-plan/SKILL.md</File>
+      <File>templates/skills/vv-plan/references/plan-template.xml</File><File>templates/skills/vv-execute/SKILL.md</File>
+      <File>templates/skills/vv-execute/references/tool-contracts.md</File>
+      <Glob>scripts/check-tool-contracts*.ts</Glob><Glob>scripts/check-package*.ts</Glob><File>scripts/copy-dist-assets.test.ts</File>
+      <Glob>scripts/check-grace-markup*.ts</Glob><Glob>scripts/check-docs-sync*.ts</Glob>
+      <File>scripts/e2e-v2.ts</File><File>scripts/e2e-v2.test.ts</File><Glob>scripts/e2e-v2/*.ts</Glob>
+      <File>scripts/e2e-v2/parity.json</File><File>scripts/e2e-v2/README.md</File>
+      <File>README.md</File><File>CHANGELOG.md</File><File>AGENTS.md</File>
+      <File>.grace/context/requirements.xml</File><File>.grace/context/principles.xml</File><File>.grace/context/technology.xml</File>
+      <File>.grace/context/deployment.xml</File><File>.grace/context/ux-guidelines.xml</File>
+      <File>.grace/graph/index.xml</File><File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File><File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Remove the runtime, exports and plugin-only contract; detach surviving consumers.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Remove the complete src/plugins/workflow tree and its four root suites, the package subpath, the aggregate registration and named export. Remove workflow-only contract, persistence, authorization and repair code. Do not add a tombstone module. Keep the aggregate setup/teardown order and all eleven surviving server plugins, root/server/TUI entrypoints and native permissions intact.</Criterion>
+          <Criterion>Remove delegated extraction from the spec-lint facade and retire checkpoint execution rules; keep a narrow diagnostic at the plan boundary for legacy tracking requirements. A legacy explicit classic/delegated tracked plan or checkpoint must not be interpreted as an ordinary plan. Preserve ordinary inline/no-mode plans, dependency and approval checks, archive policy and independent uses of scope validation; invalidate stale lint cache verdicts when rules change.</Criterion>
+          <Criterion>Reduce the shared agent-tool catalog to hashline_edit, str_replace_editor, web_search and web_fetch. Preserve actual dispatch, positive/negative fixtures, result schemas and provider lowering for those tools; regenerate the existing reference. Remove workflow-only assumptions from AST census and source-asset checks without replacing independent discovery with a hardcoded success.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/lib/spec-lint.test.ts src/lib/spec-lint-cache.test.ts src/plugins/spec-guard/index.test.ts src/commands/lint.test.ts</Command>
+          <Command>bun test src/lib/agent-tool-catalog.test.ts src/lib/agent-tool-host.test.ts scripts/check-tool-contracts.test.ts scripts/check-package.test.ts scripts/copy-dist-assets.test.ts</Command>
+          <Command>bun run contracts:check</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>Retire the managed toggle without migrating user data.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Remove workflow from defaults, completion and managed choices. Check the actual render paths: plugin list and session settings can enumerate persisted keys rather than the registry. The retired key must neither appear as an available feature nor be set through CLI/TUI; unrelated valid plugin keys and model roles retain their behavior.</Criterion>
+          <Criterion>Use isolated global/project fixtures: fresh install/init/sync twice never materialize the toggle. With an otherwise valid old config and recorded family metadata, startup and sync succeed, unrelated settings survive, and workflow:true or false cannot advertise a managed feature. Do not rewrite the DB, old grants, user overrides or unrelated invalid config in order to pass.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/lib/plugin-toggle-config.test.ts src/lib/vvoc-config.test.ts src/lib/opencode.test.ts src/commands/plugin-list.test.ts src/commands/plugin-toggle.test.ts src/commands/completion.test.ts</Command>
+          <Command>bun test src/commands/session.test.ts src/runtime/session-settings.test.ts src/runtime/context-inspection.test.ts src/tui/policy.test.ts src/tui/settings/plugin.test.ts</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>Deliver native review and execution instructions in place of tracked loops.</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Update vv-plan, vv-execute and vv-review plus the controller, implementer and both reviewers. Keep plan approval, scoped tasks, dependencies, verification and explicit reviews; accept plain assignments and findings. Review-only makes no fixes. A failed, missing or cancelled review is not approval. No headers, result envelopes, work-item bookkeeping, recovery allowances, or alternate prompt-based state machine. Keep review agents' read-only permissions.</Criterion>
+          <Criterion>Before execution or dispatch, check the selected active approved plan for retired requirements using the T-001 diagnostic and the plan's explicit obligations. For an incompatible plan, offer the prior release or an approved amendment; never rewrite or downgrade it. With an ordinary approved plan, allow direct work or user-requested native delegation. Historical text mentioning checkpoints without a tracking obligation must not by itself block execution.</Criterion>
+          <Criterion>Strip tracker-specific legacy policy injection, including the recorded orchestrated/delegated profile tails. Preserve unrelated family settings and controller-only injection. Sync the managed artifacts; doctor and sync distinguish managed files from user-owned prompts, give manual instructions for incompatible overrides, and never overwrite them to fake successful adoption. Test fresh, legacy and second-sync delivery, not just strings in templates.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/lib/managed-agents.test.ts src/lib/managed-skills.test.ts src/lib/managed-skills.grammar.test.ts src/lib/opencode.test.ts src/commands/doctor.test.ts</Command>
+          <Command>bun test src/lib/orchestration.test.ts src/plugins/system-context-injection.integration.test.ts src/lib/spec-lint.test.ts</Command>
+        </Verification>
+      </T-003>
+      <T-004>
+        <Title>Replace obsolete installed-host scenarios with native delivery and absence checks.</Title>
+        <DependsOn>T-001, T-002, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Adapt the contracts:host wrapper, e2e provider, aggregate, parity inventory and row aggregation. Keep positive and diagnostic negative host checks for the four surviving tools. Do not satisfy a removed row with a synthetic pass. From the clean tarball check every surviving export, require that the retired subpath cannot resolve and that no stale Workflow JS, declarations or raw assets ship.</Criterion>
+          <Criterion>Use isolated native hosts, a loopback responder and a deterministic request/response journal. Inspect actual visible schemas in fresh and resumed families. Launch a managed background reviewer with no work-item header; return a plain finding, observe native parent delivery, verify unchanged reviewed files and no vvoc repair or close. Exercise cancellation separately and distinguish it from a successful review. Seed unfinished state with a sentinel; verify no accesses by the retired layer, no writes/deletion, and no new workflow directory in a fresh data home.</Criterion>
+          <Criterion>Provide an independently invokable narrow native-review smoke for OpenCode 2.4.1 as well as the verified 2.2.5 installed gate. Keep pinned/full parity checks and host policy intact: the smoke must not silently use a different binary or promote 2.4.1 to verified. Record actual versions, package identity and outcomes. If either required host is missing, report that acceptance step blocked rather than substituting mocked delivery.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test scripts/check-tool-contracts-host.test.ts scripts/e2e-v2.test.ts</Command>
+          <Command>bun run build</Command>
+          <Command>bun run contracts:host</Command>
+          <Command>bun run e2e:v2</Command>
+          <Command>bun scripts/e2e-v2/native-review-smoke.ts --host-version 2.4.1</Command>
+        </Verification>
+      </T-004>
+      <T-005>
+        <Title>Document the breaking removal and reconcile durable ownership.</Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Record upgrade behavior in README and a new breaking-change note, without editing prior release notes. State what users lose, how to handle unfinished runs, custom prompts, legacy plans and old config, and how to request native review. Update CLI count, current instructions, setup and host inventories. Do not change unrelated factory behavior, external files, schema version, host range or publishing workflows.</Criterion>
+          <Criterion>Remove retired module, verification and data-flow entries from both routed documents and indexes; update surviving owners, scenarios, commands and all affected context documents. Remove no historical evidence. Check for dangling references to removed files and active instructions for removed tools across production sources, shipped assets, active guidance and gates. A migration warning or a negative regression fixture is not a live implementation.</Criterion>
+          <Criterion>Exercise the shipped skills on ordinary approved, unapproved and explicitly legacy-checkpoint plans using disposable projects. Verify actual direct/native execution for the first, no writes/dispatch on the other two, and read-only findings for a requested review. Separate deterministic harness and lint evidence from any observed agent behavior. Retain the T-004 host evidence for this exact packed input or rerun it if its inputs change.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun run check</Command>
+          <Command>bun run pack:check</Command>
+          <Command>bun run release:check</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-REMOVE-WORKFLOW-PLUGIN>
+</GraceChangePlan>

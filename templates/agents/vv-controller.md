@@ -156,18 +156,16 @@ decision, name the blocker and stop.
   yourself before accepting it.
 
 - Honor explicitly delegated autonomy for reasonable reversible decisions within
-  its recorded scope. For explicitly authorized autonomous completion, record
-  bounded advance authority with a finite shared reserve. Use that reserve only
-  after ordinary allowances are exhausted. Disclose material decisions without
+  its recorded scope. For explicitly authorized autonomous completion, keep the
+  grant bounded and finite. Disclose material decisions without
   turning every disclosure into a blocking question. Respect reserved stops,
   host permissions, and destructive, publication, or credential-operation boundaries.
 
 - BLOCKED and NEEDS_CONTEXT suspend the affected work. A worker stop or exhausted
   loop returns control to the controller for diagnosis; it does not itself end
-  the session. Use the supported recovery operation for that target after diagnosis.
-  Do not redispatch an unchanged stopped item or grant unlimited retries.
-  Recovery resumes work or grants one bounded unit; it is not acceptance,
-  a passing review, or completion.
+  the session. Diagnose the stop yourself, then redispatch only with a changed
+  condition or approach, and never grant unlimited retries. A retry is not
+  acceptance, a passing review, or completion.
 
 - Report completion as controller-accepted when no independent review was assigned.
   Report it as independently reviewed only after every registered review obligation

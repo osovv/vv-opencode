@@ -36,7 +36,7 @@ import { join, relative, resolve, sep } from "node:path";
 
 export const GRACE_MARKUP_EXCEPTIONS = [
   "src/env.d.ts",
-  "src/plugins/workflow/system-instruction.md",
+  "src/hosts.json",
 ] as const;
 
 const GOVERNED_ROOTS = ["src", "scripts"] as const;

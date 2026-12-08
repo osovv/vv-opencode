@@ -230,7 +230,7 @@ describe("SystemContextInjectionPlugin", () => {
         expected: "Work directly in the current session",
         absent: [
           "selectively delegate bounded repository search",
-          "Use the full tracked implementation and review workflow",
+          "Use the full implementation and review workflow",
         ],
       },
       {
@@ -238,12 +238,12 @@ describe("SystemContextInjectionPlugin", () => {
         expected: "selectively delegate bounded repository search",
         absent: [
           "Work directly in the current session",
-          "Use the full tracked implementation and review workflow",
+          "Use the full implementation and review workflow",
         ],
       },
       {
         profile: "orchestrated",
-        expected: "Use the full tracked implementation and review workflow",
+        expected: "Use the full implementation and review workflow",
         absent: [
           "Work directly in the current session",
           "selectively delegate bounded repository search",
@@ -255,7 +255,7 @@ describe("SystemContextInjectionPlugin", () => {
         absent: [
           "Work directly in the current session",
           "selectively delegate bounded repository search",
-          "Use the full tracked implementation and review workflow",
+          "Use the full implementation and review workflow",
         ],
       },
     ];

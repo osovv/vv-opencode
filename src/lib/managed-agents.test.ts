@@ -2,21 +2,21 @@
 // VERSION: 0.8.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify vvoc-managed agent prompt template loading, scoped runtime lookup, and correctness-obligation instruction contracts.
-//   SCOPE: Bundled template reads, the complete canonical controller including the stable work-policy-default section with preserved memory, verification, delegation, authority, recovery and handoff obligations; absence of superseded prompt sections and duplicated skill/artifact manuals; existing worker/reviewer/investigator contracts, metadata, protocol examples, scoped lookup and missing-prompt errors.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts, src/plugins/workflow/protocol.ts]
-//   LINKS: [M-CLI-MANAGED-AGENTS, M-WORKFLOW-PROTOCOL, V-M-CLI-MANAGED-AGENTS]
+//   SCOPE: Bundled template reads, the complete canonical controller including the stable work-policy-default section with preserved memory, verification, delegation and handoff obligations; absence of superseded prompt sections, duplicated skill/artifact manuals, and the retired work-item protocol; existing worker/reviewer/investigator contracts, metadata, plain report examples, scoped lookup and missing-prompt errors.
+//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts]
+//   LINKS: [M-CLI-MANAGED-AGENTS, V-M-CLI-MANAGED-AGENTS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   PROTOCOL_EXAMPLE_ID - Non-wi-1 work-item id used by the shipped protocol example fixtures.
-//   extractProtocolExample - Extracts one shipped agent result-protocol example and its top-block fields.
+//   [test scenarios] - Managed prompt behavior is expressed through module-level tests.
 //   [test scenarios] - Managed prompt behavior is expressed through module-level tests.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the work-item protocol expectations with plain native report contracts and retired-protocol absence assertions across worker, reviewer, and controller templates.]
+//   PREVIOUS: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -34,49 +34,6 @@ import { loadManagedSkillReference, loadManagedSkillScript } from "./managed-ski
 import { installManagedSkillFiles, syncManagedSkillFiles } from "./opencode/agent-registrations.js";
 import type { ResolvedPaths } from "./opencode/paths.js";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocAgentsDir } from "./vvoc-paths.js";
-import {
-  parseResultBlock,
-  parseWorkItemHeader,
-  describeStatusVocabulary,
-} from "../plugins/workflow/protocol.js";
-
-/** Assigned-id sample used by shipped examples; distinct from the first item `wi-1`. */
-const PROTOCOL_EXAMPLE_ID = "wi-7";
-
-/**
- * Extract one shipped result-protocol example: its strict top-block fields and
- * the first body line after the required blank-line separator. Throws when the
- * template no longer contains a parseable example, so template edits must keep
- * the example real.
- */
-function extractProtocolExample(
-  template: string,
-  expectedId: string,
-): { output: string; topBlockFields: string[] } {
-  const lines = template.replace(/\r\n/g, "\n").split("\n");
-  const start = lines.findIndex((line) => line.trim() === `VVOC_WORK_ITEM_ID: ${expectedId}`);
-  if (start < 0) {
-    throw new Error(`agent template has no VVOC_WORK_ITEM_ID: ${expectedId} example`);
-  }
-
-  const topBlockFields: string[] = [];
-  let index = start;
-  for (; index < lines.length; index += 1) {
-    const trimmed = (lines[index] ?? "").trim();
-    if (!/^([A-Z_]+)\s*:/.test(trimmed)) break;
-    topBlockFields.push(trimmed);
-  }
-  if ((lines[index] ?? "").trim() !== "") {
-    throw new Error("protocol example is missing its blank-line body separator");
-  }
-
-  const body = (lines[index + 1] ?? "").trim();
-  if (body === "") {
-    throw new Error("protocol example is missing a body line");
-  }
-
-  return { output: `${topBlockFields.join("\n")}\n\n${body}`, topBlockFields };
-}
 
 describe("managed agent prompts", () => {
   test("loads bundled guardian template", async () => {
@@ -186,9 +143,9 @@ describe("managed agent prompts", () => {
       "A worker stop or exhausted loop returns control to the controller for diagnosis; it does not itself end the session",
     );
     expect(normalized).toContain(
-      "Do not redispatch an unchanged stopped item or grant unlimited retries",
+      "redispatch only with a changed condition or approach, and never grant unlimited retries",
     );
-    expect(normalized).toContain("it is not acceptance, a passing review, or completion");
+    expect(normalized).toContain("A retry is not acceptance, a passing review, or completion");
     expect(normalized).toContain(
       "Write a handoff file only when the user requests a transfer or the session genuinely ends",
     );
@@ -263,8 +220,7 @@ describe("managed agent prompts", () => {
       "vv-reflect skill to propose durable lessons or runbooks",
       "Do not invent a native package or second lifecycle for a provided plan or conversation-scoped request",
       "Do not impose a universal final-review pair",
-      "finite shared reserve",
-      "only after ordinary allowances are exhausted",
+      "keep the grant bounded and finite",
       "Respect reserved stops, host permissions, and destructive, publication, or credential-operation boundaries",
       "BLOCKED and NEEDS_CONTEXT suspend the affected work",
       "Report completion as controller-accepted when no independent review was assigned",
@@ -277,18 +233,14 @@ describe("managed agent prompts", () => {
       expect(normalized).toContain(obligation);
   });
 
-  test("loads bundled vv-implementer template with strict top-block protocol", async () => {
+  test("loads bundled vv-implementer template with a plain status-first report", async () => {
     const template = await loadManagedAgentPromptTemplate("vv-implementer");
     expect(template).toStartWith("---\n");
     expect(template).toContain("You are the vv-implementer subagent.");
-    expect(template).toContain(`VVOC_WORK_ITEM_ID: ${PROTOCOL_EXAMPLE_ID}`);
-    expect(template).toContain("VVOC_STATUS: DONE");
-    expect(template).toContain("VVOC_ROUTE: change_with_review");
-    expect(template).toContain(
-      "Allowed `VVOC_STATUS` values: `DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED`",
-    );
-    expect(template).not.toContain("VVOC_WORK_ITEM_ID: wi-1");
-    expect(template).not.toContain("Status: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED");
+    expect(template).toContain("`DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, or `BLOCKED`");
+    expect(template).toContain("no protocol header, no id line, and no preface before it");
+    expect(template).toContain("Changed: ...");
+    expect(template).toContain("Verified: ...");
     expect(template).toContain("stabilize a compact working state");
     expect(template).toContain("project-owned overlays");
     expect(template).toContain("Prefer semantically meaningful identifiers");
@@ -296,6 +248,9 @@ describe("managed agent prompts", () => {
     expect(template).toContain("start from the provided file paths, line refs, symbols or scopes");
     expect(template).toContain("Treat a normalized finding packet as the starting map");
     expect(template).toContain("reviewer feedback becomes conflicting, ambiguous, or repetitive");
+    for (const retired of ["VVOC_WORK_ITEM_ID", "VVOC_STATUS", "VVOC_ROUTE", "work item"]) {
+      expect(template).not.toContain(retired);
+    }
   });
 
   test("vv-implementer template permits bounded impact investigation inside bounded writes", async () => {
@@ -415,15 +370,18 @@ describe("managed agent prompts", () => {
     expect(codeTemplate).toContain("instead of reviewing a moving tree");
   });
 
-  test("loads bundled vv-reviewer templates with strict top-block protocol", async () => {
+  test("loads bundled vv-reviewer templates with a plain verdict-first report", async () => {
     const specTemplate = await loadManagedAgentPromptTemplate("vv-spec-reviewer");
     const codeTemplate = await loadManagedAgentPromptTemplate("vv-code-reviewer");
 
-    expect(specTemplate).toContain(`VVOC_WORK_ITEM_ID: ${PROTOCOL_EXAMPLE_ID}`);
-    expect(specTemplate).toContain("VVOC_STATUS: PASS");
-    expect(specTemplate).toContain("Allowed `VVOC_STATUS` values: `PASS | FAIL | NEEDS_CONTEXT`");
-    expect(specTemplate).not.toContain("VVOC_WORK_ITEM_ID: wi-1");
-    expect(specTemplate).not.toContain("Status: PASS | FAIL | NEEDS_CONTEXT");
+    for (const template of [specTemplate, codeTemplate]) {
+      expect(template).toContain("`PASS`, `FAIL`, or `NEEDS_CONTEXT`");
+      expect(template).toContain("no protocol header, no id line, and no preface before it");
+      expect(template).toContain("no work-item tracking");
+      for (const retired of ["VVOC_WORK_ITEM_ID", "VVOC_STATUS", "VVOC_ROUTE", "work item"]) {
+        expect(template).not.toContain(retired);
+      }
+    }
     expect(specTemplate).toContain("[Missing|Extra|Wrong|Unproven]");
     expect(specTemplate).toContain("tightest actionable location package available");
     expect(specTemplate).toContain("path:line (symbol/scope)");
@@ -432,11 +390,6 @@ describe("managed agent prompts", () => {
     expect(specTemplate).toContain("Reuse canonical repository terms");
     expect(specTemplate).toContain("unstated material assumption");
 
-    expect(codeTemplate).toContain(`VVOC_WORK_ITEM_ID: ${PROTOCOL_EXAMPLE_ID}`);
-    expect(codeTemplate).toContain("VVOC_STATUS: PASS");
-    expect(codeTemplate).toContain("Allowed `VVOC_STATUS` values: `PASS | FAIL | NEEDS_CONTEXT`");
-    expect(codeTemplate).not.toContain("VVOC_WORK_ITEM_ID: wi-1");
-    expect(codeTemplate).not.toContain("Status: PASS | FAIL | NEEDS_CONTEXT");
     expect(codeTemplate).toContain(
       "Review only issues introduced by this change or left unresolved by it.",
     );
@@ -451,58 +404,30 @@ describe("managed agent prompts", () => {
     expect(codeTemplate).toContain("If a concern lacks a concrete failure mode");
   });
 
-  test("shipped agent protocol examples parse for every role terminal status", async () => {
+  test("worker and reviewer templates ship plain status-first report examples", async () => {
     const cases = [
       {
         agent: "vv-implementer",
         statuses: ["DONE", "DONE_WITH_CONCERNS", "NEEDS_CONTEXT", "BLOCKED"],
-        routeRequired: true,
       },
       {
         agent: "vv-spec-reviewer",
         statuses: ["PASS", "FAIL", "NEEDS_CONTEXT"],
-        routeRequired: false,
       },
       {
         agent: "vv-code-reviewer",
         statuses: ["PASS", "FAIL", "NEEDS_CONTEXT"],
-        routeRequired: false,
       },
     ] as const;
 
     for (const testCase of cases) {
       const template = await loadManagedAgentPromptTemplate(testCase.agent);
-      // The reusable `wi-1` sample from the first opened item must not survive.
-      expect(template).not.toContain("VVOC_WORK_ITEM_ID: wi-1");
-
-      const { output, topBlockFields } = extractProtocolExample(template, PROTOCOL_EXAMPLE_ID);
-      const parsed = parseResultBlock({
-        agent: testCase.agent,
-        output,
-        expectedWorkItemId: PROTOCOL_EXAMPLE_ID,
-      });
-      expect(parsed.ok).toBe(true);
-      if (!parsed.ok) continue;
-      expect(parsed.value.workItemId).toBe(PROTOCOL_EXAMPLE_ID);
-      expect(parsed.value.body.length).toBeGreaterThan(0);
-      expect(parsed.value.route !== undefined).toBe(testCase.routeRequired);
-      expect(topBlockFields).toHaveLength(testCase.routeRequired ? 3 : 2);
-
-      const header = parseWorkItemHeader(
-        `VVOC_WORK_ITEM_ID: ${PROTOCOL_EXAMPLE_ID}\n<assignment/>`,
-      );
-      expect(header.ok).toBe(true);
-      if (header.ok) expect(header.value).toBe(PROTOCOL_EXAMPLE_ID);
-
       for (const status of testCase.statuses) {
         expect(template).toContain(status);
       }
-      // The shipped vocabulary is exactly the parser's vocabulary, not a hand-typed copy.
-      expect(template).toContain(describeStatusVocabulary(testCase.agent));
-      expect(template).toContain("no preface");
-      expect(template).toContain("blank line before the body");
-      expect(template).toContain("from the top of your assignment");
-      expect(template).not.toContain("returned by `work_item_open`");
+      expect(template.toLowerCase()).toContain("correct response begins exactly");
+      expect(template).not.toContain("VVOC_");
+      expect(template).not.toContain("work_item");
     }
   });
 
@@ -510,7 +435,7 @@ describe("managed agent prompts", () => {
     const codeTemplate = await loadManagedAgentPromptTemplate("vv-code-reviewer");
     const normalized = codeTemplate.replace(/\s+/g, " ");
 
-    expect(codeTemplate).not.toContain("If no issues are found, keep `VVOC_STATUS: PASS`");
+    expect(codeTemplate).not.toContain("If no issues are found, keep the `PASS` verdict with");
     expect(normalized).toContain(
       "Reconstruct the expected properties independently from the request, contracts, and surrounding code",
     );
@@ -523,7 +448,7 @@ describe("managed agent prompts", () => {
     expect(normalized).toContain("FAIL covers a concrete defect or a material verification gap");
     expect(normalized).toContain("no discovered defect is not proof of correctness");
     expect(normalized).toContain(
-      "When context you need for a safe verdict is missing, use `VVOC_STATUS: NEEDS_CONTEXT` and state exactly what is missing",
+      "When context you need for a safe verdict is missing, use the `NEEDS_CONTEXT` verdict and state exactly what is missing",
     );
     expect(normalized).toContain(
       "a material verification gap is not a residual risk — report it as a Verification finding",

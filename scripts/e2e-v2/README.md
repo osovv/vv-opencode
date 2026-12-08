@@ -140,20 +140,19 @@ Recorded residuals (see `parity.json` + `parity-evidence.json`):
   (`core/src/session/model-request.ts:326-327`, `webSocket:'session'` in
   `runner/llm.ts`) was unreachable with a loopback provider (`wsOpened=false`);
   framing is proven at unit (`stream.test.ts`), HTTP-composition, and MID levels.
-- **workflow + cancellation-recovery**: the aggregate verifies plugin load, the
-  nine-tool census, `work_item_open` execution, a real foreground subagent launch
-  (child session with parentID, attempt persisted `in_flight`) and a real
-  background launch. The aggregate cancellation scenario is blocked by native
-  offline observability: a child-session interrupt is a no-op for subagent runs
-  (the subagent executes under the parent coordinator — pinned
-  `core/session/execution.ts`: "Idle interruption is a no-op"), and a root
-  interrupt in the fixture did not persist the partial assistant tool part, so
-  the pinned `Subagent cancelled (sessionID:…)` / `Tool execution
-  interrupted (sessionID:…)` parent evidence is not observable through the
-  offline HTTP-API fixture. Settlement and the remaining lifecycle sub-checks are
-  proven by the accepted T-004 real-host suites
-  (`workflow.delegated.integration.test.ts`, `workflow.execution.integration.test.ts`,
-  `cancellation.test.ts`) and the live root-interrupt shape fix (wi-20/c77f36d).
+- **native-delivery**: the aggregate boots the installed root aggregate with the
+  retired tracker absent and verifies native delivery on real records: a
+  background vv-code-reviewer launched with a plain assignment (no work-item
+  header) returns a plain finding that reaches the parent session's subagent
+  tool part, the five retired tools are absent from the model-visible tool
+  catalog on the fresh and resumed turns, a seeded unfinished
+  workflow-state.json sentinel stays byte-identical with no new workflow
+  directory, and the reviewed file is unchanged. Cancellation runs on a
+  separate boot: a foreground child interrupt must produce the pinned
+  `Subagent cancelled (sessionID:…)` parent shape; when the host does not
+  persist the interrupted parent's partial message, the cancellation check
+  reports honestly on what was observed instead of passing, and a cancelled
+  review is never reported as delivered.
 
 Other limits: same-model switches emit no native event and are not a
 criterion. The `ordering-first-accepted` case controls same-session input ordering

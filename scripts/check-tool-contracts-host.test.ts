@@ -27,9 +27,9 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - The evidence lifecycle test pins the scratch-base evidence path via the exported constants, asserts the evidence directory is created without the evidence file, never creates the GRACE change tree, and fails closed with a bounded reason when the directory cannot be created.]
-//   PREVIOUS: [Direct fix - The evidence lifecycle test pins the exact mkdir remediation command in the missing-bundle failure reason, asserts the bundle directory is never recreated as a side effect, and checks the resolved evidence path on the ok branch.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Added native-matrix coverage assertions: the matrix exercises the generic work_item_open accept path and no longer records the work_item_open readonly nativeLimit workaround. Prior C-AGENT-TOOL-CONTRACTS recovery: dependency-closure and pinned-manifest tests.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN T-004 - Rewrote host-matrix unit fixtures over the four surviving tools: hook/execute rejection, expectJson, unchanged-file, native-matrix editor coverage, harness-wrapper generation without the workflow results import, and the four-tool evidence projection.]
+//   PREVIOUS: [Direct fix - The evidence lifecycle test pins the scratch-base evidence path via the exported constants, asserts the evidence directory is created without the evidence file, never creates the GRACE change tree, and fails closed with a bounded reason when the directory cannot be created.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Added native-matrix coverage assertions over the then-nine-tool matrix. Prior C-AGENT-TOOL-CONTRACTS recovery: dependency-closure and pinned-manifest tests.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -61,11 +61,9 @@ import {
   PROBE_CALL_SCRIPT,
   PROBE_SCRATCH_PARENT,
   PROBE_TOOL_ID,
+  RETIRED_WORKFLOW_TOOL_IDS,
   SUPPORTED_LIVE_HOST_VERSION,
   SYNTHETIC_EXA_API_KEY,
-  TOOL_CONTRACT_REFERENCE_SUFFIX,
-  assignedRunId,
-  assignedWorkItemId,
   buildCohortHostConfig,
   buildHostEvidenceDocument,
   buildHostVvocConfig,
@@ -621,7 +619,7 @@ describe("call script shape", () => {
 // START_BLOCK_FULL_MATRIX_TESTS
 type EvaluationInput = Omit<HostSessionResult, "passed" | "failed" | "cases">;
 
-const SYNTHETIC_TOOL_IDS = ["web_search", "web_fetch", "work_checkpoint"] as const;
+const SYNTHETIC_TOOL_IDS = ["web_search", "web_fetch", "str_replace_editor"] as const;
 
 function syntheticDescriptor(toolId: string): BuiltToolDescriptor {
   const properties: Record<string, unknown> = {};
@@ -631,21 +629,9 @@ function syntheticDescriptor(toolId: string): BuiltToolDescriptor {
   if (toolId === "web_fetch") {
     properties.timeout = { type: "integer", minimum: 1, maximum: 120, default: 30 };
   }
-  if (toolId === "work_checkpoint") {
-    properties.action = {
-      enum: [
-        "register",
-        "start",
-        "verify",
-        "recover",
-        "review",
-        "bind",
-        "complete",
-        "amend",
-        "authorize",
-        "record_approval",
-        "revoke_authority",
-      ],
+  if (toolId === "str_replace_editor") {
+    properties.command = {
+      enum: ["view", "create", "str_replace", "insert"],
     };
   }
   return {
@@ -666,7 +652,6 @@ function syntheticBuilt(overrides: Partial<BuiltContractContext> = {}): BuiltCon
     descriptors: SYNTHETIC_TOOL_IDS.map(syntheticDescriptor),
     searchDefaultCount: 8,
     fetchDefaultTimeoutSeconds: 30,
-    validateWorkflowResult: () => ({ ok: true }),
     validateHashlineMetadata: () => ({ ok: true }),
     validateStrEditorMetadata: () => ({ ok: true }),
     validateWebResult: () => ({ ok: true }),
@@ -700,7 +685,6 @@ function unitSpec(overrides: Partial<HostSessionSpec> = {}): HostSessionSpec {
         outputIncludes: ["ok"],
       },
     ],
-    expectCleanWorkflowState: false,
     expectNoWebDispatch: false,
     unchangedFiles: [],
     expectedToolNames: [...SYNTHETIC_TOOL_IDS],
@@ -775,7 +759,6 @@ function unitResult(
       webFetchRequests: 0,
     },
     journal: { exec: 0, reject: 0, pluginErrors: [] },
-    state: { exists: false, records: 0, executions: 0, itemStates: [] },
     workspaceFiles: [],
     filesBefore: [],
     fileHashes: {},
@@ -804,7 +787,7 @@ describe("full host matrix cohort definitions", () => {
     expect(HOST_COHORTS[0]!.loweringRoute).toContain("verbatim");
   });
 
-  test("four sessions cover the whole nine-tool union without forcing hidden tools", () => {
+  test("four sessions cover the whole four-tool union without forcing hidden tools", () => {
     const specs = hostSessionSpecs();
     expect(specs.map((spec) => spec.id)).toEqual([
       "openai-positive",
@@ -822,20 +805,19 @@ describe("full host matrix cohort definitions", () => {
     expect(specs[2]!.visibleEditorTool).toBe("hashline_edit");
   });
 
-  test("negative sessions require clean workflow state and no web dispatch", () => {
+  test("negative sessions dispatch no web request and keep files unchanged", () => {
     for (const spec of hostSessionSpecs().filter((entry) => entry.id.endsWith("negative"))) {
-      expect(spec.expectCleanWorkflowState).toBe(true);
       expect(spec.expectNoWebDispatch).toBe(true);
       expect(spec.unchangedFiles.length).toBeGreaterThan(0);
     }
   });
 
-  test("negative diagnostics demand the exact source and reserved-stop paths", () => {
+  test("negative diagnostics demand the exact surviving-tool paths", () => {
     const negative = hostSessionSpecs().find((spec) => spec.id === "openai-negative")!;
-    const source = negative.steps.find((step) => step.id === "reject-bad-source-kind")!;
-    expect(source.expectDiagnostic?.path).toBe("execution.source.kind");
-    const reserved = negative.steps.find((step) => step.id === "reject-reserved-stop-typo")!;
-    expect(reserved.expectDiagnostic?.path).toBe("reservedStops[0]");
+    const count = negative.steps.find((step) => step.id === "reject-web-count")!;
+    expect(count.expectDiagnostic?.path).toBe("count");
+    const missingOld = negative.steps.find((step) => step.id === "reject-str-missing-old")!;
+    expect(missingOld.expectDiagnostic?.path).toBe("old_str");
   });
 });
 
@@ -875,7 +857,7 @@ describe("conversation parsing helpers", () => {
     const openai = [
       { role: "user", content: "hello" },
       { role: "assistant", content: "" },
-      { role: "tool", content: '{"workItemId": "wi-7"}' },
+      { role: "tool", content: '{"query": "wi-7"}' },
     ];
     expect(countToolResults("openai-chat-completions", openai)).toBe(1);
     expect(flattenOpenAIText(openai)).toContain("wi-7");
@@ -889,9 +871,7 @@ describe("conversation parsing helpers", () => {
   });
 
   test("detects a scripted child assignment only in user messages", () => {
-    const child = [
-      { role: "user", content: "VVOC_WORK_ITEM_ID: wi-1\n<assignment>go</assignment>" },
-    ];
+    const child = [{ role: "user", content: "<assignment>go</assignment>" }];
     expect(isChildRequest("openai-chat-completions", child)).toBe(true);
     const parent = [
       {
@@ -903,11 +883,6 @@ describe("conversation parsing helpers", () => {
     expect(isChildRequest("openai-chat-completions", parent)).toBe(false);
   });
 
-  test("extracts assigned identities from a transcript", () => {
-    const text = '{"workItemId": "wi-9", "runId": "run-4"}';
-    expect(assignedWorkItemId(text)).toBe("wi-9");
-    expect(assignedRunId(text)).toBe("run-4");
-  });
 });
 
 describe("harness journal parsing", () => {
@@ -1076,15 +1051,13 @@ describe("host session evaluation", () => {
       steps: [
         {
           id: "rej",
-          tool: "work_item_open",
+          tool: "web_search",
           expect: "error",
           rejectionLevel: "hook",
-          expectDiagnostic: { code: "INVALID_INPUT", path: "items[0].tpyo" },
+          expectDiagnostic: { code: "INVALID_INPUT", path: "count" },
           buildArgs: () => ({}),
         },
       ],
-      expectedToolNames: ["web_search", "web_fetch", "work_checkpoint"],
-      expectCleanWorkflowState: true,
     });
     const good = unitResult(spec);
     expect(evaluateHostSession(good, BUILT).failed).toEqual([]);
@@ -1092,7 +1065,7 @@ describe("host session evaluation", () => {
     const executed = unitResult(spec, {
       journalEntries: [
         ...good.journalEntries,
-        { kind: "exec", tool: "work_item_open", callID: "call-rej", args: {} },
+        { kind: "exec", tool: "web_search", callID: "call-rej", args: {} },
       ],
     });
     expect(
@@ -1105,18 +1078,17 @@ describe("host session evaluation", () => {
       steps: [
         {
           id: "rej",
-          tool: "work_item_open",
+          tool: "web_search",
           expect: "error",
           rejectionLevel: "hook",
-          expectDiagnostic: { code: "INVALID_INPUT", path: "execution.source.kind" },
+          expectDiagnostic: { code: "INVALID_INPUT", path: "count" },
           buildArgs: () => ({}),
         },
       ],
-      expectCleanWorkflowState: true,
     });
     const evaluation = evaluateHostSession(
       unitResult(spec, {
-        toolParts: defaultToolParts(spec, {}, { rej: "INVALID_INPUT: execution.source" }),
+        toolParts: defaultToolParts(spec, {}, { rej: "INVALID_INPUT: query" }),
       }),
       BUILT,
     );
@@ -1124,7 +1096,7 @@ describe("host session evaluation", () => {
   });
 
   test("fails when a rejected session still dispatched a provider request", () => {
-    const spec = unitSpec({ expectCleanWorkflowState: true, expectNoWebDispatch: true });
+    const spec = unitSpec({ expectNoWebDispatch: true });
     const evaluation = evaluateHostSession(
       unitResult(spec, {
         provider: {
@@ -1155,39 +1127,17 @@ describe("host session evaluation", () => {
     expect(right.failed).toEqual([]);
   });
 
-  test("fails when clean-state, counters, or unchanged-file expectations do not hold", () => {
+  test("fails when unchanged-file expectations do not hold", () => {
     const spec = unitSpec({
-      expectCleanWorkflowState: true,
       unchangedFiles: ["src/kept.txt"],
     });
     const evaluation = evaluateHostSession(
       unitResult(spec, {
-        state: { exists: true, records: 1, executions: 0, itemStates: [] },
         fileHashes: { "before:src/kept.txt": "aaa", "src/kept.txt": "bbb" },
       }),
       BUILT,
     );
-    expect(evaluation.failed.some((label) => label.includes("no workflow records"))).toBe(true);
     expect(evaluation.failed.some((label) => label.includes("unchanged"))).toBe(true);
-  });
-
-  test("checks positive workflow counters and expected states", () => {
-    const spec = unitSpec({
-      expectWorkflowState: { records: 1, executions: 0, itemStates: ["closed"] },
-    });
-    const good = evaluateHostSession(
-      unitResult(spec, {
-        state: { exists: true, records: 1, executions: 0, itemStates: ["closed"] },
-      }),
-      BUILT,
-    );
-    expect(good.failed).toEqual([]);
-    const bad = evaluateHostSession(
-      unitResult(spec, { state: { exists: true, records: 2, executions: 0, itemStates: [] } }),
-      BUILT,
-    );
-    expect(bad.failed.some((label) => label.includes("record count"))).toBe(true);
-    expect(bad.failed.some((label) => label.includes("state closed"))).toBe(true);
   });
 
   test("checks expected positive file content", () => {
@@ -1208,27 +1158,24 @@ describe("host session evaluation", () => {
     const spec = unitSpec({
       steps: [
         {
-          id: "decide",
-          tool: "work_item_decide",
+          id: "search",
+          tool: "web_search",
           expect: "completed",
           buildArgs: () => ({}),
-          expectJson: { ok: true, action: "accept" },
+          expectJson: { ok: true },
         },
       ],
-      expectedToolNames: ["web_search", "web_fetch", "work_checkpoint"],
     });
     const good = evaluateHostSession(
       unitResult(spec, {
-        toolParts: defaultToolParts(spec, {
-          decide: '{"ok":true,"action":"accept","state":"ready_to_close"}',
-        }),
+        toolParts: defaultToolParts(spec, { search: '{"ok":true,"query":"x","results":[]}' }),
       }),
       BUILT,
     );
     expect(good.failed).toEqual([]);
     const bad = evaluateHostSession(
       unitResult(spec, {
-        toolParts: defaultToolParts(spec, { decide: '{"ok":false,"action":"accept"}' }),
+        toolParts: defaultToolParts(spec, { search: '{"ok":false,"query":"x"}' }),
       }),
       BUILT,
     );
@@ -1320,48 +1267,6 @@ describe("host session evaluation", () => {
     ).toBe(true);
   });
 
-  test("checks the loaded package identity reported by work_item_list", () => {
-    const spec = unitSpec({
-      steps: [
-        {
-          id: "list",
-          tool: "work_item_list",
-          expect: "completed",
-          buildArgs: () => ({}),
-          outputIncludes: ["items"],
-        },
-      ],
-    });
-    const contract = {
-      packageName: PACKAGE_NAME,
-      packageVersion: PACKAGE_VERSION,
-      toolContractRevision: AGENT_TOOL_CONTRACT_REVISION,
-      referencePath: `/repo/${TOOL_CONTRACT_REFERENCE_SUFFIX}`,
-    };
-    const good = evaluateHostSession(
-      unitResult(spec, {
-        toolParts: defaultToolParts(spec, {
-          list: JSON.stringify({ tool: "work_item_list", items: [], contract }),
-        }),
-      }),
-      BUILT,
-    );
-    expect(good.failed).toEqual([]);
-    const bad = evaluateHostSession(
-      unitResult(spec, {
-        toolParts: defaultToolParts(spec, {
-          list: JSON.stringify({
-            tool: "work_item_list",
-            items: [],
-            contract: { ...contract, packageVersion: "0.0.0" },
-          }),
-        }),
-      }),
-      BUILT,
-    );
-    expect(bad.failed.some((label) => label.includes("built package identity"))).toBe(true);
-  });
-
   test("fails when isolation issues were observed", () => {
     const evaluation = evaluateHostSession(
       unitResult(unitSpec(), {
@@ -1377,18 +1282,17 @@ describe("host harness generation and isolation", () => {
   test("native wrapper imports the built dist aggregate and validators, hashes payloads, and denies egress", () => {
     const source = generateHostHarnessPluginSource({
       rootAggregateUrl: "file:///repo/dist/index.js",
-      workflowResultsUrl: "file:///repo/dist/plugins/workflow/results.js",
       hashlineSchemasUrl: "file:///repo/dist/plugins/hashline-edit/schemas.js",
       webSchemasUrl: "file:///repo/dist/plugins/web-tools/schemas.js",
       journalPath: "/tmp/journal.jsonl",
       loopbackOrigin: "http://127.0.0.1:4321",
     });
     expect(source).toContain("file:///repo/dist/index.js");
-    expect(source).toContain("file:///repo/dist/plugins/workflow/results.js");
     expect(source).toContain("file:///repo/dist/plugins/hashline-edit/schemas.js");
     expect(source).toContain("file:///repo/dist/plugins/web-tools/schemas.js");
     expect(source).toContain("root.default.setup");
     expect(source).toContain('ctx.tool.hook("execute.after"');
+    expect(source).toContain('ctx.tool.hook("execute.before"');
     expect(source).toContain("api.exa.ai");
     expect(source).toContain("VVOC_EGRESS_DENIED");
     expect(source).toContain('redirect: "manual"');
@@ -1396,9 +1300,11 @@ describe("host harness generation and isolation", () => {
     expect(source).toContain("metadataReport");
     expect(source).toContain("outputSha256");
     expect(source).toContain("plugin_error");
+    expect(source).toContain("str_replace_editor");
     expect(source).not.toContain("@opencode-ai");
     expect(source).not.toContain("tool.definition");
-    expect(source).not.toContain("src/plugins/workflow/index.ts");
+    expect(source).not.toContain("work_item");
+    expect(source).not.toContain("work_checkpoint");
   });
 
   test("builds an isolated project vvoc config with a synthetic Exa credential and cohort roles", () => {
@@ -1688,7 +1594,6 @@ describe("local dependency closure discovery", () => {
   test("real repository closure includes previously omitted behavior-critical files", () => {
     const repoRoot = resolve(import.meta.dir, "..");
     const sourceRoots = [
-      "src/plugins/workflow/index.ts",
       "src/plugins/hashline-edit/index.ts",
       "src/plugins/web-tools/index.ts",
       "src/lib/agent-tool-catalog.ts",
@@ -1697,14 +1602,6 @@ describe("local dependency closure discovery", () => {
     if (!sourceRoots.every((root) => existsSync(join(repoRoot, root)))) return;
     const closure = collectLocalImportClosure(repoRoot, sourceRoots);
     const known = [
-      "src/plugins/workflow/schemas.ts",
-      "src/plugins/workflow/tooling.ts",
-      "src/plugins/workflow/authorization.ts",
-      "src/plugins/workflow/recovery.ts",
-      "src/plugins/workflow/transactions.ts",
-      "src/plugins/workflow/protocol.ts",
-      "src/plugins/workflow/repair.ts",
-      "src/lib/workflow-contract.ts",
       "src/plugins/hashline-edit/normalize-edits.ts",
       "src/plugins/hashline-edit/str-replace-editor.ts",
       "src/plugins/hashline-edit/edit-operations.ts",
@@ -1736,23 +1633,39 @@ describe("local dependency closure discovery", () => {
 });
 
 describe("native matrix coverage", () => {
-  test("exercises the generic work_item_open accept path", () => {
-    const accept = NATIVE_MATRIX_STEPS.find((step) => step.id === "work-open");
-    expect(accept).toBeDefined();
-    expect(accept!.tool).toBe("work_item_open");
-    expect(accept!.expect).toBe("completed");
-    const args = accept!.buildArgs("", { workspace: "/tmp/native-matrix", port: 0 }) as {
-      items?: unknown;
-      execution?: unknown;
+  test("exercises the boundary rejection and the hidden-editor refusal over surviving tools", () => {
+    const reject = NATIVE_MATRIX_STEPS.find((step) => step.id === "str-reject");
+    expect(reject).toBeDefined();
+    expect(reject!.tool).toBe("str_replace_editor");
+    expect(reject!.expect).toBe("error");
+    expect(reject!.rejectionLevel).toBe("execute");
+    const args = reject!.buildArgs("", { workspace: "/tmp/native-matrix", port: 0 }) as {
+      command?: string;
+      old_str?: string;
     };
-    expect(Array.isArray(args.items)).toBe(true);
-    expect((args.items as Array<{ mode?: string }>)[0]!.mode).toBe("delegated");
-    expect(args.execution).toBeDefined();
+    expect(args.command).toBe("str_replace");
+    expect(args.old_str).toBeUndefined();
+    const hidden = NATIVE_MATRIX_STEPS.find((step) => step.id === "hashline-hidden");
+    expect(hidden).toBeDefined();
+    expect(hidden!.tool).toBe("hashline_edit");
+    expect(hidden!.expect).toBe("error");
+    expect(hidden!.rejectionLevel).toBe("hook");
   });
 
-  test("no longer records the work_item_open readonly nativeLimit workaround", () => {
-    expect(NATIVE_MATRIX_LIMITS.some((limit) => limit.includes("work_item_open"))).toBe(false);
-    expect(NATIVE_MATRIX_LIMITS.some((limit) => limit.includes("readonly property"))).toBe(false);
+  test("covers no positive editor execution, no retired workflow tool, and records limits", () => {
+    expect(
+      NATIVE_MATRIX_STEPS.some((step) => step.expect === "completed" && step.tool.startsWith("work_")),
+    ).toBe(false);
+    expect(NATIVE_MATRIX_STEPS.some((step) => step.tool === "work_item_open")).toBe(false);
+    expect(
+      NATIVE_MATRIX_LIMITS.some((limit) => limit.includes("installed-parity tier")),
+    ).toBe(true);
+    expect(RETIRED_WORKFLOW_TOOL_IDS).toContain("work_checkpoint");
+    expect(
+      RETIRED_WORKFLOW_TOOL_IDS.some((tool) =>
+        (OWNED_TOOL_IDS as readonly string[]).includes(tool),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -1813,7 +1726,7 @@ describe("compatibility evidence document", () => {
     expect(coverage.caseCount).toBe(1);
     const isolation = document.isolation as { inheritedProviderCredentials: boolean };
     expect(isolation.inheritedProviderCredentials).toBe(false);
-    expect((document.cohorts as { projections: unknown[] }[])[0]!.projections.length).toBe(9);
+    expect((document.cohorts as { projections: unknown[] }[])[0]!.projections.length).toBe(4);
     const fingerprints = document.fingerprints as {
       drift: string[];
       addedDeps: string[];
@@ -1858,7 +1771,7 @@ describe("compatibility evidence document", () => {
       assets: [],
       fingerprintsBefore: [],
       fingerprintsAfter: [],
-      coverageFailures: ["owned tool work_item_open was never observed on any cohort wire"],
+      coverageFailures: ["owned tool hashline_edit was never observed on any cohort wire"],
     });
     expect((document.coverage as { allOwnedToolsObserved: boolean }).allOwnedToolsObserved).toBe(
       false,

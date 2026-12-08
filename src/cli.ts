@@ -51,7 +51,7 @@ const main = defineCommand({
     name: "vvoc",
     version: packageVersion,
     description:
-      "Portable OpenCode workflow toolkit — 12 plugins, managed agents & skills, a spec-to-code pipeline, security, and the vvoc CLI.",
+      "Portable OpenCode toolkit — 11 plugins, managed agents & skills, a spec-to-code pipeline, security, and the vvoc CLI.",
   },
   subCommands: {
     analytics,

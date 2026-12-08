@@ -2,13 +2,12 @@
 
 ## Keywords
 
-opencode, plugins, workflow, model-roles, hashline-edit, work-items, controller, Bun,
-TypeScript, GRACE 4
+opencode, plugins, model-roles, hashline-edit, controller, Bun, TypeScript, GRACE 4
 
 ## Annotation
 
-Portable OpenCode workflow package with plugins and a Bun CLI for install, sync,
-semantic model-role assignment, controller-led workflow routing, safer editing,
+Portable OpenCode package with plugins and a Bun CLI for install, sync, semantic
+model-role assignment, native subagent review and execution, safer editing,
 secrets redaction, and cross-device setup.
 
 Use this file as the practical entry point for changes to `@osovv/vv-opencode`. It
@@ -182,13 +181,15 @@ Source and test files use semantic comments as navigation and maintenance contra
 - Runtime plugins share the startup config snapshot; config changes require an OpenCode
   restart rather than live reload behavior.
 
-### Workflow behavior
+### Native subagent delivery
 
-- Tracked workflow operations use explicit work-item mode and required reviewer roles.
-- Keep tracked result parsing fail-closed and preserve bounded recovery excerpts.
+- Reviews and delegated implementation run as plain native subagent calls with no
+  protocol header, registration, or close step.
+- Reviewer agents stay read-only; a failed, missing, or cancelled review is never
+  reported as passed.
 - `BLOCKED` and `NEEDS_CONTEXT` remain hard stops.
-- Workflow persistence stays under
-  `$XDG_DATA_HOME/vvoc/workflow/<sessionId>/workflow-state.json`.
+- No tool, plugin, or runtime layer reads or writes
+  `$XDG_DATA_HOME/vvoc/workflow/`; leftover state files are inert history.
 
 ## Change-Impact Table
 
@@ -201,7 +202,6 @@ Source and test files use semantic comments as navigation and maintenance contra
 | A test strategy, critical scenario, command gate, or log marker | `.grace/verification/*` | Targeted tests plus the recorded gate command |
 | Real-host parity rows, harness guards, or installed-artifact evidence | `scripts/e2e-v2.ts`, `scripts/e2e-v2/*`, `M-E2E-V2-HARNESS`/`V-M-E2E-V2-HARNESS`, parity evidence | `bun test scripts/e2e-v2.test.ts` plus `bun run e2e:v2` when the host and pinned binary are available |
 | Managed agent or skill content | `templates/`, the owning loader test (`src/lib/managed-agents.test.ts` for agents; `src/lib/managed-skills.test.ts` plus `src/lib/opencode.test.ts` for skills — the latter asserts global install/sync file counts), README when user-facing behavior changes | `bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (skills) or `bun test src/lib/managed-agents.test.ts` (agents), then `bun run check` |
-| Workflow protocol/state/transitions/persistence | All affected files under `src/plugins/workflow/`, graph, verification | `bun test src/plugins/workflow.integration.test.ts`, `bun run typecheck`, `bun run build` |
 | Release behavior or package/schema versioning | `.grace/context/deployment.xml`, release scripts/tests, changelog/schema/package metadata | `bun run release:check`, `bun run check`, `bun run pack:check` |
 | Native host window, native dependency pins, or the live host contract gate | `package.json` (`engines.opencode`, pins), `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml`, README | Targeted config tests, `bun run check`, and `bun run contracts:host` against the verified host per `src/hosts.json` (currently 2.2.5) |
 | Documentation only | Referenced commands, paths, and current code/schema | Review the diff, validate every changed command/path, and run `bun run docs:check` whenever plugin counts, host/pin versions, or the CLI command table change; code tests are optional unless the docs expose uncertain behavior |
@@ -213,7 +213,7 @@ Source and test files use semantic comments as navigation and maintenance contra
 Unit tests sit beside the implementation they test inside their module
 directory (for example `src/plugins/hashline-edit/validation.test.ts`). Suites
 that exercise a plugin through its public entry live at `src/plugins/` root as
-`NAME.integration.test.ts` (for example `src/plugins/workflow.integration.test.ts`).
+`NAME.integration.test.ts` (for example `src/plugins/hashline-edit.integration.test.ts`).
 Bun test discovery covers both suffixes with no configuration.
 
 Choose checks by impact; do not run heavyweight release gates for a trivial isolated

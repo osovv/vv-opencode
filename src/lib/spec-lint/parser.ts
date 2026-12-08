@@ -27,13 +27,12 @@
 //   requiresCompleteness - True when the document status demands completeness rules.
 //   checkChildren - Report children outside the template contract.
 //   checkPackageLayout - Enforce specs-package id and reserved-slug layout rules.
-//   IDENTITY_PATTERNS - Element identity regexes for component, task, wave, and checkpoint.
+//   IDENTITY_PATTERNS - Element identity regexes for component, task, and wave.
 //   TASK_ID_REF - Bare task reference regex T-NNN.
 //   DOC_STATUSES - Accepted document statuses.
 //   TASK_STATUSES - Accepted task statuses.
-//   EXECUTION_MODES - Accepted execution modes.
-//   CHECKPOINT_KINDS - Accepted checkpoint kinds.
-//   DELEGATED_REVIEWERS - Accepted delegated reviewer roles.
+//   EXECUTION_MODES - Accepted execution modes (inline only; tracked modes are retired).
+//   RETIRED_TRACKED_EXECUTION_MODES - Removed tracked execution modes reported by the plan-boundary diagnostic.
 //   SPEC_CONTRACT - Spec template child-rule table.
 //   PLAN_CONTRACT - Plan template child-rule table.
 //   DESIGN_CONTEXT_CONTRACT - Design-context template child-rule table.
@@ -45,10 +44,8 @@
 //   WAVE_CHILDREN - Fixed children of one wave element.
 //   PLAN_FILE_CHILDREN - Fixed children of one plan file element.
 //   TASK_WRITE_SCOPE_CHILDREN - Fixed children of one task write_scope element.
-//   CHECKPOINT_CHILDREN - Fixed children of one checkpoint element.
-//   CHECKPOINT_COVERS_CHILDREN - Fixed children of one checkpoint covers element.
-//   CHECKPOINT_SCOPE_CHILDREN - Fixed children of one checkpoint scope element.
-//   CHECKPOINT_REVIEWERS_CHILDREN - Fixed children of one checkpoint reviewers element.
+//   DeclaredScopePathResult - Normalized workspace-relative path or a rejection reason.
+//   normalizeDeclaredScopePath - Text-level canonical normalization for declared scope file paths.
 //   child - First named child of a node.
 //   children - All named children of a node.
 //   textOf - Trimmed text of a node.
@@ -56,13 +53,15 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SPEC-LINT-RULES-SPLIT-R1 - Extracted the strict parser, vocabularies, contract tables, and shared tree helpers from the former src/lib/spec-lint.ts monolith into this foundation zone module.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Retired the checkpoint vocabulary and tables, narrowed accepted execution modes to inline, moved the declared-scope-path normalizer here from the removed workflow contract, and bumped LINT_VERSION to 3 so cached old verdicts cannot validate the new policy.]
+//   PREVIOUS: [C-SPEC-LINT-RULES-SPLIT-R1 - Extracted the strict parser, vocabularies, contract tables, and shared tree helpers from the former src/lib/spec-lint.ts monolith into this foundation zone module.]
 // END_CHANGE_SUMMARY
 
 import { Tokenizer, type TokenizerCallbacks } from "htmlparser2";
 
 // START_BLOCK_PUBLIC_TYPES
-export const LINT_VERSION = 2;
+/** Rule-set version; cache keys include it so rule changes invalidate cached verdicts. */
+export const LINT_VERSION = 3;
 
 export type SpecLintArtifactKind = "spec" | "plan" | "design-context";
 
@@ -114,7 +113,6 @@ export const IDENTITY_PATTERNS = {
   component: /^COMPONENT-[A-Z0-9]+(-[A-Z0-9]+)*$/,
   task: /^TASK-T-\d{3,}$/,
   wave: /^WAVE-\d+$/,
-  checkpoint: /^CHECKPOINT-R-\d{3,}$/,
 } as const;
 
 export const TASK_ID_REF = /^T-\d{3,}$/;
@@ -122,9 +120,8 @@ export const TASK_ID_REF = /^T-\d{3,}$/;
 export const DOC_STATUSES = new Set(["draft", "approved", "applied"]);
 export const TASK_STATUSES = new Set(["pending", "in_progress", "done", "skipped"]);
 
-export const EXECUTION_MODES = new Set(["inline", "classic", "delegated"]);
-export const CHECKPOINT_KINDS = new Set(["milestone", "final"]);
-export const DELEGATED_REVIEWERS = new Set(["spec", "code"]);
+export const EXECUTION_MODES = new Set(["inline"]);
+export const RETIRED_TRACKED_EXECUTION_MODES = new Set(["classic", "delegated"]);
 
 const RESERVED_PACKAGE_SLUGS = new Set(["draft", "archive", "template", "plan", "spec", "vvoc"]);
 
@@ -397,7 +394,6 @@ export const PLAN_CONTRACT: Record<string, ChildRule> = {
   architecture: { identity: "component" },
   tasks: { identity: "wave" },
   execution: { names: ["mode", "review_checkpoints"] },
-  review_checkpoints: { identity: "checkpoint" },
 };
 
 export const TASK_CHILDREN = [
@@ -418,18 +414,34 @@ export const WAVE_CHILDREN = ["goal"] as const;
 export const PLAN_FILE_CHILDREN = ["path", "role"] as const;
 export const TASK_WRITE_SCOPE_CHILDREN = ["file"] as const;
 
-export const CHECKPOINT_CHILDREN = [
-  "kind",
-  "after_wave",
-  "covers",
-  "scope",
-  "reviewers",
-  "acceptance",
-  "verification",
-] as const;
-export const CHECKPOINT_COVERS_CHILDREN = ["task_id"] as const;
-export const CHECKPOINT_SCOPE_CHILDREN = ["file"] as const;
-export const CHECKPOINT_REVIEWERS_CHILDREN = ["reviewer"] as const;
+// START_BLOCK_SCOPE_PATH
+/** Normalized workspace-relative path or a rejection reason. */
+export type DeclaredScopePathResult = { ok: true; path: string } | { ok: false; reason: string };
+
+/**
+ * Text-level canonical normalization for declared scope file paths. Workspace
+ * relative only: rejects absolute, home-relative, drive-absolute, wildcard,
+ * backslash, traversal, empty-segment, and control-character inputs instead of
+ * guessing an interpretation.
+ */
+export function normalizeDeclaredScopePath(raw: string): DeclaredScopePathResult {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { ok: false, reason: "empty path" };
+  if (trimmed.includes("\\")) return { ok: false, reason: "backslash separator" };
+  if (trimmed.startsWith("/")) return { ok: false, reason: "absolute path" };
+  if (/^[A-Za-z]:/.test(trimmed)) return { ok: false, reason: "drive-absolute path" };
+  if (trimmed.startsWith("~")) return { ok: false, reason: "home-relative path" };
+  if (/[*?[\]]/.test(trimmed)) return { ok: false, reason: "wildcard characters" };
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return { ok: false, reason: "control characters" };
+  const segments = trimmed.split("/");
+  for (const segment of segments) {
+    if (segment === "") return { ok: false, reason: "empty path segment" };
+    if (segment === "." || segment === "..") return { ok: false, reason: "traversal segment" };
+  }
+  return { ok: true, path: segments.join("/") };
+}
+// END_BLOCK_SCOPE_PATH
 
 export const DESIGN_CONTEXT_CONTRACT: Record<string, ChildRule> = {
   "design-context": {

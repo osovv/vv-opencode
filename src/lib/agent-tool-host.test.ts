@@ -19,13 +19,14 @@
 //   isPlainRecord - Narrow a value to a non-array object record.
 //   derivedSanitizeOpenAISchema - Derived @ai-sdk/openai sanitizer (const-to-enum, dropped bounds).
 //   derivedSanitizeGemini - Derived Google/Gemini schema normalization branch.
-//   NINE_TOOL_IDS - The nine owned tool ids the published-schema fixture must cover.
-//   publishedSchemas - The nine real owned-tool input schemas exercised under the lowering fixtures.
+//   FOUR_TOOL_IDS - The four owned tool ids the published-schema fixture must cover.
+//   publishedSchemas - The four real owned-tool input schemas exercised under the lowering fixtures.
 //   rootProperties - Narrow a published schema to its root properties record.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-009 correction - Provider fixtures now exercise the actual nine published schemas through the pinned lowering helpers, keep the fixture-only OpenAI/Google distinction from the real compatible/Anthropic frames, and retain the const-to-enum, dropped-bounds, enum stringification, type-array rewriting, required filtering, array fallback, and non-object property removal assertions plus the local-only bound-enforcement proof.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Narrowed the published-schema lowering fixtures to the four surviving edit/web tool contracts.]
+//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-009 correction - Provider fixtures now exercise the actual nine published schemas through the pinned lowering helpers, keep the fixture-only OpenAI/Google distinction from the real compatible/Anthropic frames, and retain the const-to-enum, dropped-bounds, enum stringification, type-array rewriting, required filtering, array fallback, and non-object property removal assertions plus the local-only bound-enforcement proof.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -39,7 +40,6 @@ import {
   parseOwnedToolArgs,
   strictObject,
 } from "./agent-tool-contract.js";
-import { workflowToolContracts } from "../plugins/workflow/input-validation.js";
 import {
   hashlineEditContract,
   strReplaceEditorContract,
@@ -557,40 +557,26 @@ describe("provider schema lowering (derived transform fixtures)", () => {
   });
 });
 
-// START_BLOCK_NINE_PUBLISHED_SCHEMAS
-const NINE_TOOL_IDS = [
-  "work_item_open",
-  "work_item_list",
-  "work_item_close",
-  "work_item_decide",
-  "work_checkpoint",
-  "hashline_edit",
-  "str_replace_editor",
-  "web_search",
-  "web_fetch",
-] as const;
+// START_BLOCK_PUBLISHED_SCHEMAS
+const FOUR_TOOL_IDS = ["hashline_edit", "str_replace_editor", "web_search", "web_fetch"] as const;
 
 function publishedSchemas(): { toolId: string; inputJsonSchema: Record<string, unknown> }[] {
-  return [
-    ...workflowToolContracts,
-    hashlineEditContract,
-    strReplaceEditorContract,
-    webSearchContract,
-    webFetchContract,
-  ].map((contract) => ({
-    toolId: contract.toolId,
-    inputJsonSchema: contract.inputJsonSchema,
-  }));
+  return [hashlineEditContract, strReplaceEditorContract, webSearchContract, webFetchContract].map(
+    (contract) => ({
+      toolId: contract.toolId,
+      inputJsonSchema: contract.inputJsonSchema,
+    }),
+  );
 }
 
 function rootProperties(schema: Record<string, unknown>): Record<string, Record<string, unknown>> {
   return (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
 }
 
-describe("nine published schemas under pinned lowering", () => {
-  test("covers all nine owned tools with closed object roots", () => {
+describe("published schemas under pinned lowering", () => {
+  test("covers all four owned tools with closed object roots", () => {
     const schemas = publishedSchemas();
-    expect(schemas.map((entry) => entry.toolId).sort()).toEqual([...NINE_TOOL_IDS].sort());
+    expect(schemas.map((entry) => entry.toolId).sort()).toEqual([...FOUR_TOOL_IDS].sort());
     for (const entry of schemas) {
       expect(entry.inputJsonSchema.type).toBe("object");
       expect(entry.inputJsonSchema.additionalProperties).toBe(false);
@@ -608,13 +594,13 @@ describe("nine published schemas under pinned lowering", () => {
     >;
     expect(rootProperties(loweredSearch).count?.maximum).toBeUndefined();
 
-    const checkpoint = schemas.find((entry) => entry.toolId === "work_checkpoint")!;
-    const checkpointAction = rootProperties(checkpoint.inputJsonSchema).action!;
-    const loweredCheckpoint = derivedSanitizeOpenAISchema(checkpoint.inputJsonSchema) as Record<
+    const searchSchema = schemas.find((entry) => entry.toolId === "web_search")!;
+    const searchFreshness = rootProperties(searchSchema.inputJsonSchema).freshness!;
+    const loweredSearchSchema = derivedSanitizeOpenAISchema(searchSchema.inputJsonSchema) as Record<
       string,
       unknown
     >;
-    expect(rootProperties(loweredCheckpoint).action?.enum).toEqual(checkpointAction.enum);
+    expect(rootProperties(loweredSearchSchema).freshness?.enum).toEqual(searchFreshness.enum);
 
     const editor = schemas.find((entry) => entry.toolId === "str_replace_editor")!;
     const editorCommand = rootProperties(editor.inputJsonSchema).command!;
@@ -666,4 +652,4 @@ describe("nine published schemas under pinned lowering", () => {
     }
   });
 });
-// END_BLOCK_NINE_PUBLISHED_SCHEMAS
+// END_BLOCK_PUBLISHED_SCHEMAS

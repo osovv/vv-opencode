@@ -1,40 +1,30 @@
 // FILE: src/lib/spec-lint/plan-rules.ts
-// VERSION: 1.0.0
+// VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Plan artifact rules: template compliance, task/wave identity, delegated execution-section and checkpoint validation, and delegated fact collection.
-//   SCOPE: lintPlan over the positioned tree (status, architecture mirror, waves and TASK-T-NNN tasks, dependencies, snippet CDATA, lifecycle completeness, cross-file subset hookup), collectDelegatedTaskFacts shared with delegated extraction, lintExecutionSection with write-scope, checkpoint identity/coverage/scope/reviewer, final-coverage and wave-barrier rules, and lintDelegatedWriteScopes obligations.
-//   DEPENDS: [src/lib/workflow-contract.ts, src/lib/spec-lint/parser.ts]
-//   LINKS: [M-SPEC-LINT, M-WORKFLOW-CONTRACT]
+//   PURPOSE: Plan artifact rules: template compliance, task/wave identity, and the retired tracked-execution diagnostic at the plan boundary.
+//   SCOPE: lintPlan over the positioned tree (status, architecture mirror, waves and TASK-T-NNN tasks, dependencies, snippet CDATA, lifecycle completeness, cross-file subset hookup) plus a narrow diagnostic that reports retired classic/delegated tracked execution modes and review_checkpoints so a legacy tracked plan is never interpreted as an ordinary plan.
+//   DEPENDS: [src/lib/spec-lint/parser.ts]
+//   LINKS: [M-SPEC-LINT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   DelegatedTaskFactsEntry - Per-task delegated facts collected for lint and extraction.
-//   DelegatedTaskFacts - Wave order plus task facts plus duplicate element list.
-//   collectDelegatedTaskFacts - Shared walk interpreting declared tasks and write scopes.
-//   lintDelegatedWriteScopes - Write-scope obligations for delegated tasks.
-//   lintExecutionSection - Execution mode and review-checkpoint validation.
+//   lintRetiredTrackedExecution - Retired tracked-execution diagnostic at the plan boundary.
 //   lintPlan - Plan template, identity, reference, and lifecycle rules.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SPEC-LINT-RULES-SPLIT-R1 - Extracted plan rules, delegated fact collection, and execution-section validation from the former src/lib/spec-lint.ts monolith into this zone module.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Removed delegated fact collection, delegated write-scope obligations, and checkpoint execution rules; added the retired tracked-execution diagnostic so legacy classic/delegated plans and review_checkpoints stop at the plan boundary instead of being interpreted as ordinary plans.]
+//   PREVIOUS: [C-SPEC-LINT-RULES-SPLIT-R1 - Extracted plan rules, delegated fact collection, and execution-section validation from the former src/lib/spec-lint.ts monolith into this zone module.]
 // END_CHANGE_SUMMARY
 
-import { normalizeDeclaredScopePath } from "../workflow-contract.js";
 import {
   ACCEPTANCE_CHILDREN,
-  CHECKPOINT_CHILDREN,
-  CHECKPOINT_COVERS_CHILDREN,
-  CHECKPOINT_KINDS,
-  CHECKPOINT_REVIEWERS_CHILDREN,
-  CHECKPOINT_SCOPE_CHILDREN,
   checkChildren,
   checkPackageLayout,
   child,
   children,
-  DELEGATED_REVIEWERS,
   DOC_STATUSES,
   EXECUTION_MODES,
   IDENTITY_PATTERNS,
@@ -43,6 +33,7 @@ import {
   PLAN_CONTRACT,
   PLAN_FILE_CHILDREN,
   requiresCompleteness,
+  RETIRED_TRACKED_EXECUTION_MODES,
   SpecLintFinding,
   SpecLintOptions,
   SpecLintVerdict,
@@ -59,505 +50,56 @@ import {
 import { resolveSpecFacts } from "./cross-file-rules.js";
 import type { SpecFacts } from "./spec-rules.js";
 
-// START_BLOCK_DELEGATED_FACTS
-export interface DelegatedTaskFactsEntry {
-  taskElement: string;
-  taskId: string;
-  wave: string;
-  line: number;
-  writeScope: string[];
-  writeScopeDeclared: boolean;
-  writeScopeDuplicates: string[];
-  primaryFile: string;
-  title: string;
-  acceptance: string[];
-  verification: string[];
-  dependsOn: string[];
-}
-
-export interface DelegatedTaskFacts {
-  waveOrder: string[];
-  tasks: DelegatedTaskFactsEntry[];
-  duplicateTaskElements: string[];
-}
-
+// START_BLOCK_EXECUTION_LEGACY
 /**
- * Collect wave order and per-task delegated facts with a standalone walk so
- * lintPlan's main task validation and extractDelegatedPlanDefinition share one
- * interpretation of the declared task/write-scope vocabulary.
+ * Retired tracked-execution diagnostic at the plan boundary. Tracked
+ * classic/delegated execution and review_checkpoints were removed with the
+ * workflow plugin; a plan that still declares them is never interpreted as an
+ * ordinary plan. Ordinary inline plans and plans without an execution section
+ * pass untouched, and prose that merely mentions checkpoints is not flagged.
  */
-export function collectDelegatedTaskFacts(root: XmlNode): DelegatedTaskFacts {
-  const waveOrder: string[] = [];
-  const tasks: DelegatedTaskFactsEntry[] = [];
-  const duplicateTaskElements: string[] = [];
-  const seenTasks = new Set<string>();
-
-  const tasksNode = child(root, "tasks");
-  if (!tasksNode) return { waveOrder, tasks, duplicateTaskElements };
-
-  for (const wave of tasksNode.children) {
-    if (!IDENTITY_PATTERNS.wave.test(wave.name)) continue;
-    if (!waveOrder.includes(wave.name)) waveOrder.push(wave.name);
-    for (const task of wave.children) {
-      if (!IDENTITY_PATTERNS.task.test(task.name)) continue;
-      if (seenTasks.has(task.name)) {
-        duplicateTaskElements.push(task.name);
-        continue;
-      }
-      seenTasks.add(task.name);
-      const writeScopeNode = child(task, "write_scope");
-      const writeScope: string[] = [];
-      const writeScopeDuplicates: string[] = [];
-      if (writeScopeNode) {
-        for (const fileNode of writeScopeNode.children) {
-          if (fileNode.name !== "file") continue;
-          const normalized = normalizeDeclaredScopePath(textOf(fileNode));
-          if (!normalized.ok) continue;
-          if (writeScope.includes(normalized.path)) {
-            // Duplicate write-scope entries are rejected by the lint rules;
-            // here the duplicate is recorded so the rule can point at it.
-            if (!writeScopeDuplicates.includes(normalized.path)) {
-              writeScopeDuplicates.push(normalized.path);
-            }
-            continue;
-          }
-          writeScope.push(normalized.path);
-        }
-      }
-      tasks.push({
-        taskElement: task.name,
-        taskId: task.name.slice("TASK-".length),
-        wave: wave.name,
-        line: task.line,
-        writeScope,
-        writeScopeDeclared: writeScopeNode !== undefined,
-        writeScopeDuplicates,
-        primaryFile: (() => {
-          const normalized = normalizeDeclaredScopePath(textOf(child(task, "file")));
-          return normalized.ok ? normalized.path : "";
-        })(),
-        title: textOf(child(task, "title")).trim(),
-        acceptance: (() => {
-          const acceptanceNode = child(task, "acceptance");
-          return acceptanceNode
-            ? children(acceptanceNode, "criterion")
-                .map((entry) => textOf(entry).trim())
-                .filter(Boolean)
-            : [];
-        })(),
-        verification: (() => {
-          const verificationNode = child(task, "verification");
-          return verificationNode
-            ? children(verificationNode, "command")
-                .map((entry) => textOf(entry).trim())
-                .filter(Boolean)
-            : [];
-        })(),
-        dependsOn: (() => {
-          const dependsNode = child(task, "depends_on");
-          return dependsNode
-            ? children(dependsNode, "task_id")
-                .map((entry) => textOf(entry).trim())
-                .filter(Boolean)
-            : [];
-        })(),
-      });
-    }
-  }
-
-  return { waveOrder, tasks, duplicateTaskElements };
-}
-// END_BLOCK_DELEGATED_FACTS
-
-// START_BLOCK_DELEGATED_VALIDATION
-/** Emit write-scope obligations for every declared delegated task. */
-export function lintDelegatedWriteScopes(
-  facts: DelegatedTaskFacts,
-  completeness: boolean,
-  findings: SpecLintFinding[],
-  file: string,
-): void {
-  for (const task of facts.tasks) {
-    if (task.writeScopeDuplicates.length > 0) {
-      findings.push({
-        severity: "error",
-        rule: "execution.scope_path",
-        message: `task ${task.taskId} declares write_scope path ${JSON.stringify(task.writeScopeDuplicates[0])} more than once; the runtime normalizer rejects duplicate scope entries`,
-        file,
-        line: task.line,
-      });
-      continue;
-    }
-    if (!task.writeScopeDeclared || task.writeScope.length === 0) {
-      findings.push({
-        severity: completeness ? "error" : "warning",
-        rule: "lifecycle.required",
-        message: `task ${task.taskId} declares no write_scope; delegated tasks must list their workspace-relative write scope`,
-        file,
-        line: task.line,
-      });
-      continue;
-    }
-    if (task.primaryFile && !task.writeScope.includes(task.primaryFile)) {
-      findings.push({
-        severity: "error",
-        rule: "execution.write_scope",
-        message: `task ${task.taskId} write_scope does not include its primary file ${task.primaryFile}`,
-        file,
-        line: task.line,
-      });
-    }
-  }
-}
-
-/**
- * Validate the optional <execution> section. Structural violations of declared
- * content (unknown modes/children, duplicate identities, dangling references,
- * future-wave coverage, multiple or misplaced finals, incomplete declared
- * coverage) are always errors; presence obligations for approved/applied plans
- * escalate from draft warnings.
- */
-export function lintExecutionSection(
+export function lintRetiredTrackedExecution(
   root: XmlNode,
   file: string,
-  facts: DelegatedTaskFacts,
-  completeness: boolean,
   findings: SpecLintFinding[],
 ): void {
   const executionNode = child(root, "execution");
   if (!executionNode) return;
   checkChildren(executionNode, PLAN_CONTRACT.execution, file, findings);
 
-  const mode = textOf(child(executionNode, "mode"));
-  if (!EXECUTION_MODES.has(mode)) {
+  const modeNode = child(executionNode, "mode");
+  const mode = textOf(modeNode);
+  if (RETIRED_TRACKED_EXECUTION_MODES.has(mode)) {
+    findings.push({
+      severity: "error",
+      rule: "execution.retired",
+      message: `execution mode "${mode}" declares retired tracked execution; the vvoc work-item tracker was removed, so finish this plan on a prior release (<= 2.11.0) or obtain an approved amendment that drops the tracked mode`,
+      file,
+      line: modeNode?.line ?? executionNode.line,
+    });
+  } else if (!EXECUTION_MODES.has(mode)) {
     findings.push({
       severity: "error",
       rule: "execution.mode",
-      message: `execution mode "${mode}" is not one of inline, classic, delegated`,
+      message: `execution mode "${mode}" is not one of inline`,
       file,
-      line: child(executionNode, "mode")?.line ?? executionNode.line,
+      line: modeNode?.line ?? executionNode.line,
     });
   }
 
   const reviewCheckpointsNode = child(executionNode, "review_checkpoints");
-  if (reviewCheckpointsNode && mode !== "delegated") {
+  if (reviewCheckpointsNode) {
     findings.push({
       severity: "error",
-      rule: "execution.checkpoints_mode",
-      message: `review_checkpoints are only valid with execution mode delegated, not "${mode}"`,
+      rule: "execution.retired",
+      message:
+        "review_checkpoints declare retired tracked checkpoint obligations; the vvoc work-item tracker was removed, so finish this plan on a prior release (<= 2.11.0) or obtain an approved amendment that replaces checkpoints with ordinary verification entries",
       file,
       line: reviewCheckpointsNode.line,
     });
-    return;
-  }
-  if (mode !== "delegated") return;
-  if (!reviewCheckpointsNode) {
-    findings.push({
-      severity: completeness ? "error" : "warning",
-      rule: "lifecycle.required",
-      message: `delegated execution declares no review_checkpoints; the plan is ${completeness ? "approved or applied" : "draft"} and must declare its checkpoint obligations`,
-      file,
-      line: executionNode.line,
-    });
-    // Task write-scope obligations still apply even without declared checkpoints.
-    lintDelegatedWriteScopes(facts, completeness, findings, file);
-    return;
-  }
-
-  checkChildren(reviewCheckpointsNode, PLAN_CONTRACT.review_checkpoints, file, findings);
-
-  const obligation = (message: string, line: number, rule = "lifecycle.required"): void => {
-    findings.push({
-      severity: completeness ? "error" : "warning",
-      rule,
-      message,
-      file,
-      line,
-    });
-  };
-
-  const waveIndex = new Map(facts.waveOrder.map((wave, index) => [wave, index] as const));
-  const taskById = new Map(facts.tasks.map((task) => [task.taskId, task] as const));
-
-  const seenCheckpoints = new Set<string>();
-  const validCheckpoints: Array<{
-    node: XmlNode;
-    id: string;
-    kind: string;
-    afterWave: string;
-    covers: string[];
-    scope: string[];
-    reviewers: string[];
-  }> = [];
-
-  for (const checkpoint of reviewCheckpointsNode.children) {
-    if (!IDENTITY_PATTERNS.checkpoint.test(checkpoint.name)) {
-      findings.push({
-        severity: "error",
-        rule: "identity.pattern",
-        message: `checkpoint element <${checkpoint.name}> does not match the CHECKPOINT-R-NNN pattern`,
-        file,
-        line: checkpoint.line,
-      });
-      continue;
-    }
-    if (seenCheckpoints.has(checkpoint.name)) {
-      findings.push({
-        severity: "error",
-        rule: "identity.duplicate",
-        message: `checkpoint ${checkpoint.name} is declared more than once`,
-        file,
-        line: checkpoint.line,
-      });
-      continue;
-    }
-    seenCheckpoints.add(checkpoint.name);
-    checkChildren(checkpoint, { names: CHECKPOINT_CHILDREN }, file, findings);
-
-    const kind = textOf(child(checkpoint, "kind"));
-    if (!CHECKPOINT_KINDS.has(kind)) {
-      findings.push({
-        severity: "error",
-        rule: "execution.checkpoint_kind",
-        message: `checkpoint ${checkpoint.name} kind "${kind}" is not one of milestone, final`,
-        file,
-        line: child(checkpoint, "kind")?.line ?? checkpoint.line,
-      });
-    }
-
-    const afterWaveNode = child(checkpoint, "after_wave");
-    const afterWave = textOf(afterWaveNode);
-    let afterWaveKnown = false;
-    if (!IDENTITY_PATTERNS.wave.test(afterWave) || !waveIndex.has(afterWave)) {
-      findings.push({
-        severity: "error",
-        rule: "ref.dangling",
-        message: `checkpoint ${checkpoint.name} after_wave "${afterWave}" is not a declared wave in this plan`,
-        file,
-        line: afterWaveNode?.line ?? checkpoint.line,
-      });
-    } else {
-      afterWaveKnown = true;
-    }
-
-    const coversNode = child(checkpoint, "covers");
-    const covers: string[] = [];
-    if (coversNode) {
-      checkChildren(coversNode, { names: CHECKPOINT_COVERS_CHILDREN }, file, findings);
-      for (const taskRef of coversNode.children) {
-        if (taskRef.name !== "task_id") continue;
-        const value = textOf(taskRef);
-        if (!TASK_ID_REF.test(value) || !taskById.has(value)) {
-          findings.push({
-            severity: "error",
-            rule: "ref.dangling",
-            message: `checkpoint ${checkpoint.name} covers task_id "${value}" which is not a declared task in this plan`,
-            file,
-            line: taskRef.line,
-          });
-          continue;
-        }
-        covers.push(value);
-        const coveredTask = taskById.get(value);
-        if (
-          kind === "milestone" &&
-          afterWaveKnown &&
-          coveredTask &&
-          (waveIndex.get(coveredTask.wave) ?? -1) > (waveIndex.get(afterWave) ?? -1)
-        ) {
-          findings.push({
-            severity: "error",
-            rule: "execution.future_coverage",
-            message: `checkpoint ${checkpoint.name} (milestone after ${afterWave}) covers ${value} from a later wave ${coveredTask.wave}`,
-            file,
-            line: taskRef.line,
-          });
-        }
-      }
-    }
-
-    const scopeNode = child(checkpoint, "scope");
-    const scope: string[] = [];
-    if (scopeNode) {
-      checkChildren(scopeNode, { names: CHECKPOINT_SCOPE_CHILDREN }, file, findings);
-      for (const fileNode of scopeNode.children) {
-        if (fileNode.name !== "file") continue;
-        const normalized = normalizeDeclaredScopePath(textOf(fileNode));
-        if (!normalized.ok) {
-          findings.push({
-            severity: "error",
-            rule: "execution.scope_path",
-            message: `checkpoint ${checkpoint.name} declares a malformed scope path (${normalized.reason}): ${JSON.stringify(textOf(fileNode))}`,
-            file,
-            line: fileNode.line,
-          });
-          continue;
-        }
-        if (scope.includes(normalized.path)) {
-          findings.push({
-            severity: "error",
-            rule: "execution.scope_path",
-            message: `checkpoint ${checkpoint.name} declares scope path ${JSON.stringify(normalized.path)} more than once; the runtime normalizer rejects duplicate scope entries`,
-            file,
-            line: fileNode.line,
-          });
-          continue;
-        }
-        scope.push(normalized.path);
-      }
-    }
-
-    const reviewersNode = child(checkpoint, "reviewers");
-    const reviewers: string[] = [];
-    if (reviewersNode) {
-      checkChildren(reviewersNode, { names: CHECKPOINT_REVIEWERS_CHILDREN }, file, findings);
-      for (const reviewerNode of reviewersNode.children) {
-        if (reviewerNode.name !== "reviewer") continue;
-        const value = textOf(reviewerNode);
-        if (!DELEGATED_REVIEWERS.has(value)) {
-          findings.push({
-            severity: "error",
-            rule: "execution.reviewer",
-            message: `checkpoint ${checkpoint.name} reviewer "${value}" is not one of spec, code`,
-            file,
-            line: reviewerNode.line,
-          });
-          continue;
-        }
-        if (reviewers.includes(value)) {
-          findings.push({
-            severity: "error",
-            rule: "execution.reviewer_duplicate",
-            message: `checkpoint ${checkpoint.name} declares reviewer "${value}" more than once`,
-            file,
-            line: reviewerNode.line,
-          });
-          continue;
-        }
-        reviewers.push(value);
-      }
-    }
-
-    const acceptanceNode = child(checkpoint, "acceptance");
-    if (acceptanceNode)
-      checkChildren(acceptanceNode, { names: ACCEPTANCE_CHILDREN }, file, findings);
-    const verificationNode = child(checkpoint, "verification");
-    if (verificationNode)
-      checkChildren(verificationNode, { names: VERIFICATION_CHILDREN }, file, findings);
-
-    if (covers.length === 0) {
-      obligation(
-        `checkpoint ${checkpoint.name} covers no tasks; delegated checkpoints must list covered task_ids`,
-        coversNode?.line ?? checkpoint.line,
-      );
-    }
-    if (scope.length === 0) {
-      obligation(
-        `checkpoint ${checkpoint.name} declares an empty scope; delegated checkpoints must list reviewed files`,
-        scopeNode?.line ?? checkpoint.line,
-      );
-    }
-    if (reviewers.length === 0) {
-      obligation(
-        `checkpoint ${checkpoint.name} declares no reviewers; delegated checkpoints require a non-empty spec/code reviewer set`,
-        reviewersNode?.line ?? checkpoint.line,
-      );
-    }
-    if (!acceptanceNode || children(acceptanceNode, "criterion").length === 0) {
-      obligation(
-        `checkpoint ${checkpoint.name} has no acceptance criteria`,
-        acceptanceNode?.line ?? checkpoint.line,
-      );
-    }
-    if (!verificationNode || children(verificationNode, "command").length === 0) {
-      obligation(
-        `checkpoint ${checkpoint.name} has no verification commands`,
-        verificationNode?.line ?? checkpoint.line,
-      );
-    }
-
-    validCheckpoints.push({
-      node: checkpoint,
-      id: checkpoint.name,
-      kind,
-      afterWave,
-      covers,
-      scope,
-      reviewers,
-    });
-  }
-
-  // Delegated task write-scope obligations.
-  lintDelegatedWriteScopes(facts, completeness, findings, file);
-
-  const finals = validCheckpoints.filter((c) => c.kind === "final");
-  if (finals.length > 1) {
-    for (const final of finals.slice(1)) {
-      findings.push({
-        severity: "error",
-        rule: "execution.final_count",
-        message: `checkpoint ${final.id} is an additional final checkpoint; exactly one final checkpoint is allowed`,
-        file,
-        line: final.node.line,
-      });
-    }
-  }
-
-  const declaredCheckpointCount = reviewCheckpointsNode.children.filter((c) =>
-    IDENTITY_PATTERNS.checkpoint.test(c.name),
-  ).length;
-  if (finals.length === 0 && declaredCheckpointCount > 0) {
-    obligation(
-      "delegated execution declares no final checkpoint; exactly one final checkpoint is required",
-      reviewCheckpointsNode.line,
-      "execution.final_count",
-    );
-  }
-
-  if (finals.length === 1) {
-    const finalCheckpoint = finals[0];
-    const lastWave = facts.waveOrder[facts.waveOrder.length - 1];
-    if (
-      lastWave &&
-      finalCheckpoint.afterWave !== lastWave &&
-      waveIndex.has(finalCheckpoint.afterWave)
-    ) {
-      findings.push({
-        severity: "error",
-        rule: "execution.final_wave",
-        message: `final checkpoint ${finalCheckpoint.id} must sit after the last declared wave ${lastWave}, not ${finalCheckpoint.afterWave}`,
-        file,
-        line: finalCheckpoint.node.line,
-      });
-    }
-
-    for (const task of facts.tasks) {
-      if (!finalCheckpoint.covers.includes(task.taskId)) {
-        findings.push({
-          severity: "error",
-          rule: "execution.final_coverage",
-          message: `final checkpoint ${finalCheckpoint.id} does not cover task ${task.taskId}; the final checkpoint must cover every declared task`,
-          file,
-          line: finalCheckpoint.node.line,
-        });
-      }
-    }
-
-    const declaredWriteScopes = new Set(facts.tasks.flatMap((task) => task.writeScope));
-    for (const scopeFile of declaredWriteScopes) {
-      if (!finalCheckpoint.scope.includes(scopeFile)) {
-        findings.push({
-          severity: "error",
-          rule: "execution.final_scope",
-          message: `final checkpoint ${finalCheckpoint.id} scope does not cover declared task write scope file ${scopeFile}`,
-          file,
-          line: finalCheckpoint.node.line,
-        });
-      }
-    }
   }
 }
-// END_BLOCK_DELEGATED_VALIDATION
+// END_BLOCK_EXECUTION_LEGACY
 
 // START_BLOCK_PLAN_RULES
 export function lintPlan(
@@ -837,8 +379,8 @@ export function lintPlan(
     }
   }
 
-  // Optional execution section: delegated/classic/inline intent and checkpoints.
-  lintExecutionSection(root, file, collectDelegatedTaskFacts(root), completeness, findings);
+  // Optional execution section: retired tracked modes stop at the plan boundary.
+  lintRetiredTrackedExecution(root, file, findings);
 
   // Cross-file: plan components are a subset of spec components.
   if (!options.skipCrossFile) {
