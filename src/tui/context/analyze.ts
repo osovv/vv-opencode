@@ -66,15 +66,7 @@ const BUILTIN_TOOL_IDS = new Set([
   "session_rename",
 ]);
 
-const VVOC_TOOL_IDS = new Set([
-  "web_search",
-  "web_fetch",
-  "work_item_open",
-  "work_item_list",
-  "work_item_close",
-  "work_item_decide",
-  "work_checkpoint",
-]);
+const VVOC_TOOL_IDS = new Set(["web_search", "web_fetch"]);
 
 const CATEGORY_LABELS: Record<ContextCategoryId, string> = {
   system: "Agent/system instructions",

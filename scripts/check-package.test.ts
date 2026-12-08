@@ -66,7 +66,7 @@ describe("export requirements", () => {
     expect(subpaths).toContain("./server");
     expect(subpaths).toContain("./tui");
     const plugins = subpaths.filter((subpath) => subpath.startsWith("./plugins/"));
-    expect(plugins).toHaveLength(12);
+    expect(plugins).toHaveLength(11);
     expect(plugins).toContain("./plugins/tool-history-compaction");
     expect(plugins).toContain("./plugins/telegram");
   });
@@ -167,17 +167,15 @@ describe("manifest and tarball gates", () => {
 
 describe("asset mirror gate", () => {
   test("maps src assets to mirrored dist paths", () => {
-    expect(distMirrorPath("src/plugins/workflow/system-instruction.md")).toBe(
-      "dist/plugins/workflow/system-instruction.md",
-    );
+    expect(distMirrorPath("src/hosts.json")).toBe("dist/hosts.json");
   });
 
   test("reports a src asset missing from dist and passes a fully mirrored tree", () => {
-    const sourceAssets = ["src/plugins/workflow/system-instruction.md"];
-    const mirrored = ["dist/plugins/workflow/system-instruction.md"];
+    const sourceAssets = ["src/hosts.json"];
+    const mirrored = ["dist/hosts.json"];
     expect(verifyAssetMirror(sourceAssets, mirrored)).toEqual([]);
     expect(verifyAssetMirror(sourceAssets, [])).toEqual([
-      "src asset src/plugins/workflow/system-instruction.md is not mirrored to dist at dist/plugins/workflow/system-instruction.md",
+      "src asset src/hosts.json is not mirrored to dist at dist/hosts.json",
     ]);
   });
 
@@ -189,14 +187,14 @@ describe("asset mirror gate", () => {
         importModule: async () => ({ default: { id: "vvoc", setup: () => undefined } }),
         packTarball: async () => "/tmp/does-not-exist-vvoc.tgz",
         listTarballEntries: async () => ["package/package.json"],
-        listSourceAssets: async () => ["src/plugins/workflow/system-instruction.md"],
+        listSourceAssets: async () => ["src/hosts.json"],
         listDistAssets: async () => ["dist/index.js"],
       },
       (line) => lines.push(line),
     );
     expect(status).toBe(1);
     expect(lines.join("\n")).toContain(
-      "src asset src/plugins/workflow/system-instruction.md is not mirrored to dist at dist/plugins/workflow/system-instruction.md",
+      "src asset src/hosts.json is not mirrored to dist at dist/hosts.json",
     );
   });
 });

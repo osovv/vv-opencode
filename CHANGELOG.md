@@ -1,3 +1,17 @@
+## Unreleased
+
+### Summary
+
+This release removes the WorkflowPlugin entirely: the root WorkflowPlugin export, the ./plugins/workflow subpath, the five work-item and checkpoint tools, the managed workflow plugin toggle, and the tracked classic and delegated execution modes are gone, while reviews and delegated implementation continue as plain native subagent calls with no protocol header, registration, or close step. Spec lint reports a retired tracked plan at the plan boundary instead of extracting checkpoint obligations, and the tool-contract gate now covers the four surviving edit and web tools.
+
+### Breaking changes
+
+* Removed the WorkflowPlugin implementation, its root export, and the ./plugins/workflow subpath export; no compatibility shim or hidden toggle remains.
+* Removed the work_item_open, work_item_list, work_item_close, work_item_decide, and work_checkpoint tools from every session; the model-visible tool catalog carries only hashline_edit, str_replace_editor, web_search, and web_fetch.
+* Removed the managed workflow plugin toggle: fresh install, init, and sync no longer emit it, and an existing v3 config keeps the old key as an inert, valid entry that survives sync untouched.
+* Removed the tracked classic and delegated execution modes: a plan declaring those modes or review_checkpoints stops at execution with guidance to finish on 2.11.0 or earlier or obtain an approved amendment; ordinary and inline plans run unchanged.
+* Existing workflow-state.json files under the vvoc data home are no longer read, migrated, resumed, or deleted; they are inert history.
+
 ## 2.11.0 (2026-12-07)
 
 ### Summary

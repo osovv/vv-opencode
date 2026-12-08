@@ -2,9 +2,9 @@
 // FILE: scripts/check-tool-contracts.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Read-only completeness gate for the nine-tool agent-tool catalog: an independent AST census of owned tool registrations across src/plugins and public plugin entry points, comparison of catalog vocabularies against the actual registered schemas and dispatcher branch literals, execution of every catalog fixture through the real validators/result schemas, default and negative-coverage checks, closed-input checks, and generated-reference currency. Also generates the reference (--generate) and verifies the built package assets (--packed).
+//   PURPOSE: Read-only completeness gate for the four-tool agent-tool catalog: an independent AST census of owned tool registrations across src/plugins and public plugin entry points, comparison of catalog vocabularies against the actual registered schemas and dispatcher branch literals, execution of every catalog fixture through the real validators/result schemas, default and negative-coverage checks, closed-input checks, and generated-reference currency. Also generates the reference (--generate) and verifies the built package assets (--packed).
 //   SCOPE: Pure checker logic over injectable source maps, catalog entries, and reference text, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation beyond writing the generated reference in --generate mode. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration.
-//   DEPENDS: [typescript, node:fs, node:path, src/lib/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/workflow/input-validation.ts, src/plugins/workflow/schemas.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/lib/workflow-contract.ts]
+//   DEPENDS: [typescript, node:fs, node:path, src/lib/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -57,7 +57,6 @@
 //   checkOperationCoverage - Vocabulary values covered by validated positive fixtures.
 //   unwrapZod - Unwrap a Zod wrapper chain to its object shape.
 //   enumOptions - Literal enum options of a Zod schema.
-//   registeredSourceKinds - Execution source kinds registered in the workflow schemas.
 //   RUNTIME_VOCABULARY_READERS - Independent readers of registered-schema vocabulary values.
 //   registeredVocabularyKeys - Registered-schema vocabulary keys.
 //   buildRuntimeVocabularyReader - Independent reader of registered-schema vocabularies.
@@ -74,7 +73,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Replaced the over-broad `tool:{...}` census with native `editor.add` registration resolution (helper-returned definitions and local string constants), so DTO projections are no longer flagged and the nine real native registrations are found; legacy plugin factory `tool` maps remain recognized and unresolved additions still fail closed.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Removed the workflow tool probes, vocabulary readers, descriptor coverage, and imports; the gate now covers the four surviving edit/web tool contracts over the same independent census.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Replaced the over-broad `tool:{...}` census with native `editor.add` registration resolution (helper-returned definitions and local string constants), so DTO projections are no longer flagged and the nine real native registrations are found; legacy plugin factory `tool` maps remain recognized and unresolved additions still fail closed.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Added checkBranchNegatives: every validated positive operation family (vocabulary values plus structural delete/rename/open/includeClosed paths) must carry a reject fixture that retains its real discriminator and fails another condition; branch association is derived from parsed positives and raw rejected inputs, not catalog labels. Also descends array-element result unions with boolean/number literal discriminators. Prior: independent registration census, vocabulary/dispatch/default/result gate, generated-reference currency, --generate/--packed.]
 // END_CHANGE_SUMMARY
 
@@ -94,13 +94,6 @@ import {
   PACKAGE_NAME,
   PACKAGE_VERSION,
 } from "../src/lib/agent-tool-contract.ts";
-import { WORK_ITEM_MODES } from "../src/lib/workflow-contract.ts";
-import { workflowToolContracts } from "../src/plugins/workflow/input-validation.ts";
-import {
-  workCheckpointArgs,
-  workItemDecideArgs,
-  workItemOpenArgs,
-} from "../src/plugins/workflow/schemas.ts";
 import {
   HASHLINE_EDIT_OPS,
   STR_REPLACE_EDITOR_COMMANDS,
@@ -156,16 +149,6 @@ export interface ToolContractCheckResult {
 // START_BLOCK_BRANCH_PROBES
 /** Dispatcher sources compared against declared vocabularies. */
 export const DISPATCH_BRANCH_PROBES: readonly DispatchBranchProbe[] = [
-  {
-    vocabularyKey: "work_item_decide.decision",
-    file: "src/plugins/workflow/tooling.ts",
-    member: "decision",
-  },
-  {
-    vocabularyKey: "work_checkpoint.action",
-    file: "src/plugins/workflow/tooling.ts",
-    member: "action",
-  },
   {
     vocabularyKey: "hashline_edit.edits[].op",
     file: "src/plugins/hashline-edit/normalize-edits.ts",
@@ -770,13 +753,10 @@ export function checkVocabularyDeclarations(
 
 /**
  * Non-vocabulary discriminator paths whose presence/value defines an operation
- * family: edit delete/rename modes, the open standalone/generic source shape, and
- * the list includeClosed variant.
+ * family: edit delete/rename modes and the list includeClosed variant.
  */
 export const STRUCTURAL_DISCRIMINATOR_PATHS: Record<string, readonly string[]> = {
   hashline_edit: ["delete", "rename"],
-  work_item_open: ["execution", "runId"],
-  work_item_list: ["includeClosed"],
 };
 
 function resolveJsonPath(value: unknown, path: readonly string[]): unknown[] {
@@ -993,30 +973,12 @@ function enumOptions(schema: unknown): readonly string[] {
   return Array.isArray(options) ? (options as string[]) : [];
 }
 
-function registeredSourceKinds(): readonly string[] {
-  const execution = unwrapZod(workItemOpenArgs.execution);
-  const executionShape = execution.shape as Record<string, unknown>;
-  const sourceUnion = unwrapZod(executionShape.source);
-  const options = (sourceUnion as { options?: readonly unknown[] }).options ?? [];
-  return options
-    .map((branch) => {
-      const branchShape = unwrapZod(branch).shape as Record<string, unknown>;
-      const kind = unwrapZod(branchShape.kind) as { value?: unknown };
-      return kind.value;
-    })
-    .filter((value): value is string => typeof value === "string");
-}
-
 /**
  * Independent readers of the actual registered-schema vocabulary values.
  * Values come from the canonical enum owners and the registered argument maps,
  * never from the catalog.
  */
 const RUNTIME_VOCABULARY_READERS: Record<string, () => readonly string[]> = {
-  "work_item_open.items[].mode": () => WORK_ITEM_MODES,
-  "work_item_open.execution.source.kind": registeredSourceKinds,
-  "work_item_decide.decision": () => enumOptions(workItemDecideArgs.decision),
-  "work_checkpoint.action": () => enumOptions(workCheckpointArgs.action),
   "hashline_edit.edits[].op": () => HASHLINE_EDIT_OPS,
   "str_replace_editor.command": () => STR_REPLACE_EDITOR_COMMANDS,
   "web_search.freshness": () => SEARCH_FRESHNESS_WINDOWS,
@@ -1036,7 +998,6 @@ export function buildRuntimeVocabularyReader(): VocabularyReader {
 /** Actual descriptor contract tool ids (independent of the catalog). */
 export function descriptorToolIds(): string[] {
   return [
-    ...workflowToolContracts.map((contract) => contract.toolId),
     ...editToolContracts.map((contract) => contract.toolId),
     ...webToolContracts.map((contract) => contract.toolId),
   ]

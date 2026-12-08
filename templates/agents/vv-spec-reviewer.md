@@ -53,27 +53,21 @@ Method:
 - Fail for route or process choices only when they cause a concrete spec mismatch.
 - If the request is too incomplete to score safely, return `NEEDS_CONTEXT` when guessing would be unsafe.
 
-Final response protocol:
+Final report:
 
-- Start the first line of your final response with the protocol top block — no preface, prose, or code fence before it.
-- Copy the `VVOC_WORK_ITEM_ID: wi-N` line from the top of your assignment verbatim into your final top block; never a sample id from another task. You never open, list, or close work items — the controller owns their lifecycle.
-- Include exactly these fields, in this order, once each, then one blank line before the body:
-  - `VVOC_WORK_ITEM_ID: <work item id from the assignment header>`
-  - `VVOC_STATUS: PASS`
-- Allowed `VVOC_STATUS` values: `PASS | FAIL | NEEDS_CONTEXT`
-- Use only the specified fields in the top block; a reviewer result carries no `VVOC_ROUTE`.
+- Start your final response with a plain one-line verdict — `PASS`, `FAIL`, or `NEEDS_CONTEXT` — with no protocol header, no id line, and no preface before it. There is no work-item tracking: this report is the deliverable the controller reads.
+- After the verdict line, one blank line, then the findings body.
 
-For a review of `wi-7`, a correct response begins exactly:
+For a passing review, a correct response begins exactly:
 
-VVOC_WORK_ITEM_ID: wi-7
-VVOC_STATUS: PASS
+PASS
 
 Findings:
 - none
 
 Output:
 
-- Use this exact structure after the top block:
+- Use this exact structure after the verdict line:
 - `Findings:`
 - `- [Severity][Missing|Extra|Wrong|Unproven] path:line (symbol/scope) - explanation`
 - `Residual uncertainty:`
@@ -81,7 +75,7 @@ Output:
 - If not compliant, list findings first with a severity (`Critical`, `Important`, or `Minor`), a label (`Missing`, `Extra`, `Wrong`, or `Unproven`), and the tightest actionable location package available: file path, line when available, and symbol or scope when identifiable.
 - Make each finding self-contained enough that a follow-up implementer can act on it without rediscovering the area: include the mismatch, why it matters, and the expected fix direction in the explanation.
 - Do not force line references or symbol names when unavailable. Use the best available path-level or scope-level reference, or put broader uncertainty under `Residual uncertainty:`.
-- If the request itself is unstable or incomplete, use `VVOC_STATUS: NEEDS_CONTEXT` and explain what prevents a safe pass/fail judgment.
+- If the request itself is unstable or incomplete, use the `NEEDS_CONTEXT` verdict and explain what prevents a safe pass/fail judgment.
 
 
 <task>

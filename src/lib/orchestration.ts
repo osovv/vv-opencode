@@ -18,7 +18,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed config construction, absent-section defaults, and config-driven policy resolution; only recorded-profile decoding and frozen legacy policies remain.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Stripped the tracker-specific policy tails from the recorded orchestrated and delegated profiles: no work items, work_checkpoint registration, recovery grants, or checkpoint-gated review remain; plain native delegation language replaces them.]
+//   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed config construction, absent-section defaults, and config-driven policy resolution; only recorded-profile decoding and frozen legacy policies remain.]
 // END_CHANGE_SUMMARY
 
 // START_BLOCK_PROFILE_TYPES
@@ -37,7 +38,7 @@ export type OrchestrationProfile = (typeof ORCHESTRATION_PROFILE_NAMES)[number];
 export type ResolvedOrchestrationPolicy = Readonly<{
   profile: OrchestrationProfile;
   controllerSystemContext: string;
-  workflowGuidance: "review-only" | "selective" | "tracked" | "delegated";
+  workflowGuidance: "review-only" | "selective" | "full" | "delegated";
 }>;
 // END_BLOCK_PROFILE_TYPES
 
@@ -61,10 +62,9 @@ is optional rather than mechanically mandatory, and automatic reviewer loops are
 `.trim();
 
 const ORCHESTRATED_CONTROLLER_SYSTEM_CONTEXT = `
-Use the full tracked implementation and review workflow for non-trivial changes. Open explicit work
-items, dispatch implementers with complete task packets, collect all required reviewer results,
-respect bounded review rounds, and treat BLOCKED and NEEDS_CONTEXT as hard stops. Keep work-item
-identity stable through implementation, review, verification, and close.
+Use the full implementation and review workflow for non-trivial changes. Dispatch implementers
+with complete task packets, collect every reviewer's findings, keep review rounds bounded, and
+treat BLOCKED and NEEDS_CONTEXT as hard stops.
 `.trim();
 
 const DELEGATED_CONTROLLER_SYSTEM_CONTEXT = `
@@ -78,22 +78,17 @@ existing approval lifecycle, and you may execute verification commands, includin
 produce ordinary generated verification or build outputs. Do not write complete implementation
 bodies inside task packets and do not bypass the delegation policy by rewriting source through
 shell commands. Requirements may come from the supported approved native spec/plan package under
-.vvoc/specs/, a provided plan reference, or the current conversation: work_checkpoint register
-accepts only its supported approved native package, while a provided plan or conversation-scoped
-run registers through work_item_open with an execution descriptor and keeps its own source rather
-than being converted into a native package.
+.vvoc/specs/, a provided plan reference, or the current conversation: each source keeps its own
+lifecycle and is never converted into another one.
 
-Send each worker one bounded task packet and let it complete its local edit, test, and fix cycle
-before reporting a concise result with evidence references. One active implementation worker is the
-default; any parallel work requires explicitly disjoint approved scopes. Read the material changed
-code and evidence yourself, then explicitly accept each completed attempt or request changes with
-bounded rationale. Spend independent review at declared plan checkpoints instead of after every
-task, and treat BLOCKED and NEEDS_CONTEXT as hard stops: diagnose a stopped or exhausted task
-yourself and recover it through the session's supported recovery operation — bounded, one unit per
-grant, never an unlimited retry and never a substitute for acceptance or review. After the ordinary
-allowances are exhausted, a recorded advance authority from an explicit user instruction may
-fund a finite continuation; it never becomes acceptance or a passing review. A stop suspends that
-work item; it does not end the session.
+Send each worker one bounded task packet as a plain subagent assignment and let it complete its
+local edit, test, and fix cycle before reporting a concise result with evidence references. One
+active implementation worker is the default; any parallel work requires explicitly disjoint
+approved scopes. Read the material changed code and evidence yourself before treating a worker
+result as accepted, and spend independent review on materially risky changes or when the user
+requests it. Treat BLOCKED and NEEDS_CONTEXT as hard stops: diagnose the stop yourself and
+redispatch only with a changed condition or approach — never an unchanged retry, and never as a
+substitute for acceptance or review.
 `.trim();
 
 const RESOLVED_POLICIES: Readonly<Record<OrchestrationProfile, ResolvedOrchestrationPolicy>> =
@@ -111,7 +106,7 @@ const RESOLVED_POLICIES: Readonly<Record<OrchestrationProfile, ResolvedOrchestra
     orchestrated: Object.freeze({
       profile: "orchestrated",
       controllerSystemContext: ORCHESTRATED_CONTROLLER_SYSTEM_CONTEXT,
-      workflowGuidance: "tracked",
+      workflowGuidance: "full",
     }),
     delegated: Object.freeze({
       profile: "delegated",

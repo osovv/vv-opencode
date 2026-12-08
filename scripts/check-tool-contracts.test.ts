@@ -17,7 +17,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-008 - Initial self-mutation coverage for registration census, vocabularies, dispatch branches, fixtures, defaults, opaque structures, and reference currency.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Rebuilt the mutation fixtures on the surviving edit/web tool contracts; retired the workflow-tool mutations and the workflow-only array-union coverage scenario with its schema.]
+//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial self-mutation coverage for registration census, vocabularies, dispatch branches, fixtures, defaults, opaque structures, and reference currency.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -145,7 +146,7 @@ describe("registration census", () => {
     expect(census.dynamic).toEqual([]);
   });
 
-  test("the real plugin sources register exactly the nine catalog tools", () => {
+  test("the real plugin sources register exactly the four catalog tools", () => {
     const census = extractToolRegistrations(realSources);
     expect(census.toolIds).toEqual([...AGENT_TOOL_CATALOG_TOOL_IDS]);
     expect(census.dynamic).toEqual([]);
@@ -154,32 +155,32 @@ describe("registration census", () => {
 });
 
 describe("schema and dispatcher branch coverage", () => {
-  test("a schema-only new action is visible", () => {
+  test("a schema-only new freshness window is visible", () => {
     const reader = (key: string): readonly string[] | undefined =>
-      key === "work_checkpoint.action"
-        ? [...(entryById("work_checkpoint").vocabularies[0]?.values ?? []), "new_action"]
+      key === "web_search.freshness"
+        ? [...(entryById("web_search").vocabularies[0]?.values ?? []), "new_window"]
         : undefined;
     const failures = compareCatalogVocabularies(agentToolCatalog, reader);
-    expect(failures.some((failure) => failure.includes("new_action"))).toBe(true);
+    expect(failures.some((failure) => failure.includes("new_window"))).toBe(true);
   });
 
-  test("a dispatcher-only new action is visible", () => {
-    const fakeTooling = source(
-      "src/plugins/workflow/tooling.ts",
-      'function run(action: string) { switch (action) { case "start": return 1; case "new_action": return 2; } return 0; }',
+  test("a dispatcher-only new op is visible", () => {
+    const fakeNormalizer = source(
+      "src/plugins/hashline-edit/normalize-edits.ts",
+      'function run(edit: { op: string }) { switch (edit.op) { case "replace": return 1; case "new_op": return 2; } return 0; }',
     );
     const result = checkDispatchBranches(
       agentToolCatalog,
-      [fakeTooling],
+      [fakeNormalizer],
       [
         {
-          vocabularyKey: "work_checkpoint.action",
-          file: "src/plugins/workflow/tooling.ts",
-          member: "action",
+          vocabularyKey: "hashline_edit.edits[].op",
+          file: "src/plugins/hashline-edit/normalize-edits.ts",
+          member: "op",
         },
       ],
     );
-    expect(result.failures.some((failure) => failure.includes("new_action"))).toBe(true);
+    expect(result.failures.some((failure) => failure.includes("new_op"))).toBe(true);
   });
 
   test("collectMemberLiterals extracts switch and equality literals for the member", () => {
@@ -196,19 +197,19 @@ describe("schema and dispatcher branch coverage", () => {
   test("the real dispatch sources declare only catalog branches", () => {
     const result = checkDispatchBranches(agentToolCatalog, realSources);
     expect(result.failures).toEqual([]);
-    expect(result.literals.length).toBeGreaterThan(10);
+    expect(result.literals.length).toBeGreaterThan(6);
   });
 });
 
 describe("fixture omissions and mutations", () => {
   test("a missing positive fixture fails coverage", () => {
-    const entry = entryById("work_checkpoint");
+    const entry = entryById("web_search");
     const mutated: AgentToolCatalogEntry = {
       ...entry,
-      operations: entry.operations.filter((operation) => operation.covers?.action !== "recover"),
+      operations: entry.operations.filter((operation) => operation.covers?.freshness !== "year"),
     };
     const failures = checkOperationCoverage([mutated]);
-    expect(failures.some((failure) => failure.includes("action=recover"))).toBe(true);
+    expect(failures.some((failure) => failure.includes("freshness=year"))).toBe(true);
   });
 
   test("a missing field-targeted negative fixture fails coverage", () => {
@@ -222,42 +223,42 @@ describe("fixture omissions and mutations", () => {
     const failures = checkNegativeCoverage([mutated]);
     expect(failures.some((failure) => failure.includes("freshness"))).toBe(true);
 
-    const checkpoint = entryById("work_checkpoint");
-    const withoutActionNegative: AgentToolCatalogEntry = {
-      ...checkpoint,
-      operations: checkpoint.operations.filter(
-        (operation) => operation.id !== "work_checkpoint:reject-unsupported-action",
+    const editor = entryById("str_replace_editor");
+    const withoutCommandNegative: AgentToolCatalogEntry = {
+      ...editor,
+      operations: editor.operations.filter(
+        (operation) => operation.id !== "str_replace_editor:reject-unsupported-command",
       ),
     };
     expect(
-      checkNegativeCoverage([withoutActionNegative]).some((failure) =>
-        failure.includes("action"),
+      checkNegativeCoverage([withoutCommandNegative]).some((failure) =>
+        failure.includes("command"),
       ),
     ).toBe(true);
   });
 
   test("a falsified covers claim fails operation coverage", () => {
-    const entry = entryById("work_checkpoint");
+    const entry = entryById("web_search");
     const mutated: AgentToolCatalogEntry = {
       ...entry,
       operations: entry.operations.map((operation) =>
-        operation.covers?.action === "start"
-          ? { ...operation, input: { action: "register", planPath: ".vvoc/specs/x/plan.xml" } }
+        operation.covers?.freshness === "day"
+          ? { ...operation, input: { ...operation.input, freshness: "week" } }
           : operation,
       ),
     };
     const failures = checkOperationCoverage([mutated]);
-    expect(failures.some((failure) => failure.includes("action=start"))).toBe(true);
+    expect(failures.some((failure) => failure.includes("freshness=day"))).toBe(true);
   });
 
   test("a removed vocabulary declaration is detected against the registered reader", () => {
-    const entry = entryById("work_checkpoint");
+    const entry = entryById("web_fetch");
     const mutated: AgentToolCatalogEntry = {
       ...entry,
       vocabularies: [],
     };
-    const failures = checkVocabularyDeclarations([mutated], ["work_checkpoint.action"]);
-    expect(failures.some((failure) => failure.includes("work_checkpoint.action"))).toBe(true);
+    const failures = checkVocabularyDeclarations([mutated], ["web_fetch.format"]);
+    expect(failures.some((failure) => failure.includes("web_fetch.format"))).toBe(true);
   });
 
   test("a missing nested result variant leaves its provider branch uncovered", () => {
@@ -270,23 +271,18 @@ describe("fixture omissions and mutations", () => {
     expect(failures.some((failure) => failure.includes("uncovered result branch"))).toBe(true);
   });
 
-  test("a missing array-element batch family fails nested boolean-union coverage", () => {
-    const entry = entryById("work_item_open");
-    const mutated: AgentToolCatalogEntry = {
-      ...entry,
-      results: entry.results.filter((variant) => variant.id !== "work_item_open:batch-failure"),
-    };
-    const failures = validateCatalogResults([mutated]);
-    expect(failures.some((failure) => failure.includes("items[].union[1]"))).toBe(true);
-  });
-
   test("removing a branch's only negatives fails independently of reference staleness", async () => {
     const entries = agentToolCatalog.map((entry) =>
-      entry.toolId === "work_checkpoint"
+      entry.toolId === "web_search"
         ? {
             ...entry,
             operations: entry.operations.filter(
-              (operation) => !(operation.expect === "reject" && operation.input.action === "recover"),
+              (operation) =>
+                !(
+                  operation.expect === "reject" &&
+                  typeof operation.input.freshness === "string" &&
+                  operation.input.freshness === "week"
+                ),
             ),
           }
         : entry,
@@ -297,50 +293,50 @@ describe("fixture omissions and mutations", () => {
       referenceMarkdown: renderToolContractsReference(entries),
     });
     expect(result.ok).toBe(false);
-    expect(result.failures.some((failure) => failure.includes("action=string:recover"))).toBe(true);
+    expect(result.failures.some((failure) => failure.includes("freshness=string:week"))).toBe(true);
   });
 
-  test("a new action with only a positive fixture fails branch coverage", () => {
-    const base = entryById("work_checkpoint");
-    const sealInput = { action: "seal" };
+  test("a new format with only a positive fixture fails branch coverage", () => {
+    const base = entryById("web_fetch");
+    const gopherInput = { url: "https://example.test/page", format: "gopher" };
     const mutated: AgentToolCatalogEntry = {
       ...base,
       vocabularies: [
-        { field: "action", values: [...(base.vocabularies[0]?.values ?? []), "seal"] },
+        { field: "format", values: [...(base.vocabularies[0]?.values ?? []), "gopher"] },
       ],
       operations: [
         ...base.operations,
         {
-          id: "work_checkpoint:seal",
-          label: "seal (fictional new action)",
+          id: "web_fetch:gopher",
+          label: "gopher (fictional new format)",
           expect: "accept",
-          input: sealInput,
-          covers: { action: "seal" },
+          input: gopherInput,
+          covers: { format: "gopher" },
         },
       ],
-      // Fictional action is accepted by the stub validator so only the missing
+      // Fictional format is accepted by the stub validator so only the missing
       // negative can fail the branch; no real schema is modified.
       validate: (raw) =>
-        (raw as { action?: string } | undefined)?.action === "seal"
+        (raw as { format?: string } | undefined)?.format === "gopher"
           ? { ok: true, data: raw }
           : base.validate(raw),
     };
     const failures = checkBranchNegatives([mutated]);
-    expect(failures.some((failure) => failure.includes("action=string:seal"))).toBe(true);
+    expect(failures.some((failure) => failure.includes("format=string:gopher"))).toBe(true);
   });
 
   test("a falsified negative association is detected", () => {
-    const base = entryById("work_checkpoint");
+    const base = entryById("web_fetch");
     const mutated: AgentToolCatalogEntry = {
       ...base,
       operations: base.operations.map((operation) =>
-        operation.id === "work_checkpoint:reject-verify-missing-checkpoint"
-          ? { ...operation, input: { action: "bind", runId: "run-1" } }
+        operation.id === "web_fetch:reject-markdown-invalid-timeout"
+          ? { ...operation, input: { ...operation.input, format: "text" } }
           : operation,
       ),
     };
     const failures = checkBranchNegatives([mutated]);
-    expect(failures.some((failure) => failure.includes("action=string:verify"))).toBe(true);
+    expect(failures.some((failure) => failure.includes("format=string:markdown"))).toBe(true);
   });
 
   test("per-branch negatives are complete for the real catalog", () => {
@@ -358,7 +354,7 @@ describe("fixture omissions and mutations", () => {
   });
 
   test("an opaque known object fails the closed-input check", () => {
-    const entry = entryById("work_item_close");
+    const entry = entryById("web_fetch");
     const mutated: AgentToolCatalogEntry = {
       ...entry,
       contract: {
@@ -371,11 +367,11 @@ describe("fixture omissions and mutations", () => {
       },
     };
     const failures = checkClosedInputs([mutated]);
-    expect(failures.some((failure) => failure.includes("work_item_close"))).toBe(true);
+    expect(failures.some((failure) => failure.includes("web_fetch"))).toBe(true);
   });
 
   test("an open known object and an empty property schema both fail the closed-input check", () => {
-    const entry = entryById("work_item_close");
+    const entry = entryById("web_fetch");
     const openObject: AgentToolCatalogEntry = {
       ...entry,
       contract: {
@@ -418,23 +414,23 @@ describe("full runner", () => {
     const result = await runToolContractCheck({ repoRoot });
     expect(result.failures).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.summary.tools).toBe(9);
-    expect(result.summary.fixtures).toBeGreaterThan(90);
-    expect(result.summary.resultVariants).toBeGreaterThan(25);
+    expect(result.summary.tools).toBe(4);
+    expect(result.summary.fixtures).toBeGreaterThan(40);
+    expect(result.summary.resultVariants).toBeGreaterThan(15);
   });
 
   test("fails when a dispatcher branch is injected into a real source map", async () => {
     const files = realSources.map((file) =>
-      file.path === "src/plugins/workflow/tooling.ts"
+      file.path === "src/plugins/hashline-edit/normalize-edits.ts"
         ? source(
             file.path,
-            `${file.content}\nfunction injected(action: string) { switch (action) { case "new_action": return 1; } return 0; }`,
+            `${file.content}\nfunction injected(edit: { op: string }) { switch (edit.op) { case "new_op": return 1; } return 0; }`,
           )
         : file,
     );
     const result = await runToolContractCheck({ repoRoot, files });
     expect(result.ok).toBe(false);
-    expect(result.failures.some((failure) => failure.includes("new_action"))).toBe(true);
+    expect(result.failures.some((failure) => failure.includes("new_op"))).toBe(true);
   });
 
   test("plugin export entry points resolve to existing sources", () => {

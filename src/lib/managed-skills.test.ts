@@ -41,32 +41,25 @@ function splitFrontmatter(template: string): { frontmatter: string; body: string
 }
 
 describe("managed workflow skill prompts", () => {
-  test("vv-execute hides mode names in discovery metadata but retains explicit choice after load", async () => {
+  test("vv-execute keeps delivery names out of discovery metadata but explicit after load", async () => {
     const template = await loadManagedSkillTemplate("vv-execute");
     const { frontmatter, body } = splitFrontmatter(template);
 
     expect(frontmatter).toContain("name: vv-execute");
-    expect(frontmatter).toContain("choose an execution mode with the user");
-    for (const hiddenTerm of [
-      "inline",
-      "classic",
-      "delegated",
-      "subagent-driven",
-      "current-session",
-    ]) {
-      expect(frontmatter).not.toContain(hiddenTerm);
+    // The retired tracked mode names never return to the discovery metadata.
+    for (const retiredTerm of ["classic", "work item", "work_item", "work_checkpoint"]) {
+      expect(frontmatter).not.toContain(retiredTerm);
     }
 
-    expect(body).toContain("Supported modes:");
-    expect(body).toContain("classic:");
-    expect(body).toContain("inline:");
-    expect(body).toContain("delegated:");
-    expect(body).toContain("make the user explicitly choose an execution mode");
-    expect(body).toContain("Do not mutate files until the execution mode is explicit");
-    expect(body).toContain("If the user did not specify a mode, stop and ask them to choose");
+    expect(body).toContain("Supported delivery:");
+    expect(body).toContain("direct:");
+    expect(body).toContain("requested native delegation:");
+    expect(body).toContain("Direct execution is the default");
+    expect(body).toContain("Do not auto-pick delegation");
+    expect(body).toContain("Wait for the user's answer before editing files");
   });
 
-  test("vv-execute carries correctness obligations across execution modes", async () => {
+  test("vv-execute carries correctness obligations across delivery modes", async () => {
     const template = await loadManagedSkillTemplate("vv-execute");
     const { body } = splitFrontmatter(template);
     const normalized = body.replace(/\s+/g, " ");
@@ -75,7 +68,7 @@ describe("managed workflow skill prompts", () => {
       "The implementer receives ONLY the task's contract + criteria + files",
     );
     expect(normalized).toContain(
-      "The implementer receives the task's contract + criteria + files plus the material dependencies, affected consumers, and diagnostic scenarios the controller already knows",
+      "Every material finding from plan.xml must be enumerated explicitly in the packet body",
     );
     expect(normalized).toContain(
       "&lt;dependencies&gt;...material dependencies, affected consumers, and a diagnostic scenario exercising the property at risk...&lt;/dependencies&gt;",
@@ -83,12 +76,9 @@ describe("managed workflow skill prompts", () => {
     expect(normalized).toContain(
       "Does the check actually exercise the changed behavior at the level the risk arises, or is it a green general check that cannot reach the changed path?",
     );
-    expect(normalized).toContain("Acceptance requires evidence sufficiency");
+    expect(normalized).toContain("A DONE report is a completed attempt, not acceptance");
     expect(normalized).toContain(
-      "never let a stated concern substitute for an unverified material condition of the change",
-    );
-    expect(normalized).toContain(
-      "verification commands, and the material dependencies and diagnostic scenario the controller knows",
+      "A reviewer FAIL report is a findings result, never approval; a missing, cancelled, or failed review is never reported as passed",
     );
   });
 
@@ -129,153 +119,126 @@ describe("managed workflow skill prompts", () => {
     );
   });
 
-  test("vv-execute reuses explicit intent, uses one mode vocabulary, and respects semantic roles", async () => {
+  test("vv-execute reuses explicit intent and respects semantic roles without tracker machinery", async () => {
     const template = await loadManagedSkillTemplate("vv-execute");
     const { body } = splitFrontmatter(template);
+    const normalized = body.replace(/\s+/g, " ");
 
-    expect(body).toContain("already stated explicitly is reused; do not ask for it again");
+    expect(body).toContain("already stated it for this run), reuse that choice; do not ask again");
     expect(body).toContain("stop and ask for one explicit decision before any writes");
-    expect(body).toContain("work_checkpoint");
-    expect(body).toContain("work_item_decide");
-    expect(body).toContain("awaiting_acceptance");
-    expect(body).toContain("complete: true");
-    expect(body).toContain("two-attempt budget");
-    expect(body).toContain("decision rework");
-    expect(body).toContain(
-      "do not update approved plan XML task or lifecycle statuses during execution",
-    );
     expect(body).not.toContain("Review tasks (spec-reviewer, code-reviewer) → smart role");
     expect(body).not.toContain(
       "Integration tasks (multi-file, coordination, state management) → smart role",
     );
     expect(body).toContain("do not suggest escalating to the smart model for routine work");
-    expect(body).toContain("a closed review-only FAIL report is a findings result, never approval");
-    expect(body).toContain("NEEDS_CONTEXT and BLOCKED from a worker are hard stops");
+    expect(body).toContain("NEEDS_CONTEXT and BLOCKED from a worker or reviewer are hard stops");
+    for (const retired of [
+      "work_item_open",
+      "work_item_list",
+      "work_item_close",
+      "work_item_decide",
+      "work_checkpoint",
+      "VVOC_WORK_ITEM_ID",
+      "VVOC_STATUS",
+      "awaiting_acceptance",
+      "two-attempt budget",
+      "decision rework",
+    ]) {
+      expect(normalized).not.toContain(retired);
+    }
   });
 
-  test("vv-execute separates bounded recovery from acceptance and rework", async () => {
-    const template = await loadManagedSkillTemplate("vv-execute");
-    const { body } = splitFrontmatter(template);
-    const normalized = body.replace(/\s+/g, " ");
-
-    // The conflicting rework-only extension direction is replaced, not kept alongside.
-    expect(body).not.toContain(
-      "only a failed checkpoint's explicit rework authorization grants exactly one more attempt",
-    );
-
-    expect(normalized).toContain(
-      "a stopped or exhausted unaccepted task recovers through work_item_decide with decision recover",
-    );
-    expect(normalized).toContain("one autonomous grant per target");
-    expect(normalized).toContain(
-      "further units only with an explicit root-user message referenced by userMessageId or a recorded advance authority referenced by runId and authorityId",
-    );
-    expect(normalized).toContain(
-      "an accepted task covered by a failed checkpoint reopens through decision rework",
-    );
-    expect(normalized).toContain(
-      "Recovery authorizes the next bounded attempt; it never accepts a result or replaces a reviewer",
-    );
-    expect(normalized).toContain("The first needed grant is autonomous");
-    expect(normalized).toContain("it does not end the execution session");
-    expect(normalized).toContain(
-      "recovers through work_checkpoint (action recover) with the same bounded fields as task recovery",
-    );
-    expect(normalized).toContain("never seals the run — only a passing verified final review does");
-  });
-
-  test("vv-execute states the native registration boundary and scoped re-review honestly", async () => {
+  test("vv-execute stops on retired tracked plans and runs scoped re-reviews", async () => {
     const template = await loadManagedSkillTemplate("vv-execute");
     const { body } = splitFrontmatter(template);
     const normalized = body.replace(/\s+/g, " ");
 
     expect(normalized).toContain(
-      "work_checkpoint register accepts only its supported approved native plan package",
+      "the vvoc work-item tracker was removed, so this skill must not interpret it as an ordinary plan",
     );
     expect(normalized).toContain(
-      "A provided plan or conversation-scoped execution stays on its own source and lifecycle",
+      "finish the plan on a prior vv-opencode release (2.11.0 or earlier)",
     );
-    expect(normalized).toContain(
-      "never disguise a managed reviewer as another agent to evade checkpoint enforcement",
-    );
-    expect(normalized).toContain("The repeat review is a scoped re-review");
-    expect(normalized).toContain("verifies the prior findings against the fix");
+    expect(normalized).toContain("obtain an approved amendment");
+    expect(normalized).toContain("never rewrite or downgrade the approved plan yourself");
+    expect(normalized).toContain("Do not silently run a tracked plan inline");
+    expect(normalized).toContain("does not block execution");
+    expect(normalized).toContain("run a scoped re-review");
     expect(normalized).toContain("unrelated optional improvements do not renew the loop");
   });
 
-  test("vv-plan declares execution intent, write scopes, and checkpoint planning", async () => {
+  test("vv-plan declares only inline execution intent and no tracked checkpoints", async () => {
     const template = await loadManagedSkillTemplate("vv-plan");
     const { body } = splitFrontmatter(template);
+    const normalized = body.replace(/\s+/g, " ");
 
-    expect(body).toContain("inline, classic, or delegated");
-    expect(body).toContain("review_checkpoints");
-    expect(body).toContain("CHECKPOINT-R-NNN");
+    expect(body).toContain("&lt;mode&gt;inline&lt;/mode&gt;");
+    expect(body).toContain("Never declare the retired tracked modes classic or delegated");
     expect(body).toContain("write_scope");
-    expect(body).toContain("focused code review at meaningful intermediate milestones");
-    expect(body).toContain("cover every declared task");
     expect(body).toContain("explicit agreed amendment");
+    expect(normalized).toContain(
+      "the user may explicitly request native delegation to vv-implementer with independent reviewers",
+    );
 
     const { loadManagedSkillReference } = await import("./managed-skills.js");
     const planTemplate = await loadManagedSkillReference("vv-plan", "plan-template.xml");
-    expect(planTemplate).toContain("review_checkpoints");
     expect(planTemplate).toContain("<write_scope>");
+    expect(planTemplate).not.toContain("<review_checkpoints>");
+    expect(planTemplate).toContain("<mode>inline</mode>");
     const withoutComments = planTemplate.replace(/<!--[\s\S]*?-->/g, "");
     expect(withoutComments).not.toContain("<execution>");
-    expect(withoutComments).not.toContain("review_checkpoints");
   });
 
-  test("a rendered delegated plan fixture lints clean through the actual linter", async () => {
+  test("a legacy tracked plan fixture reports execution.retired through the actual linter", async () => {
     const { lintSpecArtifacts } = await import("./spec-lint.js");
     const spec = `<spec><status>approved</status><goal>g</goal><architecture>a</architecture><tech_stack>t</tech_stack><components><COMPONENT-A><name>A</name><responsibility>r</responsibility><depends_on></depends_on></COMPONENT-A></components><data_flow>d</data_flow><error_handling>e</error_handling><testing><strategy>s</strategy><coverage>c</coverage></testing><non_goals><non_goal>n</non_goal></non_goals></spec>`;
-    const plan = `<plan><spec>spec.xml</spec><created>2026-09-11</created><status>approved</status><meta><summary>s</summary><waves>1</waves><affected_modules>src/a.ts</affected_modules><complexity>low</complexity></meta><architecture><COMPONENT-A><name>A</name><purpose>p</purpose><file><path>src/a.ts</path><role>implementation</role></file><contract>c</contract><depends_on></depends_on></COMPONENT-A></architecture><tasks><WAVE-1><goal>g</goal><TASK-T-001><title>t</title><file>src/a.ts</file><status>pending</status><description>d</description><depends_on></depends_on><acceptance><criterion>c</criterion></acceptance><verification><command>none</command></verification><write_scope><file>src/a.ts</file></write_scope></TASK-T-001></WAVE-1></tasks><execution><mode>delegated</mode><review_checkpoints><CHECKPOINT-R-001><kind>final</kind><after_wave>WAVE-1</after_wave><covers><task_id>T-001</task_id></covers><scope><file>src/a.ts</file></scope><reviewers><reviewer>code</reviewer></reviewers><acceptance><criterion>c</criterion></acceptance><verification><command>none</command></verification></CHECKPOINT-R-001></review_checkpoints></execution></plan>`;
+    const trackedPlan = `<plan><spec>spec.xml</spec><created>2026-09-11</created><status>approved</status><meta><summary>s</summary><waves>1</waves><affected_modules>src/a.ts</affected_modules><complexity>low</complexity></meta><architecture><COMPONENT-A><name>A</name><purpose>p</purpose><file><path>src/a.ts</path><role>implementation</role></file><contract>c</contract><depends_on></depends_on></COMPONENT-A></architecture><tasks><WAVE-1><goal>g</goal><TASK-T-001><title>t</title><file>src/a.ts</file><status>pending</status><description>d</description><depends_on></depends_on><acceptance><criterion>c</criterion></acceptance><verification><command>none</command></verification></TASK-T-001></WAVE-1></tasks><execution><mode>delegated</mode><review_checkpoints><CHECKPOINT-R-001><kind>final</kind></CHECKPOINT-R-001></review_checkpoints></execution></plan>`;
     const verdicts = lintSpecArtifacts([
       { file: "spec.xml", content: spec },
-      { file: "plan.xml", content: plan },
+      { file: "plan.xml", content: trackedPlan },
     ]);
-    expect(verdicts.map((verdict) => verdict.ok)).toEqual([true, true]);
-    expect(verdicts[1].findings).toEqual([]);
+    expect(verdicts.map((verdict) => verdict.ok)).toEqual([true, false]);
+    expect(verdicts[1].findings.some((finding) => finding.rule === "execution.retired")).toBe(true);
+
+    const inlinePlan = trackedPlan.replace(
+      /<execution>.*<\/execution>/,
+      "<execution><mode>inline</mode></execution>",
+    );
+    const inlineVerdicts = lintSpecArtifacts([
+      { file: "spec.xml", content: spec },
+      { file: "plan.xml", content: inlinePlan },
+    ]);
+    expect(inlineVerdicts.map((verdict) => verdict.ok)).toEqual([true, true]);
+    expect(inlineVerdicts[1].findings).toEqual([]);
   });
 
-  test("vv-review remains reviewer-based, findings-only, and never delegates to implementers", async () => {
+  test("vv-review remains reviewer-based and findings-only through native dispatch", async () => {
     const template = await loadManagedSkillTemplate("vv-review");
     const { body } = splitFrontmatter(template);
     const normalized = body.replace(/\s+/g, " ");
 
-    expect(body).toContain("review_only");
-    expect(body).toContain("work_item_open");
     expect(body).toContain("vv-spec-reviewer");
     expect(body).toContain("vv-code-reviewer");
     expect(body).toContain("reviewer FAIL is a completed finding result");
     expect(body).toContain("Findings are the FINAL output");
     expect(body).toContain("do NOT implement fixes");
     expect(body).toContain("do NOT delegate to implementers");
-    expect(body).toContain("never satisfies the checkpoint");
-    expect(body).toContain("work_checkpoint verify");
+    expect(normalized).toContain("never as passed");
+    expect(normalized).toContain("reviewer agents are read-only and never edit reviewed files");
     expect(normalized).toContain(
       '"no findings" means no defect was discovered within the reviewed scope, not a guarantee of correctness',
     );
     expect(normalized).toContain(
       "Note material verification gaps and what the review could not establish",
     );
-    expect(normalized).toContain(
-      "do not turn an empty findings list into a completion or correctness claim",
-    );
-  });
-
-  test("vv-execute and vv-review use the exact returned work-item identity", async () => {
-    const execute = await loadManagedSkillTemplate("vv-execute");
-    const review = await loadManagedSkillTemplate("vv-review");
-    const { body: executeBody } = splitFrontmatter(execute);
-    const { body: reviewBody } = splitFrontmatter(review);
-
-    for (const body of [executeBody, reviewBody]) {
-      expect(body).not.toContain("VVOC_WORK_ITEM_ID: wi-1");
-      expect(body).toContain("VVOC_WORK_ITEM_ID");
+    for (const retired of [
+      "work_item_open",
+      "work_checkpoint",
+      "VVOC_WORK_ITEM_ID",
+      "REVIEW_ROUND_NOT_ACTIVE",
+    ]) {
+      expect(normalized).not.toContain(retired);
     }
-    expect(executeBody).toContain("VVOC_WORK_ITEM_ID: wi-<n>");
-    expect(reviewBody).toContain("VVOC_WORK_ITEM_ID: wi-<n>");
-    expect(reviewBody).toContain("REVIEW_ROUND_NOT_ACTIVE");
-    expect(reviewBody).toContain("carry no route");
   });
 
   test("managed skill text lookup prefers project and falls back to global", async () => {

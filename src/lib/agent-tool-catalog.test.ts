@@ -1,21 +1,22 @@
 // FILE: src/lib/agent-tool-catalog.test.ts
-// VERSION: 1.0.0
+// VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the nine-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, deterministic reference generation, and recorded baseline provenance.
+//   PURPOSE: Verify the four-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, deterministic reference generation, and recorded baseline provenance.
 //   SCOPE: Pure catalog data and generated reference only; no plugin lifecycle, host process, store, or filesystem.
-//   DEPENDS: [bun:test, src/lib/agent-tool-catalog.ts, src/plugins/workflow/input-validation.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
+//   DEPENDS: [bun:test, src/lib/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   EXPECTED_TOOL_IDS - The nine owned tool ids the catalog must cover exactly.
+//   EXPECTED_TOOL_IDS - The four owned tool ids the catalog must cover exactly.
 //   [test scenarios] - Catalog coverage, fixture, and reference behavior is expressed through module-level tests.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Narrowed expected coverage to the four surviving edit/web tools and dropped the workflow descriptor imports.]
+//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -31,37 +32,25 @@ import {
   resultCoverageGaps,
   validateAgentToolCatalog,
 } from "./agent-tool-catalog.js";
-import { workflowToolContracts } from "../plugins/workflow/input-validation.js";
 import { editToolContracts } from "../plugins/hashline-edit/schemas.js";
 import { webToolContracts } from "../plugins/web-tools/schemas.js";
 
-const EXPECTED_TOOL_IDS = [
-  "hashline_edit",
-  "str_replace_editor",
-  "web_fetch",
-  "web_search",
-  "work_checkpoint",
-  "work_item_close",
-  "work_item_decide",
-  "work_item_list",
-  "work_item_open",
-];
+const EXPECTED_TOOL_IDS = ["hashline_edit", "str_replace_editor", "web_fetch", "web_search"];
 
 describe("catalog coverage", () => {
-  test("covers exactly the nine owned tools", () => {
+  test("covers exactly the four owned tools", () => {
     expect(AGENT_TOOL_CATALOG_TOOL_IDS).toEqual(EXPECTED_TOOL_IDS);
     expect(agentToolCatalog.map((entry) => entry.toolId).sort()).toEqual(EXPECTED_TOOL_IDS);
   });
 
   test("every descriptor contract is represented exactly once", () => {
     const descriptorIds = [
-      ...workflowToolContracts.map((contract) => contract.toolId),
       ...editToolContracts.map((contract) => contract.toolId),
       ...webToolContracts.map((contract) => contract.toolId),
     ].sort();
     expect(AGENT_TOOL_CATALOG_TOOL_IDS).toEqual(descriptorIds);
     for (const entry of agentToolCatalog) {
-      const descriptor = [...workflowToolContracts, ...editToolContracts, ...webToolContracts].find(
+      const descriptor = [...editToolContracts, ...webToolContracts].find(
         (contract) => contract.toolId === entry.toolId,
       );
       if (!descriptor) throw new Error(`no descriptor contract for ${entry.toolId}`);
@@ -76,15 +65,15 @@ describe("fixtures executed through the actual validators and result schemas", (
     const outcome = validateAgentToolCatalog();
     expect(outcome.failures).toEqual([]);
     expect(outcome.ok).toBe(true);
-    expect(outcome.checked).toBeGreaterThan(100);
+    expect(outcome.checked).toBeGreaterThan(40);
   });
 
   test("the validators are actually exercised, not just metadata inspected", () => {
-    const open = agentToolCatalog.find((entry) => entry.toolId === "work_item_open");
-    expect(open).toBeDefined();
+    const fetch = agentToolCatalog.find((entry) => entry.toolId === "web_fetch");
+    expect(fetch).toBeDefined();
     // A structurally invalid mutation of an accepted fixture must be rejected by
     // the same validator the fixture runner uses.
-    expect(open?.validate({ items: [] }).ok).toBe(false);
+    expect(fetch?.validate({ url: "not-a-url" }).ok).toBe(false);
     const search = agentToolCatalog.find((entry) => entry.toolId === "web_search");
     expect(search?.validate({ query: "vvoc", count: 0 }).ok).toBe(false);
   });
@@ -113,15 +102,6 @@ describe("fixtures executed through the actual validators and result schemas", (
     node.shape.self = node;
     expect(() => collectResultBranches(node)).not.toThrow();
     expect(collectResultBranches(node)).toEqual([]);
-  });
-
-  test("array-element item union is traversed and covered by both batch fixtures", () => {
-    const open = agentToolCatalog.find((entry) => entry.toolId === "work_item_open");
-    expect(open).toBeDefined();
-    const resultIds = open!.results.map((variant) => variant.id);
-    expect(resultIds).toContain("work_item_open:batch");
-    expect(resultIds).toContain("work_item_open:batch-failure");
-    expect(resultCoverageGaps()).toEqual([]);
   });
 
   test("hashline_edit result schema honestly separates text/Error delivery and metadata", () => {
@@ -277,12 +257,12 @@ describe("generated reference and baseline", () => {
   });
 
   test("checked examples derive their outcome from the actual validator, not metadata labels", () => {
-    const close = agentToolCatalog.find((entry) => entry.toolId === "work_item_close");
-    expect(close).toBeDefined();
+    const fetch = agentToolCatalog.find((entry) => entry.toolId === "web_fetch");
+    expect(fetch).toBeDefined();
     const flipped = {
-      ...close!,
-      operations: close!.operations.map((operation) =>
-        operation.id === "work_item_close:reject-unknown-key"
+      ...fetch!,
+      operations: fetch!.operations.map((operation) =>
+        operation.id === "web_fetch:reject-unknown-key"
           ? { ...operation, expect: "accept" as const }
           : operation,
       ),
@@ -290,7 +270,7 @@ describe("generated reference and baseline", () => {
     const reference = renderToolContractsReference([flipped]);
     // The validator rejects the fixture, so the rendered outcome is reject even
     // though the (tampered) metadata label claims accept.
-    expect(reference).toContain("- `work_item_close:reject-unknown-key` (reject):");
+    expect(reference).toContain("- `web_fetch:reject-unknown-key` (reject):");
   });
 
   test("the current measurement matches the catalog descriptions and schemas", () => {
