@@ -1,3 +1,11 @@
+## 2.13.0 (2026-12-09)
+
+### Summary
+
+Version 2.13.0 fixes plugin-owned edit tools so their permission checks run in-process through the host's native permission domain instead of relying on the authenticated HTTP client. On hosts from 2.0.30 onward, hashline_edit and str_replace_editor now drive the same rules, saved approvals, permission evaluate hook, and awaited user prompts as built-in tools, so editing keeps working with real prompts in standalone and private one-off server setups where the client could never be acquired; older hosts retain the existing client-backed permission transport unchanged. Fail-closed behavior is preserved, with policy denials, user rejections, and aborts mapped to typed errors and pending requests rejected on cancellation. This resolves the factory-reported total str_replace_editor failure rate in standalone scenes, where every call previously failed with RUNTIME_CHALLENGE_FAILED before any edit could occur.
+
+* fix: evaluate resource permissions in-process through the plugin permission domain ([2cf3aaf](https://github.com/osovv/vv-opencode/commit/2cf3aaf))
+
 ## 2.12.0 (2026-12-08)
 
 ### Summary
