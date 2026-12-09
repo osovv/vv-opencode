@@ -16,6 +16,11 @@
 //   DocsSyncRegistries - Live registries derived from repository code plus per-registry anchor issues.
 //   NUMBER_WORDS - English count words accepted inside documented numeric claims.
 //   COUNT_TOKEN_PATTERN - Alternation of accepted count tokens (digits or English words).
+//   TUI_PLUGIN_EXPORT - Non-server plugin allowed in the documented export list.
+//   COUNT_CLAIM_PATTERNS - Prose forms that state a server-plugin count.
+//   HOST_CLAIM_PATTERNS - Prose forms that identify a verified host.
+//   PIN_CLAIM_PATTERN - Dependency version in a documented SDK pin.
+//   CLI_META_COUNT_PATTERN - Plugin count in the CLI description.
 //   parsePluginSubpaths - Collect the ./plugins/* subpaths from manifest exports.
 //   parseCliCommands - Collect the top-level command names from the src/cli.ts subCommands block.
 //   parseVerifiedHostVersions - Read and sort the src/hosts.json verified-host list, newest first.
@@ -23,11 +28,18 @@
 //   parseRootPluginExports - Collect ROOT_PLUGIN_EXPORTS from scripts/e2e-v2/core.ts.
 //   parseInstalledSubpathCount - Collect the standalone-subpaths count literals from scripts/e2e-v2/core.ts.
 //   parseServerPlugins - Collect VVOC_SERVER_PLUGINS from src/index.ts.
+//   extractBalancedBlock - Slice a braced registry body.
+//   parseVersionParts - Split a stable version for numeric comparison.
 //   pluginDisplayName - Derive the prose display name of one plugin export ("hashline-edit" -> "Hashline Edit").
 //   countFromToken - Map a documented count token (digits or English word) to a number.
 //   readMarkdownSection - Slice one markdown section by its heading line.
 //   readDocsSyncRegistries - Derive every registry from the repository files under one root.
+//   sortedNames - Sort a copy for deterministic comparisons.
+//   sameNameSet - Compare sorted registry entries.
+//   nameSetDelta - Describe missing and unexpected entries.
 //   collectDocsSyncIssues - Assert README.md/AGENTS.md claims and cross-registry agreement, and return deterministic issues.
+//   readDoc - Report a missing documentation file.
+//   readFileIfPresent - Load optional text relative to the repository.
 //   checkDocsSync - Print docs-sync diagnostics and return a process-style status code.
 // END_MODULE_MAP
 //

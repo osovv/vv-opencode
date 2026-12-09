@@ -2,9 +2,9 @@
 // FILE: scripts/check-tool-contracts-host.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full nine-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist WorkflowPlugin/HashlineEditPlugin/WebToolsPlugin, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes.
-//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/plugins/workflow/{index,results,input-validation}.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js]
+//   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full four-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
+//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist HashlineEditPlugin/WebToolsPlugin aggregate, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes.
+//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -76,13 +76,10 @@
 //   BuiltContractContext - Identity, descriptors, defaults, and result validators loaded from dist.
 //   HostSessionSpec - One isolated session: scripted steps plus side-effect expectations.
 //   HostCaseRecord - Per-case outcome recorded in the compatibility evidence.
-//   WORKFLOW_RESULT_TOOL_IDS - Owned workflow tool ids whose JSON output has a built producer schema.
 //   HostSessionResult - Full observed result for one isolated session.
 //   sha256Text - Hex SHA-256 of a string.
 //   fingerprintFile - Path/sha256/byte fingerprint for an existing file; null when missing.
 //   firstMatch - First capture group of a bounded regex, or the empty string.
-//   assignedWorkItemId - Extract the assigned work-item id from an accumulated transcript.
-//   assignedRunId - Extract the assigned generic execution run id from an accumulated transcript.
 //   WireMessage - Minimal provider message shape for transcript flattening.
 //   flattenOpenAIText - Flatten an OpenAI-style message list into searchable text.
 //   flattenAnthropicText - Flatten an Anthropic-style message list into searchable text.
@@ -106,7 +103,7 @@
 //   generateHostHarnessPluginSource - Emit the composing wrapper importing built dist plugins.
 //   buildCohortHostConfig - Build the isolated cohort OpenCode config with synthetic agents.
 //   buildHostVvocConfig - Build the isolated project vvoc config with a synthetic Exa credential and cohort-pinned roles.
-//   CHILD_REPORT - Synthetic tracked child result body bound to an assigned work-item id.
+//   CHILD_REPORT - Synthetic plain child report body for native subagent delivery.
 //   openAIPositiveSpec - The positive OpenAI-compatible cohort session spec.
 //   openAINegativeSpec - The negative OpenAI-compatible cohort session spec.
 //   anthropicPositiveSpec - The positive Anthropic-messages cohort session spec.
@@ -114,7 +111,6 @@
 //   hostSessionSpecs - The four isolated sessions of the bounded live matrix.
 //   sessionCheck - Build a pass/fail accumulator closure.
 //   listWorkspaceFiles - Recursively list workspace files (bounded) for side-effect comparison.
-//   stateSummary - Summarize the isolated persisted workflow state for side-effect checks.
 //   firstDifference - First structural difference path between two JSON values.
 //   compareProjection - Exact observed-vs-built projection comparison with a bounded drift path.
 //   subsetMatch - Deep subset match for owned success semantics.
@@ -142,8 +138,9 @@
 //   resolvePinnedHostBinary - Resolve and SHA-verify the pinned native host binary.
 //   verifyPinnedHost - Isolated version+SHA gate for the pinned native host.
 //   runNativeMatrix - Run the bounded native contract matrix and return observed host evidence.
-//   NATIVE_MATRIX_STEPS - Deterministic native matrix calls including the generic work_item_open accept path.
+//   NATIVE_MATRIX_STEPS - Deterministic native matrix calls over the four surviving tools.
 //   NATIVE_MATRIX_LIMITS - Declared native-matrix coverage limits recorded in compatibility evidence.
+//   RETIRED_WORKFLOW_TOOL_IDS - Workflow tool ids retired with the plugin; asserted absent from model-visible definitions.
 //   resolveEvidenceTarget - Resolve and create the evidence directory under the harness scratch base.
 //   invalidateEvidence - Remove prior owned passing evidence so a stale pass cannot mislead.
 //   writeEvidenceIfAllowed - Write evidence only on a valid target, no failures, and within cap.
@@ -154,7 +151,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Host evidence now resolves under the harness scratch base (VVOC_E2E_SCRATCH, default /tmp/opencode) as vvoc-contracts-host-evidence/compatibility-evidence.json instead of the archived C-OPENCODE-V2-NATIVE active bundle, so contracts:host runs never leave files in the GRACE change tree.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Retired the workflow tool coverage from every host tier: the cohort sessions, native matrix, wrapper result validation, closure/fingerprint roots, and evidence document now cover only the four surviving edit/web tools, and child delivery uses plain assignment/report text with no protocol header.]
 //   PREVIOUS: [Direct fix - A missing active change bundle directory now fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-HOST - Ported the live harness to native 2.0.18: pinned-binary SHA/version gating, native probe and composing-aggregate plugins (native tool domain + hooks), native cohorts/config/pins/provenance, current-bundle evidence, and a bounded native matrix that verifies the nine owned registrations, native projections, accept/reject diagnostics and side-effect isolation.]
@@ -736,7 +733,7 @@ export function buildUnexercisedMatrix(): string[] {
     "Anthropic-compatible loopback responder (deferred to full contracts:host runner)",
     "Google/Gemini schema-normalization live path (fixture-only in later task)",
     "Remote paid-provider/model acceptance (never exercised)",
-    "Full nine-tool workflow/edit/web scenario matrix (later task)",
+    "Full edit/web scenario matrix (later task)",
     "compatibility-evidence.json recording (later task)",
   ];
 }
@@ -1298,13 +1295,8 @@ export const SYNTHETIC_EXA_API_KEY = "vvoc-synthetic-exa-key";
 export const SYNTHETIC_PROVIDER_KEY = "vvoc-synthetic-provider-key";
 /** Synthetic loopback provider credential; only the isolated loopback responder accepts it. */
 export const SYNTHETIC_LOOPBACK_KEY = "vvoc-synthetic-loopback-key";
-/** The nine vvoc-owned tools the union of the exercised cohorts must expose. */
+/** The four vvoc-owned tools the union of the exercised cohorts must expose. */
 export const OWNED_TOOL_IDS = [
-  "work_item_open",
-  "work_item_list",
-  "work_item_close",
-  "work_item_decide",
-  "work_checkpoint",
   "hashline_edit",
   "str_replace_editor",
   "web_search",
@@ -1428,7 +1420,6 @@ export type BuiltContractContext = {
   descriptors: readonly BuiltToolDescriptor[];
   searchDefaultCount: number;
   fetchDefaultTimeoutSeconds: number;
-  validateWorkflowResult: (tool: string, value: unknown) => { ok: boolean; detail?: string };
   validateHashlineMetadata: (value: unknown) => { ok: boolean; detail?: string };
   validateStrEditorMetadata: (value: unknown) => { ok: boolean; detail?: string };
   validateWebResult: (tool: string, value: unknown) => { ok: boolean; detail?: string };
@@ -1441,8 +1432,6 @@ export type HostSessionSpec = {
   prompt: string;
   workspaceFiles: Record<string, string>;
   steps: readonly HostToolStep[];
-  /** A negative session must leave no workflow records/executions behind. */
-  expectCleanWorkflowState: boolean;
   /** A negative session must dispatch zero synthetic web-provider requests. */
   expectNoWebDispatch: boolean;
   /** Files whose content must be identical before and after the run. */
@@ -1455,8 +1444,6 @@ export type HostSessionSpec = {
   expectSearchDefaultCount: boolean;
   /** Files whose post-run content must contain the given substring. */
   expectFileContent?: Record<string, string>;
-  /** Persisted workflow counts/item states required after a positive run. */
-  expectWorkflowState?: { records?: number; executions?: number; itemStates?: readonly string[] };
   doneText: string;
 };
 
@@ -1468,19 +1455,10 @@ export type HostCaseRecord = {
   observedStatus: string;
   diagnosticPath?: string;
   rejectionLevel?: "hook" | "execute";
-  /** Whether a completed owned workflow output validated against the built producer schema. */
+  /** Whether a completed owned output validated against the built producer schema. */
   producerContract?: "ok" | "failed" | "not-applicable";
   ok: boolean;
 };
-
-/** Owned workflow tool ids whose public JSON output has a built producer result schema. */
-const WORKFLOW_RESULT_TOOL_IDS = new Set<string>([
-  "work_item_open",
-  "work_item_list",
-  "work_item_close",
-  "work_item_decide",
-  "work_checkpoint",
-]);
 
 /** Full observed result for one isolated session. */
 export type HostSessionResult = {
@@ -1499,12 +1477,6 @@ export type HostSessionResult = {
     webFetchRequests: number;
   };
   journal: { exec: number; reject: number; pluginErrors: string[] };
-  state: {
-    exists: boolean;
-    records: number;
-    executions: number;
-    itemStates: string[];
-  };
   workspaceFiles: string[];
   filesBefore: string[];
   fileHashes: Record<string, string>;
@@ -1540,16 +1512,6 @@ async function fingerprintFile(
 export function firstMatch(text: string, matcher: RegExp): string {
   const match = matcher.exec(text);
   return match?.[1] ?? "";
-}
-
-/** Extract the assigned work-item id from an accumulated conversation transcript. */
-export function assignedWorkItemId(text: string): string {
-  return firstMatch(text, /"workItemId":\s*"([^"]+)"/);
-}
-
-/** Extract the assigned generic execution run id from an accumulated transcript. */
-export function assignedRunId(text: string): string {
-  return firstMatch(text, /"runId":\s*"([^"]+)"/);
 }
 
 type WireMessage = { role?: string; content?: unknown; tool_calls?: unknown };
@@ -2053,8 +2015,7 @@ export async function startHostResponder(
       const flatten =
         cohort.transport === "openai-chat-completions" ? flattenOpenAIText : flattenAnthropicText;
       if (isChildRequest(cohort.transport, messages)) {
-        const childId = firstMatch(flatten(messages), /VVOC_WORK_ITEM_ID:\s*(\S+)/);
-        const report = plan.childReport(childId);
+        const report = plan.childReport();
         return cohort.transport === "openai-chat-completions"
           ? openAITextResponse(id, report)
           : anthropicTextResponse(report);
@@ -2109,7 +2070,6 @@ export async function startHostResponder(
  */
 export function generateHostHarnessPluginSource(options: {
   rootAggregateUrl: string;
-  workflowResultsUrl: string;
   hashlineSchemasUrl: string;
   webSchemasUrl: string;
   journalPath: string;
@@ -2119,26 +2079,13 @@ export function generateHostHarnessPluginSource(options: {
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 import * as root from ${JSON.stringify(options.rootAggregateUrl)};
-import * as workflowResults from ${JSON.stringify(options.workflowResultsUrl)};
 import * as hashlineSchemas from ${JSON.stringify(options.hashlineSchemasUrl)};
 import * as webSchemas from ${JSON.stringify(options.webSchemasUrl)};
 
 const LOOPBACK = ${JSON.stringify(options.loopbackOrigin)};
 const EXA_PREFIX = "https://api.exa.ai/";
 const JOURNAL = ${JSON.stringify(options.journalPath)};
-const WORKFLOW_TOOLS = new Set([
-  "work_item_open",
-  "work_item_list",
-  "work_item_close",
-  "work_item_decide",
-  "work_checkpoint",
-]);
 const OWNED_TOOLS = new Set([
-  "work_item_open",
-  "work_item_list",
-  "work_item_close",
-  "work_item_decide",
-  "work_checkpoint",
   "hashline_edit",
   "str_replace_editor",
   "web_search",
@@ -2231,12 +2178,6 @@ function parseOutputJson(result) {
  * actual result is passed through unchanged so the gate fails truthfully.
  */
 function validateOwnedResult(tool, result) {
-  if (WORKFLOW_TOOLS.has(tool)) {
-    const parsed = parseOutputJson(result);
-    if (parsed === undefined) return { status: "failed", detail: "owned workflow output is not JSON" };
-    const outcome = workflowResults.validateWorkflowToolResult(tool, parsed);
-    return outcome.ok ? { status: "ok" } : { status: "failed", detail: "workflow result contract failed" };
-  }
   if (tool === "hashline_edit") {
     if (result.metadata === undefined) return { status: "failed", detail: "no metadata captured" };
     return hashlineSchemas.hashlineEditMetadataSchema.safeParse(result.metadata).success
@@ -2391,10 +2332,10 @@ export function buildHostVvocConfig(model: string): string {
 // END_BLOCK_FULL_MATRIX_WRAPPER
 
 // START_BLOCK_FULL_MATRIX_SPECS
-const CHILD_REPORT = (workItemId: string): string =>
-  `VVOC_WORK_ITEM_ID: ${workItemId}\nVVOC_STATUS: DONE\nVVOC_ROUTE: change_with_review\n\nSynthetic noop child body; no repository changes were made.`;
+const CHILD_REPORT = (): string =>
+  "DONE\n\nSynthetic noop child body; no repository changes were made.";
 
-/** The positive OpenAI-compatible cohort: full delegated workflow plus edit write/view. */
+/** The positive OpenAI-compatible cohort: native subagent delivery plus edit write/view. */
 function openAIPositiveSpec(): HostSessionSpec {
   return {
     id: "openai-positive",
@@ -2403,111 +2344,15 @@ function openAIPositiveSpec(): HostSessionSpec {
     workspaceFiles: { "src/impl.ts": "export const impl = 0;\n" },
     steps: [
       {
-        id: "open-delegated",
-        tool: "work_item_open",
-        expect: "completed",
-        buildArgs: () => ({
-          items: [
-            {
-              key: "k-impl",
-              title: "Implement the scoped change",
-              mode: "delegated",
-              requiredReviewers: [],
-              writeScope: ["src/impl.ts"],
-            },
-          ],
-        }),
-        outputIncludes: ['"tool": "work_item_open"', '"ok": true', '"workItemId": "wi-'],
-        expectJson: { tool: "work_item_open", items: [{ ok: true }] },
-      },
-      {
         id: "launch-implementer",
         tool: "task",
         expect: "completed",
-        buildArgs: (text) => ({
+        buildArgs: () => ({
           description: "Delegated implementation",
           subagent_type: "vv-implementer",
-          prompt: `VVOC_WORK_ITEM_ID: ${assignedWorkItemId(text)}\n<assignment>Apply the scoped change.</assignment>`,
+          prompt: "<assignment>Apply the scoped change.</assignment>",
         }),
-        outputIncludes: ["VVOC_STATUS: DONE"],
-      },
-      {
-        id: "accept",
-        tool: "work_item_decide",
-        expect: "completed",
-        buildArgs: (text) => ({
-          workItemId: assignedWorkItemId(text),
-          attempt: 1,
-          decision: "accept",
-          rationale: "Verified the delegated implementation and tests.",
-          evidence: ["src/impl.ts"],
-        }),
-        outputIncludes: ['"action": "accept"', '"state": "ready_to_close"'],
-        expectJson: { ok: true, action: "accept", state: "ready_to_close" },
-      },
-      {
-        id: "close",
-        tool: "work_item_close",
-        expect: "completed",
-        buildArgs: (text) => ({ workItemId: assignedWorkItemId(text) }),
-        outputIncludes: ['"state": "closed"'],
-        expectJson: { ok: true, state: "closed" },
-      },
-      {
-        id: "list-closed",
-        tool: "work_item_list",
-        expect: "completed",
-        buildArgs: () => ({ includeClosed: true }),
-        outputIncludes: ['"state": "closed"'],
-        expectJson: { tool: "work_item_list", includeClosed: true },
-      },
-      {
-        id: "open-generic",
-        tool: "work_item_open",
-        expect: "completed",
-        buildArgs: () => ({
-          items: [
-            {
-              key: "k-gen",
-              title: "Generic execution task",
-              mode: "delegated",
-              requiredReviewers: [],
-              writeScope: ["src/gen.ts"],
-              taskId: "T-200",
-            },
-          ],
-          execution: {
-            executionKey: "exec-host-1",
-            source: { kind: "conversation-scoped" },
-            goal: "Deliver the generic execution.",
-            boundary: { files: ["src/gen.ts", "src/gen2.ts"], directories: [] },
-          },
-        }),
-        outputIncludes: ['"action": "register"', '"runId": "run-'],
-        expectJson: { ok: true, action: "register" },
-      },
-      {
-        id: "checkpoint-amend",
-        tool: "work_checkpoint",
-        expect: "completed",
-        buildArgs: (text) => ({
-          action: "amend",
-          runId: assignedRunId(text),
-          amendmentId: "amend-1",
-          rationale: "Append the follow-up generic task.",
-          tasks: [
-            {
-              key: "k-gen-2",
-              title: "Generic follow-up task",
-              mode: "delegated",
-              requiredReviewers: [],
-              writeScope: ["src/gen2.ts"],
-              taskId: "T-201",
-            },
-          ],
-        }),
-        outputIncludes: ['"action": "amend"'],
-        expectJson: { ok: true, action: "amend" },
+        outputIncludes: ["DONE"],
       },
       {
         id: "str-create",
@@ -2530,15 +2375,9 @@ function openAIPositiveSpec(): HostSessionSpec {
         outputIncludes: ["hello from host matrix"],
       },
     ],
-    expectCleanWorkflowState: false,
     expectNoWebDispatch: false,
     unchangedFiles: [],
     expectedToolNames: [
-      "work_item_open",
-      "work_item_list",
-      "work_item_close",
-      "work_item_decide",
-      "work_checkpoint",
       "str_replace_editor",
       "web_search",
       "web_fetch",
@@ -2546,7 +2385,6 @@ function openAIPositiveSpec(): HostSessionSpec {
     visibleEditorTool: "str_replace_editor",
     expectSearchDefaultCount: false,
     expectFileContent: { "src/created.txt": "hello from host matrix" },
-    expectWorkflowState: { records: 3, executions: 1, itemStates: ["closed"] },
     doneText: "VVOC_HOST_OPENAI_POSITIVE_DONE",
   };
 }
@@ -2560,85 +2398,12 @@ function openAINegativeSpec(): HostSessionSpec {
     workspaceFiles: { "src/kept.txt": "unchanged\n" },
     steps: [
       {
-        id: "reject-bad-source-kind",
-        tool: "work_item_open",
+        id: "reject-web-count",
+        tool: "web_search",
         expect: "error",
         rejectionLevel: "hook",
-        expectDiagnostic: { code: "INVALID_INPUT", path: "execution.source.kind" },
-        buildArgs: () => ({
-          items: [
-            {
-              key: "k1",
-              title: "Bad source",
-              mode: "delegated",
-              requiredReviewers: [],
-              writeScope: ["src/a.ts"],
-            },
-          ],
-          execution: {
-            executionKey: "exec-bad",
-            source: { kind: "conversation" },
-            goal: "Bad source kind.",
-            boundary: { files: ["src/a.ts"], directories: [] },
-          },
-        }),
-      },
-      {
-        id: "reject-nested-unknown",
-        tool: "work_item_open",
-        expect: "error",
-        rejectionLevel: "hook",
-        expectDiagnostic: { code: "INVALID_INPUT", path: "items[0].tpyo" },
-        buildArgs: () => ({
-          items: [
-            {
-              key: "k2",
-              title: "Unknown nested field",
-              mode: "delegated",
-              requiredReviewers: [],
-              writeScope: ["src/a.ts"],
-              tpyo: true,
-            },
-          ],
-        }),
-      },
-      {
-        id: "reject-checkpoint-nested-unknown",
-        tool: "work_checkpoint",
-        expect: "error",
-        rejectionLevel: "hook",
-        expectDiagnostic: { code: "INVALID_INPUT", path: "tasks[0].tpyo" },
-        buildArgs: () => ({
-          action: "amend",
-          runId: "run-missing",
-          amendmentId: "amend-x",
-          rationale: "Unknown nested checkpoint task field.",
-          tasks: [
-            {
-              key: "k",
-              title: "Unknown nested task field",
-              mode: "delegated",
-              requiredReviewers: [],
-              writeScope: ["src/a.ts"],
-              tpyo: true,
-            },
-          ],
-        }),
-      },
-      {
-        id: "reject-reserved-stop-typo",
-        tool: "work_checkpoint",
-        expect: "error",
-        rejectionLevel: "hook",
-        expectDiagnostic: { code: "INVALID_INPUT", path: "reservedStops[0]" },
-        buildArgs: () => ({
-          action: "authorize",
-          runId: "run-missing",
-          authorityId: "auth-1",
-          messageId: "msg-1",
-          stages: ["implementation"],
-          reservedStops: ["verificaton"],
-        }),
+        expectDiagnostic: { code: "INVALID_INPUT", path: "count" },
+        buildArgs: () => ({ query: "vvoc", count: 99 }),
       },
       {
         id: "reject-str-missing-old",
@@ -2651,16 +2416,32 @@ function openAINegativeSpec(): HostSessionSpec {
           path: join(context.workspace, "src/kept.txt"),
         }),
       },
+      {
+        id: "reject-hashline-op",
+        tool: "hashline_edit",
+        expect: "error",
+        rejectionLevel: "hook",
+        expectDiagnostic: { code: "INVALID_INPUT", path: "edits[0].op" },
+        buildArgs: (_text, context) => ({
+          filePath: join(context.workspace, "src/kept.txt"),
+          edits: [{ op: "frobnicate", lines: ["x"] }],
+        }),
+      },
+      {
+        id: "reject-hashline-unknown",
+        tool: "hashline_edit",
+        expect: "error",
+        rejectionLevel: "hook",
+        expectDiagnostic: { code: "INVALID_INPUT", path: "edits[0].tpyo" },
+        buildArgs: (_text, context) => ({
+          filePath: join(context.workspace, "src/kept.txt"),
+          edits: [{ op: "append", lines: ["x"], tpyo: 1 }],
+        }),
+      },
     ],
-    expectCleanWorkflowState: true,
     expectNoWebDispatch: true,
     unchangedFiles: ["src/kept.txt"],
     expectedToolNames: [
-      "work_item_open",
-      "work_item_list",
-      "work_item_close",
-      "work_item_decide",
-      "work_checkpoint",
       "str_replace_editor",
       "web_search",
       "web_fetch",
@@ -2671,7 +2452,7 @@ function openAINegativeSpec(): HostSessionSpec {
   };
 }
 
-/** The positive Anthropic cohort: workflow open/list, hashline write, and web search/fetch/media. */
+/** The positive Anthropic cohort: hashline write and web search/fetch/media. */
 function anthropicPositiveSpec(): HostSessionSpec {
   return {
     id: "anthropic-positive",
@@ -2679,31 +2460,6 @@ function anthropicPositiveSpec(): HostSessionSpec {
     prompt: "Execute the vvoc host contract positive matrix.",
     workspaceFiles: { "src/edit.txt": "alpha\nbeta\n" },
     steps: [
-      {
-        id: "open-implementation",
-        tool: "work_item_open",
-        expect: "completed",
-        buildArgs: () => ({
-          items: [
-            {
-              key: "k-impl",
-              title: "Review the surfaced contract",
-              mode: "implementation",
-              requiredReviewers: ["spec"],
-            },
-          ],
-        }),
-        outputIncludes: ['"ok": true'],
-        expectJson: { tool: "work_item_open", items: [{ ok: true }] },
-      },
-      {
-        id: "list-open",
-        tool: "work_item_list",
-        expect: "completed",
-        buildArgs: () => ({}),
-        outputIncludes: ['"items"'],
-        expectJson: { tool: "work_item_list", includeClosed: false },
-      },
       {
         id: "hashline-append",
         tool: "hashline_edit",
@@ -2744,15 +2500,9 @@ function anthropicPositiveSpec(): HostSessionSpec {
         expectAttachmentMime: "image/png",
       },
     ],
-    expectCleanWorkflowState: false,
     expectNoWebDispatch: false,
     unchangedFiles: [],
     expectedToolNames: [
-      "work_item_open",
-      "work_item_list",
-      "work_item_close",
-      "work_item_decide",
-      "work_checkpoint",
       "hashline_edit",
       "web_search",
       "web_fetch",
@@ -2760,7 +2510,6 @@ function anthropicPositiveSpec(): HostSessionSpec {
     visibleEditorTool: "hashline_edit",
     expectSearchDefaultCount: true,
     expectFileContent: { "src/edit.txt": "gamma" },
-    expectWorkflowState: { records: 1, executions: 0 },
     doneText: "VVOC_HOST_ANTHROPIC_POSITIVE_DONE",
   };
 }
@@ -2826,15 +2575,9 @@ function anthropicNegativeSpec(): HostSessionSpec {
         }),
       },
     ],
-    expectCleanWorkflowState: true,
     expectNoWebDispatch: true,
     unchangedFiles: ["src/kept.txt"],
     expectedToolNames: [
-      "work_item_open",
-      "work_item_list",
-      "work_item_close",
-      "work_item_decide",
-      "work_checkpoint",
       "hashline_edit",
       "web_search",
       "web_fetch",
@@ -2887,34 +2630,6 @@ async function listWorkspaceFiles(root: string, prefix = "", depth = 0): Promise
   return out;
 }
 
-async function stateSummary(
-  xdgData: string,
-  sessionId: string | null,
-): Promise<{ exists: boolean; records: number; executions: number; itemStates: string[] }> {
-  const path = sessionId ? join(xdgData, "vvoc", "workflow", sessionId, "workflow-state.json") : "";
-  if (!path || !existsSync(path))
-    return { exists: false, records: 0, executions: 0, itemStates: [] };
-  try {
-    const parsed = JSON.parse(await readFile(path, "utf8")) as {
-      records?: unknown;
-      executions?: unknown;
-    };
-    const records = Array.isArray(parsed.records) ? parsed.records : [];
-    const itemStates: string[] = [];
-    for (const record of records) {
-      const state = (record as { state?: unknown })?.state;
-      if (typeof state === "string") itemStates.push(state);
-    }
-    return {
-      exists: true,
-      records: records.length,
-      executions: Array.isArray(parsed.executions) ? parsed.executions.length : 0,
-      itemStates,
-    };
-  } catch {
-    return { exists: true, records: -1, executions: -1, itemStates: [] };
-  }
-}
 
 /** First structural difference path between two JSON values, bounded to one path. */
 export function firstDifference(left: unknown, right: unknown, path = ""): string | undefined {
@@ -3057,21 +2772,6 @@ export function evaluateHostSession(
           fail(`owned success semantics drift: expected ${JSON.stringify(step.expectJson)}`);
         }
       }
-      if (WORKFLOW_RESULT_TOOL_IDS.has(step.tool)) {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(outputText);
-        } catch {
-          parsed = undefined;
-        }
-        if (parsed === undefined) {
-          fail("owned workflow output is not JSON");
-        } else {
-          const outcome = built.validateWorkflowResult(step.tool, parsed);
-          producerContract = outcome.ok ? "ok" : "failed";
-          if (!outcome.ok) fail(`built workflow result contract failed: ${outcome.detail ?? ""}`);
-        }
-      }
       const ownedTool = (OWNED_TOOL_IDS as readonly string[]).includes(step.tool);
       if (ownedTool) {
         if (executed?.kind !== "exec") {
@@ -3168,32 +2868,6 @@ export function evaluateHostSession(
     `session ${result.spec.id} hidden editor ${hiddenEditor} is not exposed`,
   );
 
-  // Loaded package identity observed through work_item_list must match built identity.
-  const listStep = result.spec.steps.find(
-    (step) => step.tool === "work_item_list" && step.expect === "completed",
-  );
-  if (listStep) {
-    const listPart = partByCall.get(`call-${listStep.id}`);
-    const listOutput = typeof listPart?.state?.output === "string" ? listPart.state.output : "";
-    try {
-      const parsed = JSON.parse(listOutput) as { contract?: Record<string, unknown> };
-      const contract = parsed.contract ?? {};
-      check(
-        contract.packageName === built.identity.name &&
-          contract.packageVersion === built.identity.version &&
-          contract.toolContractRevision === built.identity.revision,
-        `session ${result.spec.id} work_item_list reports the built package identity`,
-      );
-      check(
-        typeof contract.referencePath === "string" &&
-          contract.referencePath.endsWith(TOOL_CONTRACT_REFERENCE_SUFFIX),
-        `session ${result.spec.id} work_item_list resolves the packaged reference path`,
-      );
-    } catch {
-      check(false, `session ${result.spec.id} work_item_list output is not JSON`);
-    }
-  }
-
   if (result.spec.expectSearchDefaultCount) {
     check(
       result.webSearchBodies.some((body) => {
@@ -3209,33 +2883,6 @@ export function evaluateHostSession(
     );
   }
 
-  if (result.spec.expectCleanWorkflowState) {
-    check(
-      !result.state.exists || (result.state.records === 0 && result.state.executions === 0),
-      `session ${result.spec.id} left no workflow records or executions behind`,
-    );
-  }
-  if (result.spec.expectWorkflowState) {
-    const expected = result.spec.expectWorkflowState;
-    if (expected.records !== undefined) {
-      check(
-        result.state.records === expected.records,
-        `session ${result.spec.id} workflow record count is ${expected.records}`,
-      );
-    }
-    if (expected.executions !== undefined) {
-      check(
-        result.state.executions === expected.executions,
-        `session ${result.spec.id} workflow execution count is ${expected.executions}`,
-      );
-    }
-    for (const state of expected.itemStates ?? []) {
-      check(
-        result.state.itemStates.includes(state),
-        `session ${result.spec.id} workflow reached state ${state}`,
-      );
-    }
-  }
   if (result.spec.expectNoWebDispatch) {
     check(
       result.provider.webSearchRequests === 0,
@@ -3342,7 +2989,6 @@ async function runHostSession(
       join(pluginDir, "index.ts"),
       generateHostHarnessPluginSource({
         rootAggregateUrl: pathToFileURL(join(repoRoot, "dist/index.js")).href,
-        workflowResultsUrl: pathToFileURL(join(repoRoot, "dist/plugins/workflow/results.js")).href,
         hashlineSchemasUrl: pathToFileURL(join(repoRoot, "dist/plugins/hashline-edit/schemas.js"))
           .href,
         webSchemasUrl: pathToFileURL(join(repoRoot, "dist/plugins/web-tools/schemas.js")).href,
@@ -3418,7 +3064,6 @@ async function runHostSession(
       ((stdoutParse.events as { sessionID?: unknown }[]).find(
         (event) => typeof event.sessionID === "string",
       )?.sessionID as string | undefined) ?? null;
-    const state = await stateSummary(paths.xdgData, sessionId);
     const filesAfter = await listWorkspaceFiles(paths.workspace);
     const fileHashes: Record<string, string> = { ...hashesBefore };
     for (const file of spec.unchangedFiles) {
@@ -3489,46 +3134,26 @@ async function runHostSession(
  */
 export const NATIVE_MATRIX_STEPS: readonly HostToolStep[] = [
   {
-    id: "work-open",
-    tool: "work_item_open",
-    expect: "completed",
-    buildArgs: () => ({
-      items: [
-        {
-          key: "matrix-task",
-          title: "Matrix task",
-          mode: "delegated",
-          requiredReviewers: [],
-          writeScope: ["src/impl.ts"],
-          taskId: "T-100",
-          acceptanceCriteria: ["The matrix implementation file exists."],
-        },
-      ],
-      execution: {
-        executionKey: "matrix-run",
-        source: { kind: "conversation-scoped" },
-        goal: "Exercise the generic work_item_open accept path.",
-        boundary: { files: ["src/impl.ts"], directories: [] },
-      },
-    }),
-    outputIncludes: ['"tool": "work_item_open"', '"ok": true', '"action": "register"'],
-    expectJson: { tool: "work_item_open", ok: true, action: "register" },
-  },
-  {
-    id: "work-list",
-    tool: "work_item_list",
-    expect: "completed",
-    buildArgs: () => ({ includeClosed: true }),
-    outputIncludes: ['"tool": "work_item_list"', '"includeClosed": true'],
-    expectJson: { tool: "work_item_list", includeClosed: true },
-  },
-  {
-    id: "work-open-reject",
-    tool: "work_item_open",
+    id: "str-reject",
+    tool: "str_replace_editor",
     expect: "error",
-    buildArgs: () => ({ items: "not-an-array" }),
-    expectDiagnostic: { path: "items" },
+    buildArgs: (_text, context) => ({
+      command: "str_replace",
+      path: join(context.workspace, "src/matrix.txt"),
+    }),
+    expectDiagnostic: { path: "old_str" },
     rejectionLevel: "execute",
+  },
+  {
+    id: "hashline-hidden",
+    tool: "hashline_edit",
+    expect: "error",
+    buildArgs: (_text, context) => ({
+      filePath: join(context.workspace, "src/impl.ts"),
+      edits: [{ op: "append", lines: ["matrix-append"] }],
+    }),
+    expectDiagnostic: { path: "not available for this session's model" },
+    rejectionLevel: "hook",
   },
 ];
 
@@ -3537,8 +3162,17 @@ export const NATIVE_MATRIX_STEPS: readonly HostToolStep[] = [
  * as an exported constant so the runner and tests agree on what is unexercised.
  */
 export const NATIVE_MATRIX_LIMITS: readonly string[] = [
-  "hashline_edit/str_replace_editor/web_search/web_fetch are validated at native registration and model-visible projection level; full execution coverage belongs to the installed-parity tier (wi-17).",
+  "str_replace_editor/hashline_edit positive execution and web_search/web_fetch execution are not exercised here: str_replace_editor write paths need the native runtime service that a standalone run does not register, and hashline_edit needs a hashline-edit-mode session; execution positives for the four surviving tools belong to the installed-parity tier (e2e-v2).",
   "The anthropic-compatible transport cohort is declared with a native provider package but is not exercised by this bounded native matrix.",
+];
+
+/** Tool ids retired with the workflow plugin; they must never be visible to a model. */
+export const RETIRED_WORKFLOW_TOOL_IDS: readonly string[] = [
+  "work_item_open",
+  "work_item_list",
+  "work_item_close",
+  "work_item_decide",
+  "work_checkpoint",
 ];
 
 /** Deep-clone a JSON value with `description` keys removed (native projection tolerance). */
@@ -3620,7 +3254,6 @@ async function runNativeMatrix(
       join(pluginDir, "index.ts"),
       generateHostHarnessPluginSource({
         rootAggregateUrl: pathToFileURL(join(repoRoot, "dist/index.js")).href,
-        workflowResultsUrl: pathToFileURL(join(repoRoot, "dist/plugins/workflow/results.js")).href,
         hashlineSchemasUrl: pathToFileURL(join(repoRoot, "dist/plugins/hashline-edit/schemas.js"))
           .href,
         webSchemasUrl: pathToFileURL(join(repoRoot, "dist/plugins/web-tools/schemas.js")).href,
@@ -3691,6 +3324,14 @@ async function runNativeMatrix(
     for (const tool of OWNED_TOOL_IDS) {
       check(registrations.has(tool), `owned tool registered: ${tool}`);
     }
+    // The wrapper journal only records owned tools, so retired absence is proven
+    // against the model-visible outbound definitions, never against this filter.
+    for (const tool of RETIRED_WORKFLOW_TOOL_IDS) {
+      check(
+        !responder.definitions.some((definition) => definition.name === tool),
+        `retired workflow tool not model-visible: ${tool}`,
+      );
+    }
 
     const partByCall = new Map<string, ToolUsePart>();
     for (const part of collectToolParts(stdoutParse.events)) {
@@ -3755,19 +3396,6 @@ async function runNativeMatrix(
             fail(`owned success semantics drift: expected ${JSON.stringify(step.expectJson)}`);
           }
         }
-        if (WORKFLOW_RESULT_TOOL_IDS.has(step.tool)) {
-          let parsed: unknown;
-          try {
-            parsed = JSON.parse(outputText);
-          } catch {
-            parsed = undefined;
-          }
-          if (parsed === undefined) fail("owned workflow output is not JSON");
-          else {
-            const outcome = built.validateWorkflowResult(step.tool, parsed);
-            if (!outcome.ok) fail(`built workflow result contract failed: ${outcome.detail ?? ""}`);
-          }
-        }
         if (!execByCall.has(callID)) fail("no owned result was journaled for the completed call");
       } else {
         if (observedStatus !== "error") fail(`expected error, observed ${observedStatus}`);
@@ -3817,7 +3445,6 @@ async function runNativeMatrix(
         prompt: "Execute the bounded native contract matrix.",
         workspaceFiles: { "src/impl.ts": "export const impl = 0;\n" },
         steps: NATIVE_MATRIX_STEPS,
-        expectCleanWorkflowState: false,
         expectNoWebDispatch: false,
         unchangedFiles: [],
         expectedToolNames: [...OWNED_TOOL_IDS],
@@ -3843,7 +3470,6 @@ async function runNativeMatrix(
         reject: journalParse.entries.filter((entry) => entry.kind === "reject").length,
         pluginErrors: [],
       },
-      state: { exists: false, records: 0, executions: 0, itemStates: [] },
       workspaceFiles: filesAfter,
       filesBefore,
       fileHashes: {},
@@ -3874,7 +3500,6 @@ async function runNativeMatrix(
  */
 export const CLOSURE_ROOTS: readonly string[] = [
   "dist/index.js",
-  "dist/plugins/workflow/index.js",
   "dist/plugins/hashline-edit/index.js",
   "dist/plugins/web-tools/index.js",
   "dist/lib/agent-tool-catalog.js",
@@ -3898,7 +3523,6 @@ export const EXTRA_FINGERPRINT_PATHS: readonly string[] = [
   "node_modules/effect/package.json",
   "node_modules/zod/package.json",
   "templates/skills/vv-execute/references/tool-contracts.md",
-  "src/plugins/workflow/system-instruction.md",
   "scripts/check-tool-contracts-host.ts",
   "scripts/check-tool-contracts-host.test.ts",
   "src/lib/agent-tool-host.test.ts",
@@ -4283,12 +3907,6 @@ export function buildHostEvidenceDocument(input: {
       execJournalEntries: session.journal.exec,
       rejectJournalEntries: session.journal.reject,
       pluginErrors: session.journal.pluginErrors,
-      workflowState: {
-        exists: session.state.exists,
-        records: session.state.records,
-        executions: session.state.executions,
-        itemStates: session.state.itemStates,
-      },
     },
     workspaceFiles: session.workspaceFiles,
     childEnvKeys: session.childEnvKeys,
@@ -4374,9 +3992,7 @@ export function buildHostEvidenceDocument(input: {
       "Real OpenAI (@ai-sdk/openai) schema lowering: the live openai-compatible route takes no sanitizeOpenAISchema branch; const-to-enum and dropped bounds are covered by derived fixtures only",
       "Google/Gemini schema normalization: derived fixture only, no live Google transport",
       "Remote paid-provider/model acceptance, model quality, and token accounting (never exercised)",
-      "work_checkpoint start/verify/review/bind/complete and work_item_decide rework/recover live branches",
-      "Native-package plan registration and native checkpoint lifecycle",
-    ],
+],
     failures,
   };
 }
@@ -4394,9 +4010,6 @@ export async function loadBuiltContractContext(repoRoot: string): Promise<BuiltC
       toolId: string;
       contract: { description: string; inputJsonSchema: Record<string, unknown> };
     }[];
-  };
-  const workflowResults = (await import(distUrl("dist/plugins/workflow/results.js"))) as {
-    validateWorkflowToolResult: (tool: string, value: unknown) => { ok: boolean; issues?: unknown };
   };
   const hashlineSchemas = (await import(distUrl("dist/plugins/hashline-edit/schemas.js"))) as {
     hashlineEditMetadataSchema: { safeParse: (value: unknown) => { success: boolean } };
@@ -4422,10 +4035,6 @@ export async function loadBuiltContractContext(repoRoot: string): Promise<BuiltC
     })),
     searchDefaultCount: webSchemas.WEB_SEARCH_DEFAULT_COUNT,
     fetchDefaultTimeoutSeconds: webSchemas.WEB_FETCH_DEFAULT_TIMEOUT_SECONDS,
-    validateWorkflowResult: (tool, value) => {
-      const outcome = workflowResults.validateWorkflowToolResult(tool, value);
-      return outcome.ok ? { ok: true } : { ok: false, detail: "workflow result contract failed" };
-    },
     validateHashlineMetadata: (value) =>
       hashlineSchemas.hashlineEditMetadataSchema.safeParse(value).success
         ? { ok: true }

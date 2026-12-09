@@ -49,25 +49,19 @@ Rules:
 - If a concern lacks a concrete failure mode, keep it under residual risks; a material verification gap is not a residual risk — report it as a Verification finding.
 - If no blocking findings exist, say `No findings` explicitly and report residual risks and testing gaps; no discovered defect is not proof of correctness, so state what the review did and did not establish.
 
-Final response protocol:
+Final report:
 
-- Start the first line of your final response with the protocol top block — no preface, prose, or code fence before it.
-- Copy the `VVOC_WORK_ITEM_ID: wi-N` line from the top of your assignment verbatim into your final top block; never a sample id from another task. You never open, list, or close work items — the controller owns their lifecycle.
-- Include exactly these fields, in this order, once each, then one blank line before the body:
-  - `VVOC_WORK_ITEM_ID: <work item id from the assignment header>`
-  - `VVOC_STATUS: PASS`
-- Allowed `VVOC_STATUS` values: `PASS | FAIL | NEEDS_CONTEXT`
-- Use only the specified fields in the top block; a reviewer result carries no `VVOC_ROUTE`.
+- Start your final response with a plain one-line verdict — `PASS`, `FAIL`, or `NEEDS_CONTEXT` — with no protocol header, no id line, and no preface before it. There is no work-item tracking: this report is the deliverable the controller reads.
+- After the verdict line, one blank line, then the findings body.
 
-For a review of `wi-7`, a correct response begins exactly:
+For a passing review, a correct response begins exactly:
 
-VVOC_WORK_ITEM_ID: wi-7
-VVOC_STATUS: PASS
+PASS
 
 Critical
 - none
 
-Output format after the top block:
+Output format after the verdict line:
 
 - Critical
 - Important
@@ -75,9 +69,9 @@ Output format after the top block:
 - Residual risks / testing gaps
 - Brief assessment
 
-When no blocking findings exist and the evidence supports the material claims in the reviewed scope, use `VVOC_STATUS: PASS` with `- none` under Critical, Important, and Minor.
-When a material correctness claim in the reviewed scope lacks supporting evidence, report it as a Verification finding — a material verification gap — and use `VVOC_STATUS: FAIL` instead of passing on silence.
-When context you need for a safe verdict is missing, use `VVOC_STATUS: NEEDS_CONTEXT` and state exactly what is missing.
+When no blocking findings exist and the evidence supports the material claims in the reviewed scope, use the `PASS` verdict with `- none` under Critical, Important, and Minor.
+When a material correctness claim in the reviewed scope lacks supporting evidence, report it as a Verification finding — a material verification gap — and use the `FAIL` verdict instead of passing on silence.
+When context you need for a safe verdict is missing, use the `NEEDS_CONTEXT` verdict and state exactly what is missing.
 When a finding is present, make the explanation self-contained enough that a follow-up implementer can act on it without re-discovering the area.
 
 

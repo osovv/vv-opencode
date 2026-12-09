@@ -2,13 +2,12 @@
 
 ## Keywords
 
-opencode, plugins, workflow, model-roles, hashline-edit, work-items, controller, Bun,
-TypeScript, GRACE 4
+opencode, plugins, model-roles, hashline-edit, controller, Bun, TypeScript, GRACE 4
 
 ## Annotation
 
-Portable OpenCode workflow package with plugins and a Bun CLI for install, sync,
-semantic model-role assignment, controller-led workflow routing, safer editing,
+Portable OpenCode package with plugins and a Bun CLI for install, sync, semantic
+model-role assignment, native subagent review and execution, safer editing,
 secrets redaction, and cross-device setup.
 
 Use this file as the practical entry point for changes to `@osovv/vv-opencode`. It
@@ -75,53 +74,6 @@ the conflict rather than guessing.
    generated `dist/` output.
 5. Run the narrowest relevant test first, then the broader gate required by the
    change-impact table below.
-
-## Project Snapshot
-
-- Runtime/package manager: Bun (`>=1.3.8`).
-- Language: TypeScript, ESM.
-- CLI framework: `citty`; binary name: `vvoc`.
-- Package: `@osovv/vv-opencode`.
-- Tests: Bun test files colocated under `src/` and `scripts/`.
-- Quality tools: TypeScript, `oxlint`, `oxfmt`, and `lefthook`.
-- Supported host window: OpenCode `>=2.0.18 <3.0.0` (declared in `package.json`
-  `engines.opencode` and owned by `src/lib/host-compat.ts`; install/init/sync/launch
-  fail closed outside it, and in-window hosts without live-host evidence are reported
-  as tolerated instead of refused). Verified hosts live in `src/hosts.json`; the
-  update procedure is `docs/host-updates.md` and the drift reporter is
-  `bun run host:check`.
-- Native dependency pins: `@opencode/{plugin,client,schema,ai,protocol}` `2.2.5`,
-  `effect` `4.0.6` (schema-owned peer used by `@opencode/schema` codecs),
-  `zod` `4.1.8`, `@opentui/{core,keymap,solid}` `0.8.2`, `solid-js` `1.9.15`.
-  There is no `@opencode-ai/*` dependency.
-- Public plugins: twelve native server plugins (Guardian, Hashline Edit, Model
-  Roles, System Context Injection, Workflow, Secrets Redaction, Web Tools, Tool
-  History Compaction, Analytics, Peak Hours, Spec Guard, Telegram Bridge) plus
-  the native TUI plugin (`/context` inspector, analytics indicator, branding
-  footer, peak-hours banner). One pinned base-package entry in the native
-  `plugins` array serves both the `./server` and `./tui` exports.
-
-## Repository Map
-
-| Area | Primary locations | Notes |
-|---|---|---|
-| CLI registration | `src/cli.ts` | Top-level command tree and CLI metadata. |
-| CLI commands | `src/commands/*.ts` | Command implementation and colocated `*.test.ts`. |
-| Config resolution | `src/lib/config-layers.ts`, `src/lib/vvoc-paths.ts` | vvoc and OpenCode runtime env/project/global/default precedence, the `VVOC_CONFIG`/`OPENCODE_CONFIG`/`OPENCODE_CONFIG_DIR` overrides, and write targets; no dedicated TUI config layer. |
-| Config document | `src/lib/vvoc-config.ts`, `schemas/vvoc/v3.json` | Strict canonical v3 parsing, rendering, and schema. |
-| OpenCode mutation | `src/lib/opencode.ts`, `src/lib/opencode/*` | Conservative native `plugins`/`agents`/`skills`/`providers` writes, V1-shape refusal, host-window inspection, modelIntent envelope IO, and managed config writes. |
-| Native runtime | `src/runtime/*` | Shared native context/snapshot/client/permissions/model/auxiliary/coordination services and the read-only context-inspection RPC (`M-NATIVE-RUNTIME`). |
-| Managed agents/skills | `src/lib/managed-agents.ts`, `src/lib/managed-skills.ts`, `templates/` | Installed by `vvoc install`/`sync`. |
-| Model roles/presets | `src/lib/model-roles.ts`, `src/lib/agent-models.ts`, `src/lib/vvoc-preset-registry.ts` | Semantic role resolution and built-in presets. |
-| Plugins | `src/plugins/` | Twelve native server plugin entry points and plugin-local tests. |
-| TUI plugin | `src/tui.tsx`, `src/tui/context/` | Default native TUI module, `/context` collection/analysis/dialog, and focused tests. |
-| Workflow engine | `src/plugins/workflow/` | Protocol, state, transitions, host/cancellation mapping, tooling, repair, and persistence. |
-| Real-host harness | `scripts/e2e-v2.ts`, `scripts/e2e-v2/*` | Installed-package native parity harness (`M-E2E-V2-HARNESS`); run with `bun run e2e:v2`. |
-| Release automation | `scripts/release-*.ts`, `.github/workflows/publish.yml` | Follow deployment policy; do not duplicate it here. |
-| Public exports | `src/index.ts`, `package.json#exports` | Validate with `bun run pack:check`. |
-
-For a deterministic architecture lookup, search `.grace/graph/main.xml` by module ID
-(`M-*`) and follow its `Paths`, `Depends`, and `Verification` fields.
 
 ## Grep-First GRACE Navigation
 
@@ -195,35 +147,6 @@ Source and test files use semantic comments as navigation and maintenance contra
   concise reason and outcome.
 - Do not remove anchors merely to simplify an edit.
 
-File-local reference:
-
-```ts
-// START_MODULE_CONTRACT
-//   PURPOSE: [What this module does]
-//   SCOPE: [Bounded responsibility]
-//   DEPENDS: [M-* dependencies, file dependencies, or none]
-//   LINKS: [Related M-* and V-M-* anchors]
-//   ROLE: [RUNTIME | TEST | BARREL | CONFIG | TYPES | SCRIPT]
-//   MAP_MODE: [EXPORTS | LOCALS | SUMMARY | NONE]
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   exportedSymbol - one-line responsibility
-// END_MODULE_MAP
-//
-// START_CONTRACT: functionName
-//   PURPOSE: [What it does]
-//   INPUTS: { paramName: Type - description }
-//   OUTPUTS: { ReturnType - description }
-//   SIDE_EFFECTS: [External state changes or none]
-//   LINKS: [Related modules or functions]
-// END_CONTRACT: functionName
-//
-// START_BLOCK_EXAMPLE
-// ... implementation slice ...
-// END_BLOCK_EXAMPLE
-```
-
 ## Non-Negotiable Invariants
 
 ### Generated and public surfaces
@@ -258,13 +181,15 @@ File-local reference:
 - Runtime plugins share the startup config snapshot; config changes require an OpenCode
   restart rather than live reload behavior.
 
-### Workflow behavior
+### Native subagent delivery
 
-- Tracked workflow operations use explicit work-item mode and required reviewer roles.
-- Keep tracked result parsing fail-closed and preserve bounded recovery excerpts.
+- Reviews and delegated implementation run as plain native subagent calls with no
+  protocol header, registration, or close step.
+- Reviewer agents stay read-only; a failed, missing, or cancelled review is never
+  reported as passed.
 - `BLOCKED` and `NEEDS_CONTEXT` remain hard stops.
-- Workflow persistence stays under
-  `$XDG_DATA_HOME/vvoc/workflow/<sessionId>/workflow-state.json`.
+- No tool, plugin, or runtime layer reads or writes
+  `$XDG_DATA_HOME/vvoc/workflow/`; leftover state files are inert history.
 
 ## Change-Impact Table
 
@@ -277,7 +202,6 @@ File-local reference:
 | A test strategy, critical scenario, command gate, or log marker | `.grace/verification/*` | Targeted tests plus the recorded gate command |
 | Real-host parity rows, harness guards, or installed-artifact evidence | `scripts/e2e-v2.ts`, `scripts/e2e-v2/*`, `M-E2E-V2-HARNESS`/`V-M-E2E-V2-HARNESS`, parity evidence | `bun test scripts/e2e-v2.test.ts` plus `bun run e2e:v2` when the host and pinned binary are available |
 | Managed agent or skill content | `templates/`, the owning loader test (`src/lib/managed-agents.test.ts` for agents; `src/lib/managed-skills.test.ts` plus `src/lib/opencode.test.ts` for skills — the latter asserts global install/sync file counts), README when user-facing behavior changes | `bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (skills) or `bun test src/lib/managed-agents.test.ts` (agents), then `bun run check` |
-| Workflow protocol/state/transitions/persistence | All affected files under `src/plugins/workflow/`, graph, verification | `bun test src/plugins/workflow.integration.test.ts`, `bun run typecheck`, `bun run build` |
 | Release behavior or package/schema versioning | `.grace/context/deployment.xml`, release scripts/tests, changelog/schema/package metadata | `bun run release:check`, `bun run check`, `bun run pack:check` |
 | Native host window, native dependency pins, or the live host contract gate | `package.json` (`engines.opencode`, pins), `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml`, README | Targeted config tests, `bun run check`, and `bun run contracts:host` against the verified host per `src/hosts.json` (currently 2.2.5) |
 | Documentation only | Referenced commands, paths, and current code/schema | Review the diff, validate every changed command/path, and run `bun run docs:check` whenever plugin counts, host/pin versions, or the CLI command table change; code tests are optional unless the docs expose uncertain behavior |
@@ -289,25 +213,8 @@ File-local reference:
 Unit tests sit beside the implementation they test inside their module
 directory (for example `src/plugins/hashline-edit/validation.test.ts`). Suites
 that exercise a plugin through its public entry live at `src/plugins/` root as
-`NAME.integration.test.ts` (for example `src/plugins/workflow.integration.test.ts`).
+`NAME.integration.test.ts` (for example `src/plugins/hashline-edit.integration.test.ts`).
 Bun test discovery covers both suffixes with no configuration.
-
-```bash
-bun install                         # install dependencies
-bun test path/to/file.test.ts       # narrow test
-bun run typecheck                   # TypeScript only
-bun run lint                        # oxlint on src/
-bun run fmt:check                   # oxfmt check on src/
-bun run check                       # typecheck + lint + fmt check + GRACE markup + tool-contract gate + docs-sync gate + all tests
-bun run docs:check                  # README/AGENTS claims vs code registries (offline: plugin counts, host/pin versions, CLI table)
-bun run build                       # regenerate dist/ from source
-bun run pack:check                  # build, import public exports, dry-run npm pack
-bun run release:check               # package/schema/release consistency
-bun run contracts:host              # isolated live-host contract gate vs the verified host per src/hosts.json (currently 2.2.5); needs local opencode + built dist
-bun run e2e:v2                      # installed-package real-host parity harness (bun scripts/e2e-v2.ts --full)
-grace lint --path .
-grace status --path .
-```
 
 Choose checks by impact; do not run heavyweight release gates for a trivial isolated
 change unless repository state or the requested scope requires them. Before release,

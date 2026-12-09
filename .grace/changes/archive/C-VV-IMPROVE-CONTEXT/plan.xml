@@ -1,0 +1,25 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-VV-IMPROVE-CONTEXT>
+    <IntentSummary>Implement the agreed skill, project-scoped history reader and optional eval guide; try them in a fresh OpenCode session on this project's real history and check the findings before handing back the branch.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>src/lib/managed-skills.ts</File><Text>"vvoc-project-session-history",</Text></MustContain>
+      <MustNotContain><File>src/lib/managed-skills.ts</File><Text>"vv-improve-context",</Text></MustNotContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-CLI-MANAGED-SKILLS</Module></MustVerify>
+      <MustContain><File>src/lib/managed-skills.ts</File><Text>"vv-improve-context",</Text></MustContain>
+      <MustExist><Value>templates/skills/vv-improve-context/scripts/context_history.py</Value><Value>templates/skills/vv-improve-context/references/eval.md</Value></MustExist>
+      <MustPassCommand><Command>bun test src/lib/context-history.test.ts src/lib/managed-skills.test.ts src/lib/managed-skills.grammar.test.ts src/lib/opencode.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <DurableScope><GraphAnchors><M-CLI-MANAGED-SKILLS /></GraphAnchors><VerificationAnchors><V-M-CLI-MANAGED-SKILLS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope>
+      <Glob>templates/skills/vv-improve-context/**/*</Glob><File>src/lib/managed-skills.ts</File><File>src/lib/managed-skills.test.ts</File><File>src/lib/context-history.test.ts</File><File>src/lib/opencode.test.ts</File><File>README.md</File><File>.grace/graph/main.xml</File><File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Build the project history reader and exercise the real CLI on SQLite fixtures.</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>History selection is read-only and project-bound; complete signals are retrievable without exposing transcripts, commands, reasoning or unrelated projects. Missing history and unavailable sources remain distinct.</Criterion></AcceptanceCriteria><Verification><Command>bun test src/lib/context-history.test.ts</Command></Verification></T-001>
+      <T-002><Title>Ship the paired review workflow through the managed catalog, with on-demand eval instructions.</Title><DependsOn>T-001</DependsOn><AcceptanceCriteria><Criterion>Installed instructions, reader and eval reference support review, maintainer decisions, application and reconciliation of the full finding set. Documentation and owning projections agree with the installed surface.</Criterion></AcceptanceCriteria><Verification><Command>bun test src/lib/managed-skills.test.ts src/lib/managed-skills.grammar.test.ts src/lib/opencode.test.ts</Command><Command>bun run check</Command></Verification></T-002>
+      <T-003><Title>Pilot and assess the skill with a fresh OpenCode session.</Title><DependsOn>T-002</DependsOn><AcceptanceCriteria><Criterion>Use this repository and its historical checkout selector. Check evidence, coverage and uncertainty against the run; report a concrete inference blocker if present. Any apply demonstration uses a disposable checkout, not main.</Criterion></AcceptanceCriteria><Verification><Command>opencode run --help</Command></Verification></T-003>
+    </ImplementationPlan>
+    <PlanningNotes>Sequential execution of the three steps approved in conversation. The maintainer delegated reversible implementation, trial and verification choices in this worktree until final review. Shared reserve: one diagnosed follow-up pilot if needed; no publication, global configuration change, original-checkout writes or credential operations. Final apply/archive stays with the maintainer. A real pilot is assessed separately from deterministic commands; CLI help alone is not a trial.</PlanningNotes>
+  </C-VV-IMPROVE-CONTEXT>
+</GraceChangePlan>

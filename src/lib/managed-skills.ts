@@ -2,7 +2,7 @@
 // VERSION: 0.5.3
 // START_MODULE_CONTRACT
 //   PURPOSE: Describe vvoc-managed OpenCode skills and load them from bundled templates (skill documents, references, and script files) or scoped vvoc config roots.
-//   SCOPE: Managed skill names, skill file path resolution, bundled template loading, reference and script file discovery, and project/global skill lookup.
+//   SCOPE: Managed skill names (including paired context review), skill file path resolution, bundled template loading, reference and script file discovery, and project/global skill lookup.
 //   DEPENDS: [node:fs/promises, node:path, node:url, src/lib/vvoc-paths.ts]
 //   LINKS: M-CLI-MANAGED-SKILLS
 //   ROLE: RUNTIME
@@ -22,7 +22,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL - Register vvoc-project-session-history and add template-side script listing/loading so managed skills can ship executable files alongside references.]
+//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Deliver the paired review skill with its local history reader and optional eval guide.]
 // END_CHANGE_SUMMARY
 
 import { readdir, readFile } from "node:fs/promises";
@@ -36,6 +36,7 @@ export const MANAGED_SKILL_NAMES = [
   "vv-execute",
   "vv-verification",
   "vv-reflect",
+  "vv-improve-context",
   "vv-handoff",
   "vv-write-for-humans",
   "vv-write-for-agents",

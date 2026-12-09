@@ -58,9 +58,9 @@
           <command></command>
         </verification>
         <!--
-          write_scope is required for delegated plans: the worker's bounded
-          editing territory and the checkpoint fingerprint input. It must
-          include the task's primary <file> above.
+          write_scope optionally declares the task's bounded editing territory
+          (workspace-relative files). Include the task's primary <file> above
+          when you declare it.
         -->
         <write_scope>
           <file></file>
@@ -70,39 +70,17 @@
   </tasks>
 
   <!--
-    Optional execution section. Omit it entirely for legacy plans; a plan
-    without <execution> keeps its existing meaning. For delegated execution
-    declare the full checkpoint vocabulary:
+    Optional execution section for plain intent. Omit it entirely for legacy
+    plans; a plan without <execution> keeps its existing meaning. Only the
+    inline mode exists:
 
     <execution>
-      <mode>delegated</mode>
-      <review_checkpoints>
-        <CHECKPOINT-R-001>
-          <kind>milestone|final</kind>
-          <after_wave>WAVE-N</after_wave>
-          <covers>
-            <task_id>T-001</task_id>
-          </covers>
-          <scope>
-            <file>workspace/relative/path.ts</file>
-          </scope>
-          <reviewers>
-            <reviewer>spec|code</reviewer>
-          </reviewers>
-          <acceptance>
-            <criterion></criterion>
-          </acceptance>
-          <verification>
-            <command></command>
-          </verification>
-        </CHECKPOINT-R-001>
-      </review_checkpoints>
+      <mode>inline</mode>
     </execution>
 
-    Rules: exactly one final checkpoint after the last wave covering every
-    declared task and every task write scope; milestones cover only tasks of
-    waves up to and including after_wave; reviewer sets are explicit spec/code
-    choices — code review at meaningful intermediate milestones by default,
-    spec plus code at the final checkpoint.
+    Never declare the retired tracked modes (classic or delegated) or a tracked
+    review-checkpoints section: the vvoc work-item tracker was removed, and a
+    plan carrying those elements stops at execution with guidance instead of
+    running.
   -->
 </plan>

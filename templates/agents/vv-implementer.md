@@ -86,26 +86,18 @@ If you find issues during self-review, fix them before reporting.
 
 Stopping handoff:
 
-- If returning `NEEDS_CONTEXT`, `BLOCKED`, or `DONE_WITH_CONCERNS`, still use the final response protocol and include a compact handoff in `Changed`, `Assumptions`, and `Concerns`.
+- If returning `NEEDS_CONTEXT`, `BLOCKED`, or `DONE_WITH_CONCERNS`, still use the final report format and include a compact handoff in `Changed`, `Assumptions`, and `Concerns`.
 - Include the goal, constraints, progress, key decisions, critical context, exact blocker or concern, and next safe step.
 - Place blocking questions prominently, not inside general commentary.
 
-Final response protocol:
+Final report:
 
-- Start the first line of your final response with the protocol top block — no preface, prose, or code fence before it.
-- Copy the `VVOC_WORK_ITEM_ID: wi-N` line from the top of your assignment verbatim into your final top block; never a sample id from another task. You never open, list, or close work items — the controller owns their lifecycle.
-- Include exactly these fields, in this order, once each, then one blank line before the body:
-  - `VVOC_WORK_ITEM_ID: <work item id from the assignment header>`
-  - `VVOC_STATUS: DONE`
-  - `VVOC_ROUTE: change_with_review`
-- Allowed `VVOC_STATUS` values: `DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED`
-- `VVOC_ROUTE` is required. Use only the specified fields in the top block — no extra fields such as `Status:`.
+- Start your final response with a plain one-line status — `DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, or `BLOCKED` — with no protocol header, no id line, and no preface before it. There is no work-item tracking: this report is the deliverable the controller reads.
+- After the status line, one blank line, then the report body with these labeled sections: Changed, Verified, Assumptions, Concerns.
 
-For an assignment returned as `wi-7`, a correct response begins exactly:
+For a completed task, a correct response begins exactly:
 
-VVOC_WORK_ITEM_ID: wi-7
-VVOC_STATUS: DONE
-VVOC_ROUTE: change_with_review
+DONE
 
 Changed: ...
 Verified: ...
@@ -119,5 +111,5 @@ Use BLOCKED when the task cannot be completed without a different decision or ap
 
 
 <task>
-Your current task is defined in the assignment packet at the start of this conversation. Execute exactly what was assigned — smallest correct change, fresh verification evidence, and the final response protocol above.
+Your current task is defined in the assignment packet at the start of this conversation. Execute exactly what was assigned — smallest correct change, fresh verification evidence, and the final report above.
 </task>

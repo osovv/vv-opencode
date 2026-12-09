@@ -25,8 +25,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009-FULL - Streaming responses carry an OpenAI usage chunk (real analytics), a scripted tool-call plan (per-step args derived from the request, a pre-call side-effect hook, and optional activation-marker gating) makes the host execute named tools, and a loopback WebSocket transport responder records provider.websocket events and echoes a split placeholder across frames.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-003 - Created the loopback provider and bounded request trace for the packed host harness.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - A child (subagent) turn is now detected by its plain assignment or review-request packet instead of the retired VVOC_WORK_ITEM_ID header, and the scripted child report carries no protocol placeholder.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Streaming responses carry an OpenAI usage chunk (real analytics), a scripted tool-call plan (per-step args derived from the request, a pre-call side-effect hook, and optional activation-marker gating) makes the host execute named tools, and a loopback WebSocket transport responder records provider.websocket events and echoes a split placeholder across frames.]
 // END_CHANGE_SUMMARY
 
 import { appendFileSync, mkdirSync } from "node:fs";
@@ -133,7 +133,7 @@ export async function createLoopbackProvider(input: {
   readonly toolPlan?: readonly ProviderToolStep[];
   /** Only serve the tool plan when the request messages contain this text (skips warmup turns). */
   readonly toolPlanActivationText?: string;
-  /** Reply text served to a child (subagent) turn carrying a `VVOC_WORK_ITEM_ID` assignment. */
+  /** Reply text served to a child (subagent) turn carrying a plain assignment packet. */
   readonly childReportText?: string;
   /** Hold a child turn for this many ms (keeps the child in-flight for cancellation tests). */
   readonly childHoldMs?: number;
@@ -188,16 +188,16 @@ export async function createLoopbackProvider(input: {
           }
         }
         if ((body as { stream?: boolean } | undefined)?.stream === true) {
+          // A child (subagent) turn is detected by its plain assignment or
+          // review-request packet, never by a protocol header: native delivery
+          // carries no header.
+          const allMessages = JSON.stringify(messages);
           const childReport =
             input.childReportText !== undefined &&
-            JSON.stringify(messages).includes("VVOC_WORK_ITEM_ID:");
+            (allMessages.includes("<assignment") || allMessages.includes("<review-request"));
           let text = "e2e-ok";
           if (childReport) {
-            const allMessages = JSON.stringify(messages);
-            // Match only the token id: JSON.stringify escapes inner newlines to
-            // literal "\n", so a greedy \S+ would swallow `<assignment>` text.
-            const match = /VVOC_WORK_ITEM_ID:\s*(wi-[A-Za-z0-9]+)/.exec(allMessages);
-            text = (input.childReportText ?? "").replace("{workItemId}", match?.[1] ?? "wi-1");
+            text = input.childReportText ?? "";
             // Hold only genuine child turns (no probe activation marker); the
             // parent's own late turns must not stall on the hold timer.
             const isChildTurn =

@@ -1,7 +1,7 @@
 <GraceRequirements graceVersion="4.0">
   <ProjectName>@osovv/vv-opencode</ProjectName>
-  <Annotation>Curated, opinionated OpenCode process layer for spec-first, review-driven, safer agentic development with managed agents, managed skills, semantic model roles, workflow tracking, safety plugins, native TUI context inspection, and the vvoc CLI.</Annotation>
-  <Keywords>opencode, plugins, tui, context-usage, workflow, model-roles, hashline-edit, web-search, web-fetch, work-items, controller, managed-agents, managed-skills, peak-hours, bun, typescript</Keywords>
+  <Annotation>Curated, opinionated OpenCode process layer for spec-first, review-driven, safer agentic development with managed agents, managed skills, semantic model roles, native subagent review and delivery, safety plugins, native TUI context inspection, and the vvoc CLI.</Annotation>
+  <Keywords>opencode, plugins, tui, context-usage, model-roles, hashline-edit, web-search, web-fetch, controller, managed-agents, managed-skills, peak-hours, bun, typescript</Keywords>
   <Users>
     <User>Engineer who wants a repeatable OpenCode workflow with spec-first planning, review gates, safer edits, portable model choices, and long-run safety.</User>
     <User>Team or maintainer who wants the same agent workflow to be reproducible across machines, repositories, and model providers.</User>
@@ -12,7 +12,7 @@
     <Goal>Support spec-first and plan-first work through managed skills that produce durable XML artifacts before large implementation waves.</Goal>
     <Goal>Make implementation review-driven by separating focused implementation, spec review, code review, verification, and bounded retry loops.</Goal>
     <Goal>Keep shared agents and skills portable by using semantic model roles such as vv-role:smart and resolving them per machine or project.</Goal>
-    <Goal>Make multi-agent work explicit through work items, tracked subagent headers, reviewer result collection, hard stops, and bounded review rounds.</Goal>
+    <Goal>Make multi-agent work explicit through native subagent delivery: plain reviewer and worker subagent calls, collected findings and reports, hard stops, and honest review verdicts without a work-item tracker.</Goal>
     <Goal>Improve long-run safety with Guardian permission review, secrets redaction, hashline-backed edits, strict config validation, and clear recovery diagnostics.</Goal>
     <Goal>Provide one CLI, vvoc, for setup, sync, launch, status, diagnostics, roles, presets, plugin toggles, completions, and upgrades.</Goal>
     <Goal>Let the owner drive several parallel OpenCode sessions from a phone through a single-owner Telegram bridge inside the OpenCode server process, with one DM topic per active session, manual permission and question decisions, and durable state across service restarts.</Goal>
@@ -79,75 +79,25 @@
       <RelatedFlow>DF-CONFIG-SYNC</RelatedFlow>
     </UC-008>
     <UC-009>
-      <Name>WorkItemTracking</Name>
-      <Action>Controller opens, lists, or closes explicit workflow work items.</Action>
-      <Goal>Replace free-form multi-agent loops with explicit work-item identity, mode, required reviewers, lifecycle state, and review-round metadata.</Goal>
-      <Acceptance>work_item_open requires stable keys, title, mode, and required reviewers; delegated mode requires an explicitly empty reviewer array plus a declared write scope; repeated matching opens are idempotent; list returns state, delegated acceptance metadata, and registered plan-run views; close succeeds only when the item is ready to close.</Acceptance>
-      <RelatedFlow>DF-WORKFLOW-TOOLS</RelatedFlow>
+      <Name>NativeSubagentDelivery</Name>
+      <Action>Controller requests implementation help or independent review.</Action>
+      <Goal>Deliver bounded implementation packets and review requests through plain native subagent calls with no protocol header, registration, or close step.</Goal>
+      <Acceptance>vv-implementer receives one bounded packet (contract, acceptance criteria, verification, material dependencies, declared write scope) and reports DONE/DONE_WITH_CONCERNS/NEEDS_CONTEXT/BLOCKED plainly; reviewers are read-only, return PASS/FAIL/NEEDS_CONTEXT as a plain verdict, findings reach the parent session, a missing or cancelled review is never reported as passed, and NEEDS_CONTEXT/BLOCKED always return control to the controller or user.</Acceptance>
+      <RelatedFlow>DF-NATIVE-DELIVERY</RelatedFlow>
     </UC-009>
-    <UC-010>
-      <Name>TrackedLaunchEnforcement</Name>
-      <Action>Main session launches vv-implementer, vv-spec-reviewer, or vv-code-reviewer through the task tool.</Action>
-      <Goal>Ensure every tracked subagent launch belongs to a valid open work item and follows the stored workflow state.</Goal>
-      <Acceptance>Missing, malformed, unknown, duplicate, invalid transition, after-hard-stop, and round-overflow launches are rejected; untracked task launches pass through unaffected.</Acceptance>
-      <RelatedFlow>DF-LAUNCH-ENFORCEMENT</RelatedFlow>
-    </UC-010>
-    <UC-011>
-      <Name>TrackedResultParsing</Name>
-      <Action>A tracked subagent completes and returns protocol fields.</Action>
-      <Goal>Parse machine-checkable top-block results, validate work-item identity and status, update workflow state, collect reviewer results, and fail closed on malformed output.</Goal>
-      <Acceptance>Valid results update state and counters deterministically, review-only FAIL is reported as completed findings, NEEDS_CONTEXT and BLOCKED halt automation, and malformed output triggers bounded repair only when safely resumable; a confirmed terminal delegated report that stays protocol-invalid settles as a report_rejected attempt with bounded diagnostics and any observed explicit hard stop preserved, never as DONE or a live in-flight attempt, while unknown or still-running host outcomes never clear a live attempt.</Acceptance>
-      <RelatedFlow>DF-RESULT-PARSING</RelatedFlow>
-    </UC-011>
     <UC-012>
       <Name>ReviewOnlyWorkflow</Name>
       <Action>User asks for review findings rather than fixes.</Action>
-      <Goal>Run spec and/or code reviewers through review-only work items and stop after reporting findings.</Goal>
-      <Acceptance>Required reviewers are collected independently, reviewer FAIL is a completed review result, and the workflow does not route to implementation unless the user explicitly asks for fixes.</Acceptance>
-      <RelatedFlow>DF-WORKFLOW-TOOLS</RelatedFlow>
+      <Goal>Run spec and/or code reviewers as read-only native subagents and stop after reporting findings.</Goal>
+      <Acceptance>Reviewer FAIL is a completed finding result, findings are the final output, fixes happen only on explicit user confirmation, and a reviewer that is cancelled or fails to deliver is reported as not completed.</Acceptance>
+      <RelatedFlow>DF-NATIVE-DELIVERY</RelatedFlow>
     </UC-012>
-    <UC-013>
-      <Name>LoopGateAndHardStops</Name>
-      <Action>A tracked implementation and review cycle repeats or a hard-stop status appears.</Action>
-      <Goal>Prevent review churn and unsafe continuation by using explicit counters and hard-stop states.</Goal>
-      <Acceptance>Rounds one and two are allowed, round three is rejected with next-action guidance, NEEDS_CONTEXT and BLOCKED always return control to the main session or user, delegated retries use an independent two-attempt budget extended only by authorized rework or recorded one-unit recovery, stopped or exhausted items never resume through an ordinary launch, and no semantic similarity heuristics are used.</Acceptance>
-      <RelatedFlow>DF-LOOP-GATE</RelatedFlow>
-    </UC-013>
-    <UC-013A>
-      <Name>DelegatedAcceptance</Name>
-      <Action>The primary controller decides a completed delegated worker attempt.</Action>
-      <Goal>Separate implementation ownership from controller acceptance so ordinary tasks need no reviewer dispatch while acceptance stays explicit, auditable, and bound to the current attempt.</Goal>
-      <Acceptance>A DONE worker parks its item in awaiting_acceptance and never closes or self-accepts it; only the primary root vv-controller session accepts or requests changes with bounded rationale, evidence, and an explicit concerns disposition; stale, duplicate, wrong-attempt, wrong-mode, and unauthorized decisions fail without mutation; checkpoint-authorized rework reopens an accepted task without resetting attempt history; bounded recovery of a stopped or exhausted unaccepted task records an explicit diagnosis, changed condition, and verification references and grants at most one unit — the single autonomous grant per target first, then one unit per fresh root-user message validated for role, owning-session identity, timing, and non-reuse — while a recovery authorization is never acceptance, never satisfies a reviewer, and never authorizes scope, model, or reviewer changes; work-item and run inspection exposes remaining budgets and supported next actions instead of suggesting launches the same state rejects.</Acceptance>
-      <RelatedFlow>DF-DELEGATED-ACCEPTANCE</RelatedFlow>
-    </UC-013A>
-    <UC-013B>
-      <Name>ReviewCheckpoints</Name>
-      <Action>The controller registers an approved delegated plan and runs its declared review checkpoints.</Action>
-      <Goal>Spend independent review at meaningful milestones and one final gate instead of after every mechanical task, derived from the approved plan rather than model-supplied lists.</Goal>
-      <Acceptance>Registration accepts only its supported approved native plan package, validates the approved plan and linked spec, binds content hashes and the trusted workspace root, and is idempotent or explicitly drifting; a checkpoint starts only after its covered tasks are accepted, opens exactly the declared reviewer set against a pinned fingerprint, and passes only when every declared reviewer passes for that snapshot; failed, stale, and stopped checkpoints stay visible gates; the final checkpoint seals the run only after complete current coverage with fresh verification; a stopped or generation-exhausted checkpoint recovers through a bounded operation that settles the stop as historical evidence, preserves covered tasks, reviewers, and FAIL history, and grants at most one further generation per autonomous or replay-protected root-user-authorized unit without satisfying prerequisites or sealing the run.</Acceptance>
-      <RelatedFlow>DF-REVIEW-CHECKPOINTS</RelatedFlow>
-    </UC-013B>
-    <UC-013C>
-      <Name>SourceIndependentExecution</Name>
-      <Action>A controller receives requirements from a native package, a provided plan, or the current conversation.</Action>
-      <Goal>Use one validated execution contract and one review-obligation model instead of forcing native documents, a second lifecycle, or a specific planning tool.</Goal>
-      <Acceptance>Task and checkpoint contracts are validated as an exact-reference acyclic graph inside the declared boundary before any record is published; native-package, provided-plan, and conversation-scoped sources use the same registry; a provided plan stays its original source of requirements and is never converted or executed as commands; incremental tasks and checkpoints append without replaying accepted work; explicit replacement/split preserves aggregate criteria and scope and shares the parent attempt budget; required reviews come from the source, the user, or an explicit controller decision, and a task with no assigned review completes honestly as controller-accepted; a final checkpoint, when assigned, must still cover the current revision; a selected native package that fails its own validation is never silently reopened as weaker generic execution.</Acceptance>
-      <RelatedFlow>DF-WORKFLOW-EXECUTION</RelatedFlow>
-    </UC-013C>
-    <UC-013D>
-      <Name>BoundedAdvanceAuthority</Name>
-      <Action>The user explicitly authorizes autonomous completion before a later stop.</Action>
-      <Goal>Let recorded authority authorize a finite bounded continuation without weakening post-stop replay/scope validation and without promising unbounded retries.</Goal>
-      <Acceptance>Only an observable eligible root-user instruction can establish or extend authority; the grant records provenance, execution and scope boundary, delegated stages, reserved stops, and a shared three-unit recovery reserve consumed one unit per extra attempt or generation after ordinary allowances are exhausted; duplicate calls, replay under another execution key, restart, and task replacement cannot refill or duplicate the reserve; further extension requires a new eligible instruction after the authority event it extends; narrowing or revocation disables future credits without erasing history; already consumed units stay consumed; stage approvals keep truthful controller-delegated provenance, reserved stages still wait, and authority never satisfies a reviewer or converts a failed obligation into success.</Acceptance>
-      <RelatedFlow>DF-WORKFLOW-AUTHORITY</RelatedFlow>
-    </UC-013D>
     <UC-014>
-      <Name>WorkflowAndSystemGuidance</Name>
-      <Action>An eligible primary OpenCode session starts while vv-opencode plugins are active.</Action>
-      <Goal>Inject reusable process guidance and workflow protocol instructions into primary sessions without polluting managed subagents.</Goal>
-      <Acceptance>vv-controller and other eligible primaries receive route-selection, context-gathering, editing, repository-memory, and work-item guidance with material-assumption discipline, repository-answerable question resolution, honest residual uncertainty, evidence-supported conclusions that stay settled until a concrete reopen trigger (contradictory evidence, a specific counterexample, an explicit requirement change, or changed relevant inputs), false-premise surfacing with actual-mechanism investigation instead of silent goal substitution, a distinction between unsupported pressure and concrete new evidence, and test results interpreted as evidence against the request and contracts rather than as the specification — without mandatory per-claim reasoning labels or restatement rituals; managed controller, worker, and reviewer instructions distinguish worker stops, loop suspension, controller diagnosis, authorized recovery, and session completion, reserve handoff files for requested transfer or session end, keep declared reviews mandatory once selected, route conflicting reviewer findings back to the controller instead of silently redefining requirements, and distinguish initial review from scoped re-review; helper primaries and known subagents are skipped.</Acceptance>
+      <Name>ControllerGuidance</Name>
+      <Action>OpenCode prepares a session request while vv-opencode plugins are active.</Action>
+      <Goal>Deliver controller guidance to vv-controller without modifying other agents' prompts.</Goal>
+      <Acceptance>Only vv-controller receives injected route-selection, context-gathering, editing, repository-memory, and native-delivery guidance with material-assumption discipline, repository-answerable question resolution, honest residual uncertainty, evidence-supported conclusions that stay settled until a concrete reopen trigger (contradictory evidence, a specific counterexample, an explicit requirement change, or changed relevant inputs), false-premise surfacing with actual-mechanism investigation instead of silent goal substitution, a distinction between unsupported pressure and concrete new evidence, and test results interpreted as evidence against the request and contracts rather than as the specification — without mandatory per-claim reasoning labels or restatement rituals; managed controller, worker, and reviewer instructions distinguish worker stops from session completion, reserve handoff files for requested transfer or session end, keep declared reviews mandatory once selected, route conflicting reviewer findings back to the controller instead of silently redefining requirements, and distinguish initial review from scoped re-review. System context injection leaves all non-controller requests untouched, including build, custom primaries and explore.</Acceptance>
       <RelatedFlow>DF-SYSTEM-CONTEXT</RelatedFlow>
-      <RelatedFlow>DF-WORKFLOW-GUIDANCE</RelatedFlow>
     </UC-014>
     <UC-015>
       <Name>GuardianSafety</Name>
@@ -228,9 +178,8 @@
   </UseCases>
   <NonGoals>
     <NonGoal>Do not replace OpenCode itself; vv-opencode layers process, managed config, skills, and plugins on top of OpenCode.</NonGoal>
-    <NonGoal>Do not infer workflow identity through semantic similarity, embeddings, n-grams, or fuzzy matching.</NonGoal>
     <NonGoal>Do not silently repair invalid user-owned configuration during mutating commands.</NonGoal>
-    <NonGoal>Do not track every possible agent in the strict workflow state machine; workflow tracking is limited to managed tracked subagents.</NonGoal>
+    <NonGoal>Do not reintroduce a vvoc-owned work-item tracker, protocol headers, or result envelopes; subagent launch and delivery belong to OpenCode.</NonGoal>
     <NonGoal>Do not manage enable or disable state for arbitrary user-defined OpenCode plugins; plugin toggles apply only to vvoc-managed plugins.</NonGoal>
     <NonGoal>Do not publish packages automatically from normal branch pushes.</NonGoal>
     <NonGoal>Do not edit generated dist output manually.</NonGoal>
@@ -246,12 +195,10 @@
     <Constraint>Persisted vvoc data must live under $XDG_DATA_HOME/vvoc/.</Constraint>
     <Constraint>Config writes must be conservative, idempotent, and strict about current schema validity before mutation.</Constraint>
     <Constraint>Role resolution must fail loudly for unknown or invalid semantic role references.</Constraint>
-    <Constraint>Workflow enforcement must use explicit work-item IDs and simple counters only.</Constraint>
-    <Constraint>Execution source is explicit and singular per run: native-package, provided-plan, or conversation-scoped; a run never switches source or silently falls back from a failed native package to generic execution under the same identity.</Constraint>
-    <Constraint>Registered review obligations are enforced mechanically once assigned; no universal final-review pair is installed, and a no-review completion is reported as controller-accepted rather than independently reviewed.</Constraint>
-    <Constraint>Advance authority is finite and provenance-backed: three shared units per authorized execution, consumed one at a time after ordinary allowances, extendable only by a new eligible root-user instruction and never self-renewed; reserved stops and host permissions remain outside its scope.</Constraint>
+    <Constraint>Declared review obligations are enforced by controller discipline, not by a mechanical tracker; no universal final-review pair is installed, and a completion without independent review is reported as controller-accepted rather than independently reviewed.</Constraint>
+    <Constraint>Explicitly authorized autonomous completion stays finite and bounded; reserved stops and host permissions remain outside any grant, and a retry is never acceptance or a passing review.</Constraint>
     <Constraint>NEEDS_CONTEXT and BLOCKED are hard stops that return control to the main session or user.</Constraint>
-    <Constraint>Tracked workflow subagents use vv-* names: vv-implementer, vv-spec-reviewer, and vv-code-reviewer.</Constraint>
+    <Constraint>Managed worker and reviewer subagents keep the vv-* names: vv-implementer, vv-spec-reviewer, and vv-code-reviewer; reviewers stay read-only.</Constraint>
     <Constraint>Project-owned specs and plans produced by vvoc skills live under date-prefixed package directories .vvoc/specs/YYYY-MM-DD-&lt;slug&gt;/.</Constraint>
     <Constraint>Hashline-backed editing must fail safely on stale or malformed edit references instead of applying ambiguous line-based changes.</Constraint>
     <Constraint>Package exports are public API and must remain valid unless an explicit breaking change is approved.</Constraint>
@@ -265,12 +212,9 @@
     <Risk>OpenCode plugin and SDK surface area may evolve.</Risk>
     <Risk>Provider-reported usage can include hidden or transformed context that cannot be attributed to observable categories, requiring explicit unknown/drift reporting.</Risk>
     <Risk>Provider model variants may be required for some role assignments.</Risk>
-    <Risk>LLMs may produce malformed tracked subagent protocol output.</Risk>
-    <Risk>Workflow state can confuse users after process restarts, session switches, or corrupt persistence if diagnostics are weak.</Risk>
-    <Risk>A snapshot-version bump or migration could silently clear recovery histories, accepted work, or consumed authority if compatibility is not exercised explicitly.</Risk>
-    <Risk>Controller-selected review obligations can be incomplete because runtime enforces registered obligations but does not prove that every requirement was extracted or every useful review was selected.</Risk>
+    <Risk>Controller-selected reviews can be incomplete because nothing mechanically enforces that every useful review was selected; honest completion reporting is the only guard.</Risk>
     <Risk>Forcing default_agent to vv-controller may surprise users who intentionally selected another default.</Risk>
-    <Risk>Plugin toggles can disable critical safety or workflow behavior unless status and doctor output make that visible.</Risk>
+    <Risk>Plugin toggles can disable critical safety behavior unless status and doctor output make that visible.</Risk>
     <Risk>Strict schema behavior can frustrate users with hand-edited configs unless errors include precise recovery steps.</Risk>
     <Risk>External search and fetch provider APIs, quotas, response shapes, and regional endpoints can change independently of vvoc.</Risk>
     <Risk>A Telegram gateway inside the server process shares its failure domain, so polling, throttling, and state growth must stay bounded or the bot can degrade the host.</Risk>
@@ -279,8 +223,6 @@
   <OpenQuestions>
     <Question>Should future versions validate role assignments against provider-declared capabilities such as vision?</Question>
     <Question>Should diagnostics discover literal provider/model strings still present in OpenCode config fields?</Question>
-    <Question>Should investigator become a tracked agent in a future workflow version?</Question>
-    <Question>Should work-item state expose an explicit user-facing recovery or import path after session loss or state corruption?</Question>
     <Question>Should GRACE project context eventually reference vvoc spec packages directly, or should .vvoc/specs remain a separate workflow artifact surface?</Question>
   </OpenQuestions>
 </GraceRequirements>

@@ -10,8 +10,10 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
+//   CONSISTENT_FIXTURE_FILES - Baseline registries and documents for drift tests.
 //   writeConsistentFixture - Materialize a self-consistent minimal repository under one temp root.
 //   fixtureIssueCodes - Run the gate over a fixture and return only the issue codes.
+//   checkDocsSyncAfterMutation - Exercise the gate exit status on a modified fixture.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY

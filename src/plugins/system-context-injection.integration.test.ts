@@ -1,8 +1,8 @@
 // FILE: src/plugins/system-context-injection.integration.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify canonical controller assembly including the stable work-policy-default fragment, shared primary guidance preservation, and legacy recorded-profile policy delivery at the request tail.
-//   SCOPE: Exact bundled-template assembly and repeated-hook idempotence across all profiles; preserved memory, evidence, assumptions, counterexample, drift thresholds and authority guidance; controller-only instruction isolation; explore and other subagent exclusions; registry recovery; disabled/unknown no-op.
+//   PURPOSE: Verify controller-only context injection, including the default system policy and legacy recorded-profile policy at the request tail.
+//   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched.
 //   DEPENDS: [bun:test, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/lib/vvoc-config.ts, src/plugins/system-context-injection/index.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: TEST
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Pin the approved assembled controller prompt once, shared guidance for non-controller primaries, and existing policy/exclusion behavior.]
+//   LAST_CHANGE: [DIRECT-FIX - Require an exact controller identity and preserve non-controller requests.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -38,7 +38,7 @@ interface NativeMessage {
 }
 interface NativeContextEvent {
   sessionID: string;
-  agent: string;
+  agent?: string;
   system: NativeSystemPart[];
   messages: NativeMessage[];
 }
@@ -57,10 +57,6 @@ async function makeHarness(
     profile?: OrchestrationProfile;
     enabled?: boolean;
     policy?: "enabled" | "unknown";
-    agentModes?: Record<string, "subagent" | "primary" | "all">;
-    /** Override the default registry adapter (defaults to a real envelope-shaped list). */
-    agentList?: () => Promise<unknown>;
-    existingSystem?: string;
   } = {},
 ) {
   const config: VvocConfig = createDefaultVvocConfig();
@@ -68,13 +64,6 @@ async function makeHarness(
     config.plugins = { ...config.plugins, "system-context-injection": false };
   }
   const policy = options.policy ?? "enabled";
-  const agentModes = options.agentModes ?? {
-    build: "primary",
-    "vv-controller": "primary",
-    // Native registry truth: explore is a subagent (core/src/plugin/agent.ts).
-    explore: "subagent",
-    "custom-primary": "primary",
-  };
   const hooks = new Map<string, (event: NativeContextEvent) => Promise<void> | void>();
   let released = false;
   const settings = {
@@ -92,17 +81,10 @@ async function makeHarness(
       released = true;
     },
   };
-  const envelope = () => ({
-    location: { directory: "/tmp/project" },
-    data: Object.entries(agentModes).map(([id, mode]) => ({ id, mode })),
-  });
   const fakeContext = {
     location: {
       directory: "/tmp/project",
       project: { id: "proj", directory: "/tmp/project", canonical: "/tmp/project" },
-    },
-    agent: {
-      list: options.agentList ?? (async () => envelope()),
     },
     session: {
       hook: async (name: string, callback: (event: NativeContextEvent) => Promise<void> | void) => {
@@ -143,31 +125,33 @@ describe("SystemContextInjectionPlugin", () => {
     expect(harness.isReleased()).toBe(true);
   });
 
-  test("injects primary-session system context for build", async () => {
-    const harness = await makeHarness();
-    const event = await harness.inject("build");
-    const text = systemText(event);
-
-    expect(text).toContain("<working_cycle>");
-    expect(text).toContain("<project_context>");
-    expect(text).toContain("<evidence_discipline>");
-    expect(text).toContain("<execution_source_and_authority>");
-    expect(text).toContain("<delivery_discipline>");
-    expect(text).toContain("<repository_memory>");
-    expect(text).toContain(".vvoc/lessons/index.xml");
-    expect(text).toContain(".vvoc/runbooks/index.xml");
-    expect(text).not.toContain("<proactive_context_gathering>");
-    expect(text).not.toContain("change_with_review");
-    expect(text).not.toContain("Work directly in the current session");
-    expect(text).not.toContain("Use the full tracked implementation and review workflow");
-    expect(text.replace(/\s+/g, " ")).toContain(
-      "Prefer an available dedicated editing tool over shell-based rewrites.",
-    );
+  test("only vv-controller receives injected context", async () => {
+    const harness = await makeHarness({ profile: "orchestrated" });
+    const hook = harness.hooks.get("context")!;
+    for (const agent of [
+      "build",
+      "plan",
+      "enhancer",
+      "explore",
+      "custom-primary",
+      "vv-controller-copy",
+      undefined,
+    ]) {
+      const event: NativeContextEvent = {
+        sessionID: "test-session",
+        ...(agent === undefined ? {} : { agent }),
+        system: [{ type: "text", text: "Existing agent instructions" }],
+        messages: [{ role: "user", content: [{ type: "text", text: "Existing user message" }] }],
+      };
+      const before = structuredClone(event);
+      await hook(event);
+      expect(event).toEqual(before);
+    }
   });
 
   test("delivers correctness obligations with scope separation and evidence wording", async () => {
     const harness = await makeHarness();
-    const text = systemText(await harness.inject("build")).replace(/\s+/g, " ");
+    const text = systemText(await harness.inject("vv-controller")).replace(/\s+/g, " ");
 
     expect(text).toContain(
       "For behavior changes, state the intended effect, identify the directly affected consumers",
@@ -193,7 +177,7 @@ describe("SystemContextInjectionPlugin", () => {
 
   test("delivers calibrated assumption discipline without per-claim reasoning labels", async () => {
     const harness = await makeHarness();
-    const raw = systemText(await harness.inject("build"));
+    const raw = systemText(await harness.inject("vv-controller"));
     const text = raw.replace(/\s+/g, " ");
 
     expect(raw).not.toContain("Mark each claim in internal reasoning:");
@@ -214,7 +198,7 @@ describe("SystemContextInjectionPlugin", () => {
 
   test("delivers evidence discipline with reopen triggers and false-premise handling", async () => {
     const harness = await makeHarness();
-    const text = systemText(await harness.inject("build")).replace(/\s+/g, " ");
+    const text = systemText(await harness.inject("vv-controller")).replace(/\s+/g, " ");
 
     expect(text).toContain("Surface false premises and investigate the actual mechanism");
     expect(text).toContain(
@@ -246,7 +230,7 @@ describe("SystemContextInjectionPlugin", () => {
         expected: "Work directly in the current session",
         absent: [
           "selectively delegate bounded repository search",
-          "Use the full tracked implementation and review workflow",
+          "Use the full implementation and review workflow",
         ],
       },
       {
@@ -254,12 +238,12 @@ describe("SystemContextInjectionPlugin", () => {
         expected: "selectively delegate bounded repository search",
         absent: [
           "Work directly in the current session",
-          "Use the full tracked implementation and review workflow",
+          "Use the full implementation and review workflow",
         ],
       },
       {
         profile: "orchestrated",
-        expected: "Use the full tracked implementation and review workflow",
+        expected: "Use the full implementation and review workflow",
         absent: [
           "Work directly in the current session",
           "selectively delegate bounded repository search",
@@ -271,7 +255,7 @@ describe("SystemContextInjectionPlugin", () => {
         absent: [
           "Work directly in the current session",
           "selectively delegate bounded repository search",
-          "Use the full tracked implementation and review workflow",
+          "Use the full implementation and review workflow",
         ],
       },
     ];
@@ -315,48 +299,6 @@ describe("SystemContextInjectionPlugin", () => {
     }
     expect(tail).toContain("Do not delegate working context to subagents");
     expect(tail).toContain("Independent reviewer subagents remain permitted");
-  });
-
-  test("non-controller primary agents receive universal guidance without orchestration policy", async () => {
-    const harness = await makeHarness({ profile: "orchestrated" });
-    for (const agent of ["build", "enhancer", "custom-primary"]) {
-      const text = systemText(await harness.inject(agent));
-      const normalized = text.replace(/\s+/g, " ");
-      expect(text).toContain("<working_cycle>");
-      expect(text).toContain("<repository_memory>");
-      expect(text).toContain(".vvoc/lessons/index.xml");
-      expect(text).toContain(".vvoc/runbooks/index.xml");
-      expect(normalized).toContain("Treat lessons and runbooks as advisory memory");
-      expect(normalized).toContain("vv-reflect skill to propose durable lessons or runbooks");
-      expect(normalized).toContain("finite shared reserve");
-      expect(normalized).toContain("Do not impose a universal final-review pair");
-      expect(normalized).toContain("Report completion as controller-accepted");
-      expect(text).not.toContain("You are vv-controller");
-      expect(text).not.toContain("<task_and_scope>");
-      expect(text).not.toContain("<delegation_and_workflow>");
-      expect(text).not.toContain("<communication>");
-      expect(text).not.toContain("Own the correctness of delegated work");
-      expect(text).not.toContain("BLOCKED and NEEDS_CONTEXT");
-      expect(text).not.toContain("Work directly in the current session");
-      expect(text).not.toContain("selectively delegate bounded repository search");
-      expect(text).not.toContain("Use the full tracked implementation and review workflow");
-    }
-  });
-
-  test("injects explore-specific guidance for the built-in subagent-mode explore worker only", async () => {
-    // Pinned native truth: core/src/plugin/agent.ts sets explore.mode = "subagent".
-    const harness = await makeHarness();
-    const text = systemText(await harness.inject("explore"));
-
-    expect(text).toContain("<explore_role>");
-    expect(text.replace(/\s+/g, " ")).toContain(
-      "You are a repository search-and-discovery worker.",
-    );
-    expect(text).not.toContain("<working_cycle>");
-    expect(text).not.toContain("<evidence_discipline>");
-    expect(text).not.toContain("<project_context>");
-    expect(text).not.toContain("Work directly in the current session");
-    expect(text).not.toContain("selectively delegate bounded repository search");
   });
 
   test("preserves existing system text and avoids duplicate injection", async () => {
@@ -409,6 +351,7 @@ describe("SystemContextInjectionPlugin", () => {
   test("assembled controller preserves the approved sections once for every profile", async () => {
     const template = await loadManagedAgentPromptTemplate("vv-controller");
     const prompt = template.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+    expect(prompt).not.toMatch(/<\/?shared:/);
     const tags = [
       "task_and_scope",
       "work_policy_default",
@@ -467,16 +410,6 @@ describe("SystemContextInjectionPlugin", () => {
     expect(event.system).toEqual([{ type: "text", text: prompt }]);
   });
 
-  test("shared primary projection is idempotent without changing existing instructions", async () => {
-    const harness = await makeHarness();
-    const event = await harness.inject("build", "User-owned primary instructions.");
-    const once = structuredClone(event);
-    await harness.hooks.get("context")!(event);
-    expect(event).toEqual(once);
-    expect(event.system[0]!.text).toBe("User-owned primary instructions.");
-    expect(event.system).toHaveLength(7);
-  });
-
   test("skips plugin-managed and managed subagents", async () => {
     const harness = await makeHarness();
     for (const agent of [
@@ -501,64 +434,16 @@ describe("SystemContextInjectionPlugin", () => {
     }
   });
 
-  test("skips a custom agent whose native registry mode is subagent", async () => {
-    const harness = await makeHarness({
-      agentModes: { build: "primary", reviewer: "subagent" },
-    });
-    const event = await harness.inject("reviewer");
-    expect(event.system).toEqual([]);
-  });
-
-  test("default registry adapter reads the real native envelope and recovers from a transient failure", async () => {
-    let calls = 0;
-    const harness = await makeHarness({
-      agentList: async () => {
-        calls += 1;
-        if (calls === 1) throw new Error("registry unavailable");
-        return {
-          location: { directory: "/tmp/project" },
-          data: [
-            { id: "build", name: "Build", mode: "primary" },
-            { id: "reviewer", name: "Reviewer", mode: "subagent" },
-          ],
-        };
-      },
-    });
-    // First lookup fails transiently: the agent is treated as non-subagent (no
-    // permanent poisoning) and universal guidance is injected.
-    const first = await harness.inject("build");
-    expect(systemText(first)).toContain("<working_cycle>");
-    // Recovery: the real envelope is parsed and the subagent mode is honored.
-    const second = await harness.inject("reviewer");
-    expect(second.system).toEqual([]);
-    const third = await harness.inject("build");
-    expect(systemText(third)).toContain("<working_cycle>");
-    expect(calls).toBeGreaterThanOrEqual(3);
-  });
-
-  test("default registry adapter reflects a newly configured subagent without restart", async () => {
-    const modes = new Map<string, "subagent" | "primary">([["build", "primary"]]);
-    const harness = await makeHarness({
-      agentList: async () => ({
-        location: { directory: "/tmp/project" },
-        data: [...modes.entries()].map(([id, mode]) => ({ id, mode })),
-      }),
-    });
-    expect((await harness.inject("new-worker")).system).not.toEqual([]);
-    modes.set("new-worker", "subagent");
-    expect((await harness.inject("new-worker")).system).toEqual([]);
-  });
-
   test("a disabled or unknown captured policy injects nothing", async () => {
     const disabled = await makeHarness({ enabled: false });
-    expect((await disabled.inject("build")).system).toEqual([]);
+    expect((await disabled.inject("vv-controller")).system).toEqual([]);
     const unknown = await makeHarness({ policy: "unknown" });
-    expect((await unknown.inject("build")).system).toEqual([]);
+    expect((await unknown.inject("vv-controller")).system).toEqual([]);
   });
 
   test("preserves working state, drift thresholds, local editing contracts and memory", async () => {
     const harness = await makeHarness();
-    const text = systemText(await harness.inject("build")).replace(/\s+/g, " ");
+    const text = systemText(await harness.inject("vv-controller")).replace(/\s+/g, " ");
 
     expect(text).not.toContain("proactively use the explore subagent");
     expect(text).not.toContain("change_with_review");

@@ -1,0 +1,71 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-REMOVE-WORKFLOW-PLUGIN>
+    <Summary>Remove WorkflowPlugin from vv-opencode as a breaking change. Keep native OpenCode subagents, independent review and approved-plan execution without a vvoc work-item protocol.</Summary>
+    <Problem>A native reviewer can finish and deliver findings while vvoc still considers it in flight. The controller then spends turns trying to close or relaunch a review that already happened. The product decision is to stop owning this second lifecycle, not to repair its parser or disable it by default.</Problem>
+    <Goals>
+      <Goal>Delete the implementation and its public and model-facing interfaces. There is no optional install, compatibility stub, hidden toggle or successor tracker.</Goal>
+      <Goal>Let users ask for an implementation or a read-only review in natural language. The host owns subagent launch and delivery; findings, changed artifacts and verification evidence are the useful results.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Do not widen host or agent permissions, reinterpret old approvals as new authority, or silently waive reviews required by a user or an approved plan. Without the plugin, do not claim that vvoc mechanically enforces those obligations.</Constraint>
+      <Constraint>Do not read, migrate, delete or rewrite historical workflow-state.json files, OpenCode transcripts or user plans as part of retirement. Preserve user-owned config and prompt overrides; report required manual action instead of overwriting them.</Constraint>
+      <Constraint>Base implementation planning on the released surface (v2.11.0 at drafting), not only the older checkout. Resolve scope and sequencing with C-AGENT-TEXT-ABLATION before implementation: its approved criteria explicitly preserve Workflow stopping behavior. This spec does not amend that change or authorize overwriting its work.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No change to vv-factory's pipeline, GRACE's change lifecycle, GitHub Actions workflows, or unrelated plugins. No generic ban on the word “workflow”. Do not rewrite archived change bundles or prior release notes.</NonGoal>
+      <NonGoal>No port of the same machinery into prompts, skills, a CLI command, another plugin or a new state file. No benchmark or replacement orchestrator is required to justify removal.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>A clean build and packed install contain no WorkflowPlugin implementation, declarations, root export, server registration or ./plugins/workflow subpath. No workflow hooks, event subscription, persistence, repair, round counters, checkpoint, recovery or delegated-authority machinery remain. Remove plugin-only tests and fixtures; retain independent consumers of shared code and their tests.</Criterion>
+      <Criterion>No session exposes work_item_open, work_item_list, work_item_close, work_item_decide or work_checkpoint. No vvoc hook validates a work-item header on native subagent calls, parses a worker's prose for VVOC_STATUS or VVOC_ROUTE, follows up to repair a report, or blocks delivery awaiting a vvoc close. Fresh and resumed sessions create no workflow-state directory or file.</Criterion>
+      <Criterion>vv-review still supports independent code or spec review and reports findings without making fixes. vv-implementer, vv-code-reviewer and vv-spec-reviewer remain usable through native subagent calls without VVOC_WORK_ITEM_ID. A reviewer's ordinary report, including a finding that prevents acceptance, reaches the controller without registration or a close step. A missing, cancelled or failed review is not reported as passed.</Criterion>
+      <Criterion>vv-spec, vv-plan and vv-execute retain their approval boundaries, task dependencies and verification requirements. New plans need no tracked execution mode, work-item metadata or checkpoint XML. vv-execute can execute directly or use native delegation when requested, without the old classic/delegated tracked loops. An existing approved plan that explicitly requires the removed machinery stops before execution with guidance to finish on the prior release or obtain an approved amendment; it is not silently run as an inline plan. Ordinary approved plans remain usable. SpecGuard and vvoc lint keep validating unrelated plan and spec rules.</Criterion>
+      <Criterion>Fresh install, init and sync do not emit a workflow toggle; plugin list, enable/disable, completion, settings and context inspection do not advertise a managed workflow plugin. An otherwise-valid v3 config containing the old toggle remains usable: the key is inert, not a way to restore the plugin, and need not be deleted on upgrade. Existing family metadata cannot reactivate tracking or inject instructions to call retired tools. Preserve the remaining captured settings and validation of unrelated invalid config.</Criterion>
+      <Criterion>After sync, vvoc-managed agents, skills, plan templates, generated tool references and controller guidance no longer teach the retired protocol. Current README, CLI help, build and package inventories, diagnostics, project instructions, GRACE context, graph, verification and installed-host gates describe the remaining product. Keep shared tool-contract checks for non-Workflow tools. Document the removed export and tools, the upgrade path for old config, custom prompts and unfinished runs, and the loss of resumable tracked execution as a breaking change.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-PLUGIN-WORKFLOW />
+      <M-WORKFLOW-PROTOCOL />
+      <M-WORKFLOW-REPAIR />
+      <M-WORKFLOW-STATE />
+      <M-WORKFLOW-TRANSITIONS />
+      <M-WORKFLOW-DELEGATED />
+      <M-WORKFLOW-SNAPSHOTS />
+      <M-WORKFLOW-CHECKPOINTS />
+      <M-WORKFLOW-TOOLING />
+      <M-WORKFLOW-PERSISTENCE />
+      <M-WORKFLOW-CONTRACT />
+      <M-WORKFLOW-EXECUTION />
+      <M-WORKFLOW-AUTHORITY />
+      <M-NATIVE-RUNTIME />
+      <M-PLUGIN-TOGGLE-CONFIG />
+      <M-CLI-CONFIG />
+      <M-CLI-PLUGIN-LIST />
+      <M-CLI-PLUGIN-TOGGLE />
+      <M-CLI-COMPLETION />
+      <M-ORCHESTRATION-PROFILES />
+      <M-CLI-MANAGED-AGENTS />
+      <M-CLI-MANAGED-SKILLS />
+      <M-PLUGIN-SYSTEM-CONTEXT-INJECTION />
+      <M-PLUGIN-CONTEXT-TUI />
+      <M-SPEC-LINT />
+      <M-PLUGIN-SPEC-GUARD />
+      <M-AGENT-TOOL-CONTRACT />
+      <M-E2E-V2-HARNESS />
+      <M-RELEASE-AUTOMATION />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>bun run check</ExpectedCommand>
+      <ExpectedCommand>bun run build</ExpectedCommand>
+      <ExpectedCommand>bun run pack:check</ExpectedCommand>
+      <ExpectedCommand>bun run release:check</ExpectedCommand>
+      <ExpectedCommand>bun run contracts:host</ExpectedCommand>
+      <ExpectedCommand>bun run e2e:v2</ExpectedCommand>
+      <ExpectedCommand>grace lint --path .</ExpectedCommand>
+      <ExpectedCommand>grace status --path .</ExpectedCommand>
+      <ExpectedEvidence>Inspect a clean tarball and its live host tool catalog: the removed subpath fails to import, the five tools are absent, other documented exports and tool contracts still work. Exercise a native background review without a protocol header on the verified host and smoke-test the observed OpenCode 2.4.1 case: the parent receives the child's finding; no repair request or workflow close follows. Check the cancellation case separately.</ExpectedEvidence>
+      <ExpectedEvidence>Use isolated HOME and XDG fixtures for fresh install and upgrade/sync. Include a legacy enabled toggle, a recorded family profile, unfinished saved state, unrelated settings and a user-owned prompt. Run sync twice; verify usable remaining settings, inert retired state and no modification to saved history or user-owned overrides. Repeat with no prior state and verify none is created.</ExpectedEvidence>
+      <ExpectedEvidence>Exercise one ordinary approved plan, one unapproved plan and one approved plan with a legacy tracked checkpoint. Only the ordinary approved plan proceeds without amendment. Verify the review-only path leaves the reviewed files unchanged.</ExpectedEvidence>
+    </VerificationIntent>
+  </C-REMOVE-WORKFLOW-PLUGIN>
+</GraceChangeSpec>

@@ -41,16 +41,14 @@
 //   AnyRecord - Loose record shape for validating native payloads.
 //   isAnyRecord - True when a value is a non-array object.
 //   collectTypedParts - Collect every nested object that carries a type string (native part shapes).
-//   toMs - Epoch-ms of a native timestamp (number or ISO string); undefined otherwise.
-//   maxCompletedMs - Maximum time.completed (ms) anywhere inside a native message subtree.
-//   collectAttempts - Flatten a persisted workflow state into its attempt records.
 //   pollFor - Poll an async producer until it satisfies a predicate or the deadline passes.
-//   readWorkflowStates - Read all persisted workflow-state JSON files under an isolated vvoc data home.
 //   PARENT_CANCEL_RE - Pinned 2.0.18 parent subagent failure shapes on the native assistant tool part.
-//   lastWorkItemId - Last work-item id visible in a request body (latest open wins across history).
-//   runWorkflowParity - Drive real-host workflow parity for resumed cancellation settlement, background launch, and root interrupt.
-//   ROOT_PLUGIN_EXPORTS - The twelve native server plugin named exports the packed root aggregate must publish.
-//   OWNED_TOOL_IDS - The nine vvoc-owned tool ids; the host subagent tool is never a tenth owned registration.
+//   RETIRED_WORKFLOW_TOOLS - Tool ids retired with the workflow plugin; never visible to a model.
+//   NATIVE_FINDING_MARKER - Marker proving a plain reviewer finding reached the parent session.
+//   readWorkflowSentinelFiles - List workflow-state sentinel files under an isolated vvoc data home.
+//   runNativeDeliveryParity - Drive native subagent delivery parity: plain background review finding, retired-tool absence, untouched sentinel state, and distinct cancellation.
+//   ROOT_PLUGIN_EXPORTS - The eleven native server plugin named exports the packed root aggregate must publish.
+//   OWNED_TOOL_IDS - The four vvoc-owned tool ids; the host subagent tool is never an owned registration.
 //   InstalledSurfaceCheck - One installed-artifact surface check.
 //   InstalledSurfaceResult - Outcome of the installed-artifact surface checks.
 //   nativeEntryIssue - Assert a module value is a native { id, setup | effect } entry.
@@ -58,7 +56,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Aligned ROOT_PLUGIN_EXPORTS and the standalone-subpath count with the twelve-plugin package registry by adding TelegramBridgePlugin.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 //   PREVIOUS: [DIRECT-FIX - System-context and peak-hours parity use the retained repository_memory marker after controller guidance consolidation.]
 // END_CHANGE_SUMMARY
 
@@ -991,7 +989,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         owned,
         timeoutMs: options.caseTimeoutMs,
       })),
-      ...(await runWorkflowParity({
+      ...(await runNativeDeliveryParity({
         workspaceRoot: options.workspaceRoot,
         hostBinary: options.hostBinary,
         scratchDir,
@@ -1054,7 +1052,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         "Same-model switch emits no native event and is not a criterion.",
         "Equal-time cross-session acceptance ordering is covered by engine/integration tests; the host case delays preparation after the real prompt hook without implementing admission.",
         "Secrets/SSE placeholder restoration product parity belongs to T-005/T-009; this run only probes hook availability.",
-        "Full-product parity (all twelve plugins, CLI/config/setup, presets, workflow, full TUI) is not claimed; see parity.json.",
+        "Full-product parity (all eleven plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
       ],
     };
     if (options.evidencePath !== undefined) {
@@ -1157,7 +1155,7 @@ function aggregateOpencodeConfig(input: {
  * (the native host resolves package/server → dist/index.js default aggregate).
  * Returns the authenticated API plus the provider trace path and a stop handle.
  */
-async function bootAggregateHost(input: {
+export async function bootAggregateHost(input: {
   readonly workspaceRoot: string;
   readonly hostBinary: string;
   readonly scratchDir: string;
@@ -1235,6 +1233,16 @@ async function bootAggregateHost(input: {
     createDefaultVvocConfig(): Record<string, unknown>;
     renderVvocConfig(config: Record<string, unknown>): string;
   };
+  // Mirror a real vvoc install: the managed subagents are discovered from the
+  // native agents directory as markdown, not declared in opencode.json. Copy
+  // the shipped templates (frontmatter included, read-only review permissions
+  // preserved) so scripted subagent calls resolve the managed agents.
+  const agentsDir = join(dirs.cfg, "opencode", "agents");
+  await mkdir(agentsDir, { recursive: true });
+  for (const name of ["vv-implementer", "vv-code-reviewer", "vv-spec-reviewer", "investigator", "vv-reflector"]) {
+    const template = join(input.workspaceRoot, "templates", "agents", `${name}.md`);
+    await writeFile(join(agentsDir, `${name}.md`), await readFile(template, "utf8"));
+  }
   const vvocConfig = vvocModule.createDefaultVvocConfig() as {
     roles: Record<string, string>;
     plugins: Record<string, unknown>;
@@ -1651,7 +1659,7 @@ async function replyPermission(
 }
 
 /** Open a session with readiness retries, then prompt once. */
-async function controlPrompt(
+export async function controlPrompt(
   api: ReturnType<typeof createNativeApi>,
   projectDir: string,
   text: string,
@@ -1985,7 +1993,7 @@ export async function runToolControlPlaneParity(input: {
 }
 // END_BLOCK_TOOL_CONTROL_PLANE
 
-// START_BLOCK_WORKFLOW_PARITY
+// START_BLOCK_NATIVE_DELIVERY_PARITY
 type AnyRecord = Record<string, unknown>;
 
 function isAnyRecord(value: unknown): value is AnyRecord {
@@ -1993,7 +2001,7 @@ function isAnyRecord(value: unknown): value is AnyRecord {
 }
 
 /** Collect every nested object that carries a `type` string (native part shapes). */
-function collectTypedParts(value: unknown, out: AnyRecord[] = [], depth = 0): AnyRecord[] {
+export function collectTypedParts(value: unknown, out: AnyRecord[] = [], depth = 0): AnyRecord[] {
   if (depth > 10 || out.length > 600) return out;
   if (Array.isArray(value)) {
     for (const item of value) collectTypedParts(item, out, depth + 1);
@@ -2006,56 +2014,7 @@ function collectTypedParts(value: unknown, out: AnyRecord[] = [], depth = 0): An
   return out;
 }
 
-/** Epoch-ms of a native timestamp (number or ISO string); undefined otherwise. */
-function toMs(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") {
-    const ms = Date.parse(value);
-    return Number.isNaN(ms) ? undefined : ms;
-  }
-  return undefined;
-}
-
-/** Maximum `time.completed` (ms) anywhere inside a native message subtree. */
-function maxCompletedMs(value: unknown, depth = 0): number | undefined {
-  if (depth > 8) return undefined;
-  if (Array.isArray(value)) {
-    let best: number | undefined;
-    for (const item of value) {
-      const ms = maxCompletedMs(item, depth + 1);
-      if (ms !== undefined && (best === undefined || ms > best)) best = ms;
-    }
-    return best;
-  }
-  if (!isAnyRecord(value)) return undefined;
-  let best: number | undefined;
-  const own = isAnyRecord(value.time) ? toMs(value.time.completed) : undefined;
-  if (own !== undefined) best = own;
-  for (const nested of Object.values(value)) {
-    const ms = maxCompletedMs(nested, depth + 1);
-    if (ms !== undefined && (best === undefined || ms > best)) best = ms;
-  }
-  return best;
-}
-
-/** Flatten a persisted workflow state into its attempt records. */
-function collectAttempts(state: unknown): AnyRecord[] {
-  const out: AnyRecord[] = [];
-  const walk = (value: unknown, depth: number): void => {
-    if (depth > 8 || out.length > 32) return;
-    if (Array.isArray(value)) {
-      for (const item of value) walk(item, depth + 1);
-      return;
-    }
-    if (!isAnyRecord(value)) return;
-    if (value.attempt !== undefined && value.status !== undefined) out.push(value);
-    for (const nested of Object.values(value)) walk(nested, depth + 1);
-  };
-  walk(state, 0);
-  return out;
-}
-
-async function pollFor<T>(
+export async function pollFor<T>(
   fn: () => Promise<T | undefined>,
   predicate: (value: T) => boolean,
   timeoutMs: number,
@@ -2070,44 +2029,55 @@ async function pollFor<T>(
   }
 }
 
-/** Read all persisted workflow-state JSON files under an isolated vvoc data home. */
-async function readWorkflowStates(dataDir: string): Promise<unknown[]> {
+/** Pinned 2.0.18 parent subagent failure shapes on the native assistant tool part. */
+const PARENT_CANCEL_RE = /^(Subagent cancelled|Tool execution interrupted) \(sessionID: .+\)$/;
+
+/** Tool ids retired with the workflow plugin; they must never be visible to a model. */
+export const RETIRED_WORKFLOW_TOOLS = [
+  "work_item_open",
+  "work_item_list",
+  "work_item_close",
+  "work_item_decide",
+  "work_checkpoint",
+] as const;
+
+/**
+ * Marker that proves a plain reviewer finding reached the parent session.
+ * Unique enough that only the scripted child report can produce it.
+ */
+export const NATIVE_FINDING_MARKER = "SYNTHETIC-REVIEW-FINDING-7F3A";
+
+/** Read every workflow-state sentinel file persisted under an isolated vvoc data home. */
+export async function readWorkflowSentinelFiles(dataDir: string): Promise<string[]> {
   const root = join(dataDir, "vvoc", "workflow");
-  const states: unknown[] = [];
+  const files: string[] = [];
   let sessions: string[] = [];
   try {
     sessions = await readdir(root);
   } catch {
-    return states;
+    return files;
   }
   for (const session of sessions) {
+    const candidate = join(root, session, "workflow-state.json");
     try {
-      const text = await readFile(join(root, session, "workflow-state.json"), "utf8");
-      states.push(JSON.parse(text));
+      await readFile(candidate, "utf8");
+      files.push(candidate);
     } catch {
-      // no state for this session
+      // directory without a state file
     }
   }
-  return states;
-}
-
-/** Pinned 2.0.18 parent subagent failure shapes on the native assistant tool part. */
-const PARENT_CANCEL_RE = /^(Subagent cancelled|Tool execution interrupted) \(sessionID: .+\)$/;
-
-/** Last work-item id visible in a request body (latest open wins across history). */
-function lastWorkItemId(body: unknown): string {
-  const matches = [...JSON.stringify(body ?? "").matchAll(/wi-[A-Za-z0-9]+/g)];
-  return matches[matches.length - 1]?.[0] ?? "wi-1";
+  return files;
 }
 
 /**
- * Drive the installed aggregate's workflow boundary on real native records:
- * a delegated foreground subagent launch, a child-only interrupt with native
- * cancellation evidence, pre-recover in-flight survival, driven explicit recovery
- * (settled with completedAt = max(parent, child)), a background launch, and the
- * live parent shape after a root interrupt.
+ * Drive native subagent delivery on the installed aggregate with the retired
+ * tracker absent: a background vv-code-reviewer with a plain assignment (no
+ * work-item header) returns a plain finding that reaches the parent session,
+ * the retired tools are absent from the model-visible tool catalog in fresh and
+ * resumed turns, a seeded unfinished workflow-state sentinel is untouched, and
+ * a foreground child cancellation is a distinct non-pass outcome.
  */
-export async function runWorkflowParity(input: {
+export async function runNativeDeliveryParity(input: {
   readonly workspaceRoot: string;
   readonly hostBinary: string;
   readonly scratchDir: string;
@@ -2117,62 +2087,50 @@ export async function runWorkflowParity(input: {
 }): Promise<AggregateCheck[]> {
   const checks: AggregateCheck[] = [];
   const timeoutMs = input.timeoutMs ?? 60_000;
-  const label = "workflow";
+  const label = "native-review";
   const dataDir = join(input.scratchDir, `${label}-data`);
-  const rootDataDir = join(input.scratchDir, "workflow-root-data");
-  const childReport =
-    "VVOC_WORK_ITEM_ID: {workItemId}\nVVOC_STATUS: DONE\nVVOC_ROUTE: change_with_review\n\nDelegated implementation complete.";
 
-  const openItem = (key: string, title: string, scope: string) => ({
-    tool: "work_item_open",
-    args: {
-      items: [{ key, title, mode: "delegated", requiredReviewers: [], writeScope: [scope] }],
-    },
-  });
-  const subagentStep = (background: boolean) => ({
+  // Seed the sentinel BEFORE any host exists: the retired layer must neither
+  // read, rewrite, move, nor delete it, and no new state may appear next to it.
+  const sentinelDir = join(dataDir, "vvoc", "workflow", "seed-session");
+  await mkdir(sentinelDir, { recursive: true });
+  const sentinelPath = join(sentinelDir, "workflow-state.json");
+  const sentinelBody = `${JSON.stringify({ retired: true, unfinished: true }, null, 2)}\n`;
+  await writeFile(sentinelPath, sentinelBody, "utf8");
+
+  const childFindingReport = `PASS\n\n${NATIVE_FINDING_MARKER}: the reviewed file was only read; this plain finding is delivered without any protocol header.`;
+
+  const backgroundReviewStep = {
     tool: "subagent",
-    argsFromRequest: (body: unknown) => ({
-      agent: "vv-implementer",
-      description: background ? "Background task" : "Delegated implementation",
-      prompt: `VVOC_WORK_ITEM_ID: ${lastWorkItemId(body)}\n<assignment>Apply the scoped change.</assignment>`,
-      background,
-    }),
-  });
-  const recoverStep = {
-    tool: "work_item_decide",
-    argsFromRequest: (body: unknown) => ({
-      workItemId: lastWorkItemId(body),
-      attempt: 1,
-      decision: "recover",
-      diagnosis: "child terminal abort observed on native records",
-      changedCondition: "cancellation evidence gathered after native child interrupt",
-      verification: [
-        "native parent tool part Subagent cancelled",
-        "native child terminal aborted error",
-        "active and inbox quiescent",
-      ],
-      recoveryId: "recover-native-cancellation",
-    }),
+    args: {
+      agent: "vv-code-reviewer",
+      description: "Background review",
+      prompt: `<review-request>Review src/reviewed.ts and report findings as a plain report.</review-request>`,
+      background: true,
+    },
   };
 
   let host: Awaited<ReturnType<typeof bootAggregateHost>> | undefined;
   try {
+    // The reviewed file exists before the host boots; a read-only review must
+    // leave its bytes identical.
+    const projectDir = join(input.scratchDir, `${label}-project`);
+    await mkdir(projectDir, { recursive: true });
+    const reviewedPath = join(projectDir, "src", "reviewed.ts");
+    await mkdir(dirname(reviewedPath), { recursive: true });
+    const reviewedBefore = "export const REVIEWED_MARKER = 'unchanged';\n";
+    await writeFile(reviewedPath, reviewedBefore, "utf8");
+
     host = await bootAggregateHost({
       ...input,
       label,
-      childReportText: childReport,
-      childHoldMs: 60_000,
-      toolPlanActivationText: "workflow probe",
-      toolPlan: [
-        openItem("k1", "Delegated implementation", "src/impl.ts"),
-        subagentStep(false),
-        recoverStep,
-        openItem("k2", "Background delegated task", "src/gen.ts"),
-        subagentStep(true),
-      ],
+      childReportText: childFindingReport,
+      childHoldMs: 0,
+      toolPlanActivationText: "native review probe",
+      toolPlan: [backgroundReviewStep],
     });
     const current = () => {
-      if (host === undefined) throw new Error("workflow host not started");
+      if (host === undefined) throw new Error("native review host not started");
       return host;
     };
     const http = (path: string, init?: RequestInit) =>
@@ -2203,289 +2161,218 @@ export async function runWorkflowParity(input: {
           typeof entry.parentID === "string" &&
           entry.parentID === rootId,
       );
-    const interruptTrue = async (
-      sessionID: string,
-    ): Promise<{ ok: boolean; status: number | "no-response"; body: string }> => {
-      const res = await http(`/api/session/${sessionID}/interrupt`, { method: "POST" });
-      if (res === undefined) return { ok: false, status: "no-response", body: "" };
-      return {
-        ok:
-          res.status < 400 &&
-          (isAnyRecord(res.body)
-            ? res.body.interrupted === true
-            : typeof res.body === "object" && res.body !== null
-              ? JSON.stringify(res.body).includes('"interrupted":true')
-              : false),
-        status: res.status,
-        body: JSON.stringify(res.body).slice(0, 240),
-      };
-    };
-    const findParentCancel = async (
-      sessionID: string,
-      childID: string,
-    ): Promise<AnyRecord | undefined> => {
-      const marker = new RegExp(
-        `^(Subagent cancelled|Tool execution interrupted) \\(sessionID: ${childID}\\)$`,
-      );
-      return pollFor(
-        async () => {
-          const list = await messageList(sessionID);
-          if (list === undefined) return undefined;
-          for (const part of collectTypedParts(list)) {
-            if (part.type !== "tool") continue;
-            const state = isAnyRecord(part.state) ? part.state : undefined;
-            if (state === undefined || state.status !== "error") continue;
-            const message = isAnyRecord(state.error) ? state.error.message : undefined;
-            if (typeof message === "string" && marker.test(message)) return part;
-          }
-          return undefined;
-        },
-        () => true,
-        45_000,
-      );
-    };
 
     try {
       const rootSession = await controlPrompt(
         current().api,
         current().projectDir,
-        "workflow probe",
+        "native review probe",
         timeoutMs,
       );
-      if (rootSession === undefined) throw new Error("workflow probe session did not open");
+      if (rootSession === undefined) throw new Error("native review probe session did not open");
 
-      // 1. Foreground native subagent launch: real child session + persisted in-flight attempt.
+      // 1. Background reviewer child launches with no work-item header.
       const child = await pollFor(
         async () => {
           const list = await listSessions();
           return list === undefined ? undefined : childrenOf(list, rootSession)[0];
         },
         () => true,
-        30_000,
+        45_000,
       );
       const childId = isAnyRecord(child) ? (child.id as string) : undefined;
-      const launchAttempt = await pollFor(
-        async () => {
-          const states = await readWorkflowStates(dataDir);
-          const attempt = states.flatMap(collectAttempts)[0];
-          return attempt !== undefined && typeof attempt.launchedAt === "string"
-            ? attempt
-            : undefined;
-        },
-        () => true,
-        30_000,
-      );
-      const launchStateCount = (await readWorkflowStates(dataDir)).length;
-      checks.push({
-        id: "plugin.workflow.launch",
-        ok: childId !== undefined && launchAttempt !== undefined,
-        detail: `childSession=${childId ?? "none"} rootSession=${rootSession} attemptStatus=${String(launchAttempt?.status ?? "none")} attemptCallId=${String(launchAttempt?.callId ?? "none")} launchedAt=${String(launchAttempt?.launchedAt ?? "none")} stateFiles=${launchStateCount}`,
-      });
-      if (childId === undefined) throw new Error("foreground subagent launch was not observed");
 
-      // 2. Child-only interrupt with native cancellation evidence on real records.
-      // First wait until the child's provider turn is actually in flight (its
-      // request holds the child mid-execution); interrupting earlier is an idle
-      // no-op (`interrupted:false`) and proves nothing.
-      const childTurnInFlight = await pollFor(
+      // 2. The plain finding reaches the parent session: a background
+      // subagent's completed report arrives as a synthetic message part
+      // (metadata.source=subagent, state=completed), or as the completed
+      // subagent tool part output.
+      const parentDelivery = await pollFor(
         async () => {
-          const records = await readProviderTrace(current().tracePath);
-          const childTurn = records.some((record) => {
-            if (record.event !== "provider.request") return false;
-            const body = record.body as { messages?: unknown[]; tools?: unknown[] } | undefined;
-            const text = JSON.stringify(body ?? "");
-            return (
-              text.includes("VVOC_WORK_ITEM_ID:") &&
-              Array.isArray(body?.messages) &&
-              body.messages.length === 2 &&
-              Array.isArray(body?.tools) &&
-              body.tools.length > 0
-            );
-          });
-          return childTurn ? true : undefined;
-        },
-        () => true,
-        30_000,
-      );
-      // The child's fetch can reach the provider a beat before its run is
-      // registered interruptible; retry inside the hold window until it is not
-      // an idle no-op (`interrupted:false`).
-      let interruptResult = { ok: false, status: 0 as number | "no-response", body: "" };
-      const interruptDeadline = Date.now() + 20_000;
-      while (!interruptResult.ok && Date.now() < interruptDeadline) {
-        await controlDelay(1_500);
-        interruptResult = await interruptTrue(childId);
-      }
-      const interrupted = interruptResult.ok;
-      const rootPart = await findParentCancel(rootSession, childId);
-      const parentMessage =
-        rootPart !== undefined && isAnyRecord(rootPart.state) && isAnyRecord(rootPart.state.error)
-          ? String(rootPart.state.error.message)
-          : undefined;
-      const parentCompleted = rootPart === undefined ? undefined : maxCompletedMs(rootPart);
-      const childCompleted = await pollFor(
-        async () => {
-          const list = await messageList(childId);
+          const list = await messageList(rootSession);
           if (list === undefined) return undefined;
-          return JSON.stringify(list).includes('"aborted"') ? maxCompletedMs(list) : undefined;
+          for (const part of collectTypedParts(list)) {
+            if (JSON.stringify(part).includes(NATIVE_FINDING_MARKER)) {
+              const metadata = isAnyRecord(part.metadata) ? part.metadata : undefined;
+              if (part.type === "synthetic" && metadata?.state === "completed") return part;
+              if (part.type === "tool") {
+                const state = isAnyRecord(part.state) ? part.state : undefined;
+                if (state?.status === "completed") return part;
+              }
+            }
+          }
+          return undefined;
         },
         () => true,
-        45_000,
+        90_000,
       );
-      const activeBody = JSON.stringify((await http("/api/session/active"))?.body ?? "");
-      const childAbsentFromActive = activeBody.includes(childId) === false;
-      const inboxBody = (await http(`/api/session/${childId}/inbox`))?.body;
-      const inboxEmpty =
-        isAnyRecord(inboxBody) && Array.isArray(inboxBody.data) && inboxBody.data.length === 0;
-      const preStates = await readWorkflowStates(dataDir);
-      const preAttempt = preStates.flatMap(collectAttempts)[0];
-      const rootList = await messageList(rootSession);
-      const rootErrors = (rootList === undefined ? [] : collectTypedParts(rootList))
-        .filter((part) => part.type === "tool")
-        .map((part) => {
-          const state = isAnyRecord(part.state) ? part.state : undefined;
-          const message =
-            state !== undefined && isAnyRecord(state.error) ? state.error.message : undefined;
-          return `${String(part.name ?? part.tool ?? "?")}:${state?.status ?? "?"}:${String(message ?? "").slice(0, 90)}`;
-        });
-      const rootErrorDump = rootErrors.join(" | ").slice(0, 400) || "none";
-      const expectedCompletedIso =
-        parentCompleted !== undefined && childCompleted !== undefined
-          ? new Date(Math.max(parentCompleted, childCompleted)).toISOString()
+      const deliveredChild =
+        isAnyRecord(parentDelivery) && isAnyRecord(parentDelivery.metadata)
+          ? (parentDelivery.metadata as { childID?: unknown }).childID
           : undefined;
       checks.push({
-        id: "workflow.cancellation-recovery",
-        ok:
-          interrupted &&
-          parentMessage !== undefined &&
-          childCompleted !== undefined &&
-          childAbsentFromActive &&
-          inboxEmpty &&
-          preAttempt?.status === "in_flight" &&
-          expectedCompletedIso !== undefined,
-        detail: `childTurnInFlight=${childTurnInFlight === true} interrupted=${interrupted} interruptStatus=${String(interruptResult.status)} interruptBody=${interruptResult.body} parentMessage=${parentMessage ?? "none"} parentCompletedMs=${String(parentCompleted ?? "none")} childAbortedCompletedMs=${String(childCompleted ?? "none")} childAbsentFromActive=${childAbsentFromActive} inboxEmpty=${inboxEmpty} preRecoverStatus=${String(preAttempt?.status ?? "none")} expectedCompletedAt=${expectedCompletedIso ?? "none"} rootErrors=${rootErrorDump}`,
+        id: "native.review.background-delivery",
+        ok: childId !== undefined && parentDelivery !== undefined,
+        detail: `backgroundChild=${deliveredChild ?? childId ?? "none"} parentDelivery=${parentDelivery !== undefined ? "finding delivered" : "missing"} rootSession=${rootSession}`,
       });
 
-      // 3. Explicit recovery settles the attempt with completedAt = max(parent, child).
-      const settled = await pollFor(
-        async () => {
-          const states = await readWorkflowStates(dataDir);
-          const attempt = states.flatMap(collectAttempts)[0];
-          return attempt !== undefined && attempt.status !== "in_flight" ? attempt : undefined;
-        },
-        () => true,
-        45_000,
+      // 3. Retired tools are absent from the model-visible catalog on the fresh
+      // turn and on the resumed turn that carries the tool result.
+      const requests = (await readProviderTrace(current().tracePath)).filter(
+        (record) => record.event === "provider.request",
       );
-      const settledIso =
-        settled !== undefined && typeof settled.completedAt === "string"
-          ? settled.completedAt
-          : undefined;
+      const withTools = requests.filter((record) => {
+        const body = record.body as { tools?: unknown[]; messages?: unknown[] } | undefined;
+        return Array.isArray(body?.tools) && (body?.tools.length ?? 0) > 0;
+      });
+      const fresh = withTools[0];
+      const resumed = withTools.find(
+        (record) =>
+          ((record.body as { messages?: unknown[] } | undefined)?.messages?.length ?? 0) >
+          ((fresh?.body as { messages?: unknown[] } | undefined)?.messages?.length ?? 0),
+      );
+      const schemaIssue = (record: ProviderRequestRecord | undefined): string | undefined => {
+        if (record === undefined) return "no provider request observed";
+        const text = JSON.stringify(record.body ?? {});
+        const retiredSeen = RETIRED_WORKFLOW_TOOLS.filter((tool) => text.includes(tool));
+        if (retiredSeen.length > 0) return `retired tools visible: ${retiredSeen.join(", ")}`;
+        // The edit pair is routed per session model, so exactly one editor is
+        // expected; the other surviving tools must always be present.
+        const editors = ["hashline_edit", "str_replace_editor"].filter((tool) =>
+          text.includes(tool),
+        );
+        if (editors.length !== 1) {
+          return `expected exactly one routed editor, saw: ${editors.length === 0 ? "none" : editors.join(", ")}`;
+        }
+        const missing = ["web_search", "web_fetch"].filter((tool) => !text.includes(tool));
+        if (missing.length > 0) return `surviving tools missing: ${missing.join(", ")}`;
+        return undefined;
+      };
+      const freshIssue = schemaIssue(fresh);
+      const resumedIssue = schemaIssue(resumed);
       checks.push({
-        id: "workflow.cancellation-recovery.settlement",
-        ok:
-          settled?.status === "failed" &&
-          expectedCompletedIso !== undefined &&
-          settledIso === expectedCompletedIso,
-        detail: `settleStatus=${String(settled?.status ?? "none")} completedAt=${settledIso ?? "none"} expectedCompletedAt=${expectedCompletedIso ?? "none"} match=${settledIso === expectedCompletedIso}`,
+        id: "native.review.schema-absence",
+        ok: freshIssue === undefined && resumedIssue === undefined,
+        detail: `requests=${withTools.length} fresh=${freshIssue ?? "clean"} resumed=${resumedIssue ?? "clean"}`,
       });
 
-      // 4. Background native subagent launch (second delegated item).
-      const backgroundChild = await pollFor(
-        async () => {
-          const list = await listSessions();
-          if (list === undefined) return undefined;
-          return childrenOf(list, rootSession).find((entry) => entry.id !== childId);
-        },
-        () => true,
-        45_000,
-      );
-      const bgStates = await readWorkflowStates(dataDir);
-      const bgAttempts = bgStates.flatMap(collectAttempts);
+      // 4. The read-only review changed nothing, and the seeded unfinished
+      // state is untouched with no new workflow directory in this data home.
+      const reviewedAfter = await readFile(reviewedPath, "utf8");
+      const sentinelAfter = await readFile(sentinelPath, "utf8");
+      const sentinelFiles = await readWorkflowSentinelFiles(dataDir);
       checks.push({
-        id: "plugin.workflow.background",
-        ok: backgroundChild !== undefined && bgAttempts.length >= 2,
-        detail: `backgroundChild=${isAnyRecord(backgroundChild) ? String(backgroundChild.id) : "none"} attemptCount=${bgAttempts.length} attemptStatuses=${bgAttempts.map((attempt) => String(attempt.status)).join(",")}`,
+        id: "native.review.state-untouched",
+        ok:
+          reviewedAfter === reviewedBefore &&
+          sentinelAfter === sentinelBody &&
+          sentinelFiles.length === 1,
+        detail: `reviewedUnchanged=${reviewedAfter === reviewedBefore} sentinelUnchanged=${sentinelAfter === sentinelBody} workflowStateFiles=${sentinelFiles.length}`,
       });
     } finally {
       current().stop();
     }
 
-    // 5. Root-interrupt live shape (wi-20): the parent's subagent tool part carries
-    // the pinned root-interrupt message on real native records.
+    // 5. Cancellation is a separate host boot and a distinct outcome: the
+    // foreground child is interrupted mid-turn, the parent sees the pinned
+    // cancel shape, and this is never reported as a delivered review.
     host = await bootAggregateHost({
       ...input,
-      label: "workflow-root",
-      childReportText: childReport,
+      label: "native-review-cancel",
+      childReportText: childFindingReport,
       childHoldMs: 60_000,
-      toolPlanActivationText: "workflow probe",
-      toolPlan: [openItem("k1", "Delegated implementation", "src/impl.ts"), subagentStep(false)],
+      toolPlanActivationText: "native cancel probe",
+      toolPlan: [
+        {
+          tool: "subagent",
+          args: {
+            agent: "vv-implementer",
+            description: "Foreground task",
+            prompt: `<assignment>Apply the scoped change.</assignment>`,
+            background: false,
+          },
+        },
+      ],
     });
     try {
       const rootSession2 = await controlPrompt(
         current().api,
         current().projectDir,
-        "workflow probe",
+        "native cancel probe",
         timeoutMs,
       );
-      const child2 = await pollFor(
-        async () => {
-          const list = await listSessions();
-          if (list === undefined || rootSession2 === undefined) return undefined;
-          return childrenOf(list, rootSession2)[0];
-        },
-        () => true,
-        30_000,
-      );
-      const child2Id = isAnyRecord(child2) ? (child2.id as string) : undefined;
+      const list2 = await pollFor(async () => {
+        if (rootSession2 === undefined) return undefined;
+        const sessions = await listSessions();
+        return sessions === undefined ? undefined : childrenOf(sessions, rootSession2)[0];
+      }, () => true, 30_000);
+      const child2Id = isAnyRecord(list2) ? (list2.id as string) : undefined;
       if (child2Id === undefined || rootSession2 === undefined) {
         checks.push({
-          id: "workflow.cancellation-recovery.root",
+          id: "native.review.cancellation",
           ok: false,
-          detail: `root scenario could not launch a child (child=${child2Id ?? "none"} root=${rootSession2 ?? "none"})`,
+          detail: `cancel scenario could not launch a child (child=${child2Id ?? "none"} root=${rootSession2 ?? "none"})`,
         });
       } else {
-        const rootInterruptResult = await interruptTrue(rootSession2);
-        const rootInterrupted = rootInterruptResult.ok;
-        const parentPart2 = await findParentCancel(rootSession2, child2Id);
-        const liveMessage =
-          parentPart2 !== undefined &&
-          isAnyRecord(parentPart2.state) &&
-          isAnyRecord(parentPart2.state.error)
-            ? String(parentPart2.state.error.message)
-            : "none";
-        const continued = await pollFor(
+        const childTurnInFlight = await pollFor(
           async () => {
-            const states = await readWorkflowStates(rootDataDir);
-            const attempt = states.flatMap(collectAttempts)[0];
-            return attempt !== undefined && attempt.status !== "in_flight" ? attempt : undefined;
+            const records = await readProviderTrace(current().tracePath);
+            const inFlight = records.some((record) => {
+              if (record.event !== "provider.request") return false;
+              const body = record.body as { messages?: unknown[] } | undefined;
+              return (
+                Array.isArray(body?.messages) &&
+                body.messages.length === 2 &&
+                JSON.stringify(body).includes("<assignment>")
+              );
+            });
+            return inFlight ? true : undefined;
           },
           () => true,
-          5_000,
+          30_000,
         );
-        const rootPartsDump =
-          (await messageList(rootSession2))
-            ?.flatMap((entry) => collectTypedParts(entry))
-            .filter((part) => part.type === "tool")
-            .map((part) => {
+        // 2.2.5 semantics: the interrupt endpoint acts on the session that owns
+        // the in-flight tool call (the parent), not on the child session id.
+        let interruptOk = false;
+        let interruptBody = "";
+        const interruptDeadline = Date.now() + 20_000;
+        while (!interruptOk && Date.now() < interruptDeadline) {
+          await controlDelay(1_500);
+          const res = await http(`/api/session/${rootSession2}/interrupt`, { method: "POST" });
+          interruptOk =
+            res !== undefined &&
+            res.status < 400 &&
+            (isAnyRecord(res.body)
+              ? res.body.interrupted === true
+              : JSON.stringify(res.body ?? "").includes('"interrupted":true'));
+          interruptBody = res === undefined ? "no-response" : JSON.stringify(res.body).slice(0, 160);
+        }
+        const parentPart = await pollFor(
+          async () => {
+            const messages = await messageList(rootSession2);
+            if (messages === undefined) return undefined;
+            for (const part of collectTypedParts(messages)) {
+              if (part.type !== "tool") continue;
               const state = isAnyRecord(part.state) ? part.state : undefined;
-              const message =
-                state !== undefined && isAnyRecord(state.error) ? state.error.message : undefined;
-              return `${String(part.name ?? part.tool ?? "?")}:${String(state?.status ?? "?")}:${String(message ?? "").slice(0, 120)}`;
-            })
-            .join(" | ")
-            .slice(0, 500) ?? "none";
-        const rawRootMessages = JSON.stringify((await messageList(rootSession2)) ?? "none").slice(
-          0,
-          1200,
+              if (state === undefined || state.status !== "error") continue;
+              const message = isAnyRecord(state.error) ? state.error.message : undefined;
+              if (typeof message === "string" && PARENT_CANCEL_RE.test(message)) return part;
+            }
+            return undefined;
+          },
+          () => true,
+          45_000,
         );
-        const rawChildMessages =
-          child2Id === undefined
-            ? "none"
-            : JSON.stringify((await messageList(child2Id)) ?? "none").slice(0, 900);
+        const liveMessage =
+          parentPart !== undefined && isAnyRecord(parentPart.state) && isAnyRecord(parentPart.state.error)
+            ? String(parentPart.state.error.message)
+            : "none";
+        const sentinelFiles = await readWorkflowSentinelFiles(
+          join(input.scratchDir, "native-review-cancel-data"),
+        );
         checks.push({
-          id: "workflow.cancellation-recovery.root",
-          ok: rootInterrupted && PARENT_CANCEL_RE.test(liveMessage),
-          detail: `rootInterrupted=${rootInterrupted} interruptStatus=${String(rootInterruptResult.status)} liveParentMessage=${liveMessage.slice(0, 160)} rootTurnContinued=${continued !== undefined} rootToolParts=${rootPartsDump} rawRootMessages=${rawRootMessages} rawChildMessages=${rawChildMessages}`,
+          id: "native.review.cancellation",
+          ok: childTurnInFlight === true && interruptOk && parentPart !== undefined,
+          detail: `childTurnInFlight=${childTurnInFlight === true} interrupted=${interruptOk} interruptBody=${interruptBody} parentCancelMessage=${liveMessage.slice(0, 160)} distinctFromSuccess=true workflowStateFiles=${sentinelFiles.length}`,
         });
       }
     } finally {
@@ -2494,10 +2381,10 @@ export async function runWorkflowParity(input: {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     for (const id of [
-      "plugin.workflow.launch",
-      "plugin.workflow.background",
-      "workflow.cancellation-recovery",
-      "workflow.cancellation-recovery.settlement",
+      "native.review.background-delivery",
+      "native.review.schema-absence",
+      "native.review.state-untouched",
+      "native.review.cancellation",
     ]) {
       if (!checks.some((check) => check.id === id)) {
         checks.push({ id, ok: false, detail });
@@ -2506,15 +2393,14 @@ export async function runWorkflowParity(input: {
   }
   return checks;
 }
-// END_BLOCK_WORKFLOW_PARITY
+// END_BLOCK_NATIVE_DELIVERY_PARITY
 // START_BLOCK_INSTALLED_SURFACE
-/** The twelve native server plugin named exports the packed root aggregate must publish. */
+/** The eleven native server plugin named exports the packed root aggregate must publish. */
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
   "HashlineEditPlugin",
   "ModelRolesPlugin",
   "SystemContextInjectionPlugin",
-  "WorkflowPlugin",
   "SecretsRedactionPlugin",
   "WebToolsPlugin",
   "ToolHistoryCompactionPlugin",
@@ -2524,17 +2410,12 @@ export const ROOT_PLUGIN_EXPORTS = [
   "TelegramBridgePlugin",
 ] as const;
 
-/** The nine vvoc-owned tool ids; the host `subagent` tool is never a tenth owned registration. */
+/** The four vvoc-owned tool ids; the host `subagent` tool is never an owned registration. */
 export const OWNED_TOOL_IDS = [
   "hashline_edit",
   "str_replace_editor",
   "web_fetch",
   "web_search",
-  "work_checkpoint",
-  "work_item_close",
-  "work_item_decide",
-  "work_item_list",
-  "work_item_open",
 ] as const;
 
 /** One installed-artifact surface check. */
@@ -2617,11 +2498,18 @@ export async function runInstalledSurface(input: {
       const module = (await import(
         pathToFileURL(join(input.installedDir, target.replace(/^\.\//, ""))).href
       )) as Record<string, unknown>;
-      const name = `${subpath
+      // The telegram bridge ships under ./plugins/telegram but exports the
+      // bridge-named plugin, so the subpath-derived name needs the explicit
+      // bridge mapping; every other subpath derives its export name directly.
+      const derivedName = `${subpath
         .replace(/^\.\/plugins\//, "")
         .split("-")
         .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
         .join("")}Plugin`;
+      const name =
+        derivedName === "TelegramPlugin" && module["TelegramBridgePlugin"] !== undefined
+          ? "TelegramBridgePlugin"
+          : derivedName;
       const issue = nativeEntryIssue(module[name]);
       if (issue !== undefined) subpathFailures.push(`${subpath}: ${issue}`);
     } catch (error) {
@@ -2630,9 +2518,9 @@ export async function runInstalledSurface(input: {
   }
   record(
     "standalone-subpaths",
-    subpaths.length === 12 && subpathFailures.length === 0,
-    subpaths.length === 12 && subpathFailures.length === 0
-      ? `12 standalone plugin subpaths loaded as native entries`
+    subpaths.length === 11 && subpathFailures.length === 0,
+    subpaths.length === 11 && subpathFailures.length === 0
+      ? `11 standalone plugin subpaths loaded as native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 
@@ -2647,8 +2535,8 @@ export async function runInstalledSurface(input: {
       "tool-catalog-census",
       matches && !ids.includes("subagent"),
       matches
-        ? "the installed catalog holds exactly the nine owned tool ids and no subagent registration"
-        : `catalog ids ${JSON.stringify(ids)} do not match the nine owned tools`,
+        ? "the installed catalog holds exactly the four owned tool ids and no subagent registration"
+        : `catalog ids ${JSON.stringify(ids)} do not match the four owned tools`,
     );
   } catch (error) {
     record("tool-catalog-census", false, error instanceof Error ? error.message : String(error));

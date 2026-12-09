@@ -1,6 +1,6 @@
 {
   "name": "@osovv/vv-opencode",
-  "version": "2.10.0",
+  "version": "2.12.0",
   "description": "An opinionated agentic development layer for OpenCode — spec-first when it matters, review-driven execution, portable model roles, safer tools, and long-run safety.",
   "type": "module",
   "main": "./dist/index.js",
@@ -67,10 +67,6 @@
     "./plugins/system-context-injection": {
       "types": "./dist/plugins/system-context-injection/index.d.ts",
       "import": "./dist/plugins/system-context-injection/index.js"
-    },
-    "./plugins/workflow": {
-      "types": "./dist/plugins/workflow/index.d.ts",
-      "import": "./dist/plugins/workflow/index.js"
     },
     "./plugins/secrets-redaction": {
       "types": "./dist/plugins/secrets-redaction/index.d.ts",

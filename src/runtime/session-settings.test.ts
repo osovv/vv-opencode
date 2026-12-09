@@ -40,7 +40,7 @@ import {
 function baseConfig(): VvocConfig {
   const config = createDefaultVvocConfig();
   config.roles = { smart: "prov/m-smart", fast: "prov/m-fast" };
-  config.plugins = { ...config.plugins, workflow: false, "peak-hours": { enabled: true } };
+  config.plugins = { ...config.plugins, guardian: false, "peak-hours": { enabled: true } };
   return config;
 }
 
@@ -51,7 +51,7 @@ describe("decodeFamilySettings", () => {
       preset: " vv-codex ",
       roles: { smart: "prov/m1" },
       profile: "balanced",
-      plugins: { workflow: false },
+      plugins: { guardian: false },
     });
     expect(decoded.error).toBeUndefined();
     expect(decoded.settings).toEqual({
@@ -59,7 +59,7 @@ describe("decodeFamilySettings", () => {
       preset: "vv-codex",
       roles: { smart: "prov/m1" },
       profile: "balanced",
-      plugins: { workflow: false },
+      plugins: { guardian: false },
     });
   });
 
@@ -111,7 +111,7 @@ describe("decodeFamilySettings", () => {
         version: FAMILY_SETTINGS_VERSION,
         roles: {},
         profile: "balanced",
-        plugins: { workflow: "yes" },
+        plugins: { guardian: "yes" },
       }).error,
     ).toBeDefined();
     expect(
@@ -132,7 +132,7 @@ describe("settingsFromConfig and projection", () => {
     expect(settings.version).toBe(1);
     expect(settings.profile).toBeUndefined();
     expect(settings.roles).toEqual({ smart: "prov/m-smart", fast: "prov/m-fast" });
-    expect(settings.plugins.workflow).toBe(false);
+    expect(settings.plugins.guardian).toBe(false);
     expect(settings.plugins["peak-hours"]).toBe(true);
     expect(settings.preset).toBeUndefined();
   });
@@ -143,7 +143,7 @@ describe("settingsFromConfig and projection", () => {
     live.roles = { smart: "prov/m-new" };
     live.plugins = {
       ...live.plugins,
-      workflow: true,
+      guardian: true,
       "peak-hours": { enabled: false, schedules: { p: { windows: [] } } },
     };
     const projected = projectFamilyConfig(settings, live);
@@ -151,7 +151,7 @@ describe("settingsFromConfig and projection", () => {
     expect(projected.roles).toEqual({ smart: "prov/m-smart", fast: "prov/m-fast" });
     // Orchestration is not part of the projected document at all.
     expect(projected).not.toHaveProperty("orchestration");
-    expect(projected.plugins.workflow).toBe(false);
+    expect(projected.plugins.guardian).toBe(false);
     // Resolved-enabled overrides a later live disable while live detail survives.
     expect(projected.plugins["peak-hours"]).toEqual({
       enabled: true,
@@ -272,7 +272,7 @@ describe("legacy binding migration", () => {
   const policy = {
     roles: { smart: "prov/m1" },
     orchestration: { profile: "orchestrated" },
-    plugins: { workflow: false },
+    plugins: { guardian: false },
   };
 
   test("converts live roots, skips dead roots and corrupt snapshots, prunes on success", async () => {
@@ -304,7 +304,7 @@ describe("legacy binding migration", () => {
       version: 1,
       roles: { smart: "prov/m1" },
       profile: "orchestrated",
-      plugins: { workflow: false, analytics: true },
+      plugins: { guardian: false, analytics: true },
     });
   });
 

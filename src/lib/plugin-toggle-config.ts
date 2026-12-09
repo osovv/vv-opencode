@@ -30,7 +30,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the telegram toggle name with no default materialization entry; the optional telegram section gates actual gateway behavior.]
+//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Removed the retired workflow toggle from the managed registry; an old user config key stays inert because the schema keeps arbitrary plugin keys and nothing reads this name anymore.]
+//   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the telegram toggle name with no default materialization entry; the optional telegram section gates actual gateway behavior.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone provider toggle name.]
 // END_CHANGE_SUMMARY
 
@@ -40,7 +41,6 @@ export const PLUGIN_TOGGLE_NAMES = [
   "hashline-edit",
   "model-roles",
   "system-context-injection",
-  "workflow",
   "secrets-redaction",
   "context",
   "web-tools",

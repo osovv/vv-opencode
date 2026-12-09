@@ -1,3 +1,36 @@
+## 2.12.0 (2026-12-08)
+
+### Summary
+
+Version 2.12.0 removes the WorkflowPlugin and its five work-item and checkpoint tools as a breaking change, so reviews and delegated implementation now run as plain native subagent calls with no protocol header, registration, or close step; this matters because a native reviewer can finish and deliver findings immediately, instead of the controller spending turns closing or relaunching work that had already completed. The root WorkflowPlugin export and the ./plugins/workflow subpath are gone with no compatibility shim or hidden replacement, and the model-visible tool catalog now carries only hashline_edit, str_replace_editor, web_search, and web_fetch. Fresh install, init, and sync no longer emit the managed workflow plugin toggle, while an existing vvoc.json key remains a valid, inert entry that survives sync untouched, and any saved workflow-state.json files are treated as inert history that is never read, migrated, resumed, or deleted. Plans that explicitly require the retired tracked classic or delegated execution modes now stop at the plan boundary with guidance to finish on a prior release or obtain an approved amendment, while ordinary and inline plans continue to run unchanged.
+
+* docs: drop the pre-release Unreleased changelog section ([445418d](https://github.com/osovv/vv-opencode/commit/445418d))
+* feat!: remove the WorkflowPlugin and its five tools ([cc3f90a](https://github.com/osovv/vv-opencode/commit/cc3f90a))
+
+## 2.11.0 (2026-12-07)
+
+### Summary
+
+This release adds the vv-improve-context skill for recurring, paired reviews of repository instructions and documentation, backed by a paginated read-only local session-history reader and on-demand guides for agent instructions, repository docs, and optional evaluation, so stale or contradictory guidance can be found and updated with evidence. It also tightens repository quality gates: a docs-sync check now validates README and AGENTS claims against the plugin, host, pin, and CLI registries as part of bun run check; lint fails on warnings; tests are limited to the source trees; and plugin counts match the twelve-plugin package surface. Secrets redaction now uses credentials-first defaults, preserves media payloads byte-for-byte, and fails closed on unresolved placeholder references, while system-context injection applies only to vv-controller and leaves other agents' prompts untouched. A manifest-driven tool for pruning merged remote branches was also added, along with documentation updates that point live-host checks at the verified OpenCode version.
+
+* docs: align docs-sync symbol maps with existing helpers ([8399138](https://github.com/osovv/vv-opencode/commit/8399138))
+* docs: archive the applied paired context review change ([2bf2c0b](https://github.com/osovv/vv-opencode/commit/2bf2c0b))
+* docs: point live-host checks to the verified OpenCode version ([9e84316](https://github.com/osovv/vv-opencode/commit/9e84316))
+* docs: record paired context review and pilot plan ([2f75238](https://github.com/osovv/vv-opencode/commit/2f75238))
+* docs: sync README and AGENTS claims with the code registries ([0076103](https://github.com/osovv/vv-opencode/commit/0076103))
+* feat: add docs-sync gate to bun run check ([f001125](https://github.com/osovv/vv-opencode/commit/f001125))
+* feat: add paired repository context review with local session evidence ([1d45c8d](https://github.com/osovv/vv-opencode/commit/1d45c8d))
+* feat: guide context reviews by instruction scope and document purpose ([f7cfb11](https://github.com/osovv/vv-opencode/commit/f7cfb11))
+* fix: align plugin-count registries with the twelve-plugin package exports ([7fb6310](https://github.com/osovv/vv-opencode/commit/7fb6310))
+* fix: bound paired review evidence to the selected sources ([6a98210](https://github.com/osovv/vv-opencode/commit/6a98210))
+* fix: fail lint gate on warnings via --deny-warnings ([c9602c0](https://github.com/osovv/vv-opencode/commit/c9602c0))
+* fix: limit Bun tests to the source trees ([25f82e1](https://github.com/osovv/vv-opencode/commit/25f82e1))
+* fix: preserve context evidence across path aliases and malformed records ([c2d9902](https://github.com/osovv/vv-opencode/commit/c2d9902))
+* fix: project shared agent guidance by stable identifiers ([9869242](https://github.com/osovv/vv-opencode/commit/9869242))
+* fix: restrict system context injection to vv-controller ([bece145](https://github.com/osovv/vv-opencode/commit/bece145))
+* fix(secrets): credentials-first defaults, media integrity, and strict unresolved-reference failures ([d00a69e](https://github.com/osovv/vv-opencode/commit/d00a69e))
+* chore: add manifest-driven prune tool for merged remote branches ([999d3e1](https://github.com/osovv/vv-opencode/commit/999d3e1))
+
 ## 2.10.0 (2026-11-27)
 
 ### Summary

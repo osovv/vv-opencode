@@ -95,45 +95,58 @@ describe("resolved legacy orchestration policies", () => {
   test("maps recorded profiles to workflow guidance without model inference", () => {
     expect(policyForRecordedProfile("single-session")?.workflowGuidance).toBe("review-only");
     expect(policyForRecordedProfile("balanced")?.workflowGuidance).toBe("selective");
-    expect(policyForRecordedProfile("orchestrated")?.workflowGuidance).toBe("tracked");
+    expect(policyForRecordedProfile("orchestrated")?.workflowGuidance).toBe("full");
     expect(policyForRecordedProfile("delegated")?.workflowGuidance).toBe("delegated");
   });
 
   test("delegated keeps architecture, acceptance, and verification in the primary session", () => {
     const context = policyForRecordedProfile("delegated")?.controllerSystemContext ?? "";
+    const normalized = context.replace(/\s+/g, " ");
 
     expect(context).toContain("Keep architecture, important code reading, task contracts");
     expect(context).toContain("Delegate source implementation, tests, runtime configuration");
-    expect(context).toContain("One active implementation worker is the");
-    expect(context).toContain("explicitly accept each completed attempt or request changes");
-    expect(context).toContain("Spend independent review at declared plan checkpoints");
+    expect(normalized).toContain("One active implementation worker is the default");
+    expect(normalized).toContain("Read the material changed code and evidence yourself");
+    expect(normalized).toContain(
+      "spend independent review on materially risky changes or when the user requests it",
+    );
     expect(context).toContain("Do not write complete implementation");
-    expect(context).toContain("do not bypass the delegation policy by rewriting source through");
-    expect(context).toContain("planning artifacts under their");
-    expect(context).toContain("execute verification commands");
+    expect(normalized).toContain("do not bypass the delegation policy by rewriting source through");
+    expect(normalized).toContain("planning artifacts under their");
+    expect(normalized).toContain("execute verification commands");
   });
 
-  test("delegated distinguishes bounded recovery from session end and acceptance", () => {
+  test("delegated policy carries no retired tracker machinery", () => {
     const context = policyForRecordedProfile("delegated")?.controllerSystemContext ?? "";
     const normalized = context.replace(/\s+/g, " ");
 
-    expect(context).toContain("workers, including small mechanical fixes");
+    expect(normalized).toContain("workers, including small mechanical fixes");
     expect(normalized).toContain(
-      "work_checkpoint register accepts only its supported approved native package",
+      "each source keeps its own lifecycle and is never converted into another one",
     );
+    expect(normalized).toContain("diagnose the stop yourself");
     expect(normalized).toContain(
-      "a provided plan or conversation-scoped run registers through work_item_open with an execution descriptor",
+      "never an unchanged retry, and never as a substitute for acceptance or review",
     );
-    expect(normalized).toContain(
-      "a recorded advance authority from an explicit user instruction may fund a finite continuation",
-    );
-    expect(normalized).toContain("diagnose a stopped or exhausted task");
-    expect(normalized).toContain("through the session's supported recovery operation");
-    expect(normalized).toContain(
-      "never an unlimited retry and never a substitute for acceptance or review",
-    );
-    expect(normalized).toContain("A stop suspends");
-    expect(normalized).toContain("it does not end the session");
+    for (const retired of [
+      "work_checkpoint",
+      "work_item_open",
+      "recovery operation",
+      "checkpoints",
+    ]) {
+      expect(normalized).not.toContain(retired);
+    }
+  });
+
+  test("orchestrated policy keeps the full loop without tracker machinery", () => {
+    const context = policyForRecordedProfile("orchestrated")?.controllerSystemContext ?? "";
+    const normalized = context.replace(/\s+/g, " ");
+    expect(normalized).toContain("Use the full implementation and review workflow");
+    expect(normalized).toContain("Dispatch implementers with complete task packets");
+    expect(normalized).toContain("treat BLOCKED and NEEDS_CONTEXT as hard stops");
+    for (const retired of ["work items", "work_item", "work_checkpoint"]) {
+      expect(normalized).not.toContain(retired);
+    }
   });
 });
 // END_BLOCK_CONCRETE_POLICY_TESTS
