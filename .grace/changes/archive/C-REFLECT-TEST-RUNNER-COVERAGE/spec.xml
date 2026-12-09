@@ -1,0 +1,56 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-REFLECT-TEST-RUNNER-COVERAGE>
+    <Summary>Extend the vv-reflect session-graph extractor's test-command classifier so it counts test and check gates invoked through task runners, build tools and versioned interpreters — with flags, lifecycle phases and project task paths — in addition to the existing JavaScript, Go, Cargo, pytest and linter commands, and keeps build-only and compile-only invocations out.</Summary>
+    <Problem>The classifier matched the JavaScript runners, Go and Cargo tests, pytest and generic linters only, so a session whose gate runs behind a task runner or a build tool reported no test runs at all. A reflection then reads such a session as edits made without tests, or has to discount its own signal by hand.</Problem>
+    <Goals>
+      <Goal>Count test, check and verify targets of make-style task runners when they appear as command tokens, including flags and -C directories, while keeping build-only targets, diagnostics targets and hyphenated near-targets out.</Goal>
+      <Goal>Count the test and format subcommands of solution-level build CLIs; format is a lint-equivalent check, consistent with the existing tsc, typecheck and lint alternatives.</Goal>
+      <Goal>Count test and verify goals of wrapper-style build runners with flags and lifecycle phases, including clean phases and the integration-test phase, while keeping package-only, test-compile and -DskipTests-only build commands out.</Goal>
+      <Goal>Count test and check invocations of build tools with flags, lifecycle phases, project task paths such as :app:test, and test task suffixes such as testDebugUnitTest, while keeping build-only tasks, lint-style near-targets and a --tests filter on a non-test task out.</Goal>
+      <Goal>Count python, python3 and versioned interpreters such as python3.12 when they run -m unittest or -m pytest.</Goal>
+      <Goal>The existing JavaScript, Go, Cargo, pytest and linter alternatives and all existing fixture counts stay unchanged, including their trailing word boundary: suffixed runner names and file names such as linting, typechecking, testcase, testdata or tsconfig do not count.</Goal>
+      <Goal>The python3-gated synthetic suite in src/lib/session-graph.test.ts gains one regression test with counted and non-counted commands, and the test contract records the change.</Goal>
+      <Goal>The M-CLI-MANAGED-SKILLS graph purpose and the V-M-CLI-MANAGED-SKILLS verification scenario truthfully describe the cross-ecosystem test-command classification.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>The extractor stays read-only and the change stays a minimal diff: one commented regex and one regression test, with no new dependencies or configuration.</Constraint>
+      <Constraint>test_runs remains a per-tool-call count of shell or bash commands matching the classifier, not a count of the individual tests inside a gate.</Constraint>
+      <Constraint>make doctor is excluded: environment diagnostics are not a test or check gate and would create false confidence.</Constraint>
+      <Constraint>The format subcommand is included because lint, tsc and typecheck already count and it belongs to the same check class.</Constraint>
+      <Constraint>Existing fixtures, assertions and pre-change output for sessions without these commands stay unchanged.</Constraint>
+      <Constraint>README is not changed: the runner list is internal reflection-signal behavior, not a documented CLI, config or export surface.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No custom runner regex, CLI flag or project configuration.</NonGoal>
+      <NonGoal>No archive output-schema change; archive mode does not classify test runs.</NonGoal>
+      <NonGoal>No change to the vv-reflect skill workflow or the vv-reflector prompt.</NonGoal>
+      <NonGoal>No exhaustive ecosystem coverage such as Ruby, Elixir, PHP, Swift, CTest or Bazel.</NonGoal>
+      <NonGoal>No semantic parsing of -DskipTests, --exclude-task or conditional Make targets; the classifier remains a command-string heuristic.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>AC-01: The classifier matches all 20 commands in the regression test's counted list: task-runner targets with flags and -C directories, test and format subcommands, goals with flags, clean phases and the integration-test phase, wrapper invocations, project task paths, test task suffixes, gradle check, and python -m unittest with bare, minor-versioned and fully versioned interpreters.</Criterion>
+      <Criterion>AC-02: The classifier rejects all 19 commands in the regression test's not-counted list: build-only, compile-only, diagnostics, filter-only, variable-assignment, word-suffixed and file-name invocations.</Criterion>
+      <Criterion>AC-03: Existing fixture assertions still pass unchanged: the original root reports 5 tool calls and 3 test runs, and the child vitest call still counts.</Criterion>
+      <Criterion>AC-04: The regression test asserts the counted batch alone (root tool_calls=25, test_runs=23) and then both batches together (tool_calls=44, test_runs=23 unchanged): 5 and 3 before the appended messages, plus 20 counted gate commands and 19 commands that must not count, asserted in two separate extractor runs so a compensating classification error cannot pass.</Criterion>
+      <Criterion>AC-05: The session-graph test contract SCOPE names cross-ecosystem test-run coverage and LAST_CHANGE references C-REFLECT-TEST-RUNNER-COVERAGE.</Criterion>
+      <Criterion>AC-06: The M-CLI-MANAGED-SKILLS purpose and the V-M-CLI-MANAGED-SKILLS scenario name the cross-ecosystem test-command classification and its build-only exclusions.</Criterion>
+      <Criterion>AC-07: bun run check and bun run pack:check pass, and the grace lint baseline, target and final assertion gates for this change pass with fresh runs.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CLI-MANAGED-SKILLS />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>bun test src/lib/session-graph.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun run check</ExpectedCommand>
+      <ExpectedCommand>bun run pack:check</ExpectedCommand>
+      <ExpectedEvidence>The python3-gated synthetic suite counts 20 task-runner or check invocations and rejects 19 build-only, compile-only, filtered, variable-assignment or word-suffixed commands, in two separate extractor runs, while the existing fixtures stay unchanged. The managed-skill delivery tests and the full repository gate pass. The grace baseline, target and final assertion gates pass fresh, and the change bundle records the command matrix and the fresh gate results.</ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>The semantic boundaries are fixed by this spec rather than discovered per repository: check targets count without diagnostics targets, the format subcommand counts as a lint-equivalent check, and coverage extends to lifecycle phases, project task paths and task-runner flags.</Assumption>
+      <Assumption>The vv-reflector prompt consumes test_runs as a test-or-check command signal, so counting lint-equivalent checks is consistent with the existing lint, tsc and typecheck alternatives.</Assumption>
+      <Assumption>The classifier is verified by the python3-gated synthetic suite rather than by reading live sessions, keeping the evidence deterministic.</Assumption>
+      <Assumption>The shipped extractor already requires Python 3.10-or-newer syntax; python[\d.]* only broadens command-string matching and does not change the runtime requirement.</Assumption>
+    </Assumptions>
+  </C-REFLECT-TEST-RUNNER-COVERAGE>
+</GraceChangeSpec>

@@ -1,0 +1,126 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-REFLECT-TEST-RUNNER-COVERAGE>
+    <IntentSummary>Make vv-reflect's mechanical pre-pass count test and check gates hidden behind task runners and build tools: update the session-graph test contract first, replace the test-command classifier with a token-aware task-runner, build-tool and versioned-interpreter extension that keeps build-only commands out, add a counted/non-counted regression test, reconcile the managed-skill graph and verification projections, and prove the whole repository and GRACE gates.</IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>M-CLI-MANAGED-SKILLS</Value>
+        <Value>V-M-CLI-MANAGED-SKILLS</Value>
+        <Value>templates/skills/vv-reflect/references/session-graph.py</Value>
+        <Value>src/lib/session-graph.test.ts</Value>
+        <Value>.grace/graph/main.xml</Value>
+        <Value>.grace/verification/main.xml</Value>
+      </MustExist>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>TEST_COMMAND_RE</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>ruff|biome</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>LAST_CHANGE: [C-REFLECT-SESSION-PART-EXTRACTOR</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>pythonTest</Text></MustContain>
+      <MustNotContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>dotnet\s</Text></MustNotContain>
+      <MustNotContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>mvnw?\b</Text></MustNotContain>
+      <MustNotContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>gradlew?\b</Text></MustNotContain>
+      <MustNotContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>python[\d.]*</Text></MustNotContain>
+      <MustNotContain><File>src/lib/session-graph.test.ts</File><Text>counts task runners and not build-only commands as test runs</Text></MustNotContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CLI-MANAGED-SKILLS</Module>
+      </MustVerify>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>make\b</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>dotnet\s+(?:test|format)</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>mvnw?\b</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>gradlew?\b</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>python[\d.]*\s+-m\s+(?:unittest|pytest)</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>test\w*|check</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>counts task runners and not build-only commands as test runs</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>mvn clean verify</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>./gradlew :app:test</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>mvn test-compile</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>make doctor</Text></MustContain>
+      <MustContain><File>src/lib/session-graph.test.ts</File><Text>C-REFLECT-TEST-RUNNER-COVERAGE</Text></MustContain>
+      <MustContain><File>.grace/graph/main.xml</File><Text>cross-ecosystem test-command classification</Text></MustContain>
+      <MustContain><File>.grace/verification/main.xml</File><Text>cross-ecosystem test-command classification</Text></MustContain>
+      <MustPassCommand>
+        <Command>bun test src/lib/session-graph.test.ts</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command>bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command>bun run check</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command>bun run pack:check</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-CLI-MANAGED-SKILLS />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-CLI-MANAGED-SKILLS />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-REFLECT-TEST-RUNNER-COVERAGE/spec.xml</File>
+      <File>.grace/changes/active/C-REFLECT-TEST-RUNNER-COVERAGE/plan.xml</File>
+      <File>.grace/changes/active/C-REFLECT-TEST-RUNNER-COVERAGE/design-context.xml</File>
+      <File>.grace/changes/active/C-REFLECT-TEST-RUNNER-COVERAGE/evidence.md</File>
+      <File>templates/skills/vv-reflect/references/session-graph.py</File>
+      <File>src/lib/session-graph.test.ts</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Record the change in the session-graph test contract before touching behavior.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>The START_MODULE_CONTRACT SCOPE names cross-ecosystem test-run coverage without weakening the existing deterministic-coverage claims.</Criterion>
+          <Criterion>START_CHANGE_SUMMARY LAST_CHANGE references C-REFLECT-TEST-RUNNER-COVERAGE and describes the expanded runner detection.</Criterion>
+          <Criterion>No MODULE_MAP symbol changes, because the new test reuses existing fixtures and helpers.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun run grace:check</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>Replace TEST_COMMAND_RE with the token-aware cross-ecosystem classifier and update its comment.</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>The classifier keeps every existing alternative and adds make-style targets with flags and -C directories, test and format subcommands, test and verify goals with flags, clean and integration-test phases, test and check invocations with flags, phases, project task paths and test task suffixes, and versioned python -m unittest or pytest.</Criterion>
+          <Criterion>Targets and goals match only at a command-token boundary, the whole group closes on a trailing word boundary, and the make branch also rejects variable assignments, so hyphenated near-targets, suffixed runner names and file names, compile-only goals, -Dtest-only properties and --tests filters on non-test tasks do not count.</Criterion>
+          <Criterion>Existing fixtures still report the same tool and test-run counts.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 -m py_compile templates/skills/vv-reflect/references/session-graph.py</Command>
+          <Command>bun test src/lib/session-graph.test.ts</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>Add the counted/non-counted regression test to the synthetic suite.</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>One new pythonTest appends its commands in two separate messages: 20 counted gate commands first, then 19 build-only, compile-only, filtered, variable-assignment or word-suffixed commands.</Criterion>
+          <Criterion>The test asserts the counted batch alone (root tool_calls=25, test_runs=23) and then both batches together (tool_calls=44, test_runs=23 unchanged), preserving all three original bun test calls and making cross-batch compensation impossible.</Criterion>
+          <Criterion>The new test runs before the parent-resolution test and leaves every existing fixture and assertion unchanged.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/lib/session-graph.test.ts</Command>
+        </Verification>
+      </T-003>
+      <T-004>
+        <Title>Reconcile the graph and verification projections, record evidence, and run the repository gates.</Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>M-CLI-MANAGED-SKILLS names the cross-ecosystem test-command classification and its build-only exclusions without claiming exhaustive coverage.</Criterion>
+          <Criterion>V-M-CLI-MANAGED-SKILLS names the same classification in its deterministic scenario.</Criterion>
+          <Criterion>The change bundle records the counted and non-counted command matrix plus the fresh gate results in evidence.md.</Criterion>
+          <Criterion>bun run check and bun run pack:check pass fresh.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun run check</Command>
+          <Command>bun run pack:check</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-REFLECT-TEST-RUNNER-COVERAGE>
+</GraceChangePlan>

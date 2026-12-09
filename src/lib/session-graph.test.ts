@@ -6,7 +6,7 @@
 //     default newest-top-level and newest-matched fallback), subagent-tree recursion, tool
 //     friction signals, changed-file semantics, message tails, and the depth/max-nodes
 //     truncation markers.
-//   SCOPE: Deterministic instruction-contract coverage for the shipped Python extractor, including archive aggregation filters, legacy part union/deduplication, post-migration session_part extraction with call-id union precedence, and JSON/Markdown output; skipped when python3 is unavailable on PATH.
+//   SCOPE: Deterministic instruction-contract coverage for the shipped Python extractor, including cross-ecosystem test-run classification with build-only exclusions, archive aggregation filters, legacy part union/deduplication, post-migration session_part extraction with call-id union precedence, and JSON/Markdown output; skipped when python3 is unavailable on PATH.
 //   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, node:url]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -31,7 +31,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REFLECT-SESSION-PART-EXTRACTOR T-002 - Added post-migration fixtures: tree-mode tool stats, files, and tails joined from session_part with reasoning excluded, and archive call counting unioned by call id so shared ids count once with session_message winning.]
+//   LAST_CHANGE: [C-REFLECT-TEST-RUNNER-COVERAGE T-003 - Added a counted/non-counted regression test for cross-ecosystem test-run classification.]
 // END_CHANGE_SUMMARY
 
 import { Database } from "bun:sqlite";
@@ -314,6 +314,82 @@ pythonTest("extracts the subagent tree and friction signals from the 2.x schema"
     expect(tree.files).toContain("src/edited.ts");
     expect(tree.files).not.toContain("src/a.ts");
     expect(tree.tail.some((m) => m.role === "user" && m.text.includes("please fix it"))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+pythonTest("counts task runners and not build-only commands as test runs", () => {
+  const { dir, dbPath } = buildFixture();
+  try {
+    // Task runners and build tools hide test gates behind them; build-only,
+    // compile-only, filtered and word-suffixed invocations must stay out.
+    const counted = [
+      "make verify ARGS=all",
+      "make test",
+      "make check",
+      "make -C backend test",
+      "make -j8 test",
+      "dotnet test",
+      "dotnet format --verify-no-changes",
+      "mvn -q verify",
+      "mvn clean verify",
+      "mvn clean test",
+      "mvn integration-test",
+      "./mvnw test",
+      "./gradlew --quiet test",
+      "./gradlew clean test",
+      "./gradlew :app:test",
+      "./gradlew testDebugUnitTest",
+      "gradle check",
+      "python -m unittest discover -s scripts/tests",
+      "python3 -m unittest discover -s scripts/tests",
+      "python3.12 -m unittest discover -s scripts/tests",
+    ];
+    const notCounted = [
+      "make build",
+      "make verify-something",
+      "make doctor",
+      "make build TEST=1",
+      "dotnet build",
+      "mvn package",
+      "mvn -q package -DskipTests",
+      "mvn test-compile",
+      "mvn -Dtest=Foo package",
+      "gradle build",
+      "gradle checkstyleMain",
+      "./gradlew build --tests com.example.Foo",
+      "cat Makefile | grep test",
+      "cat tsconfig.json",
+      "grep linter README.md",
+      "npm run linting",
+      "grep -r typechecking src",
+      "bun testcase",
+      "go testdata",
+    ];
+    // The counted batch runs alone first: 5 fixture tool calls + 20 gate
+    // commands, 3 fixture test runs + 20 gate runs.
+    let db = new Database(dbPath);
+    insertMessage(db, "root", 3, "assistant", {
+      content: counted.map((command) => tool("shell", "completed", { command })),
+    });
+    db.close();
+    let payload = runExtractor(dbPath, dir, ["--session", "root", "--depth", "1"]);
+    let rootStats = (payload.tree as { stats: Record<string, unknown> }).stats;
+    expect(rootStats.tool_calls).toBe(25);
+    expect(rootStats.test_runs).toBe(23);
+    // The not-counted batch arrives as its own message, so no compensating
+    // regex error can hide inside one aggregate number: tool_calls grows by
+    // 19 and test_runs must not move.
+    db = new Database(dbPath);
+    insertMessage(db, "root", 4, "assistant", {
+      content: notCounted.map((command) => tool("shell", "completed", { command })),
+    });
+    db.close();
+    payload = runExtractor(dbPath, dir, ["--session", "root", "--depth", "1"]);
+    rootStats = (payload.tree as { stats: Record<string, unknown> }).stats;
+    expect(rootStats.tool_calls).toBe(44);
+    expect(rootStats.test_runs).toBe(23);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
