@@ -57,10 +57,12 @@ SELECT s.version AS opencode,
        SUM(CASE WHEN json_extract(p.data,'$.tokens.cache.read')
                  + json_extract(p.data,'$.tokens.cache.write') > 0
             THEN 1 ELSE 0 END) AS eligible,
-       ROUND(100.0 * SUM(json_extract(p.data,'$.tokens.cache.read')) /
+       CASE WHEN MAX(COALESCE(json_extract(p.data,'$.tokens.cache.read'), 0)
+                   + COALESCE(json_extract(p.data,'$.tokens.cache.write'), 0)) > 0
+         THEN ROUND(100.0 * SUM(json_extract(p.data,'$.tokens.cache.read')) /
              NULLIF(SUM(json_extract(p.data,'$.tokens.cache.read')
                       + json_extract(p.data,'$.tokens.cache.write')
-                      + json_extract(p.data,'$.tokens.input')), 0), 1) AS hit_pct
+                      + json_extract(p.data,'$.tokens.input')), 0), 1) END AS hit_pct
 FROM part p JOIN session s ON s.id = p.session_id
 WHERE json_extract(p.data,'$.type') = 'step-finish'
 GROUP BY s.version
@@ -72,10 +74,12 @@ ORDER BY MIN(s.time_created) DESC;
 ```sql
 SELECT strftime('%Y-%m', p.time_created/1000, 'unixepoch') AS month,
        COUNT(*) AS steps,
-       ROUND(100.0 * SUM(json_extract(p.data,'$.tokens.cache.read')) /
+       CASE WHEN MAX(COALESCE(json_extract(p.data,'$.tokens.cache.read'), 0)
+                   + COALESCE(json_extract(p.data,'$.tokens.cache.write'), 0)) > 0
+         THEN ROUND(100.0 * SUM(json_extract(p.data,'$.tokens.cache.read')) /
              NULLIF(SUM(json_extract(p.data,'$.tokens.cache.read')
                       + json_extract(p.data,'$.tokens.cache.write')
-                      + json_extract(p.data,'$.tokens.input')), 0), 1) AS hit_pct
+                      + json_extract(p.data,'$.tokens.input')), 0), 1) END AS hit_pct
 FROM part p
 WHERE json_extract(p.data,'$.type') = 'step-finish'
 GROUP BY month

@@ -16,14 +16,13 @@
     <Export>@osovv/vv-opencode/plugins/hashline-edit</Export>
     <Export>@osovv/vv-opencode/plugins/model-roles</Export>
     <Export>@osovv/vv-opencode/plugins/system-context-injection</Export>
-    <Export>@osovv/vv-opencode/plugins/workflow</Export>
     <Export>@osovv/vv-opencode/plugins/secrets-redaction</Export>
     <Export>@osovv/vv-opencode/plugins/web-tools</Export>
     <Export>@osovv/vv-opencode/tui</Export>
   </Exports>
   <InstallAndSync>
     <Global>vvoc install and vvoc sync may write native OpenCode config (plugins, agents, skills) under $XDG_CONFIG_HOME/opencode and vvoc config under $XDG_CONFIG_HOME/vvoc after verifying the exact supported host window.</Global>
-    <Project>Project scope writes native OpenCode files only inside .opencode and vvoc files only inside .vvoc under the selected project root.</Project>
+    <Project>Project setup writes under .opencode and .vvoc. Install, init and sync may mirror an existing managed pin in the global cli.json; sync also backs up and removes legacy orchestration sections from existing project and global vvoc.json files regardless of the selected scope.</Project>
     <Launch>vvoc launch preflights the supported native host window, pins OPENCODE_CONFIG and VVOC_CONFIG, conditionally pins the native OPENCODE_CONFIG_DIR discovery root, and forwards passthrough args for deterministic sandboxed OpenCode startup.</Launch>
     <HostWindow>The supported native host window is &gt;=2.0.18 &lt;3.0.0; install, init, sync, and launch fail closed outside it, in-window hosts without live-host evidence are reported as tolerated, and vvoc status/doctor report the installed version, the window, and the verified host list without mutating files.</HostWindow>
   </InstallAndSync>
@@ -31,7 +30,7 @@
     <Command>bun run typecheck</Command>
     <Command>bun run lint</Command>
     <Command>bun run fmt:check</Command>
-    <Command>bun test</Command>
+    <Command>bun run test</Command>
     <Command>bun run build</Command>
     <Command>bun run pack:check</Command>
     <Command>bun run release:check</Command>

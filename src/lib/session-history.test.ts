@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the shipped vvoc-project-session-history extractor against synthetic OpenCode schemas covering all three storage eras.
-//   SCOPE: Post-migration session_part assistant-text extraction with the typed non-text exclusion, pre-migration inline content, the legacy V1 message/part path, edit/write tool-part file collection with other tools excluded, inline-wins precedence for transition-era rows, and percent-encoded read-only database URIs — skipped when python3 is unavailable.
+//   SCOPE: Three storage eras, visible text versus synthetic or non-text records and admitted inputs, edit/write file attribution, inline-wins precedence and percent-encoded read-only URIs — skipped when python3 is unavailable.
 //   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, templates/skills/vvoc-project-session-history/scripts/project_history.py]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-PART-EXTRACTOR T-003 - Added the python3-gated synthetic-schema regression test covering post-migration session_part extraction, the typed exclusion, the three coexisting eras, edit/write file collection, and the percent-encoded URI.]
+//   LAST_CHANGE: [DIRECT-FIX - Exercise visible and excluded input side by side without opening real session history.]
 // END_CHANGE_SUMMARY
 
 import { Database } from "bun:sqlite";
@@ -271,6 +271,58 @@ function runExtractor(dbPath: string, projectDir: string, extra: string[] = []):
   );
 }
 const pythonTest = test.skipIf(!PYTHON);
+
+pythonTest("recap prints visible input but not raw structured prompts or synthetic text", () => {
+  const { dir, dbPath } = buildFixture();
+  try {
+    const db = new Database(dbPath);
+    try {
+      db.exec(
+        "CREATE TABLE session_input (id text, admitted_seq integer, session_id text, time_created integer, prompt text)",
+      );
+      for (const [i, prompt] of [
+        json({ text: "visible admitted prompt" }),
+        json([{ type: "tool", text: "EXCLUDED_TOOL_PAYLOAD" }]),
+        json({ type: "text", synthetic: true, text: "EXCLUDED_SYNTHETIC_INPUT" }),
+        "{EXCLUDED_MALFORMED_INPUT",
+      ].entries()) {
+        db.run("INSERT INTO session_input VALUES (?,?,?,?,?)", [
+          `i${i}`,
+          i,
+          "S_PARTS",
+          1790000000010 + i,
+          prompt,
+        ]);
+      }
+      db.run("INSERT INTO session_part VALUES (?,?,?,?,?,?,?,?)", [
+        "m2",
+        "S_PARTS",
+        6,
+        "text",
+        null,
+        1790000000002,
+        1790000000002,
+        json({ type: "text", synthetic: true, text: "EXCLUDED_SYNTHETIC_PART" }),
+      ]);
+      db.run("INSERT INTO part VALUES (?,?,?,?,?)", [
+        "lp3",
+        "lm2",
+        "S_V1",
+        1790000000003,
+        json({ type: "text", synthetic: true, text: "EXCLUDED_SYNTHETIC_LEGACY" }),
+      ]);
+    } finally {
+      db.close();
+    }
+    const output = runExtractor(dbPath, join(dir, "proj"), ["--tail-messages", "30"]);
+    expect(output).toContain("visible admitted prompt");
+    expect(output).toContain("assistant final answer");
+    expect(output).toContain("legacy era answer");
+    expect(output).not.toContain("EXCLUDED_");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 pythonTest("extracts assistant text from session_part for post-migration sessions", () => {
   const { dir, dbPath } = buildFixture();

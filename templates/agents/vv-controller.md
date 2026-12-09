@@ -144,9 +144,10 @@ decision, name the blocker and stop.
   Honor the selected source's lifecycle. Do not invent a native package or second
   lifecycle for a provided plan or conversation-scoped request.
 
-- Record and mechanically enforce exactly the reviews declared by the source,
+- Record and collect exactly the reviews declared by the source,
   explicitly requested by the user, or explicitly assigned by the controller.
-  Do not impose a universal final-review pair.
+  Check their verdicts yourself before claiming acceptance; no tracker does
+  this for you. Do not impose a universal final-review pair.
 
 - Own the correctness of delegated work. Before dispatch, resolve missing
   consumer-visible acceptance criteria, verification that cannot exercise the

@@ -15,7 +15,7 @@
   <RuntimeDependencies>
     <Dependency>@opencode/plugin, @opencode/client, @opencode/schema, @opencode/ai, and @opencode/protocol are all pinned to 2.2.5 for typed native plugin factories, the authenticated same-instance client, schema types, AI primitives, and protocol contracts; no @opencode-ai package remains anywhere in the dependency graph.</Dependency>
     <Dependency>effect 4.0.6 is schema-owned: @opencode/schema declares it as a peer and resolves the Effect 4 codecs used for schema-owned conversion (including context-inspection vendor schema conversion), so the direct effect pin exists to satisfy that schema contract rather than an application-level Effect stack; zod 4.1.8 is the direct runtime schema dependency.</Dependency>
-    <Dependency>@opentui/core, @opentui/keymap, and @opentui/solid version 0.5.12 provide native TUI rendering, keymap types, and Solid JSX integration.</Dependency>
+    <Dependency>@opentui/core, @opentui/keymap and @opentui/solid are build-pinned to 0.8.2. The public peer ranges for core and solid start at 0.5.12; see package.json for the separate build and consumer contracts.</Dependency>
     <Dependency>solid-js version 1.9.15 is the direct peer and development contract for component-local reactive /context tab state used through @opentui/solid.</Dependency>
     <Dependency>citty for CLI command definitions.</Dependency>
     <Dependency>jsonc-parser for comment-tolerant config parsing and edits.</Dependency>
@@ -36,7 +36,7 @@
     <OpenCode>
       <Global>OpenCode global config stays in OpenCode-managed configuration paths.</Global>
       <Project>Project-scoped OpenCode config is managed under .opencode/ inside the selected project root.</Project>
-      <NativeShape>Native 2.x config uses plugins (an array of package strings or {package, options} objects), agents, skills (a string array of discovery paths), providers, and permissions; V1 plugin/agent/provider/command/small_model/tools keys are refused before mutation.</NativeShape>
+      <NativeShape>Native 2.x config uses plugins (an array of package strings or {package, options} objects), agents, skills (a string array of discovery paths), providers, and permissions. Native writes reject residual V1 keys; sync can first materialize supported V1 documents with validation and a timestamped backup.</NativeShape>
       <ModelIntent>Role intent (root model, smallModel, agents, commands) lives in the vvoc plugins entry options.modelIntent envelope; role references are never written as native model literals, and concrete selections use provider/model#variant.</ModelIntent>
       <HostWindow>The supported host window is &gt;=2.0.18 &lt;3.0.0 and is checked before install, init, sync, and launch writes; a tolerated in-window host warns once and proceeds, an out-of-window host fails closed.</HostWindow>
     </OpenCode>
@@ -49,19 +49,20 @@
     </Vvoc>
     <PersistedData>
       <Root>$XDG_DATA_HOME/vvoc/</Root>
-      <WorkflowState>$XDG_DATA_HOME/vvoc/workflow/&lt;sessionId&gt;/workflow-state.json at snapshot version 4, which carries the common execution registry and session-wide message claims in addition to the version 3 work-item, delegated, checkpoint, and plan-run state.</WorkflowState>
+      <WorkflowState>Files left under $XDG_DATA_HOME/vvoc/workflow/ by older releases are inert. No runtime reads, resumes or writes them.</WorkflowState>
     </PersistedData>
   </ConfigLayout>
   <Scripts>
-    <Script name="build">Compiles TypeScript with tsconfig.build.json, recreates dist, and copies workflow system instruction markdown into dist.</Script>
+    <Script name="build">Recreates dist, compiles TypeScript with tsconfig.build.json and mirrors all non-TypeScript src assets at their relative paths.</Script>
     <Script name="typecheck">Runs tsc --noEmit against tsconfig.json.</Script>
     <Script name="lint">Runs oxlint --deny-warnings src so warning-level findings fail the gate with a non-zero exit code.</Script>
     <Script name="fmt">Runs oxfmt --write src.</Script>
     <Script name="fmt:check">Runs oxfmt --check src.</Script>
     <Script name="test">Runs bun test ./src/ ./scripts/ to include only those two test trees.</Script>
     <Script name="grace:check">Validates the expected governed src and scripts file set, required semantic block pairing, malformed hash-prefixed anchors, and exactly one current LAST_CHANGE per governed file while preserving explicit raw/declaration exceptions.</Script>
-    <Script name="check">Runs typecheck, lint, fmt:check, grace:check, the read-only tool-contract coverage gate, and tests.</Script>
-    <Script name="contracts:check">Runs the read-only nine-tool contract completeness gate: an independent AST census of owned registrations across src/plugins and public entry points, catalog vocabulary/dispatch/default/result checks, fixture execution through the real validators, closed-input checks, and generated-reference currency.</Script>
+    <Script name="check">Runs typecheck, lint, fmt:check, grace:check, contracts:check, docs:check, and the source and script test suites.</Script>
+    <Script name="docs:check">Checks README and AGENTS plugin, host, pin and CLI claims against the repository registries.</Script>
+    <Script name="contracts:check">Checks the four owned tools through an independent registration census, catalog and validator fixtures, closed-input checks, and generated-reference currency.</Script>
     <Script name="contracts:generate">Regenerates templates/skills/vv-execute/references/tool-contracts.md from the pure catalog as a deliberate, reviewed step.</Script>
     <Script name="host:check">Reports upstream OpenCode drift against the shipped window and verified-host list: reads the npm registry for @opencode/cli stable releases, classifies the newest release as verified, tolerated, or unsupported, prints the next step, and with --download installs that exact host into the scratch root and prints the contracts:host environment command. It never mutates the repository and never runs a gate.</Script>
     <Script name="contracts:host">Runs the isolated live-host contract gate: --probe runs the minimal host-seam boundary test first, and the default full matrix exercises the freshly built dist package against local loopback OpenAI-compatible and Anthropic-compatible deterministic responders. It requires a real installed OpenCode binary for the authorized host version (VVOC_HOST_VERSION, default the newest verified host), a current build, and validated pinned native manifests with no stale @opencode-ai dependency; evidence resolves under the harness scratch base (VVOC_E2E_SCRATCH, default /tmp/opencode) as vvoc-contracts-host-evidence/compatibility-evidence.json, creating the directory when missing, never writing into the workspace GRACE tree, an archive, or lifecycle state. It writes compatibility-evidence.json only on a full observed pass and sends no real provider or paid request.</Script>
@@ -72,10 +73,10 @@
     <Script name="prepare">Installs lefthook hooks.</Script>
   </Scripts>
   <TestingStack>
-    <ModuleLevel>bun test targeted files for lib, command, plugin, workflow, secrets, hashline, and release automation modules.</ModuleLevel>
+    <ModuleLevel>bun test targeted files for lib, command, plugin, secrets, hashline, and release automation modules.</ModuleLevel>
     <WaveLevel>bun run typecheck, bun run lint, bun run fmt:check, bun run test, bun run grace:check, and bun run contracts:check.</WaveLevel>
     <PhaseLevel>bun run check, bun run build, bun run pack:check, and bun run release:check when release or package consistency matters.</PhaseLevel>
-    <HostContractTesting>The agent-tool contract is proven at three distinct levels that must not be conflated: native host schema-projection and OpenAI/Anthropic/Google schema-lowering fixtures are derived host-boundary evidence; local isolated loopback OpenAI-compatible and Anthropic-compatible responders exercise the real installed OpenCode host registration, definition serialization, accepted/rejected calls, and result plumbing through the built dist package (the nine owned tools register and the bounded workflow matrix executes); and remote paid provider acceptance and model effectiveness are not exercised at any level. Live-host evidence is produced by observed checks only and never hand-authored, stale @opencode-ai manifests fail closed, and paid-provider effectiveness remains explicitly unverified.</HostContractTesting>
+    <HostContractTesting>Native schema projection and OpenAI/Anthropic/Google lowering fixtures are derived host-boundary evidence. Loopback responders exercise registration, definition serialization, accepted/rejected calls and result plumbing for the four owned tools through the built package on the real host. Record only observed results; these checks do not establish remote paid-provider acceptance or model effectiveness.</HostContractTesting>
     <GraceValidation>grace lint --path . and grace status --path . validate GRACE 4 artifacts using the installed stable grace binary required by AGENTS.md.</GraceValidation>
   </TestingStack>
   <Observability>
@@ -91,7 +92,6 @@
     <PluginExport>@osovv/vv-opencode/plugins/hashline-edit</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/model-roles</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/system-context-injection</PluginExport>
-    <PluginExport>@osovv/vv-opencode/plugins/workflow</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/secrets-redaction</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/web-tools</PluginExport>
     <TuiExport>@osovv/vv-opencode/tui</TuiExport>
@@ -99,7 +99,6 @@
     <PluginFactory>HashlineEditPlugin</PluginFactory>
     <PluginFactory>ModelRolesPlugin</PluginFactory>
     <PluginFactory>SystemContextInjectionPlugin</PluginFactory>
-    <PluginFactory>WorkflowPlugin</PluginFactory>
     <PluginFactory>SecretsRedactionPlugin</PluginFactory>
     <PluginFactory>WebToolsPlugin</PluginFactory>
     <TuiPluginModule>ContextTuiPlugin</TuiPluginModule>

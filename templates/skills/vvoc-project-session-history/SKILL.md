@@ -51,8 +51,8 @@ Recover recent project context from OpenCode's local SQLite history without muta
 Data source layout — why the extractor sees what it sees:
 
 - Session lists come from the OpenCode V2 `session_v2` table, with a `session` (V1) fallback union for databases that still hold pre-V2 rows; a database with only one of the two tables is also supported.
-- Messages span three storage eras: V1 sessions keep messages in the legacy `message`+`part` tables; V2 sessions written before 2026-11-25 keep assistant text inline in `session_message`; sessions written after the 2026-11-25 storage migration keep their parts in `session_part` (assistant rows carry empty inline content). The extractor reads all three and deduplicates.
-- Only `type: text` parts are extracted — inline, from `session_part`, or from the legacy `part` table — while reasoning, tool transcripts, and synthetic/system rows are excluded by design.
+- Messages span three storage eras: V1 `message`+`part`, inline V2 `session_message`, and post-migration `session_part`. Identical normalized text from the same role is shown once per session, even when it came from separate turns. Do not use the recap to count confirmations or infer which question a repeated answer approved.
+- The extractor selects user/assistant text and decoded text from admitted inputs; it skips typed reasoning/tool parts and explicitly synthetic text. An unrecognized input payload is not printed as raw JSON. This is a selection filter, not a credential scrubber.
 - Files touched by recorded patches come from `summary_diffs`, legacy `part` patch rows, and post-migration `session_part` edit/write tool parts.
 - V2 writes sessions immediately, so the "newest" entry is often the currently running session; use `--skip-newest` with that in mind.
 - Sessions without a generated title are shown under their slug (for example `swift-meadow`).

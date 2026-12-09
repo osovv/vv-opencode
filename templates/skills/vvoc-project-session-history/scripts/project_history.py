@@ -187,7 +187,7 @@ def content_text(value: Any) -> str:
     if isinstance(value, list):
         texts = [content_text(item) for item in value]
         return "\n".join(text for text in texts if text)
-    if not isinstance(value, dict):
+    if not isinstance(value, dict) or value.get("synthetic") is True:
         return ""
 
     item_type = str(value.get("type", "")).lower()
@@ -233,15 +233,15 @@ def legacy_messages(
     for row in rows:
         message_data = load_json(row["message_data"])
         role = message_data.get("role")
-        if role not in {"user", "assistant"}:
+        if role not in {"user", "assistant"} or message_data.get("synthetic") is True:
             continue
         entry = grouped.setdefault(
             row["message_id"],
             {"role": role, "time": row["message_time"], "texts": []},
         )
         part_data = load_json(row["part_data"])
-        if part_data.get("type") == "text" and isinstance(part_data.get("text"), str):
-            text = part_data["text"].strip()
+        if part_data.get("type") == "text":
+            text = content_text(part_data)
             if text:
                 entry["texts"].append(text)
 
@@ -290,6 +290,8 @@ def modern_messages(
         ):
             data = load_json(row["data"])
             row_type = str(row["type"] or "").lower()
+            if row_type in {"system", "synthetic"} or data.get("synthetic") is True:
+                continue
             role = data.get("role")
             if role not in {"user", "assistant"}:
                 if row_type in {"user", "assistant"}:
@@ -318,7 +320,7 @@ def modern_messages(
             """,
             (session_id,),
         ):
-            text = content_text(load_json(row["prompt"])) or str(row["prompt"]).strip()
+            text = content_text(load_json(row["prompt"]))
             if text:
                 messages.append(
                     {"role": "user", "time": row["time_created"], "text": text}
