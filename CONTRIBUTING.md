@@ -1,0 +1,46 @@
+# Contributor guide
+
+## Checks by change
+
+Use the rows that apply to your diff. Add a deterministic regression assertion for a bug fix when possible.
+
+| What changed | What to keep in sync | Minimum fresh checks |
+|---|---|---|
+| Documentation only | Check the diff against the named commands, paths and current code or schema. | Run `bun run docs:check` if plugin counts, host or pin versions, or the CLI table change. Code tests are optional unless the text makes an uncertain behavior claim. |
+| Implementation helper | Its contract, module map and nearby tests. | `bun test <test-file>`; add `bun run typecheck` if types changed. |
+| CLI command, flag, output or setup | `src/cli.ts`, command tests, README and the owning graph and verification entries. | Targeted command test, `bun run check`, `bun run build`. |
+| Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v3.json`, README, graph and verification. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
+| Module, dependency, data flow or public export | Graph ownership and dependencies; for exports, `src/index.ts` and `package.json`. Keep the root, server, TUI and plugin subpaths importable. | `bun run check`, `bun run build`; add `bun run pack:check` for package surface changes. |
+| Test strategy, critical scenario, verification command or log marker | The owning entry under `.grace/verification/`. | Targeted tests and the command recorded in that entry. |
+| Managed agent or skill | Templates under `templates/`, their loader tests and README if user-facing behavior changes. | Agents: `bun test src/lib/managed-agents.test.ts`. Skills: `bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (includes install/sync file counts). Then `bun run check`. |
+| Real-host parity scenarios, harness guards or installed-artifact evidence | `scripts/e2e-v2.ts`, `scripts/e2e-v2/`, `M-E2E-V2-HARNESS` and `V-M-E2E-V2-HARNESS`. Record which scenarios passed. | `bun test scripts/e2e-v2.test.ts`; also `bun run e2e:v2` when the host and pinned binary are available. |
+| Native host window, dependency pins or live host contract check | `package.json`, `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml` and README. | Targeted config tests, `bun run check`, then `bun run contracts:host` against the verified host per `src/hosts.json`. For a candidate version, follow [the host update procedure](docs/host-updates.md) to select its exact binary. |
+| Release behavior or package/schema versioning | Deployment policy, release scripts and tests, changelog, schema and package metadata. | `bun run release:check`, `bun run check`, `bun run pack:check`. Run all three before release. |
+
+Place unit tests beside their implementation. Put plugin public-entry suites directly under
+`src/plugins/`, e.g. `src/plugins/hashline-edit.integration.test.ts`. When filtering check output in Bash, use
+`set -o pipefail` or inspect `${PIPESTATUS[0]}`: a successful `tail` or `grep` does not mean the check passed.
+
+## Working with GRACE
+
+`.grace/context/` records project decisions. Historical Markdown under `docs/` is advisory;
+legacy `docs/*.xml` is not GRACE 4 state. If GRACE 3 artifacts appear, use `grace-migrate`:
+do not silently validate, convert or delete them.
+
+**Plans.** `spec.xml` is normative; `design-context.xml` is not. For a plan that changes behavior,
+use a machine-checkable content baseline. Use existence alone only if `PlanningNotes` explains why
+no stronger drift check is meaningful. Before execution, inspect `BaselineAssertions`, `TargetAssertions`,
+`DurableScope` and `ObservedWriteScope`. Apply graph and verification updates within the approved
+change; don't use approved XML statuses to track a run.
+
+**Assertions.** If the stable `grace` binary is missing, install it with `bun add -g @osovv/grace-cli`.
+Run `grace lint --path . --assertions current` only before observed writes. For a selected change,
+use `grace lint --path . --change C-ID --assertions PHASE --run-commands`, substituting its ID and
+`baseline`, `target` or `final` as appropriate. Run lifecycle checks externally, never inside plan
+assertions. A failed GRACE check blocks completion.
+
+**Markup.** Follow the file's `LINKS:` to its `M-*` and `V-M-*` entries. Keep XML anchors as tags,
+not attributes; put anchors owned by an index directly in the routed document. See the
+[project principles](.grace/context/principles.xml) for ID conventions. Keep the module map aligned
+with its `MAP_MODE` and block markers paired, unique and small enough to navigate. For a bug fix or
+meaningful behavior change, update `START_CHANGE_SUMMARY` with the reason and outcome.
