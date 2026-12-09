@@ -1,0 +1,162 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-INPROCESS-PERMISSIONS>
+    <IntentSummary>Move the hard permission path of plugin-owned edit tools from the authenticated HTTP client to the host's in-process permission domain. types.ts gains a structural `RuntimePermissionDomain` seam (assert/list/reply) and an optional `permission` member on `RuntimeContext`; permissions.ts gains an in-process `PermissionService` implementation over `ctx.permission.assert` (native lifecycle: rules, saved approvals, the permission.evaluate hook, real awaited prompts) plus a feature-detecting selector, keeping the existing HTTP implementation unchanged as the fallback for hosts older than 2.0.30; context.ts wires the selector into the managed runtime; the hashline-edit plugin entry resolves trusted session locations through the in-process `ctx.session.get` domain, removing its `runtime.client()` dependency. Graph and verification projections are synchronized additively over the current working tree, and live standalone/resident host probes prove the guard works without client acquisition.</IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>M-NATIVE-RUNTIME</Value><Value>V-M-NATIVE-RUNTIME</Value>
+        <Value>M-PLUGIN-HASHLINE-EDIT</Value><Value>V-M-PLUGIN-HASHLINE-EDIT</Value>
+        <Value>src/runtime/permissions.ts</Value>
+        <Value>src/runtime/types.ts</Value>
+        <Value>src/runtime/context.ts</Value>
+        <Value>src/runtime/permissions.test.ts</Value>
+        <Value>src/runtime/context.test.ts</Value>
+        <Value>src/plugins/hashline-edit/index.ts</Value>
+        <Value>src/plugins/hashline-edit.integration.test.ts</Value>
+      </MustExist>
+      <MustContain><File>src/runtime/permissions.ts</File><Text>client.permission.create</Text></MustContain>
+      <MustContain><File>src/runtime/permissions.ts</File><Text>waitForTransportReady</Text></MustContain>
+      <MustContain><File>src/runtime/context.ts</File><Text>createPermissionService(() =&gt; this.client()</Text></MustContain>
+      <MustContain><File>src/plugins/hashline-edit/index.ts</File><Text>runtime.client()</Text></MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="60">bun test src/runtime/permissions.test.ts</Command>
+        <Command budgetSeconds="120">bun run typecheck</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-NATIVE-RUNTIME</Module></MustVerify>
+      <MustVerify><Module>M-PLUGIN-HASHLINE-EDIT</Module></MustVerify>
+      <MustContain><File>src/runtime/types.ts</File><Text>RuntimePermissionDomain</Text></MustContain>
+      <MustContain><File>src/runtime/permissions.ts</File><Text>createInProcessPermissionService</Text></MustContain>
+      <MustContain><File>src/runtime/permissions.ts</File><Text>resolvePermissionService</Text></MustContain>
+      <MustContain><File>src/runtime/permissions.ts</File><Text>Permission.BlockedError</Text></MustContain>
+      <MustContain><File>src/runtime/context.ts</File><Text>resolvePermissionService</Text></MustContain>
+      <MustContain><File>src/plugins/hashline-edit/index.ts</File><Text>ctx.session.get</Text></MustContain>
+      <MustNotContain><File>src/plugins/hashline-edit/index.ts</File><Text>runtime.client()</Text></MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="60">bun test src/runtime/permissions.test.ts src/runtime/context.test.ts</Command>
+        <Command budgetSeconds="60">bun test src/plugins/hashline-edit.integration.test.ts</Command>
+        <Command budgetSeconds="300">bun run check</Command>
+        <Command budgetSeconds="180">bun run build</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Feature-detection contract: the in-process service is selected only when the plugin context's `permission` member exposes a callable `assert`; otherwise the existing HTTP-client service is used unchanged. Real hosts expose `assert` since @opencode/plugin 2.0.30 (verified across 2.0.18, 2.0.20, 2.0.24, 2.0.26, 2.0.28, 2.0.30, 2.1.0, 2.2.5, 2.5.0), so hosts 2.0.18-2.0.29 inside the supported window keep today's behavior.</Note>
+      <Note>Structural seam typing: the domain's promise-facing `assert` parameter is the Effect-schema Encoded shape (plain strings), and `list`/`reply` use the generated client input types (plain strings), so a plain-string structural interface is satisfied by the real `Plugin.Context` permission domain without casts; `RuntimeContext.permission` is optional so existing fake contexts compile unchanged.</Note>
+      <Note>Error mapping: assert rejections carrying `_tag` `Permission.BlockedError`, `Permission.DeclinedError`, or `Permission.CorrectedError` map to `PermissionDeniedError` (denial reason or rejection feedback in the message); every other rejection propagates unchanged. Fail-closed is structural: the guarded effect runs only on a resolved (allowed) assert followed by a caller-abort recheck, exactly like the current guard.</Note>
+      <Note>Abort semantics: caller-signal or runtime-lifetime abort during an awaited prompt races the assert promise, best-effort locates the pending request through `permission.list` by the tool-call `source.id` (falling back to action+resources when no source was supplied) and rejects it via `permission.reply` with decision `reject`; a late reply after abort is ignored. The un-won side of every race is swallowed so no unhandled rejection escapes.</Note>
+      <Note>`readinessTimeoutMs` stays in `PermissionRequestOptions` as the HTTP-transport handshake bound; the in-process service has no transport and ignores it. This keeps the HTTP fallback and its fast-timeout tests unchanged.</Note>
+      <Note>GRACE lifecycle commands (lint/status, including assertion phases) run externally at the execution gate, never nested inside plan commands; `grace lint --path .` is green for this bundle today except the pre-existing C-AGENT-TEXT-ABLATION baseline mismatch, which belongs to that separate active change and is out of scope here.</Note>
+      <Note>Graph and verification synchronization edits are additive on top of the user's uncommitted working-tree state in `.grace/graph/main.xml` and `.grace/verification/main.xml`; no commits are created without an explicit request.</Note>
+      <Note>Live host probes (T-006) use a scratch plugin under /tmp/opencode (outside the repository write scope) loading the runtime from `src/` through Bun's TypeScript import, isolated XDG_CONFIG_DIR/XDG_STATE_HOME/XDG_DATA_HOME directories, and config `permission` rules (allow for `edit`, deny for a probe action) that the host folds into every agent's ruleset. Probes depend on the installed OpenCode binary (currently 2.4.5, tolerated inside the supported window); if the host or daemon control harness is unavailable in the execution environment, the task records that residual explicitly instead of fabricating evidence.</Note>
+      <Note>No README, CLI, config-schema, or package-surface changes: command behavior, config shape, and exports are unchanged, so the docs-sync gate has nothing new to assert.</Note>
+      <Note>Budgets are measured on this reference host: permissions/context/hashline targeted suites under 1s each, typecheck ~7s, check ~25s, build ~5s.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GraphAnchors>
+        <M-NATIVE-RUNTIME />
+        <M-PLUGIN-HASHLINE-EDIT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-NATIVE-RUNTIME />
+        <V-M-PLUGIN-HASHLINE-EDIT />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>src/runtime/types.ts</File>
+      <File>src/runtime/permissions.ts</File>
+      <File>src/runtime/permissions.test.ts</File>
+      <File>src/runtime/context.ts</File>
+      <File>src/runtime/context.test.ts</File>
+      <File>src/plugins/hashline-edit/index.ts</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>.grace/changes/active/C-INPROCESS-PERMISSIONS/plan.xml</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Add the structural in-process permission domain seam to the runtime types.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>`src/runtime/types.ts` exports `RuntimePermissionDomain` (required `assert` taking the plain-string encoded request shape identical to `ResourcePermissionRequest`, optional-in-seam `list` returning pending request views with id/sessionID/action/resources/source, and `reply` taking the session-scoped reject/allow decision input) plus a `RuntimePermissionRequestView` type for the list projection.</Criterion>
+          <Criterion>`RuntimeContext` gains an optional `permission` member of that seam type; existing structural contexts and every existing fake context compile unchanged, and the `Plugin.Context` satisfies the widened seam.</Criterion>
+          <Criterion>The types module contract, module map, and change summary reflect the new seam; no existing type is removed or narrowed in this task.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun run typecheck</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>Implement the in-process permission service and the feature-detecting selector in permissions.ts, with reworked unit tests.</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>`createInProcessPermissionService(domain, lifetimeSignal)` returns a `PermissionService` whose `request` awaits `domain.assert` with the request fields mapped one-to-one, races caller and lifetime abort, and returns `allow` only on a resolved assert with no linked abort at the recheck.</Criterion>
+          <Criterion>Rejection mapping: `Permission.BlockedError` maps to `PermissionDeniedError` carrying the host reason; `Permission.DeclinedError` maps to `PermissionDeniedError` as a plain rejection; `Permission.CorrectedError` maps to `PermissionDeniedError` carrying the feedback text; any other rejection propagates unchanged; an abort-losing late resolution or rejection is swallowed.</Criterion>
+          <Criterion>Abort cleanup: when the race is lost to abort, the service best-effort lists the session's pending requests, matches by the request's tool-call `source.id` (falling back to action and resources equality when no source was supplied), rejects exactly the matched request through `reply` with decision `reject`, and then throws `PermissionAbortedError`; list/reply failures never mask the abort.</Criterion>
+          <Criterion>`guard` keeps the current contract: deny throws `PermissionDeniedError`, abort after allow throws `PermissionAbortedError` before the effect, and the effect runs only on a terminal uncontested allow.</Criterion>
+          <Criterion>`resolvePermissionService(permission, getClient, lifetimeSignal)` selects the in-process service only when `permission` is an object with a callable `assert`, and otherwise returns the unchanged HTTP-client service; the HTTP implementation and its tests are byte-for-byte unchanged.</Criterion>
+          <Criterion>Unit tests cover: allow resolution; policy denial; user rejection; rejection with feedback; unknown-error propagation; caller abort during the awaited reply with the matched pending request rejected and the effect never run; runtime-lifetime abort mid-wait; late reply after abort ignored; selector in-process selection without touching the client factory; and selector fallback when the domain is absent or lacks a callable assert.</Criterion>
+          <Criterion>The module contract, map, block anchors, and change summary describe both implementations and the selector honestly.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/runtime/permissions.test.ts</Command>
+          <Command>bun run typecheck</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>Wire the managed native runtime to the permission service selector.</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>`ManagedNativeRuntime` builds its `permissions` service through `resolvePermissionService(context.permission, () =&gt; this.client(), this.lifetime.signal)`, so hosts with the in-process domain never acquire the HTTP client for permission work while hosts without it keep the client-backed service.</Criterion>
+          <Criterion>The laziness contract is preserved: acquiring a runtime and using its permission service on an in-process host performs no service discovery, no RPC registration, and no client acquisition; auxiliary and guardian-history consumers still trigger `client()` lazily exactly as today.</Criterion>
+          <Criterion>`context.test.ts` covers both selection branches through the runtime surface (in-process domain present; absent domain falling back to the injected client dependency) and existing acquisition/release/identity tests keep passing.</Criterion>
+          <Criterion>The runtime module contract and change summary reflect the permission selection without altering the documented discovery/challenge contract.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/runtime/context.test.ts src/runtime/permissions.test.ts</Command>
+          <Command>bun run typecheck</Command>
+        </Verification>
+      </T-003>
+      <T-004>
+        <Title>Resolve hashline-edit session locations through the in-process session domain.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>The plugin entry's location lookup calls the plugin context's `session.get` (in-process) instead of `runtime.client()`, decodes the session location directory with the existing shape checks, and keeps the existing fallback to the plugin's own location when the lookup fails.</Criterion>
+          <Criterion>No code path in `src/plugins/hashline-edit/index.ts` awaits the authenticated runtime client anymore; the runtime client is no longer imported for the location lookup contract and grep for `runtime.client()` in that file is empty.</Criterion>
+          <Criterion>The plugin module contract, map anchors, and change summary reflect the in-process location resolution; the injected `locationFor` seam consumed by `createHashlineEditHandlers` is unchanged, so the integration suite passes unmodified.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun test src/plugins/hashline-edit.integration.test.ts</Command>
+          <Command>bun run typecheck</Command>
+        </Verification>
+      </T-004>
+      <T-005>
+        <Title>Synchronize the durable graph and verification projections.</Title>
+        <DependsOn>T-002, T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>`M-NATIVE-RUNTIME` in `.grace/graph/main.xml` describes the permission service as feature-detected in-process lifecycle evaluation with the HTTP-client fallback for pre-2.0.30 hosts, keeping the discovery/challenge purpose text truthful for the client that remains.</Criterion>
+          <Criterion>`V-M-NATIVE-RUNTIME` in `.grace/verification/main.xml` extends its scenario and expectations with the in-process permission outcomes (allow, denial mapping, abort with pending rejection, fallback selection) while keeping the existing fail-closed expectations.</Criterion>
+          <Criterion>`M-PLUGIN-HASHLINE-EDIT` and `V-M-PLUGIN-HASHLINE-EDIT` reflect the in-process trusted-location resolution and the removal of the plugin entry's client dependency.</Criterion>
+          <Criterion>All edits are additive to the user's current uncommitted working-tree state of both files; no unrelated entries or user edits are removed or rewritten.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bash -c "grep -q 'in-process permission' .grace/graph/main.xml &amp;&amp; grep -q 'in-process permission' .grace/verification/main.xml"</Command>
+          <Command>bun test src/runtime/permissions.test.ts src/runtime/context.test.ts</Command>
+        </Verification>
+      </T-005>
+      <T-006>
+        <Title>Prove the fix on live hosts: standalone private server and resident daemon control.</Title>
+        <DependsOn>T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>A scratch plugin under /tmp/opencode (outside the repository) loads the runtime from `src/` and, inside a live `opencode run --standalone` host with isolated XDG directories and config permission rules, records: the guard resolving the allow rule with the guarded effect executed; the deny rule surfacing `PermissionDeniedError` with the effect never run; `ctx.session.get` returning the created session's location; and `runtime.client()` still failing with the acquisition error, proving the permission path no longer depends on the client.</Criterion>
+          <Criterion>The resident-daemon control (spawned `opencode serve --service` with isolated state, connected through a plain `opencode run`) records the same allow/deny/location outcomes, proving no regression on the previously working path.</Criterion>
+          <Criterion>Probe transcripts and result JSON files are preserved under /tmp/opencode as evidence and their expected outcomes are checked by explicit assertions in the probe script, not by eyeballing.</Criterion>
+          <Criterion>Any environment limitation (host binary or daemon control unavailable) is recorded as an explicit residual in the execution report rather than skipped silently.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command budgetSeconds="180">bash /tmp/opencode/probe-standalone.sh</Command>
+          <Command budgetSeconds="240">bash /tmp/opencode/probe-resident.sh</Command>
+        </Verification>
+      </T-006>
+    </ImplementationPlan>
+  </C-INPROCESS-PERMISSIONS>
+</GraceChangePlan>

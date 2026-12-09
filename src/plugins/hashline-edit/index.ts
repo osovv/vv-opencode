@@ -1,8 +1,8 @@
 // FILE: src/plugins/hashline-edit/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Route per-model native edit tooling: register hashline_edit and str_replace_editor as native OpenCode 2.0.18 tools, resolve the session edit mode from the captured vvoc routing config, expose exactly one plugin edit tool per actual session model (never touching the host edit/patch contracts), require a native resource permission before any write, transform native read results with true line anchors and freshness tracking, and honor an explicit host permission denial while restoring plugin-owned versus captured host tool definitions by ownership.
-//   SCOPE: Native Plugin.define entry, per-bound-family captured routing resolution, session model capture from native context/model.request hooks, deny-safe native session context tool-list visibility enforcement with plugin-owned versus captured host definition ownership, execute.before visibility/structural guards, execute.after read-anchor transformation and freshness recording, native tool execution with awaited permission before mutation and respected caller abort, process-wide canonical-target serialization and session-isolated canonical freshness shared by live handler instances, atomic staged UTF-8 publication for str_replace_editor mutations, bounded post-edit metadata reporting, and editMode telemetry. Pure edit algorithms, anchors, and literal matching are unchanged. No V1 chat.message/tool.execute hooks, no V1 tool()/ToolContext.
+//   PURPOSE: Route per-model native edit tooling: register hashline_edit and str_replace_editor as native OpenCode 2.0.18 tools, resolve the session edit mode from the captured vvoc routing config, expose exactly one plugin edit tool per actual session model (never touching the host edit/patch contracts), require a native resource permission before any write (evaluated in-process through the runtime's permission service so every host shape works), resolve the trusted invocation location through the in-process session domain, transform native read results with true line anchors and freshness tracking, and honor an explicit host permission denial while restoring plugin-owned versus captured host tool definitions by ownership.
+//   SCOPE: Native Plugin.define entry, per-bound-family captured routing resolution, session model capture from native context/model.request hooks, deny-safe native session context tool-list visibility enforcement with plugin-owned versus captured host definition ownership, execute.before visibility/structural guards, execute.after read-anchor transformation and freshness recording, native tool execution with awaited permission before mutation and respected caller abort, in-process trusted-session-location resolution with plugin-location fallback (no authenticated runtime-client dependency in the plugin entry), process-wide canonical-target serialization and session-isolated canonical freshness shared by live handler instances, atomic staged UTF-8 publication for str_replace_editor mutations, bounded post-edit metadata reporting, and editMode telemetry. Pure edit algorithms, anchors, and literal matching are unchanged. No V1 chat.message/tool.execute hooks, no V1 tool()/ToolContext.
 //   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect (Schema.toJsonSchemaDocument; direct dep T009), zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: RUNTIME
@@ -24,7 +24,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Serialize str_replace_editor target cycles, share canonical freshness across live handlers and aliases, and publish staged UTF-8 writes atomically with pre-commit cancellation.]
+//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-004 - The plugin entry resolves the trusted session location through the in-process session domain, removing its authenticated-runtime-client dependency; permission guards already route through the runtime's feature-detected permission service.]
+//   PREVIOUS: [Direct fix - Serialize str_replace_editor target cycles, share canonical freshness across live handlers and aliases, and publish staged UTF-8 writes atomically with pre-commit cancellation.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -1369,13 +1370,6 @@ function createConsoleLog(): HashlineEditDependencies["log"] {
   };
 }
 
-/** Narrow native client surface used only to read the trusted session location. */
-interface HashlineLocationClient {
-  readonly session: {
-    get(input: { readonly sessionID: string }): Promise<unknown>;
-  };
-}
-
 export interface HashlineEditPluginOptions {
   /** Test-only injectable runtime acquisition. Default acquires the real shared runtime. */
   acquireRuntime?: (ctx: NativeSnapshotContext) => Promise<NativeSnapshotRuntime>;
@@ -1399,14 +1393,14 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
         // A registry read failure leaves the map empty; visibility then refuses
         // (honest incompatibility) rather than fabricating a schema.
       }
-      // The trusted invocation location is the host session's location; the
-      // plugin's own location is only a fallback when the session cannot be read.
-      let clientPromise: Promise<unknown> | undefined;
+      // The trusted invocation location is the host session's location, read
+      // through the in-process session domain so it works in every host shape
+      // (including private one-off servers where no authenticated client can
+      // exist); the plugin's own location is only a fallback when the session
+      // cannot be read.
       const locationFor = async (sessionID: string): Promise<string | undefined> => {
         try {
-          const client = (await (clientPromise ??=
-            runtime.client())) as unknown as HashlineLocationClient;
-          const info = (await client.session.get({ sessionID })) as {
+          const info = (await ctx.session.get({ sessionID })) as {
             location?: { directory?: unknown };
           };
           const directory = info?.location?.directory;

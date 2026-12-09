@@ -24,6 +24,9 @@
 //   RuntimeEvent - Structural native event envelope.
 //   RuntimeEventApi - Structural native live-event subscription API.
 //   RuntimePermissionApi - Structural native session permission create/get/reply API.
+//   RuntimePermissionAssertInput - Encoded plain-string request shape accepted by the in-process permission domain.
+//   RuntimePermissionRequestView - Structural pending-request view used for abort matching.
+//   RuntimePermissionDomain - Structural plugin-context permission domain (assert, list, reply).
 //   RuntimeClient - Structural subset of the native client used by the runtime foundation.
 //   RuntimeEndpoint - Native local-service endpoint handed to a full client.
 //   RuntimeDeps - Injectable native boundary: discovery, auth headers, and full-client construction.
@@ -58,8 +61,9 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
-//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Removed the snapshot vocabulary (family capture, staged candidates, admission/guard/store contracts and error classes) and slimmed EffectiveRuntimeConfig; session-owned settings types live in session-settings.ts.]
+//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-001 - Added the structural in-process permission domain seam (assert input, pending-request view, domain, and the optional RuntimeContext.permission member) so the runtime can evaluate permissions without the authenticated HTTP client on hosts that expose it.]
+//   PREVIOUS: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
+//   PREVIOUS: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
 // END_CHANGE_SUMMARY
 
 import type {
@@ -156,6 +160,12 @@ export interface RuntimeContext {
    * runtime; distinct contexts copied from one host share the same app reference.
    */
   readonly app?: object | undefined;
+  /**
+   * In-process native permission domain, when the host exposes one (OpenCode
+   * >= 2.0.30). Optional so pre-2.0.30 hosts and test contexts without it still
+   * acquire a runtime and fall back to the client-backed permission service.
+   */
+  readonly permission?: RuntimePermissionDomain | undefined;
 }
 
 /** Location and cancellation options for an authenticated client RPC call. */
@@ -208,6 +218,57 @@ export interface RuntimePermissionApi {
     input: PermissionReplyInput,
     options?: { readonly signal?: AbortSignal | undefined },
   ): Promise<void>;
+}
+
+/**
+ * Encoded plain-string request shape accepted by the in-process permission
+ * domain's `assert`: identical to `PermissionCreateInput` minus its optional
+ * request id and null-tolerant agent, matching the host's decoded schema so a
+ * structural domain satisfies this seam without casts.
+ */
+export interface RuntimePermissionAssertInput {
+  readonly sessionID: string;
+  readonly action: string;
+  readonly resources: ReadonlyArray<string>;
+  readonly save?: ReadonlyArray<string> | undefined;
+  readonly metadata?: Record<string, unknown> | undefined;
+  readonly source?: Permission.Source | undefined;
+  readonly agent?: string | undefined;
+}
+
+/**
+ * Structural view of one pending native permission request, used only to match
+ * this tool call's request for abort cleanup. Hosts that expose the in-process
+ * permission domain always return the full request; unknown fields are ignored.
+ */
+export interface RuntimePermissionRequestView {
+  readonly id: string;
+  readonly sessionID: string;
+  readonly action: string;
+  readonly resources: ReadonlyArray<string>;
+  readonly source?: Permission.Source | undefined;
+}
+
+/**
+ * Narrow structural view of the native plugin-context permission domain. The
+ * host's `assert` drives the same lifecycle the native tools use (session and
+ * agent rules, saved approvals, the `permission.evaluate` plugin hook, and a
+ * real awaited user prompt), so it works in every host process shape including
+ * private one-off servers. `list` and `reply` enable best-effort abort cleanup.
+ * Satisfied by `Plugin.Context["permission"]`; the promise-facing input shapes
+ * are the encoded plain-string forms.
+ */
+export interface RuntimePermissionDomain {
+  readonly assert: (input: RuntimePermissionAssertInput) => Promise<void>;
+  readonly list: (input: {
+    readonly sessionID: string;
+  }) => Promise<ReadonlyArray<RuntimePermissionRequestView>>;
+  readonly reply: (input: {
+    readonly sessionID: string;
+    readonly requestID: string;
+    readonly decision: "once" | "always" | "reject";
+    readonly message?: string | undefined;
+  }) => Promise<unknown>;
 }
 
 /** Minimal input accepted by `permission.create`, kept in sync with the native contract. */
@@ -327,7 +388,7 @@ export interface NativeRuntime<
   readonly instanceId: string;
   /** Lazily discover, authenticate, and challenge the full native client. */
   client(): Promise<Client>;
-  /** Resource permission service bound to this runtime's authenticated client. */
+  /** Resource permission service: the in-process permission domain when the host exposes one, else bound to this runtime's authenticated client. */
   readonly permissions: PermissionService;
   /** Force disposal of runtime-owned registrations and subscriptions. Idempotent. */
   dispose(): Promise<void>;

@@ -1,0 +1,56 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-INPROCESS-PERMISSIONS>
+    <Summary>Move the plugin-owned edit-tool permission flow from the authenticated HTTP client to the host's in-process `ctx.permission.assert` lifecycle, so `hashline_edit` and `str_replace_editor` keep working with real permission prompts in every supported host shape, including private one-off servers (`opencode run --standalone`, `opencode run` without a registered service, `opencode serve`) where service discovery can never reach the loading plugin's process.</Summary>
+    <Problem>Every plugin-owned edit-tool invocation awaits a resource permission through `runtime.permissions`, which today creates the request over the authenticated HTTP client and waits for the reply on the client's SSE event stream. That client is built by `acquireNativeClient` through `Service.discover()`, which only finds the resident daemon registered in `$XDG_STATE_HOME/opencode/service.json`. A plugin loaded inside a private one-off server is invisible to that registry, and upstream OpenCode gives server plugins no way to learn their own host's URL or credentials (issue #51599; the exposing PR #51601 was closed unmerged; verified still absent in 2.5.0). Acquisition therefore fails with `RuntimeChallengeError` (discovery found a different process) or `RuntimeUnavailableError` (nothing registered), and every edit-tool call in such hosts fails before its guarded effect: 363/363 failures in the reported factory workload, with the routing gate additionally hiding the native `edit` tool and leaving models without any working editor.</Problem>
+    <Goals>
+      <Goal>Implement an in-process permission service over the host plugin context's permission domain: `assert` drives the native lifecycle (session/agent rules, managed policy, saved approvals, the `permission.evaluate` plugin hook, and a real awaited user prompt), and `list`+`reply` provide best-effort abort cleanup, behind the existing `PermissionService` interface (`request`, `guard`) with unchanged fail-closed semantics.</Goal>
+      <Goal>Select the in-process service by feature detection at runtime acquisition: hosts whose plugin context exposes a callable `permission.assert` (OpenCode >= 2.0.30, including the pinned 2.2.5 host and the supported window up to &lt; 3.0.0) use it; hosts 2.0.18-2.0.29 keep the existing HTTP-client service byte-for-byte in behavior.</Goal>
+      <Goal>Resolve the trusted session location for the hashline-edit plugin through the in-process `session.get` domain instead of the authenticated HTTP client, removing the last hard client dependency from the edit-tool path.</Goal>
+      <Goal>Preserve abort semantics: caller or runtime-lifetime cancellation during an awaited prompt must not run the guarded effect, must surface `PermissionAbortedError`, and must best-effort reject the still-pending request created for that tool call.</Goal>
+      <Goal>Keep the challenge/discovery architecture and the authenticated client for the consumers that genuinely need HTTP (auxiliary parented-child import, guardian transcript history); those paths keep their current soft-failure behavior in private hosts.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Fail-closed is absolute: a guarded effect runs only after a terminal allow from the native lifecycle; any denial, rejection (with or without feedback), decode failure, or unknown error class must prevent the effect.</Constraint>
+      <Constraint>The supported host window stays `&gt;= 2.0.18 &lt; 3.0.0`; no minimum-version bump, no new host dependency. `ctx.permission.assert` availability is probed per host instance, never assumed from the pinned compile-time types.</Constraint>
+      <Constraint>The runtime's laziness contract is preserved: acquiring a runtime neither discovers a service nor registers an RPC; the permission service itself must not trigger client acquisition on hosts where the in-process path is selected.</Constraint>
+      <Constraint>Denial and rejection surfaces stay typed: policy denial, user rejection, and rejection-with-feedback map to `PermissionDeniedError` carrying the host's reason; unknown failures propagate unchanged rather than being silently coerced to allow.</Constraint>
+      <Constraint>Existing user modifications in the working tree (including `.grace/graph/main.xml` and `.grace/verification/main.xml`) are preserved; graph and verification synchronization is additive on top of the current working-tree state, and no commits are created without an explicit request.</Constraint>
+      <Constraint>No public CLI, flag, config-schema, or README surface changes: command behavior, config shape, and package exports are unchanged.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No replacement of the auxiliary parented-child birth (`session.import` HTTP route) or the guardian transcript read (`session.context`): they keep using the authenticated client and keep soft-failing in private hosts (titles fall back to the native path; guardian reviews degrade their own way).</NonGoal>
+      <NonGoal>No change to `acquireNativeClient` discovery/challenge mechanics, the service-version window, or host compatibility policy.</NonGoal>
+      <NonGoal>No retroactive `C-*` bundles for the already-reproduced bug, no edits to archived change records, and no generated `dist/` output edits.</NonGoal>
+      <NonGoal>No model-driven factory end-to-end run as acceptance evidence (no live model calls); acceptance uses deterministic harness tests plus a live host probe with config-driven allow/deny rules.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>In a live `opencode run --standalone` host with an isolated config, a probe exercising `runtime.permissions.guard` resolves an allow rule from host config, runs the guarded effect exactly once, and returns its value, while `runtime.client()` still fails with the acquisition error - proving the guard no longer depends on the client.</Criterion>
+      <Criterion>In the same live host, a deny rule surfaces `PermissionDeniedError` and the guarded effect never runs; aborting the caller signal before the reply surfaces `PermissionAbortedError` and best-effort rejects the pending request.</Criterion>
+      <Criterion>A resident-daemon control host (spawned `opencode serve --service` with isolated state) shows the same guard outcomes, proving no regression on the previously working path.</Criterion>
+      <Criterion>Unit tests cover the in-process service: allow, policy denial, user rejection, rejection with feedback, caller abort during the awaited reply (pending request rejected, effect not run), disposal mid-wait, and the mapping of unknown error shapes to propagated failures; the HTTP service remains covered by its existing tests unchanged.</Criterion>
+      <Criterion>Feature detection selects the in-process service only when the plugin context's `permission.assert` is callable, and falls back to the HTTP service otherwise; a context without the domain still acquires a runtime.</Criterion>
+      <Criterion>The hashline-edit integration suite passes with the existing injected guard seam unchanged, and the plugin entry resolves session locations through the in-process session domain with the existing fallback to the plugin location when the lookup fails.</Criterion>
+      <Criterion>`grace lint --path .` and `grace status --path .` pass after graph and verification synchronization; `bun run check` passes.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-NATIVE-RUNTIME />
+      <M-PLUGIN-HASHLINE-EDIT />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>bun test src/runtime/permissions.test.ts src/runtime/context.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun test src/plugins/hashline-edit.integration.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun run check</ExpectedCommand>
+      <ExpectedCommand>grace lint --path .</ExpectedCommand>
+      <ExpectedCommand>grace status --path .</ExpectedCommand>
+      <ExpectedCommand>live standalone and resident-daemon host probes as planned by grace-plan (documented scratch plugin, isolated XDG/config directories, config-driven allow/deny rules)</ExpectedCommand>
+      <ExpectedEvidence>Fresh test output for the reworked permission service and runtime context; unchanged hashline-edit integration results; live-host probe transcripts showing guard success without client acquisition in the standalone host, denial, and the resident control; grace lint/status output after synchronization.</ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Hosts >= 2.0.30 expose `ctx.permission.assert` with the semantics verified in the OpenCode core: rule evaluation (including the `permission.evaluate` plugin hook that the guardian plugin registers), saved-approval reconciliation, real request creation, and an awaited reply; hosts 2.0.18-2.0.29 lack it (verified by package inspection of 2.0.18, 2.0.20, 2.0.24, 2.0.26, 2.0.28, 2.0.30, 2.1.0, 2.2.5, 2.5.0).</Assumption>
+      <Assumption>`assert` failures cross the promise adapter as the core's `Schema.TaggedError` values (`Permission.BlockedError`, `Permission.DeclinedError`, `Permission.CorrectedError`), so `_tag`-based mapping is reliable; the live host probe pins the real shapes for deny.</Assumption>
+      <Assumption>A pending request created by `assert` can be identified for abort cleanup through `permission.list` by the tool-call `source.id` carried in the request, and `permission.reply` accepts a session-scoped reject for it.</Assumption>
+      <Assumption>Private-server hosts are the only supported host shape where the HTTP client is unobtainable; `opencode run` without a registered service also uses such a private server (verified against the CLI's `autostart: false` resolution), so the fix covers both.</Assumption>
+      <Assumption>Title-generation and guardian soft paths already fail soft in private hosts (observed in the factory workload where sessions continued with working write/shell fallbacks), so leaving them on the HTTP client does not block this change's acceptance.</Assumption>
+    </Assumptions>
+  </C-INPROCESS-PERMISSIONS>
+</GraceChangeSpec>

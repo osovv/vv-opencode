@@ -1,8 +1,8 @@
 // FILE: src/runtime/permissions.ts
-// VERSION: 1.1.0
+// VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Gate resource-specific side effects on the native session permission create/get/reply lifecycle, awaiting a real transport handshake and a terminal allow before the caller's effect runs.
-//   SCOPE: Native permission request construction after the live event transport reports server.connected, same-session pending reconciliation, live terminal-reply decoding with bounded readiness, rejection/abort/disconnect semantics, late cancellation before the guarded effect, and best-effort pending-request cleanup. Never implements a no-op ask or unconditional allow, never reads credentials, and never starts or stops the host.
+//   PURPOSE: Gate resource-specific side effects on the host's native permission lifecycle, awaiting a terminal allow before the caller's effect runs: in-process through the plugin-context permission domain (assert driving the same lifecycle the native tools use) whenever the host exposes it, and over the authenticated client's session permission create/get/reply API with a live event transport otherwise.
+//   SCOPE: In-process permission request construction and await over the structural permission domain, host failure envelope unwrapping with typed denial mapping (policy denial, plain rejection, rejection with feedback), caller and runtime-lifetime cancellation racing with best-effort pending-request rejection matched by tool-call source identity, late cancellation recheck before the guarded effect, plus the client-backed flow (native request construction after the live event transport reports server.connected, same-session pending reconciliation, live terminal-reply decoding with bounded readiness, rejection/abort/disconnect semantics, and best-effort pending-request cleanup) and the feature-detecting service selector. Never implements a no-op ask or unconditional allow, never reads credentials, and never starts or stops the host.
 //   DEPENDS: [src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: RUNTIME
@@ -14,10 +14,13 @@
 //   PermissionDeniedError - Terminal rejection or identity mismatch stopped the effect.
 //   PermissionAbortedError - The permission request ended without a terminal reply or was cancelled, so the effect did not run.
 //   createPermissionService - Build the awaited resource permission service for an authenticated runtime client.
+//   createInProcessPermissionService - Build the awaited permission service over the in-process permission domain.
+//   resolvePermissionService - Feature-detect the in-process domain and select the matching service.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-001 - Wait for genuine server.connected before creating the request and recheck cancellation immediately before the guarded effect.]
+//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-002 - Added the in-process permission service over the plugin-context domain (typed denial mapping, abort racing with source-identity pending rejection) and the feature-detecting selector; the client-backed service is unchanged for hosts without the domain.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-001 - Wait for genuine server.connected before creating the request and recheck cancellation immediately before the guarded effect.]
 // END_CHANGE_SUMMARY
 
 import {
@@ -30,6 +33,8 @@ import {
   type ResourcePermissionRequest,
   type RuntimeClient,
   type RuntimeEvent,
+  type RuntimePermissionAssertInput,
+  type RuntimePermissionDomain,
 } from "./types.js";
 
 /** Default bound for waiting on the native event transport handshake. */
@@ -82,6 +87,214 @@ function isAborted(sources: ReadonlyArray<AbortSignal | undefined>): boolean {
   return sources.some((source) => source?.aborted === true);
 }
 // END_BLOCK_SIGNAL_LINKING
+
+// START_BLOCK_INPROCESS_INPUT
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Project a resource permission request onto the in-process domain's encoded input shape. */
+function toAssertInput(input: ResourcePermissionRequest): RuntimePermissionAssertInput {
+  return {
+    sessionID: input.sessionID,
+    action: input.action,
+    resources: input.resources,
+    ...(input.save === undefined ? {} : { save: input.save }),
+    ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+    ...(input.source === undefined ? {} : { source: input.source }),
+    ...(input.agent === undefined ? {} : { agent: input.agent }),
+  };
+}
+
+/**
+ * Unwrap the Tool.Error envelope a host may wrap permission failures in. Plain
+ * declines and unknown failures pass through unchanged.
+ */
+function permissionFailure(error: unknown): unknown {
+  if (!isRecord(error)) return error;
+  if (error._tag === "Tool.Error" && isRecord(error.error)) return error.error;
+  return error;
+}
+
+/**
+ * Classify an in-process assert failure as a typed denial, or undefined when
+ * the shape is not a known denial so the failure propagates unchanged.
+ * Shapes were pinned against a live host: policy denial arrives as a Tool.Error
+ * wrapping Permission.BlockedError, a plain user rejection as a raw
+ * Permission.DeclinedError, and a rejection with feedback as a Tool.Error
+ * wrapping Permission.CorrectedError.
+ */
+function denialFor(error: unknown, action: string): PermissionDeniedError | undefined {
+  const failure = permissionFailure(error);
+  if (!isRecord(failure)) return undefined;
+  const tag = typeof failure._tag === "string" ? failure._tag : undefined;
+  if (tag === "Permission.BlockedError") {
+    const reason =
+      typeof failure.reason === "string" && failure.reason.length > 0
+        ? failure.reason
+        : typeof failure.message === "string" && failure.message.length > 0
+          ? failure.message
+          : undefined;
+    return new PermissionDeniedError(action, reason);
+  }
+  if (tag === "Permission.DeclinedError") return new PermissionDeniedError(action, "rejected");
+  if (tag === "Permission.CorrectedError") {
+    const feedback =
+      typeof failure.feedback === "string" && failure.feedback.length > 0
+        ? failure.feedback
+        : typeof failure.message === "string" && failure.message.length > 0
+          ? failure.message
+          : undefined;
+    return new PermissionDeniedError(
+      action,
+      feedback === undefined ? "rejected" : `rejected: ${feedback}`,
+    );
+  }
+  return undefined;
+}
+// END_BLOCK_INPROCESS_INPUT
+
+// START_BLOCK_INPROCESS_ABORT
+/** Promise that settles when the per-request linked signal aborts. */
+function abortWaiter(signal: AbortSignal): Promise<"aborted"> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve("aborted");
+      return;
+    }
+    const onAbort = () => resolve("aborted");
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function sameResources(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+/**
+ * Best-effort reject of this request's still-pending host request: list the
+ * session's pending requests, match by the tool-call source identity when the
+ * request carries one (falling back to sourceless action and resource
+ * equality), and reply with a reject. Any failure is swallowed: the abort
+ * semantics already hold and the host settles orphaned requests itself.
+ */
+async function rejectPendingRequest(
+  domain: RuntimePermissionDomain,
+  input: ResourcePermissionRequest,
+): Promise<void> {
+  try {
+    const pending = await domain.list({ sessionID: input.sessionID });
+    const match = pending.find((request) =>
+      input.source === undefined
+        ? request.source === undefined &&
+          request.action === input.action &&
+          sameResources(request.resources, input.resources)
+        : request.source?.id === input.source.id,
+    );
+    if (match === undefined) return;
+    await domain.reply({ sessionID: input.sessionID, requestID: match.id, decision: "reject" });
+  } catch {
+    // Best-effort cleanup only; never mask the acquisition or abort outcome.
+  }
+}
+// END_BLOCK_INPROCESS_ABORT
+
+// START_BLOCK_INPROCESS_SERVICE
+/**
+ * Build the awaited resource permission service over the in-process
+ * permission domain. The host's assert drives the native lifecycle (rules,
+ * saved approvals, the permission.evaluate plugin hook, and a real awaited
+ * user prompt), so this works in every host process shape, including private
+ * one-off servers the authenticated client can never reach. Denials reject
+ * with `PermissionDeniedError`; unknown failures propagate unchanged; caller
+ * or runtime-lifetime abort races the await, rejects the still-pending host
+ * request best-effort, and never runs the guarded effect.
+ */
+export function createInProcessPermissionService(
+  domain: RuntimePermissionDomain,
+  lifetimeSignal: AbortSignal,
+): PermissionService {
+  type AssertOutcome =
+    | { readonly kind: "allowed" }
+    | { readonly kind: "denied"; readonly error: PermissionDeniedError }
+    | { readonly kind: "failed"; readonly error: unknown };
+
+  const settleAssert = (assertPromise: Promise<void>, action: string): Promise<AssertOutcome> =>
+    assertPromise.then(
+      () => ({ kind: "allowed" as const }),
+      (error: unknown) => {
+        const denied = denialFor(error, action);
+        return denied === undefined
+          ? { kind: "failed" as const, error }
+          : { kind: "denied" as const, error: denied };
+      },
+    );
+
+  const request = async (
+    input: ResourcePermissionRequest,
+    options?: PermissionRequestOptions,
+  ): Promise<PermissionDecision> => {
+    const controller = new AbortController();
+    const unlink = linkAbort([options?.signal, lifetimeSignal], controller);
+    try {
+      if (controller.signal.aborted)
+        throw new PermissionAbortedError("aborted before the request was created");
+      const outcome = await Promise.race([
+        settleAssert(domain.assert(toAssertInput(input)), input.action),
+        abortWaiter(controller.signal),
+      ]);
+      if (outcome === "aborted") {
+        await rejectPendingRequest(domain, input);
+        throw new PermissionAbortedError("aborted");
+      }
+      if (outcome.kind === "allowed") {
+        // Cancellation may have landed between the terminal allow and the return.
+        if (controller.signal.aborted) {
+          throw new PermissionAbortedError("aborted after the permission was granted");
+        }
+        return "allow";
+      }
+      throw outcome.error;
+    } finally {
+      unlink();
+    }
+  };
+
+  const guard = async <T>(
+    input: ResourcePermissionRequest,
+    effect: () => Promise<T> | T,
+    options?: PermissionRequestOptions,
+  ): Promise<T> => {
+    await request(input, options);
+    // A denial rejects inside request; a terminal allow rechecks cancellation before the effect.
+    if (isAborted([options?.signal, lifetimeSignal])) {
+      throw new PermissionAbortedError("aborted after the permission was granted");
+    }
+    return await effect();
+  };
+
+  return { request, guard };
+}
+// END_BLOCK_INPROCESS_SERVICE
+
+// START_BLOCK_SERVICE_SELECTION
+/**
+ * Select the permission service for one runtime: the in-process lifecycle when
+ * the plugin context exposes a callable permission domain `assert` (OpenCode
+ * >= 2.0.30, every host shape including private one-off servers), and the
+ * unchanged authenticated-client service otherwise.
+ */
+export function resolvePermissionService(
+  permission: RuntimePermissionDomain | undefined,
+  getClient: () => Promise<RuntimeClient>,
+  lifetimeSignal: AbortSignal,
+): PermissionService {
+  if (permission !== undefined && typeof permission.assert === "function") {
+    return createInProcessPermissionService(permission, lifetimeSignal);
+  }
+  return createPermissionService(getClient, lifetimeSignal);
+}
+// END_BLOCK_SERVICE_SELECTION
 
 // START_BLOCK_EVENT_READING
 type EventReadOutcome =
