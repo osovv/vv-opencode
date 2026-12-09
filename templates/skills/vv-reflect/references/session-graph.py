@@ -66,9 +66,21 @@ MAX_NODES_DEFAULT = 60
 MAX_DEPTH_DEFAULT = 4
 HEAVY_TOOL_CALLS = 40
 REPEAT_THRESHOLD = 3
+# Test or check invocations per tool call. A task target or build goal must start a command
+# token (after whitespace or a path colon) and must not continue as a word, hyphenated
+# near-target or variable assignment, so make -C lib test, mvn clean verify and
+# ./gradlew :app:test count while make doctor, mvn test-compile, make build TEST=1 and
+# gradle checkstyleMain do not. The whole group closes on a word boundary, so suffixed
+# runner names and file names (linting, testcase, tsconfig) stay out. This is a friction
+# signal, not a test count: lint and typecheck already count.
 TEST_COMMAND_RE = re.compile(
     r"\b(vitest|jest|pytest|bun test|go test|cargo test|npm test|pnpm test|"
-    r"yarn test|tsc|typecheck|lint|oxlint|eslint|ruff|biome)\b",
+    r"yarn test|tsc|typecheck|lint|oxlint|eslint|ruff|biome|"
+    r"make\b[^\n;&|]*?(?<=[\s:])(?:test|check|verify)(?![\w=-])|"
+    r"dotnet\s+(?:test|format)(?![\w-])|"
+    r"mvnw?\b[^\n;&|]*?(?<=[\s:])(?:integration-test|test|verify)(?![\w-])|"
+    r"gradlew?\b[^\n;&|]*?(?<=[\s:])(?:test\w*|check)(?![\w-])|"
+    r"python[\d.]*\s+-m\s+(?:unittest|pytest)\b)\b",
     re.IGNORECASE,
 )
 

@@ -1,0 +1,25 @@
+<GraceChangeDesignContext graceVersion="4.0">
+  <Change>C-REFLECT-TEST-RUNNER-COVERAGE</Change>
+  <NormativeStatus>non-normative</NormativeStatus>
+  <Rationale>A direct alternation of runner names covers the obvious invocations but misses the standard forms of the same gates: build-tool lifecycle phases before the goal (mvn clean verify), phases and project task paths on wrapper invocations (gradlew clean test, gradlew :app:test), and task-runner options that take a value (make -C backend test). It also counts mvn test-compile, because a bare word boundary accepts a hyphen after test. The chosen classifier keeps the existing alternatives and adds the new runners with a token-start boundary: the target or goal must begin after whitespace or a colon, and must not continue with a word character or hyphen. That admits clean phases, the integration-test phase (an explicit token, so test-compile and -D-prefixed properties stay out), -C directories and :app:test task paths while rejecting test-compile, checkstyleMain, -Dtest=Foo and --tests filters. The whole group keeps a trailing word boundary and the make branch rejects variable assignments, so suffixed runner names and file names (linting, tsconfig) and make build TEST=1 count exactly as before: not at all.</Rationale>
+  <Alternatives>
+    <Alternative>Apply a direct alternation of runner names with plain word boundaries. Rejected: it still reports no test run for the common clean-phase and task-path forms, and it increments test_runs for mvn test-compile, which compiles tests without running them.</Alternative>
+    <Alternative>Enumerate every remaining ecosystem runner (tox, nox, rake, mix, swift test, ctest, bazel test, node --test, npm run test). Rejected for this change: it enlarges the heuristic surface without a concrete failure to fix, and this change covers the gates already hidden behind the common task runners and build tools, not an exhaustive list.</Alternative>
+    <Alternative>Add a configurable runner list or CLI flag. Rejected: the extractor is a standalone read-only reference script with no project configuration channel, and a flag would move the classification decision into every reflection invocation.</Alternative>
+    <Alternative>Parse shell command syntax and resolve skip flags. Rejected: the extractor uses only the standard library and only needs a friction signal; a full parser would still be heuristic for Make variables and task graphs.</Alternative>
+  </Alternatives>
+  <DeferredDecisions>
+    <Decision>Semantic handling of -DskipTests, --exclude-task test and conditional Make targets is deferred; the classifier remains a command-string heuristic and can over-count a gate that explicitly skips tests.</Decision>
+    <Decision>JavaScript run forms such as npm run test and bun run test remain uncounted; only the existing bare npm test, pnpm test and yarn test forms count.</Decision>
+    <Decision>Runner names inside quoted strings or message arguments (git commit -m "make test green", echo dotnet test) still count; full command-token parsing stays a non-goal of the heuristic.</Decision>
+    <Decision>Remaining undercounts are documented heuristic gaps: make targets that do not start with test, check or verify (make tests, make test-all, make unit-test, make e2e-test) and build-tool test tasks that only end with the word (gradle connectedCheck, gradle connectedAndroidTest).</Decision>
+    <Decision>A bare word-shaped argument after a build-only target, such as make build test.txt, still satisfies the token boundary; the frequency is considered negligible for a friction signal.</Decision>
+    <Decision>Coverage of additional ecosystems such as Ruby, Elixir, PHP, Swift, CTest and Bazel is deferred until a reflection reports a concrete miss.</Decision>
+  </DeferredDecisions>
+  <Scenarios>
+    <Scenario>A repository whose gate is a make target runs make verify ARGS=all repeatedly plus direct runner commands: the reflection pre-pass reports those runs instead of a single tool artefact.</Scenario>
+    <Scenario>A repository built through wrapper scripts runs mvn clean verify, ./mvnw test, ./gradlew clean test or ./gradlew :app:test: each counts, and a compile-only mvn test-compile or a gradle checkstyle run does not.</Scenario>
+    <Scenario>A Makefile repository runs make -j8 test or make -C services/api test: flags and -C directories do not hide the target, while make build, make doctor and make verify-something stay out.</Scenario>
+    <Scenario>An older session with only bun test, vitest, pytest, go test or cargo test commands keeps its previous counts; the existing fixtures pin that output.</Scenario>
+  </Scenarios>
+</GraceChangeDesignContext>
