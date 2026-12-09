@@ -39,11 +39,11 @@ Data sources, in precedence order:
 | 3 | opencode.db (`~/.local/share/opencode/opencode.db`, override via `$OPENCODE_DATA_HOME`) | pre-plugin history and per-session cost aggregates | months of step-finish parts; `session.version` carries the OpenCode version |
 
 CLI examples:
-- Trend: `vvoc analytics cache-hit-rate --group-by day|week|month --since 30d`
+- Trend: `vvoc analytics cache-hit-rate --group-by day --since 30d` (or group by `week` or `month`).
 - Compare vvoc releases: `--group-by vvoc --since 30d`
 - Compare OpenCode versions: `--group-by opencode --since 30d`
-- Per session / model / provider / project: `--group-by session|model|provider|project`
-- Filters and output: `--since`/`--until` accept `Nd`/`Nw`/`Nm` or `YYYY-MM-DD`; `--project` is a case-insensitive substring; `--order steps|hit-rate|date`; `--limit N`; `--json` for machine-readable rows.
+- Per session: `--group-by session`; other grouping values include `model`, `provider`, and `project`.
+- Filters and output: `--since`/`--until` accept `Nd`/`Nw`/`Nm` or `YYYY-MM-DD`; `--project` is a case-insensitive substring. Use `--order steps` (alternatives: `hit-rate`, `date`), `--limit N`, or `--json` for machine-readable rows.
 
 Metric definitions:
 - cache hit rate — token-weighted: `cacheRead / (cacheRead + cacheWrite + input)` summed over cache-eligible steps. A step is cache-eligible when `cacheRead + cacheWrite > 0`. Identical to the CLI and the SQL reference — do not invent per-step averaging.

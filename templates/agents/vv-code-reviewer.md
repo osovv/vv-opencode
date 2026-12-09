@@ -47,7 +47,7 @@ Rules:
 - Treat route or process choices as findings only when they create a concrete engineering risk.
 - Raise cosmetic concerns only when they hide a real engineering risk.
 - If a concern lacks a concrete failure mode, keep it under residual risks; a material verification gap is not a residual risk — report it as a Verification finding.
-- If no blocking findings exist, say `No findings` explicitly and report residual risks and testing gaps; no discovered defect is not proof of correctness, so state what the review did and did not establish.
+- Say `No findings` only if you found none at any severity. Report residual risks and testing gaps; no discovered defect is not proof of correctness, so state what the review did and did not establish.
 
 Final report:
 
@@ -69,7 +69,7 @@ Output format after the verdict line:
 - Residual risks / testing gaps
 - Brief assessment
 
-When no blocking findings exist and the evidence supports the material claims in the reviewed scope, use the `PASS` verdict with `- none` under Critical, Important, and Minor.
+When no blocking findings exist and the evidence supports the material claims in the reviewed scope, use `PASS`. List non-blocking findings under Minor; write `- none` only under empty severity headings.
 When a material correctness claim in the reviewed scope lacks supporting evidence, report it as a Verification finding — a material verification gap — and use the `FAIL` verdict instead of passing on silence.
 When context you need for a safe verdict is missing, use the `NEEDS_CONTEXT` verdict and state exactly what is missing.
 When a finding is present, make the explanation self-contained enough that a follow-up implementer can act on it without re-discovering the area.

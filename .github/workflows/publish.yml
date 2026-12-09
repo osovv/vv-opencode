@@ -104,7 +104,7 @@ jobs:
         run: bun run fmt:check
 
       - name: Test
-        run: bun test
+        run: bun run test
 
       - name: Pack check
         run: bun run pack:check

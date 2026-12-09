@@ -55,18 +55,18 @@ Recommend direct execution when tasks are clear, localized, mechanically verifia
 </step>
 
 <step name="confirm-delivery">
-Delivery resolution — direct execution is the default. If the user explicitly requested native delegation (or already stated it for this run), reuse that choice; do not ask again. Otherwise confirm: present a compact assessment and recommendation in the user's language and ask whether to execute directly or delegate implementation to native subagents. Do not auto-pick delegation.
+Direct execution is the default recommendation. If the user chose direct implementation or requested native delegation (or already stated it for this run), reuse that choice; do not ask again. If neither the choice nor an agreed inline intent is available, present the recommendation and ask once. Do not auto-pick delegation.
 
-Wait for the user's answer before editing files, dispatching vv-implementer, or running implementation commands.
+When confirmation is needed: Wait for the user's answer before editing files, dispatching vv-implementer, or running implementation commands. Requesting independent review does not delegate implementation.
 </step>
 
 <step name="create-todo">
-Create a TodoWrite with all task IDs in dependency order for progress tracking.
+List task IDs in dependency order and track their status. Use the host's todo tool if available; otherwise keep a compact list in the session.
 </step>
 
 ## Direct execution (default)
 
-Use this workflow when the user chose direct execution. Write code yourself in the current session; the plan contract still governs dependency order, TodoWrite tracking, acceptance verification, and commit discipline.
+Use this workflow when the user chose direct execution. Write code yourself in the current session; the plan still governs task order, verification, required reviews, and commits.
 
 <step name="direct-extract">
 Use the extract-task helper to pull the full task content: task id and title, file path, code snippet from CDATA, acceptance criteria, and dependencies.
@@ -91,7 +91,7 @@ If criteria fail with a clear local cause, fix and rerun verification. If criter
 </step>
 
 <step name="direct-close">
-After the task's acceptance criteria pass and its task or wave commit is complete or intentionally skipped with a warning, mark the task complete in TodoWrite. If all tasks are done, proceed to completion. Otherwise move to the next task in dependency order.
+Before accepting a task or wave, collect every independent review due for it, including reviews required by the plan or user. A missing review or unresolved blocking finding prevents acceptance. Address confirmed findings yourself in direct mode and verify the current revision. Once the acceptance criteria pass and the commit is complete or intentionally skipped with a warning, mark the task complete and continue in dependency order.
 </step>
 
 <step name="direct-reroute">
@@ -134,7 +134,7 @@ When verification fails, dispatch a follow-up vv-implementer with the specific f
 </step>
 
 <step name="delegated-review">
-Spend independent review where it matters: after materially risky or cross-cutting tasks, or when the user asks for it. Dispatch vv-spec-reviewer with a spec-compliance packet and/or vv-code-reviewer with the changed code and diff as native subagent calls — plain assignments, no protocol headers, no registration, no close step.
+Collect every required review when due. For additional reviews, consider materially risky or cross-cutting tasks. Dispatch vv-spec-reviewer with a spec-compliance packet and/or vv-code-reviewer with the changed code and diff as native subagent calls — plain assignments, no protocol headers, no registration, no close step.
 
 Collect their findings:
 - PASS findings: proceed to commit.
@@ -145,7 +145,7 @@ A missing, cancelled, or failed review is never reported as a passed review. Rev
 </step>
 
 <step name="delegated-commit">
-After acceptance criteria pass and any requested reviews are collected, commit the task's changes under the commit discipline in rules, mark the task complete in TodoWrite, and move to the next task in dependency order.
+After acceptance criteria pass and all required reviews pass for the current result, commit the task's changes under the commit discipline in rules, mark the task complete, and continue in dependency order.
 </step>
 </workflow>
 
@@ -154,45 +154,34 @@ After acceptance criteria pass and any requested reviews are collected, commit t
 - Direct execution is the default. Native delegation happens only when the user explicitly requested it; an already-stated choice is reused without asking again.
 - If the approved plan declares an &lt;execution&gt;&lt;mode&gt;inline section compatible with the user's explicit choice, reuse the declared intent without asking again. A retired tracked mode stops at the check-retired-tracking step instead of being reused.
 - If execution intent is missing, or the plan and the user conflict, stop and ask for one explicit decision before any writes. Do not guess and do not silently switch policy mid-run.
-- Commit discipline: after the task's acceptance criteria pass, commit the task's changes. Derive a business task identifier in priority order from the branch name ticket reference, then the spec package directory name or plan summary, then the plan title, then ask the user. Match the repository's existing convention (`git log --oneline -10`). Format `&lt;business-ref&gt; &lt;type&gt;(&lt;scope&gt;): &lt;task title&gt;`; if no business identifier is available, omit it. Do NOT include internal T-NNN task IDs. If git is unavailable, skip with a warning; if the commit fails, report the failure and stop. Inline commits per task by default, or per wave when the plan defines waves or several small tasks are tightly coupled. Do not collapse the whole plan into one final commit unless the plan is a single logical task or single logical wave.
+- Commit discipline: after verification and required reviews, commit the task's changes. Follow the repository's commit rules and recent history (`git log --oneline -10`). Put a business reference in the subject only if the convention permits it; otherwise use the body/footer when needed. Do NOT include internal T-NNN task IDs. If git is unavailable, skip with a warning; if the commit fails, report the failure and stop. Commit per task by default, or per wave when the plan defines waves or several small tasks are tightly coupled. Do not collapse a multi-wave plan into one final commit.
 - Verification: choose checks at the level where the risk arises. A green general check that cannot reach the changed path is not evidence for a material criterion.
-- Model selection respects the configured semantic roles; do not suggest escalating to the smart model for routine work. vv-implementer runs on the default role regardless of task size. Reviewers run on the reviewer role; routine code or spec reviews do not need the smart role. Role assignments come from the vvoc configuration and presets; changing them requires an OpenCode restart, not a mid-run override.
+- Model selection respects the configured semantic roles; do not suggest escalating to the smart model for routine work. vv-implementer runs on the default role; reviewers use the reviewer role. A restart does not replace a family's recorded settings. Use its assigned roles unless the user explicitly changes the family via `vvoc session set` or `/vv-settings`.
 - NEEDS_CONTEXT and BLOCKED from a worker or reviewer are hard stops.
 - A reviewer FAIL report is a findings result, never approval; a missing, cancelled, or failed review is never reported as passed.
 </rules>
 
 <artifact>
 Supported delivery:
-- direct: walk tasks in dependency order and implement directly in the current session without subagent dispatch, while preserving TodoWrite tracking, acceptance verification, and per-task or per-wave commit discipline.
+- direct: implement in the current session. Track progress, verify acceptance, collect required independent reviews, and commit per task or wave.
 - requested native delegation: walk tasks in dependency order, dispatch vv-implementer with the extracted contract and acceptance criteria per task as a plain subagent call, read the material changed code and evidence yourself, spend independent review where it matters, and commit per task.
 
 | Delivery | Implementer | Reviews | Commit |
 |---|---|---|---|
-| direct | current session | acceptance verification only | per task, or per wave when declared |
-| requested native delegation | vv-implementer per task, plain subagent calls | independent review when risky or requested | per task |
+| direct | current session | every required review, in addition to acceptance verification | per task or wave |
+| requested native delegation | vv-implementer per task, plain subagent calls | every required review; additional review where risk warrants it | per task or wave |
 
-Grep helpers:
+Grep helpers for navigation in template-formatted XML (not a substitute for lint or approval). Set `plan` to the approved plan path and substitute the actual task ID.
 
-| Helper | Command | Purpose |
-|---|---|---|
-| plan-meta | `sed -n '/&lt;meta&gt;/,/&lt;\/meta&gt;/p' PLAN_PATH` | plan metadata: summary, waves, complexity |
-| plan-document-status | `sed -n '1,20p' PLAN_PATH \| grep '&lt;status&gt;'` | top-level lifecycle status |
-| linked-spec | `sed -n '1,20p' PLAN_PATH \| grep '&lt;spec&gt;'` | linked spec path |
-| spec-document-status | `sed -n '1,20p' SPEC_PATH \| grep '&lt;status&gt;'` | linked spec lifecycle status |
-| architecture | `sed -n '/&lt;architecture&gt;/,/&lt;\/architecture&gt;/p' PLAN_PATH` | full architecture section |
-| module-list | `grep '&lt;COMPONENT-' PLAN_PATH` | architecture component identities |
-| extract-component | `sed -n '/&lt;COMPONENT-UPPER-SLUG&gt;/,/&lt;\/COMPONENT-UPPER-SLUG&gt;/p' PLAN_PATH` | one component by slug |
-| list-tasks | `grep '&lt;TASK-T-' PLAN_PATH` | all task ids in document order |
-| extract-task | `sed -n '/&lt;TASK-T-NNN&gt;/,/&lt;\/TASK-T-NNN&gt;/p' PLAN_PATH` | one full task by id |
-| extract-snippet | `sed -n '/&lt;TASK-T-NNN&gt;/,/&lt;\/TASK-T-NNN&gt;/p' PLAN_PATH \| sed -n '/&lt;snippet&gt;/,/&lt;\/snippet&gt;/p'` | only the task snippet |
-| extract-acceptance | `sed -n '/&lt;TASK-T-NNN&gt;/,/&lt;\/TASK-T-NNN&gt;/p' PLAN_PATH \| sed -n '/&lt;acceptance&gt;/,/&lt;\/acceptance&gt;/p'` | task acceptance criteria |
-| task-file | `sed -n '/&lt;TASK-T-NNN&gt;/,/&lt;\/TASK-T-NNN&gt;/p' PLAN_PATH \| grep '&lt;file&gt;'` | target file for a task |
-| task-status | `sed -n '/&lt;TASK-T-NNN&gt;/,/&lt;\/TASK-T-NNN&gt;/p' PLAN_PATH \| grep '&lt;status&gt;'` | task status |
-| dependency-graph | `grep '&lt;task_id&gt;' PLAN_PATH` | all task dependencies |
-| task-deps | `sed -n '/&lt;TASK-T-NNN&gt;/,/&lt;\/TASK-T-NNN&gt;/p' PLAN_PATH \| grep '&lt;task_id&gt;'` | dependencies for a task |
-| count-tasks | `grep -c '&lt;TASK-T-' PLAN_PATH` | total tasks |
-| all-files | `grep '&lt;path&gt;' PLAN_PATH` | all file paths in the plan |
-| verification-commands | `grep '&lt;command&gt;' PLAN_PATH` | all verification commands |
+```sh
+sed -n '/<meta>/,/<\/meta>/p' "$plan"
+sed -n '/<architecture>/,/<\/architecture>/p' "$plan"
+grep '<TASK-T-' "$plan"
+grep '<task_id>' "$plan"
+grep -E '<(file|path)>[^<]+' "$plan"  # architecture paths, primary files, write-scope files
+grep '<command>' "$plan"
+sed -n '/<TASK-T-001>/,/<\/TASK-T-001>/p' "$plan"  # extract-task: contract and criteria
+```
 </artifact>
 
 <refs>

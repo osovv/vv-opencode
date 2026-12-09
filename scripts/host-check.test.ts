@@ -1,8 +1,8 @@
 // FILE: scripts/host-check.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Tests for the upstream host drift reporter's pure classification and report helpers.
-//   SCOPE: Stable-version filtering, newest-stable resolution from dist-tags, support classification, and next-step wording. No network or host download.
+//   PURPOSE: Test host drift classification, reporting and preparation of a versioned scratch directory.
+//   SCOPE: Stable versions, support levels, next steps, and a first download versus cached reuse with an offline stand-in for the installer.
 //   DEPENDS: bun:test, host-check
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
 //   ROLE: TEST
@@ -14,10 +14,14 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-COMPAT-WINDOW T-006 - Added deterministic coverage for the drift report without touching the network.]
+//   LAST_CHANGE: [DIRECT-FIX - Cover a fresh download directory and cached reuse without a network request.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 import {
   classifyHosts,
   formatDriftReport,
@@ -36,6 +40,54 @@ const registry = {
   },
   "dist-tags": { latest: "2.2.5", dev: "0.0.0-dev-1" },
 };
+
+test("download prepares the exact scratch directory and reuses an existing binary", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vvoc-download-"));
+  try {
+    const bin = join(root, "bin");
+    const scratch = join(root, "scratch dir");
+    const marker = join(root, "invocations");
+    await mkdir(bin);
+    await writeFile(join(bin, "bun"), `#!/bin/sh
+set -eu
+[ "$1" = add ] && [ "$2" = '@opencode/cli@2.2.6' ] || exit 2
+[ -f package.json ] || exit 3
+pwd >> "$MARKER"
+mkdir -p node_modules/@opencode/cli/bin
+printf fixture > node_modules/@opencode/cli/bin/opencode.exe
+`, { mode: 0o755 });
+    for (let i = 0; i < 2; i++) {
+      const run = Bun.spawnSync([process.execPath, join(import.meta.dir, "host-check.ts"), "--download", "2.2.6"], {
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MARKER: marker, VVOC_E2E_SCRATCH: scratch },
+      });
+      expect(run.exitCode, run.stderr.toString()).toBe(0);
+      const expectedBinary = join(scratch, "host-2.2.6/node_modules/@opencode/cli/bin/opencode.exe");
+      const digest = createHash("sha256").update("fixture").digest("hex");
+      expect(run.stdout.toString()).toContain(
+        `run: VVOC_HOST_VERSION=2.2.6 VVOC_E2E_V2_HOST="${expectedBinary}" VVOC_E2E_V2_HOST_SHA256=${digest} bun run contracts:host`,
+      );
+    }
+    expect((await readFile(marker, "utf8")).trim()).toBe(join(scratch, "host-2.2.6"));
+    // The published package can leave this stub instead of a native binary
+    // when Bun blocks its postinstall. Reusing the directory must not bless it.
+    await writeFile(join(scratch, "host-2.2.6/node_modules/@opencode/cli/bin/opencode.exe"),
+      `echo "Error: @opencode/cli's postinstall script was not run." >&2\nexit 1\n`);
+    const blocked = Bun.spawnSync([process.execPath, join(import.meta.dir, "host-check.ts"), "--download", "2.2.6"], {
+      env: { ...process.env, VVOC_E2E_SCRATCH: scratch },
+    });
+    expect(blocked.exitCode).not.toBe(0);
+    expect(blocked.stderr.toString()).toContain("postinstall");
+    expect(blocked.stdout.toString()).not.toContain("run:");
+    const invalid = Bun.spawnSync([process.execPath, join(import.meta.dir, "host-check.ts"), "--download", "2.2.6"], {
+      cwd: root,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MARKER: marker, VVOC_E2E_SCRATCH: "" },
+    });
+    expect(invalid.exitCode).not.toBe(0);
+    expect(invalid.stderr.toString()).toContain("absolute scratch directory");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 describe("stable version filtering", () => {
   test("keeps stable semver releases newest first", () => {
@@ -67,6 +119,7 @@ describe("drift classification", () => {
     expect(verified).toContain("nothing to do");
 
     const tolerated = formatDriftReport(classifyHosts(["2.2.6"]), "2.2.5");
+    expect(tolerated).toContain("no release required");
     expect(tolerated).toContain("bump train");
 
     const unsupported = formatDriftReport(classifyHosts(["3.0.0"]), "2.2.5");

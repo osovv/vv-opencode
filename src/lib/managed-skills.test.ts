@@ -2,7 +2,7 @@
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify managed workflow skill discovery metadata, distinct instruction/document review resources, loaded behavior contracts with correctness obligations, and scoped project/global lookup.
-//   SCOPE: vv-execute metadata isolation and explicit mode choice with evidence sufficiency, bounded recovery operations distinct from acceptance and rework, native plan registration boundaries, scoped re-review guidance, exact returned work-item identity in the execute/review dispatch steps, vv-spec ambiguity resolution and preserved properties, vv-plan preserved-property criteria, vv-review findings-only honest reporting, managed skill lookup precedence, vvoc-usage-analytics template/reference coverage, vvoc-project-session-history template and script coverage, vv-ui-design-principles template and reference catalog coverage, the vv-write-for-humans / vv-write-for-agents writing-skill contracts with consumer-safe language, banned-token, and volume gates, and vv-verification registration, decision workflow, six-reference anchors, and vv-spec/vv-plan verification-intent delivery.
+//   SCOPE: vv-execute metadata isolation and explicit delivery choice, bounded recovery distinct from acceptance, approved-plan validation, scoped re-review and native assignments/reports; vv-spec ambiguity resolution, vv-plan preserved-property criteria, vv-review findings-only reporting, managed skill lookup precedence, analytics and history assets, UI and writing reference catalogs, and verification-intent delivery.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-skills.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Pin both audience-specific review guides alongside the optional eval protocol.]
+//   LAST_CHANGE: [DIRECT-FIX - Check direct implementation retains its independent review obligations.]
 //   PREVIOUS: [Check returned work-item identity here; input validation and transition tests own standalone field and launch rejection behavior.]
 // END_CHANGE_SUMMARY
 
@@ -57,6 +57,7 @@ describe("managed workflow skill prompts", () => {
     expect(body).toContain("Direct execution is the default");
     expect(body).toContain("Do not auto-pick delegation");
     expect(body).toContain("Wait for the user's answer before editing files");
+    expect(body).toContain("every required review, in addition to acceptance verification");
   });
 
   test("vv-execute carries correctness obligations across delivery modes", async () => {

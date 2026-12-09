@@ -3,7 +3,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Report upstream OpenCode drift against the shipped compatibility window and verified-host list, and prepare a downloaded host binary for the live contract gates.
-//   SCOPE: Registry lookup of @opencode/cli stable versions, window/verified classification of the newest stable release, a human-readable drift report with an actionable next step, and an opt-in host download into the shared scratch root with the exact env command for contracts:host. No repository mutation and no gate execution.
+//   SCOPE: Registry lookup, supported-window classification, optional promotion guidance, and exact-version downloads into a prepared scratch directory with the environment command for contracts:host. A known uninstalled CLI stub is not a host. No repository mutation, script-trust change or gate execution.
 //   DEPENDS: [node:fs, node:path, node:child_process, src/lib/host-compat.ts, src/hosts.json]
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
 //   ROLE: SCRIPT
@@ -26,12 +26,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-COMPAT-WINDOW T-006 - Added the upstream drift reporter that classifies the newest stable OpenCode release against the window and verified list and can fetch that exact host for the live gates.]
+//   LAST_CHANGE: [DIRECT-FIX - Prepare the version directory before the installer starts and distinguish optional promotion from host acceptance.]
 // END_CHANGE_SUMMARY
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import {
   MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE,
   MIN_SUPPORTED_OPENCODE_VERSION,
@@ -123,14 +124,27 @@ function nextStepFor(
   if (newest.version === pinnedVersion) {
     return `run the live gates against ${pinnedVersion} to move it into the verified list`;
   }
-  return `bump train: update build pins to ${newest.version}, run host gates, then publish a patch with the new verified entry`;
+  return `no release required to use ${newest.version}; for optional promotion follow the bump train in docs/host-updates.md`;
 }
 
 /** Install one @opencode/cli version into the scratch root and return its binary path. */
 export async function downloadHost(version: string): Promise<string> {
+  if (parseOpenCodeVersion(version) === undefined || version !== version.trim()) {
+    throw new Error("--download requires an exact stable host version");
+  }
+  if (!isAbsolute(HOST_SCRATCH_PARENT)) {
+    throw new Error("VVOC_E2E_SCRATCH must be an absolute scratch directory");
+  }
   const directory = join(HOST_SCRATCH_PARENT, `host-${version}`);
   const binary = join(directory, "node_modules", "@opencode", "cli", "bin", "opencode.exe");
   if (existsSync(binary)) return binary;
+  await mkdir(directory, { recursive: true });
+  // Without a local manifest, `bun add` can select an ancestor project.
+  try {
+    await writeFile(join(directory, "package.json"), '{"private":true}\n', { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
   const install = Bun.spawn({
     cmd: ["bun", "add", `@opencode/cli@${version}`],
     cwd: directory,
@@ -163,12 +177,17 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
 
   if (requested !== undefined) {
     const binary = await downloadHost(requested);
-    const sha = createHash("sha256").update(await Bun.file(binary).arrayBuffer()).digest("hex");
+    const file = Bun.file(binary);
+    if ((await file.slice(0, 256).text()).includes("@opencode/cli's postinstall script was not run")) {
+      console.error(`Not a host binary: ${binary} is the package's postinstall placeholder. Review the package scripts in ${join(HOST_SCRATCH_PARENT, `host-${requested}`)} before deciding whether to trust them, or supply an independently verified host to the gate.`);
+      return 1;
+    }
+    const sha = createHash("sha256").update(await file.bytes()).digest("hex");
     console.log(`downloaded @opencode/cli@${requested}`);
     console.log(`binary=${binary}`);
     console.log(`sha256=${sha}`);
     console.log(
-      `run: VVOC_HOST_VERSION=${requested} VVOC_E2E_V2_HOST=${binary} VVOC_E2E_V2_HOST_SHA256=${sha} bun run contracts:host`,
+      `run: VVOC_HOST_VERSION=${requested} VVOC_E2E_V2_HOST=${Bun.$.escape(binary)} VVOC_E2E_V2_HOST_SHA256=${sha} bun run contracts:host`,
     );
     return 0;
   }

@@ -1,6 +1,6 @@
 # v2 real-host acceptance harness (`scripts/e2e-v2`)
 
-Repeatable, isolated acceptance for the native OpenCode 2.0.18 rewrite of
+Repeatable, isolated acceptance for the native OpenCode 2.x integration of
 `@osovv/vv-opencode`. The core tier exercises the **actual packed package** on the
 pinned host; it is not a fixture reimplementation of selection, policy, or
 permission behavior.
@@ -9,17 +9,15 @@ permission behavior.
 
 1. Builds the package and packs it with `bun pm pack --ignore-scripts` (only the
    declared `files` ship).
-2. Extracts the tarball into an isolated project's `node_modules` and symlinks the
-   repository dependency tree so the packed package resolves with no registry
-   access.
+2. Installs the tarball and its declared dependencies in an isolated project.
+   The package manager may use its cache; a cold install is not guaranteed offline.
 3. Writes an isolated project (`opencode.json`, `.vvoc/vvoc.json`) and a fixture
    plugin that:
    - imports the packed `./plugins/model-roles` subpath and the packed
      `dist/runtime/context.js`;
    - calls the real `ModelRolesPlugin.setup(ctx)`;
-   - acquires the same shared `acquireNativeSnapshotRuntime(ctx)` instance;
    - exposes a nonce-protected `127.0.0.1` control plane that only forwards to
-     real runtime methods (`snapshots`, `admitWorkload`, `client`, `permissions`).
+     the shared runtime for family/settings lookup, the client challenge and permission checks.
 4. Starts the pinned host with an allow-listed environment and a loopback-only
    OpenAI-compatible provider, then drives cases through the native HTTP API and
    the control plane.
@@ -29,10 +27,10 @@ permission behavior.
 
 | Input | Value |
 | --- | --- |
-| Host binary | `/tmp/opencode/vvoc-seam-host-2.0.18/opencode` |
-| Host SHA-256 | `10d405161d8b9595f4a2ec31254e961969e6ca3f8239ac9bd55b6ff6431dc24f` |
-| Host source commit | `cd9a14a6b688d4021bee381dfd39d2cef9c0f862` |
-| Host version | `2.0.18` |
+| Host version | `VVOC_HOST_VERSION`, defaulting to the newest verified version in `src/hosts.json` |
+| Host binary | `VVOC_E2E_V2_HOST` or the version-specific default in `host.ts` |
+| Host SHA-256 | `PINNED_HOST_SHA256` in `host.ts`; supply `VVOC_E2E_V2_HOST_SHA256` for a different binary |
+| Host source commit | Not claimed by default; `VVOC_E2E_V2_SOURCE_COMMIT` when known |
 | Evidence | `vvoc-e2e-evidence/core-evidence.json` under the scratch base (default `/tmp/opencode`), outside the workspace |
 | Parity inventory | `scripts/e2e-v2/parity.json` |
 
@@ -61,7 +59,7 @@ cross-references (AC-11); a silently pending row or a `residual-accepted` row
 missing a reason/cross-references counts as unverified and keeps `--full`
 failing.
 `--installed` verifies the installed package's root aggregate, every standalone
-plugin subpath, the nine-tool catalog census, presets/variants, managed
+plugin subpath, the four-tool catalog census, presets/variants, managed
 agent/skill assets, and the installed `vvoc` CLI lifecycle. The installed
 **aggregate** tier (`--aggregate`) additionally drives the installed root
 aggregate on the real host: system-context injection, provider-reported
@@ -87,18 +85,19 @@ dependency versions, and loaded real paths.
 
 | Case | What is asserted | Negative control |
 | --- | --- | --- |
-| `activation` | Packed subpath + runtime import, real setup, mandatory http/model guards, same-instance client challenge, fresh sessions unbound/un-staged | A fresh session has no capture and no staged candidate |
-| `admission` | Rejected attachment preparation with zero dispatch then a later valid prompt dispatching exactly once and binding | The rejected preparation dispatches nothing and leaves the family unbound |
-| `payload-variants` | One model sends two distinct captured variants; the qualified variant is present in native `model.list` | A fabricated variant is absent from `model.list` |
-| `lineage-title` | Persistent parented auxiliary child, `vvocAuxiliary` metadata, shared capture; exactly one parent dispatch (native title suppressed) | An extra parent dispatch would be detected |
+| `activation` | Packed import, real setup, mandatory guards and client challenge | Fresh family settings resolve from root metadata |
+| `admission` | A valid prompt dispatches once; repeated settings resolution is stable | Rejected attachment preparation does not dispatch that input |
+| `payload-variants` | Controller and child dispatch their native role variants | A fabricated variant is absent from `model.list` |
+| `lineage-title` | A parented title child uses the fast role and resolves the root family | Extra non-title dispatches carrying the parent marker fail the case |
 | `config-mutation` | Changed config binds new work; the already-bound family keeps its variant | Old family variant is unchanged after the change |
-| `owned-generate-synthetic` | Real pre-admission publishes before native `session.generate`/`session.synthetic`, which dispatch the captured payload | Raw unbound generate/synthetic produce zero dispatch and no capture |
+| `owned-generate-synthetic` | Native generate and synthetic calls complete and use family settings | No separate admission step is provided |
 | `explicit-selection` | Explicit-at-create and explicit switch are preserved and dispatched | Explicit selection wins over the configured default |
-| `fork-worktree` | Native fork (empty parentID + `fork.sessionID`) and worktree move keep the root family capture and dispatch its payload | Moved fork resolves the root family, not a new one |
+| `implicit-first-turn` | A session created without an explicit agent or model can dispatch its first turn | An explicit selection is not replaced by the role default |
+| `fork-worktree` | Native fork and worktree move preserve the root family settings | Moved fork resolves the root family, not a new one |
 | `permission-guard` | Awaited guard runs zero effects on deny and one on allow, including a fast reply | Deny must run zero effects; fast reply must not lose the event |
-| `ordering-first-accepted` | The first-accepted input's policy binds over a first-staged differing policy | A fixture preparation delay (no admission logic) controls ordering |
+| `settings-stability` | An explicit model switch during prompt preparation survives | The switch does not rewrite the recorded family roles |
 | `hook-probe` | Which native hooks register on the pinned host | Availability only; no parity claim |
-| `replay-restart` | Persisted root and auxiliary families re-bind their snapshot-qualified variants after a real host restart | Post-restart variants must equal the pre-restart variants |
+| `replay-restart` (in `core.ts`) | Root and auxiliary settings replay after a real host restart | Post-restart settings identity and native variants are checked against the pre-restart values |
 
 ## Isolation and safety
 
@@ -115,7 +114,7 @@ dependency versions, and loaded real paths.
 - No paid or public model requests are made.
 - The packed package is the only source under test. Since the T-009-FULL work it
   is installed into an isolated project **with its declared dependency graph**
-  (`bun install --ignore-scripts`, local package-manager cache only); see the
+  (`bun install --ignore-scripts`); see the
   Installed artifact section. Dependency resolution never falls back to
   symlinking the repository `node_modules`.
 
@@ -123,8 +122,8 @@ dependency versions, and loaded real paths.
 
 Every row ends the run as one of:
 
-- **verified** (`implemented-core` / `implemented-full`) — the observation was
-  made against the packed, installed artifact on the pinned host in this run.
+- **verified** — the mapped tier actually passed on the installed artifact in this run.
+  `implemented-core` / `implemented-full` in the inventory identifies coverage, not a pass.
 - **residual-accepted** (AC-11) — the behavior cannot be exercised offline
   against this host (or is proven instead by an accepted dedicated suite). The
   row MUST carry a precise `residual.reason` and non-empty `residual.crossReferences`;
@@ -134,7 +133,7 @@ Every row ends the run as one of:
 
 ## Honest coverage limits
 
-Recorded residuals (see `parity.json` + `parity-evidence.json`):
+See `parity.json` for the expected coverage and the run's `parity-evidence.json` for observed outcomes:
 
 - **secrets live WebSocket**: the native session-WS gate
   (`core/src/session/model-request.ts:326-327`, `webSocket:'session'` in
@@ -155,10 +154,8 @@ Recorded residuals (see `parity.json` + `parity-evidence.json`):
   review is never reported as delivered.
 
 Other limits: same-model switches emit no native event and are not a
-criterion. The `ordering-first-accepted` case controls same-session input ordering
-through a fixture preparation delay after the real prompt hook (it never implements
-admission); equal-time ordering **across** sessions remains covered by engine and
-integration tests rather than forced on the host. The `--tui` tier drives the
+criterion. The `settings-stability` case exercises a same-session switch rather
+than claiming to establish cross-session ordering. The `--tui` tier drives the
 actual built TUI in a real PTY (a narrow fixture composing the actual built
 `dist/tui.js` plus the actual server model-roles plugin as the RPC bridge) and
 reports only observed scenarios: `/context` Overview/Tools/MCP navigation,

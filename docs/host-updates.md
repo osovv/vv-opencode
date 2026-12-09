@@ -9,7 +9,7 @@ Three levels, evaluated in order:
 
 | Level | Meaning | User-visible behavior |
 |---|---|---|
-| `verified` | The exact version is listed in `src/hosts.json` and passed the live gates | No warning |
+| `verified` | The exact version is listed in `src/hosts.json` with live-host evidence; see the release notes for which gates ran | No warning |
 | `tolerated` | Inside the supported window but without fresh evidence | One warning on install/init/sync/launch; `vvoc status` shows `tolerated` |
 | `unsupported` | Outside the window (1.x, 3.x, prereleases) | Fail closed before any config write |
 
@@ -32,14 +32,18 @@ loads, the CLI still reports, and config writes proceed best-effort.
 
 1. Run `bun run host:check`.
 2. If it prints `newestStable=<version> (verified)` — nothing to do.
-3. If it prints `(tolerated)`, the window covers the release. Nothing must be published.
-   Optionally run the live probe to promote it:
-   ```bash
-   bun run host:check --download <version>
-   # copy the printed run: line (VVOC_HOST_VERSION / VVOC_E2E_V2_HOST / ..._SHA256)
-   bun run contracts:host --probe
-   ```
-4. If the probe fails, treat the patch as a real change: fix, bump, publish.
+3. If it prints `(tolerated)`, the release can already be used. No vvoc release is required.
+   To investigate or promote it, run `bun run host:check --download VERSION` with the exact
+   stable version. This prepares the version directory and **prints**, but does not execute,
+   a `run:` command. Copy the command after `run:` **including all three environment
+   assignments**, and append `--probe`. A bare `bun run contracts:host --probe` would
+   select the default host instead.
+   If Bun blocked the package's `postinstall`, the path may contain a placeholder.
+   The reporter refuses to print a gate command for that stub. Inspect the package
+   and `bun pm untrusted` inside the reported scratch directory. Only if you
+   approve that package's script, run `bun pm trust @opencode/cli` there and retry;
+   otherwise use an independently verified binary. Do not change global trust settings.
+4. If the probe fails, leave the version unverified and investigate before promotion.
 
 ## Bump train: a new minor (2.N.0) or a promoted patch
 
@@ -51,11 +55,8 @@ loads, the CLI still reports, and config writes proceed best-effort.
 3. `bun install && bun run typecheck` — fix compile breaks (host API changes).
 4. `bun run build`.
 5. Run the live gates against the exact host:
-   ```bash
-   bun run host:check --download <version>
-   # run the printed contracts:host command (probe first, then the full matrix)
-   bun run contracts:host
-   ```
+   Use the command printed by `host:check --download` above, first with `--probe`
+   for the host seam and then unchanged for the full tool matrix on the same binary.
 6. Add the version to `src/hosts.json` when the probe passes; record in the release
    notes whether the full matrix passed, is partial, or is unexercised.
 7. `bun run check && bun run pack:check && bun run release:check`.

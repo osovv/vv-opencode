@@ -163,8 +163,9 @@ Source and test files use semantic comments as navigation and maintenance contra
 - OpenCode config stays in OpenCode-managed paths.
 - Native config uses the `plugins` array (string or `{package, options}` entries),
   `agents`, `skills: string[]`, `providers`, and `permissions`; there is no
-  dedicated TUI config layer and V1 `plugin`/`agent`/`provider`/`command`/
-  `small_model`/`tools` shapes are refused before mutation.
+  dedicated vvoc TUI config layer. Native writes reject residual V1 fields.
+  On a supported host, `sync` first migrates supported V1 OpenCode documents
+  with validation and a timestamped backup; ambiguous inputs need manual work.
 - Global vvoc config lives under `$XDG_CONFIG_HOME/vvoc/`; project vvoc config lives
   under `./.vvoc/`; persisted data lives under `$XDG_DATA_HOME/vvoc/`.
 - Effective reads resolve explicit env override, nearest project layer, global layer,
@@ -178,8 +179,9 @@ Source and test files use semantic comments as navigation and maintenance contra
   comments, unrelated settings, plugin entries, or entry `options`.
 - Role intent (`vv-role:*`, `smallModel`, per-agent/command models) lives in the pinned
   package entry's `options.modelIntent` envelope, never as a native model literal.
-- Runtime plugins share the startup config snapshot; config changes require an OpenCode
-  restart rather than live reload behavior.
+- Restart OpenCode to load changed plugins and managed prompts. A restart does
+  not reset roles or toggles already recorded on a session family; change those
+  explicitly with `vvoc session set` or `/vv-settings`.
 
 ### Native subagent delivery
 
