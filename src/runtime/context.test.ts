@@ -1,9 +1,9 @@
 // FILE: src/runtime/context.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify context-identity native runtime acquisition, per-lease idempotent release, distinct-context isolation at one location, registration teardown/reacquisition, disposed-state safety, and agent-binding recomputation coherence.
-//   SCOPE: Deterministic fixture-host assertions for the runtime registry; no real host, network, or V1 client.
-//   DEPENDS: [bun:test, src/runtime/context.js, src/lib/vvoc-config.js, src/runtime/types.js]
+//   PURPOSE: Verify context-identity native runtime acquisition, per-lease idempotent release, distinct-context isolation at one location, registration teardown/reacquisition, disposed-state safety, permission-service selection through the runtime surface, and agent-binding recomputation coherence.
+//   SCOPE: Deterministic fixture-host assertions for the runtime registry, including the in-process permission domain branch (permission work without discovery, registration, or client acquisition) and the client-backed fallback branch; no real host, network, or V1 client.
+//   DEPENDS: [bun:test, src/runtime/context.js, src/runtime/permissions.js, src/lib/vvoc-config.js, src/runtime/types.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -15,16 +15,19 @@
 //   NativeHandler - Shape of one registered native RPC handler.
 //   makeLocation - Build a structural runtime location fixture.
 //   FakeNativeHost - In-memory native host double that records discovery, registration, and client construction.
+//   FakePermissionDomain - In-memory permission domain double recording asserts.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-002 - Dropped the snapshot-service registry coverage; settings-service sharing is covered by the model-roles integration suite.]
-//   PREVIOUS: [C-SNAPSHOT-ANCHORING-REDESIGN T-004/T-005 - Updated runtime acquisition coverage for durable family-binding services and retired staged admission.]
+//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-003 - Added coverage for both permission-service selection branches: the in-process domain serves guards without any client acquisition, and contexts without the domain keep the client-backed service.]
+//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Dropped the snapshot-service registry coverage; settings-service sharing is covered by the model-roles integration suite.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
+import { Session } from "@opencode/schema/session";
 import { acquireRuntime, rebuildAgentBindings } from "./context.js";
+import { PermissionDeniedError } from "./permissions.js";
 import { createDefaultVvocConfig } from "../lib/vvoc-config.js";
 import type { EffectiveRuntimeConfig } from "./types.js";
 import {
@@ -34,6 +37,7 @@ import {
   type RuntimeDeps,
   type RuntimeEndpoint,
   type RuntimeLocation,
+  type RuntimePermissionDomain,
   type RuntimeRpcCallOptions,
   type RuntimeRpcMethods,
 } from "./types.js";
@@ -59,7 +63,7 @@ class FakeNativeHost {
   readonly serviceVersion = "2.0.18";
   readonly endpoint = ENDPOINT;
 
-  createContext(location: RuntimeLocation): RuntimeContext {
+  createContext(location: RuntimeLocation, permission?: RuntimePermissionDomain): RuntimeContext {
     return {
       location,
       rpc: {
@@ -74,6 +78,7 @@ class FakeNativeHost {
           };
         },
       },
+      ...(permission === undefined ? {} : { permission }),
     };
   }
 
@@ -125,13 +130,33 @@ function createFakeClient(host: FakeNativeHost): RuntimeClient {
     event: {
       subscribe() {
         return {
-          async *[Symbol.asyncIterator]() {},
+          async *[Symbol.asyncIterator]() {
+            // One handshake event so the client-backed permission flow reaches
+            // its create call against this fixture.
+            yield { type: "server.connected" };
+          },
         };
       },
     },
   };
 }
 // END_BLOCK_FIXTURE_HOST
+
+// START_BLOCK_FAKE_PERMISSION_DOMAIN
+/** In-memory permission domain double that records asserts and always allows. */
+class FakePermissionDomain {
+  asserts = 0;
+
+  readonly domain: RuntimePermissionDomain = {
+    assert: async (input) => {
+      this.asserts += 1;
+      void input;
+    },
+    list: async () => [],
+    reply: async () => undefined,
+  };
+}
+// END_BLOCK_FAKE_PERMISSION_DOMAIN
 
 describe("acquireRuntime", () => {
   test("accepts a real native Plugin.Context as the runtime seam", () => {
@@ -154,6 +179,65 @@ describe("acquireRuntime", () => {
     expect(host.discoverCalls).toBe(0);
     expect(host.registerCalls).toBe(0);
     expect(host.makeClientCalls).toBe(0);
+  });
+
+  test("guards permissions in-process without any client acquisition on a domain host", async () => {
+    const host = new FakeNativeHost();
+    const permission = new FakePermissionDomain();
+    const lease = acquireRuntime(
+      host.createContext(makeLocation("/workspace/in-process"), permission.domain),
+      host.createDeps(),
+    );
+
+    let ran = false;
+    const result = await lease.runtime.permissions.guard(
+      {
+        sessionID: Session.ID.make("ses_inprocess00000000000000000"),
+        action: "edit",
+        resources: ["/workspace/in-process/file.ts"],
+        source: { type: "tool", messageID: "msg_1", id: "call_1" },
+      },
+      () => {
+        ran = true;
+        return "ran";
+      },
+    );
+
+    expect(result).toBe("ran");
+    expect(ran).toBe(true);
+    expect(permission.asserts).toBe(1);
+    // The hard permission path never needs the client: no discovery, no
+    // challenge registration, no client construction.
+    expect(host.discoverCalls).toBe(0);
+    expect(host.registerCalls).toBe(0);
+    expect(host.makeClientCalls).toBe(0);
+
+    await lease.release();
+  });
+
+  test("keeps the client-backed permission service without a domain", async () => {
+    const host = new FakeNativeHost();
+    const lease = acquireRuntime(
+      host.createContext(makeLocation("/workspace/client-backed")),
+      host.createDeps(),
+    );
+
+    // The fake client's permission.create denies, so the client-backed branch
+    // must surface a typed denial through the runtime's permission service.
+    await expect(
+      lease.runtime.permissions.guard(
+        {
+          sessionID: Session.ID.make("ses_clientbacked000000000000000"),
+          action: "edit",
+          resources: ["/workspace/client-backed/file.ts"],
+        },
+        () => "ran",
+      ),
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(host.discoverCalls).toBe(1);
+    expect(host.makeClientCalls).toBe(1);
+
+    await lease.release();
   });
 
   test("shares one runtime for the same context and releases idempotently per lease", async () => {
