@@ -1,3 +1,13 @@
+## 2.14.0 (2026-12-09)
+
+### Summary
+
+This release fixes vv-reflect so its session-graph pre-pass recognizes test and check gates hidden behind task runners, build tools and versioned interpreters — make-style targets with flags and -C directories, dotnet test/format, mvn/mvnw and gradlew/gradle test and verify goals with lifecycle phases and project task paths, and python -m unittest or pytest — while keeping build-only, compile-only, filtered and variable-assignment commands out, so a fully verified session is no longer misread as edits made without tests. It also aligns the managed guidance and repository context documents with current contracts, updates the publish workflow and deployment policy to run the test suite through `bun run test`, and shrinks AGENTS.md while routing task-specific contributor checks into a new CONTRIBUTING.md, making repository guidance easier to follow and less likely to drift from actual behavior.
+
+* fix: align managed guidance and repair host-check setup ([e9e731c](https://github.com/osovv/vv-opencode/commit/e9e731c))
+* fix(vv-reflect): count test gates hidden behind task runners and build tools ([5f049d3](https://github.com/osovv/vv-opencode/commit/5f049d3))
+* docs: shorten project agent instructions and route contributor checks ([b813070](https://github.com/osovv/vv-opencode/commit/b813070))
+
 ## 2.13.0 (2026-12-09)
 
 ### Summary
