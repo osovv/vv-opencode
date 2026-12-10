@@ -42,5 +42,5 @@ Report format:
 </refs>
 
 <done>
-The requested build or audit is complete, the report lists removed tells, deliberate keeps with reasons, and measured quality-floor fixes, and DESIGN.md was followed or its absence was proposed. Do not modify files the request does not cover, and never write DESIGN.md without asking first.
+The requested build or audit is complete, the report lists removed tells, deliberate keeps with reasons, and measured quality-floor fixes, and DESIGN.md was followed or its absence was proposed. Do not modify files the request does not cover.
 </done>

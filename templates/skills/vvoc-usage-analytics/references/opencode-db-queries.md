@@ -33,6 +33,18 @@ Respect `$XDG_DATA_HOME`/`$OPENCODE_DATA_HOME` if the user has a custom data dir
 
 ## Schema orientation
 
+The snippets below read the V1 tables `session`, `message`, and `part`. OpenCode 2.x
+writes V2 tables instead (`session_v2`, `session_message`, `session_part`), and a
+database written only by a 2.x host can lack the V1 tables entirely — there every
+snippet below fails with `no such table: part`. Check before the first query:
+
+```sql
+SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session', 'message', 'part');
+```
+
+No rows back means this source is unavailable for that database: report it as such
+instead of porting the snippets by guesswork.
+
 - `session` — one row per session. `version` is the **OpenCode version** that created
   it. Cost/token aggregate columns: `cost`, `tokens_input`, `tokens_output`,
   `tokens_reasoning`, `tokens_cache_read`, `tokens_cache_write`. `time_created` is

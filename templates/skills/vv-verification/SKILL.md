@@ -10,16 +10,16 @@ Use this skill when a change needs a correctness claim, when a bug needs reprodu
 </scope>
 
 <workflow>
-1. State the claim. Write one sentence: what must be true after the change? Name the property, the boundary, and the failure mode. Distinguish a new behavior, a preserved behavior, a regression, and an absence claim. If the property depends on business semantics, ask; do not test an implementation-shaped guess.
+1. State the claim. Write one sentence: what must be true after the change? Name the property, the boundary, and the failure mode. Distinguish a new behavior, a preserved behavior, a regression, and an absence claim.
 2. Classify the risk. Classify the blast radius: pure logic, module contract, integration, persisted data, money, permissions, security, concurrency, migration, user-facing flow, or operational behavior. The risk decides the oracle and the level, not the size of the diff.
 3. Choose the oracle. Load references/oracles.md. Pick the cheapest oracle that can actually distinguish correct from incorrect for this claim. Prefer an oracle that carries information the implementation did not produce: a human-authored expectation, an external fixture, a property, an invariant, a model, a real environment, or a runtime observation.
 4. Choose the level. Load references/strategy.md. Choose the level where the risk arises: unit for pure logic, contract for a module boundary, integration for real collaboration, browser or end-to-end for a user path, smoke for deployment and environment, property or model for a quantified claim. Do not present a green general check as evidence for a risk it cannot reach.
 5. Reproduce before fixing. For a defect, write a failing reproduction or target test first. Confirm that it fails for the reported reason, then fix, then confirm that it passes for the right reason. Do not edit the reproduction to make the fix pass.
-6. Consider formal methods. For state machines, concurrency, protocols, permissions, money, or distributed flows, load references/formal.md. Model the flow, state the invariant, run a model checker or proof, map any counterexample back to code, and add a deterministic regression test. If the tooling is unavailable or the cost exceeds the risk, record the residual risk instead of claiming proof.
+6. Consider formal methods. For state machines, concurrency, protocols, permissions, money, or distributed flows, load references/formal.md. Model the flow, state the invariant, run a model checker or proof, map any counterexample back to code, and add a deterministic regression test.
 7. Design the evidence. Load references/evidence.md. For every material claim fill the evidence ledger: claim, property, oracle, exact command, artifact, observed result, residual risk, and owner. The artifact must be reproducible from the command, not reconstructed from prose.
 8. Execute and capture. Run the command in the real environment. Capture exact output, exit code, screenshots, traces, logs, counterexamples, or proof output. Keep the artifact with the change. If the run is flaky, record the flakiness rather than averaging it away.
 9. Verify independently when material. Self-verification is the author's feedback loop. Independent verification runs in a fresh context and does not inherit the implementation's assumptions. Use it for high-risk, cross-module, security, data, or release claims; do not confuse a review of intent with a verification of behavior.
-10. Record residual risk. State what the evidence does not prove, which consumers were not exercised, which environments were not reproduced, and what would change the conclusion. No artifact means no completion claim; partial evidence means a named residual risk.
+10. Record residual risk. State what the evidence does not prove, which consumers were not exercised, which environments were not reproduced, and what would change the conclusion.
 11. Maintain the stack. Load references/maintenance.md. Delete or update stale tests, quarantine flaky tests, and use mutation or kill-matrix audits only where their cost is justified. Coverage is a weak signal; a test that cannot fail for the claimed reason is maintenance debt.
 12. For a single change, use the repository's existing checks and report any gap. A missing map is not permission to scaffold a stack. If the user wants a durable verification map and tooling, load references/create-your-verification-stack.md: use the project's runner, VERIFICATION.md or its existing equivalent, and project-local verify and maintain-verification skills. Register skills only with explicit approval.
 </workflow>
@@ -36,6 +36,7 @@ Use this skill when a change needs a correctness claim, when a bug needs reprodu
 - Formal methods are not a silver bullet. They can miss the formalization gap, tool bugs, and model drift.
 - Keep tests worth their maintenance cost. A test that cannot fail for the claimed reason, or that duplicates another test, is a candidate for deletion.
 - Stay language-agnostic. Use the repository's existing runner, fixtures, and CI. Do not introduce a framework or a script just because this skill mentions one.
+- Load only the references the current claim needs, at the step that names them.
 - Stop when the claimed property is ambiguous or depends on business semantics. Ask for the property; do not invent a test-shaped interpretation.
 - Stop when a test contradicts the current specification. Surface the conflict and the stale-test risk before changing either side.
 - Stop when the available evidence cannot reach the changed behavior. Report the verification gap; do not claim completion.
@@ -63,5 +64,5 @@ A ledger row is complete only when the command is reproducible and the artifact 
 </refs>
 
 <done>
-Every material claim carries an inspectable artifact: claim, property, oracle, exact command, result, and residual risk are recorded. Load only the references the current claim needs. Never claim completion without an inspectable artifact.
+Every material claim carries an inspectable artifact: claim, property, oracle, exact command, result, and residual risk are recorded. Never claim completion without an inspectable artifact.
 </done>

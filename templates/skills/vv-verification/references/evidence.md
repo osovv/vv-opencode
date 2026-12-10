@@ -96,7 +96,7 @@ Use explicit tiers when a claim is contested or when sources disagree:
 4. **Practitioner report or secondary retelling:** a blog, talk, thread, or a summary of a paper. Useful for direction; not proof.
 5. **Model self-report or prose:** the agent's description of what it did. Never sufficient for a correctness claim.
 
-Treat a `medium` or `low` confidence claim as a hypothesis to test, not as a settled fact. This includes claims about TDD, formal methods, and agent behavior.
+Treat a claim supported only by tier 4 or tier 5 as a hypothesis to test, not as a settled fact. This includes claims about TDD, formal methods, and agent behavior.
 
 ## What this does not prove
 

@@ -14,8 +14,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Check direct implementation retains its independent review obligations.]
-//   PREVIOUS: [Check returned work-item identity here; input validation and transition tests own standalone field and launch rejection behavior.]
+//   LAST_CHANGE: [DIRECT-FIX - Declare the V1-table precondition of the opencode.db snippets and pin the vv-review and vv-improve-context routing triggers.]
+//   PREVIOUS: [DIRECT-FIX - Check direct implementation retains its independent review obligations.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -215,9 +215,11 @@ describe("managed workflow skill prompts", () => {
 
   test("vv-review remains reviewer-based and findings-only through native dispatch", async () => {
     const template = await loadManagedSkillTemplate("vv-review");
-    const { body } = splitFrontmatter(template);
+    const { frontmatter, body } = splitFrontmatter(template);
     const normalized = body.replace(/\s+/g, " ");
 
+    // The description is the routing signal: it names the reviewed material, not "review" alone.
+    expect(frontmatter).toContain("review of a code change");
     expect(body).toContain("vv-spec-reviewer");
     expect(body).toContain("vv-code-reviewer");
     expect(body).toContain("reviewer FAIL is a completed finding result");
@@ -278,6 +280,10 @@ test("paired context review ships distinct instruction, document and eval guides
   const { MANAGED_SKILL_NAMES, listManagedSkillScriptNames, listManagedSkillReferenceNames } =
     await import("./managed-skills.js");
   expect(MANAGED_SKILL_NAMES).toContain("vv-improve-context");
+  // The description leads with a trigger the user's request can match.
+  expect(await loadManagedSkillTemplate("vv-improve-context")).toMatch(
+    /^---\nname: vv-improve-context\ndescription: Use when /,
+  );
   expect(await listManagedSkillScriptNames("vv-improve-context")).toEqual(["context_history.py"]);
   expect((await listManagedSkillReferenceNames("vv-improve-context")).sort()).toEqual([
     "agents-md.md",
@@ -312,6 +318,9 @@ describe("vvoc-usage-analytics managed skill", () => {
     expect(reference).toContain("mode=ro");
     expect(reference).toContain("step-finish");
     expect(reference).toContain("1.18.x");
+    // The snippets read V1 tables only; a V2-only database is reported, never guessed at.
+    expect(reference).toContain("no such table: part");
+    expect(reference).toContain("session_v2");
   });
 });
 

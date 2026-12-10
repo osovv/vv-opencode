@@ -55,7 +55,7 @@ Recommend direct execution when tasks are clear, localized, mechanically verifia
 </step>
 
 <step name="confirm-delivery">
-Direct execution is the default recommendation. If the user chose direct implementation or requested native delegation (or already stated it for this run), reuse that choice; do not ask again. If neither the choice nor an agreed inline intent is available, present the recommendation and ask once. Do not auto-pick delegation.
+If the user chose direct implementation or requested native delegation (or already stated it for this run), reuse that choice; do not ask again. If neither the choice nor an agreed inline intent is available, present the recommendation and ask once. Do not auto-pick delegation.
 
 When confirmation is needed: Wait for the user's answer before editing files, dispatching vv-implementer, or running implementation commands. Requesting independent review does not delegate implementation.
 </step>
@@ -113,15 +113,19 @@ For the next dependency-ready task, dispatch one bounded vv-implementer subagent
 ```
 &lt;assignment&gt;
   &lt;goal&gt;Implement &lt;component&gt; per spec and plan&lt;/goal&gt;
-  &lt;contract&gt;...task's code snippet...&lt;/contract&gt;
+  &lt;contract&gt;
+&lt;![CDATA[
+...task's code snippet, copied with its CDATA wrapper from the plan...
+]]&gt;
+  &lt;/contract&gt;
   &lt;acceptance&gt;...task's criteria...&lt;/acceptance&gt;
   &lt;dependencies&gt;...material dependencies, affected consumers, and a diagnostic scenario exercising the property at risk...&lt;/dependencies&gt;
-  &lt;verification&gt;Run the tests, verify all criteria pass&lt;/verification&gt;
+  &lt;verification&gt;Run the task's verification command from plan.xml and check each criterion against the observed output&lt;/verification&gt;
   &lt;write_scope&gt;...task's declared files, when the plan declares them...&lt;/write_scope&gt;
 &lt;/assignment&gt;
 ```
 
-Every material finding from plan.xml must be enumerated explicitly in the packet body — the implementer has zero session context. The worker completes its own local edit, test, and fix cycle before reporting; do not interrupt it mid-cycle. One active implementation worker is the default.
+Every material finding from plan.xml must be enumerated explicitly in the packet body — the implementer has zero session context. Keep the snippet inside its CDATA wrapper so code with angle brackets cannot blur the packet's element boundaries. The worker completes its own local edit, test, and fix cycle before reporting; do not interrupt it mid-cycle. One active implementation worker is the default.
 </step>
 
 <step name="delegated-handle-report">
@@ -130,7 +134,7 @@ Read the worker's ordinary report:
 - DONE_WITH_CONCERNS: read the concerns before proceeding. Address correctness or scope concerns by updating the packet; note observations and continue verification.
 - NEEDS_CONTEXT or BLOCKED: a hard stop. Do not re-dispatch the unchanged stopped worker. Diagnose the stop from the report and the changed code, then return to the user for an explicit decision (fresh dispatch with the missing context, a different approach, or a plan change).
 
-When verification fails, dispatch a follow-up vv-implementer with the specific failure details as a scoped correction packet.
+When verification fails, dispatch a follow-up vv-implementer with the specific failure details as a scoped correction packet in the format the delegated-review step defines.
 </step>
 
 <step name="delegated-review">
@@ -138,14 +142,22 @@ Collect every required review when due. For additional reviews, consider materia
 
 Collect their findings:
 - PASS findings: proceed to commit.
-- Any FAIL: route the normalized findings to vv-implementer as a correction packet, verify the fix, and run a scoped re-review that checks the prior findings against the fix and its material effects; unrelated optional improvements do not renew the loop.
+- Any FAIL: route the findings to vv-implementer as a scoped correction packet that gives each finding the fields vv-implementer reuses — `Location`, `Symbol/Scope`, `Expected fix direction`, `Evidence`, `Verification target`; then verify the fix and run a scoped re-review that checks the prior findings against the fix and its material effects; unrelated optional improvements do not renew the loop.
 - NEEDS_CONTEXT from a reviewer is a hard stop: surface it to the user instead of re-dispatching.
 
-A missing, cancelled, or failed review is never reported as a passed review. Review agents are read-only: a review never edits reviewed files.
+Review agents are read-only: a review never edits reviewed files.
 </step>
 
 <step name="delegated-commit">
 After acceptance criteria pass and all required reviews pass for the current result, commit the task's changes under the commit discipline in rules, mark the task complete, and continue in dependency order.
+</step>
+
+## Closing (both deliveries)
+
+<step name="close-run">
+After the last task, prepare archival: ensure .vvoc/specs/archive/ exists, resolve a non-clobbering destination .vvoc/specs/archive/&lt;id&gt;-&lt;timestamp&gt;/, update the linked spec and plan top-level statuses to applied, move the entire .vvoc/specs/&lt;id&gt;/ directory there, and commit the archival change separately. If the archive move fails, stop and report the exact source and destination paths; do not claim execution is complete.
+
+Then report the selected delivery, completed tasks, changed files, acceptance outcome, and archive paths, and ask the user whether they want a review; vv-review can check the implementation against the spec.
 </step>
 </workflow>
 
@@ -156,7 +168,7 @@ After acceptance criteria pass and all required reviews pass for the current res
 - If execution intent is missing, or the plan and the user conflict, stop and ask for one explicit decision before any writes. Do not guess and do not silently switch policy mid-run.
 - Commit discipline: after verification and required reviews, commit the task's changes. Follow the repository's commit rules and recent history (`git log --oneline -10`). Put a business reference in the subject only if the convention permits it; otherwise use the body/footer when needed. Do NOT include internal T-NNN task IDs. If git is unavailable, skip with a warning; if the commit fails, report the failure and stop. Commit per task by default, or per wave when the plan defines waves or several small tasks are tightly coupled. Do not collapse a multi-wave plan into one final commit.
 - Verification: choose checks at the level where the risk arises. A green general check that cannot reach the changed path is not evidence for a material criterion.
-- Model selection respects the configured semantic roles; do not suggest escalating to the smart model for routine work. vv-implementer runs on the default role; reviewers use the reviewer role. A restart does not replace a family's recorded settings. Use its assigned roles unless the user explicitly changes the family via `vvoc session set` or `/vv-settings`.
+- Model selection respects the configured semantic roles; do not suggest escalating to the smart model for routine work. vv-implementer runs on the default role; reviewers use the reviewer role. A restart does not replace the recorded settings of the session family (a root session plus its forks and subagents). Use its assigned roles unless the user explicitly changes the family via `vvoc session set` or `/vv-settings`.
 - NEEDS_CONTEXT and BLOCKED from a worker or reviewer are hard stops.
 - A reviewer FAIL report is a findings result, never approval; a missing, cancelled, or failed review is never reported as passed.
 </rules>
@@ -189,5 +201,5 @@ sed -n '/<TASK-T-001>/,/<\/TASK-T-001>/p' "$plan"  # extract-task: contract and 
 </refs>
 
 <done>
-All tasks are complete, acceptance criteria passed, requested reviews delivered their findings (and every review that was required actually completed), and task or wave commits are complete. Then prepare archival: ensure .vvoc/specs/archive/ exists, resolve a non-clobbering destination .vvoc/specs/archive/&lt;id&gt;-&lt;timestamp&gt;/, update the linked spec and plan top-level statuses to applied, move the entire .vvoc/specs/&lt;id&gt;/ directory there, commit the archival change separately, and report the selected delivery, completed tasks, changed files, acceptance outcome, and archive paths. If the archive move fails, stop and report the exact source and destination paths; do not claim execution is complete. After the summary, ask the user whether they want a review; vv-review can check the implementation against the spec.
+All tasks are complete, acceptance criteria passed, requested reviews delivered their findings (and every review that was required actually completed), and task or wave commits are complete. The package is archived at .vvoc/specs/archive/&lt;id&gt;-&lt;timestamp&gt;/ with the linked spec and plan top-level statuses set to applied, the archival change is committed separately, and the final summary reports the selected delivery, completed tasks, changed files, acceptance outcome, and archive paths. A failed archive move means execution is not complete.
 </done>

@@ -54,7 +54,6 @@ Data source layout — why the extractor sees what it sees:
 - Messages span three storage eras: V1 `message`+`part`, inline V2 `session_message`, and post-migration `session_part`. Identical normalized text from the same role is shown once per session, even when it came from separate turns. Do not use the recap to count confirmations or infer which question a repeated answer approved.
 - The extractor selects user/assistant text and decoded text from admitted inputs; it skips typed reasoning/tool parts and explicitly synthetic text. An unrecognized input payload is not printed as raw JSON. This is a selection filter, not a credential scrubber.
 - Files touched by recorded patches come from `summary_diffs`, legacy `part` patch rows, and post-migration `session_part` edit/write tool parts.
-- V2 writes sessions immediately, so the "newest" entry is often the currently running session; use `--skip-newest` with that in mind.
 - Sessions without a generated title are shown under their slug (for example `swift-meadow`).
 
 Extractor options:
