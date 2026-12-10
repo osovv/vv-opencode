@@ -5,6 +5,13 @@
   <status>draft</status>
 
   <meta>
+    <!--
+      summary: one or two sentences on what the plan changes.
+      waves: the number of WAVE-N groups under tasks.
+      affected_modules: comma-separated module or directory names.
+      complexity: a short label with a one-clause reason, such as
+      "High: crosses the public config schema".
+    -->
     <summary></summary>
     <waves></waves>
     <affected_modules></affected_modules>
@@ -49,7 +56,9 @@
         <!--
           Each acceptance criterion names the property and the oracle.
           Each verification command exercises the changed behavior and produces
-          inspectable evidence. Use the vv-verification references for vocabulary.
+          inspectable evidence. Use the oracle and evidence vocabulary of the
+          sibling skill vv-verification (its references/oracles.md and
+          references/evidence.md).
         -->
         <acceptance>
           <criterion></criterion>

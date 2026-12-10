@@ -24,7 +24,7 @@ Dispatch the read-only vv-reflector subagent to analyze the current session and 
 - Do not use or create .vvoc/reflect.jsonc or any reflect-specific config.
 - Do not add a CLI command, hook behavior, or automatic writer behavior; keep every applied change inside approved repository documents, guardrails, and vvoc-managed skill or agent templates.
 - Prefer the smallest change that removes the friction. Removal and consolidation are valid improvements: a stale, duplicated, or no-op instruction is deleted, not layered over with an exception.
-- For a question spanning more than one session or project, run session-graph.py --archive; do not hand-roll SQL and never sum the legacy part table with session_message.
+- For a question spanning more than one session or project, state that span in the assignment so the reflector runs session-graph.py with --archive; do not hand-roll SQL and never sum the legacy part table with session_message.
 
 Classification:
 - A lesson preserves generalized knowledge that future agents should remember: a caveat, invariant, recurring trap, non-obvious repository behavior, decision heuristic, or mistake to avoid. A lesson is not a transcript, changelog item, bug report, or solved-task summary.
@@ -32,18 +32,18 @@ Classification:
 - If the durable value includes both memory and procedure, propose linked lesson and runbook entries unless the steps are the main value, in which case propose a runbook.
 
 Synthesis:
-- Treat the reflector's findings as evidence, then generalize each into a change that helps in a similar-but-not-identical future task. Reject anything that merely retells what happened in this session.
+- Treat the reflector's findings as evidence, then generalize each into a change that helps in a similar-but-not-identical future task.
 - Treat explicit user explanations as first-class evidence. Include durable user-provided knowledge when the user explained business context, domain semantics, product intent, repository policy, terminology, constraints, or rationale that is not already visible in repository files and should affect future work.
 - Prefer lessons that change future behavior: what to inspect first, what assumption to avoid, which repository convention dominates, which abstraction boundary matters, or which verification evidence is required.
 - Do not preserve arbitrary user chatter, temporary preferences, or private/personal details unless they materially affect the repository, product behavior, domain interpretation, or future engineering decisions.
 - Prefer runbooks when the reusable value is an ordered procedure with a clear trigger, evidence to collect, stopping condition, and common traps.
-- If the best candidate title would be "what we fixed today" or "the problem in this session", it is probably not a durable lesson. Generalize it or skip it.
+- If the best candidate title would be "what we fixed today" or "the problem in this session", it is probably not a durable lesson: apply the recap rule in Write rules.
 - If generalization would remove the only useful content, report that nothing durable should be written.
 
 Destination routing:
 - Prefer existing repository-owned documentation only when the match is high-confidence, such as an existing troubleshooting document, runbook directory, ADR area, package-local README, established docs convention, guardrail configuration, or a vvoc-managed skill or agent template.
 - Never invent a new docs directory or repository documentation convention when the repository does not already provide a high-confidence home.
-- If destination ownership or format is ambiguous, propose the .vvoc fallback for knowledge and list plausible alternatives. Ask the user only when the fit is genuinely ambiguous.
+- If destination ownership or format is ambiguous, propose the .vvoc fallback for knowledge and list plausible alternatives. Ask one focused question only when ambiguity materially changes the destination or result; otherwise choose the narrowest reasonable destination, state it, and continue.
 - Existing repository docs keep their local format, even when that format is Markdown.
 - Changes to a vvoc-managed skill or agent are proposed against the bundled template under templates/, never against an installed copy under a vvoc config root.
 - Do not modify user-owned configuration or runtime source behavior. Route a change that needs runtime code or an architectural decision to vv-spec or vv-plan instead.
@@ -57,7 +57,6 @@ Fallback memory:
 - After writing fallback memory, update the corresponding index in the same change.
 
 Write rules:
-- Write no files before explicit per-entry approval.
 - If no durable findings remain after filtering, report that nothing should be written.
 - If proposed content reads like a current-session recap, stop and rewrite it as generalized knowledge. If it cannot be generalized without losing the useful content, skip it.
 - If approved content is malformed or materially vague, tighten it before writing. If tightening changes meaning, show the revised content and ask again.
@@ -66,8 +65,9 @@ Write rules:
 </rules>
 
 <artifact>
-Proposal fields:
-category, severity, finding with evidence, proposed improvement or durable entry, durability or impact reason, future-use trigger, destination, why this destination, proposed content, alternatives if destination is ambiguous, collision handling if slug or file exists.
+Proposal fields for what you present to the user — the reflector supplies the first group, you add the second during synthesis:
+- From the reflector: category, severity, finding with evidence, proposed improvement or durable entry, destination, why.
+- Added by you: durability or impact reason, future-use trigger, why this destination, proposed content, alternatives if destination is ambiguous, collision handling if slug or file exists.
 
 For an environment improvement, state the friction, the smallest change that removes it, and why the existing environment did not already prevent it.
 
@@ -122,11 +122,11 @@ Runbook index schema:
 </artifact>
 
 <refs>
-- `references/session-graph.py` — run with `--archive` when the question spans more than one session or project; read-only extractor over the recorded session graph.
+- `references/session-graph.py` — read-only extractor over the recorded session graph; the reflector runs it, with `--archive` when the question spans more than one session or project.
 </refs>
 
 <done>
 Every reflected proposal is presented, and each one is approved and applied, rejected, or deferred with a stated reason.
 
-Stop when the reflector's report has been handled; do not expand into unrelated improvements or a general repository audit. When blocked, report the missing evidence or decision, what was gathered, and the smallest next action. When ambiguity materially changes the destination or result, ask one focused question; otherwise choose the narrowest reasonable destination, state it, and continue.
+Stop when the reflector's report has been handled; do not expand into unrelated improvements or a general repository audit. When blocked, report the missing evidence or decision, what was gathered, and the smallest next action.
 </done>

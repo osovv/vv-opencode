@@ -24,7 +24,8 @@
     <!--
       testing.strategy must name each material claim, its oracle, the evidence artifact,
       and the residual risk. testing.coverage must state what is deliberately not covered
-      and why. Use the vv-verification references for oracle and evidence vocabulary;
+      and why. Use the oracle and evidence vocabulary of the sibling skill
+      vv-verification (its references/oracles.md and references/evidence.md);
       do not add a new element for verification intent.
     -->
     <strategy></strategy>

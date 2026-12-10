@@ -35,8 +35,8 @@ During the plan and audit phases, compare every choice to DESIGN.md:
 - Report the deviation as `chosen value → documented value or proposed addition`, and either fix it or ask for the system to be extended.
 - Never silently add a token to the file to justify a choice. Additions are proposed, with a reason, and confirmed.
 - A documented decision wins over the skill's generic preferences. If DESIGN.md says "Inter everywhere", Inter is correct; the audit does not relitigate it.
-- The quality floor is not a generic preference. If a documented decision asks for less than the floor — contrast below AA, body text smaller than 16px, hidden content, missing focus — report the conflict and confirm; absent confirmation, implement the floor-compliant version.
-- If a documented decision contradicts the brief, surface it in one sentence and let the user decide before applying either.
+- The quality floor outranks a documented decision that asks for less than it: apply the Precedence section.
+- If a documented decision contradicts the brief, do not choose between them: apply the Precedence section.
 
 ## When it is missing: propose creating it
 
@@ -51,7 +51,7 @@ A proposal that claims more than the project has decided is worse than no file: 
 
 ## Precedence
 
-1. The quality floor — accessibility, visible content, hit targets, legibility. A requirement, not a style preference; conflicts are surfaced and confirmed.
+1. The quality floor — accessibility, visible content, hit targets, legibility. A requirement, not a style preference. If the brief or a documented decision asks for less than the floor — contrast below AA, body text smaller than 16px, hidden content, missing focus — report the conflict and confirm; absent confirmation, implement the floor-compliant version.
 2. DESIGN.md, where it covers the decision.
 3. The brief's explicit direction, where DESIGN.md is silent or explicitly defers.
 4. This skill's generic rules and defaults.
