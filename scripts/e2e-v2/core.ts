@@ -37,7 +37,7 @@
 //   waitForPendingPermission - Poll the native session permission list for the first pending request id.
 //   replyPermission - Reply to one native permission request.
 //   controlPrompt - Open a session with readiness retries, then prompt once.
-//   runToolControlPlaneParity - Drive permission-gated tool cases through the loopback provider and native permission decisions.
+//   runToolControlPlaneParity - Drive permission-gated tool cases through the loopback provider and native permission decisions, plus the explicit subagent model preservation check.
 //   AnyRecord - Loose record shape for validating native payloads.
 //   isAnyRecord - True when a value is a non-array object.
 //   collectTypedParts - Collect every nested object that carries a type string (native part shapes).
@@ -56,8 +56,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
-//   PREVIOUS: [DIRECT-FIX - System-context and peak-hours parity use the retained repository_memory marker after controller guidance consolidation.]
+//   LAST_CHANGE: [Direct fix - Added the plugin.model-roles.explicit-subagent aggregate check: a scripted subagent tool call with an explicit model parameter keeps that model on the child session and dispatches the child turn on it, so role reconciliation never rewrites an explicit creation-time choice.]
+//   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
 import { createServer } from "node:net";
@@ -1693,7 +1693,9 @@ export async function controlPrompt(
 /**
  * Installed-aggregate tool control plane: script real native tool calls through
  * the loopback provider, decide the native permission via the host API, and
- * assert the guarded side effect happened (allow) or did not (deny).
+ * assert the guarded side effect happened (allow) or did not (deny). Also
+ * proves a scripted subagent dispatch with an explicit model parameter keeps
+ * that model on the child session and its dispatched provider request.
  */
 export async function runToolControlPlaneParity(input: {
   readonly workspaceRoot: string;
@@ -1984,6 +1986,101 @@ export async function runToolControlPlaneParity(input: {
   } catch (error) {
     checks.push({
       id: "plugin.tool-history-compaction",
+      ok: false,
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  // model-roles explicit subagent model: the subagent tool's `model` parameter
+  // is an explicit creation-time choice, so vvoc role reconciliation must never
+  // rewrite the child session's model or its dispatched provider model.
+  try {
+    const label = "explicit-model";
+    const childMarker = "EXPLICIT_MODEL_CHILD_PROBE";
+    const host = await bootAggregateHost({
+      ...input,
+      label,
+      childReportText: `DONE\n\n${childMarker}: child report on the explicitly selected model.`,
+      toolPlanActivationText: "explicit model probe",
+      toolPlan: [
+        {
+          tool: "subagent",
+          args: {
+            agent: "vv-implementer",
+            description: "Explicit model task",
+            prompt: `<assignment>Apply the scoped change and include ${childMarker} in the report.</assignment>`,
+            model: "loopback/seam-fast",
+            background: true,
+          },
+        },
+      ],
+    });
+    try {
+      const rootSession = await controlPrompt(
+        host.api,
+        host.projectDir,
+        "explicit model probe",
+        timeoutMs,
+      );
+      // The dispatched child is the parented vv-implementer session.
+      const childId = await pollFor(
+        async () => {
+          if (rootSession === undefined) return undefined;
+          const res = await host
+            .api(
+              `/api/session?location[directory]=${encodeURIComponent(host.projectDir)}`,
+            )
+            .catch(() => undefined);
+          const data =
+            res !== undefined && res.status < 400
+              ? (res.body as { data?: AnyRecord[] } | undefined)?.data
+              : undefined;
+          const child = (data ?? []).find(
+            (entry) =>
+              isAnyRecord(entry) && entry.parentID === rootSession && entry.agent === "vv-implementer",
+          );
+          return isAnyRecord(child) && typeof child.id === "string" ? child.id : undefined;
+        },
+        () => true,
+        45_000,
+      );
+      await controlDelay(6_000);
+      const childRequests = (await readProviderTrace(host.tracePath))
+        .filter((record) => record.event === "provider.request")
+        .filter((record) => {
+          const body = record.body as { messages?: unknown[] } | undefined;
+          return (
+            Array.isArray(body?.messages) &&
+            body.messages.length === 2 &&
+            JSON.stringify(record.body ?? "").includes(childMarker)
+          );
+        });
+      // The provider request model is the bare id on this provider shape.
+      const dispatchedModels = childRequests.map((record) => record.model ?? "unknown");
+      const dispatchedExplicit =
+        childRequests.length > 0 && dispatchedModels.every((model) => model === "seam-fast");
+      let childModelDetail = "no child session";
+      let childModelKept = false;
+      if (childId !== undefined) {
+        const res = await host.api(`/api/session/${childId}`).catch(() => undefined);
+        const model =
+          res !== undefined && res.status < 400
+            ? (res.body as { data?: { model?: AnyRecord } } | undefined)?.data?.model
+            : undefined;
+        childModelDetail = JSON.stringify(model ?? null);
+        childModelKept = model?.providerID === "loopback" && model?.id === "seam-fast";
+      }
+      checks.push({
+        id: "plugin.model-roles.explicit-subagent",
+        ok: childId !== undefined && childModelKept && dispatchedExplicit,
+        detail: `child=${childId ?? "none"} childModel=${childModelDetail} childRequests=${childRequests.length} dispatchedModels=${dispatchedModels.join(",") || "none"}`,
+      });
+    } finally {
+      host.stop();
+    }
+  } catch (error) {
+    checks.push({
+      id: "plugin.model-roles.explicit-subagent",
       ok: false,
       detail: error instanceof Error ? error.message : String(error),
     });

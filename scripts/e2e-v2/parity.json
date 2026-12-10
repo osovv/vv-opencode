@@ -101,6 +101,14 @@
       "command": "bun scripts/e2e-v2.ts --core"
     },
     {
+      "id": "plugin.model-roles.explicit-subagent",
+      "surface": "Explicit subagent model preserved through role reconciliation",
+      "phase": "direct-fix",
+      "status": "implemented-full",
+      "acceptance": "A real subagent tool call with an explicit model parameter creates its child session with that model; the child session keeps it and its dispatched provider request runs on it, so vvoc role reconciliation never rewrites an explicit creation-time choice.",
+      "command": "bun scripts/e2e-v2.ts --aggregate"
+    },
+    {
       "id": "runtime.settings.stability",
       "surface": "Settings birth stability under an explicit switch race",
       "phase": "T-003",

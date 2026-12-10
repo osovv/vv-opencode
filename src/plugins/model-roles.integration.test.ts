@@ -1,7 +1,7 @@
 // FILE: src/plugins/model-roles.integration.test.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native, config watching, auxiliary title children, and the one-shot legacy migration.
+//   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native and never overwrites an explicitly chosen creation-time model, config watching, auxiliary title children, and the one-shot legacy migration.
 //   SCOPE: Deterministic fake-native-host assertions with an isolated data home and foreign-location session views; no real host, network, or V1 client.
 //   DEPENDS: [bun:test, node:fs/promises, node:crypto, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/lib/vvoc-config.js, src/plugins/model-roles/index.js, src/runtime/context.js, src/runtime/session-settings.js, src/runtime/types.js]
 //   LINKS: [M-PLUGIN-MODEL-ROLES, M-NATIVE-RUNTIME, V-M-PLUGIN-MODEL-ROLES]
@@ -27,8 +27,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added foreign-location and family-root coverage: roots keep their native model, foreign creation events and hooks never switch, birth, or generate aux work, and a fresh session model suppresses duplicate reconciliation.]
-//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-003 - Rewrote the suite for session-owned settings: birth, resolution, restart parity, reconciliation, and migration replace the binding/guard coverage.]
+//   LAST_CHANGE: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
+//   PREVIOUS: [Direct fix - Added foreign-location and family-root coverage: roots keep their native model, foreign creation events and hooks never switch, birth, or generate aux work, and a fresh session model suppresses duplicate reconciliation.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test, afterEach } from "bun:test";
@@ -839,6 +839,40 @@ describe("creation reconciliation", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(context.switchCalls).toHaveLength(1);
+    await runtime.release();
+  });
+
+  test("an explicitly chosen child model at creation is never overwritten by the family role model", async () => {
+    await isolateDataHome();
+    const project = await createProject({ smart: "prov/m-x" });
+    const context = new FakeNativeContext(project);
+    context.addAgent("vv-controller");
+    context.addModel("prov", "m-x");
+    context.addModel("prov", "m-explicit");
+    makeSession(context, "ses_root");
+    makeSession(context, "ses_child", { parentID: "ses_root", agent: "vv-controller" });
+    const runtime = await acquireRuntime(context, { enabled: true });
+
+    // The family is born before the child is created, so reconciliation would
+    // resolve a concrete expected role model (prov/m-x).
+    await context.invoke("context", { sessionID: "ses_root" });
+    await waitFor(() => context.updateCalls.length > 0);
+
+    // The host applies an explicit model choice at creation (for example the
+    // subagent tool's `model` parameter) before emitting `session.created`;
+    // the choice differs from both the agent policy and the family role model.
+    context.sessionModels.set("ses_child", { providerID: "prov", modelID: "m-explicit" });
+    context.events.push({
+      type: "session.created",
+      data: { sessionID: "ses_child", location: { directory: project } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(context.switchCalls).toEqual([]);
+    expect(context.sessionModels.get("ses_child")).toEqual({
+      providerID: "prov",
+      modelID: "m-explicit",
+    });
     await runtime.release();
   });
 

@@ -612,9 +612,9 @@ describe("full installed-artifact parity runner", () => {
     expect(pendingAggregate.find((row) => row.id === "aggregate.a")?.outcome).toBe("unverified");
   });
 
-  test("the real inventory has 38 rows and full parity stays unverified until every tier lands", async () => {
+  test("the real inventory has 39 rows and full parity stays unverified until every tier lands", async () => {
     const inventory = readParityInventory(process.cwd());
-    expect(inventory).toHaveLength(38);
+    expect(inventory).toHaveLength(39);
     const dir = await scratch();
     const evidencePath = join(dir, "parity-evidence.json");
     const summary = await runFull(
@@ -645,7 +645,7 @@ describe("full installed-artifact parity runner", () => {
       totals: { rows: number; verified: number; unverified: number };
       host: { binarySha256: string };
     };
-    expect(evidence.totals.rows).toBe(38);
+    expect(evidence.totals.rows).toBe(39);
     expect(evidence.totals.verified).toBeGreaterThan(0);
     expect(evidence.totals.unverified).toBeGreaterThan(0);
     expect(evidence.host.binarySha256).toBe("host-hash");
