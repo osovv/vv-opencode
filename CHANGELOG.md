@@ -1,3 +1,12 @@
+## <small>2.14.2 (2026-12-10)</small>
+
+### Summary
+
+Version 2.14.2 tightens the shipped managed skill instructions so each rule appears in one authoritative place, references point to exact block or file names, and completion blocks describe outcomes rather than procedures. Users get clearer routing for vv-review and vv-improve-context, more reliable vv-execute delegation packets that preserve CDATA and name correction-packet fields, and vv-reflect guidance that again rejects recaps that merely retell the session. The vvoc usage-analytics guidance also now checks for V1 tables first and reports the source as unavailable on a V2-only database instead of guessing, reducing ambiguity and making the skills easier to follow correctly.
+
+* fix(managed-skills): align managed skill text with the vv-write-for-agents guide ([f402b8b](https://github.com/osovv/vv-opencode/commit/f402b8b))
+* fix(managed-skills): drop the delivery-rule pointer and keep the recap rejection ([3ba64f0](https://github.com/osovv/vv-opencode/commit/3ba64f0))
+
 ## <small>2.14.1 (2026-12-10)</small>
 
 ### Summary
