@@ -1,3 +1,11 @@
+## <small>2.14.1 (2026-12-10)</small>
+
+### Summary
+
+This release fixes a runtime reconciliation issue that could silently override an explicitly chosen model when creating a managed subagent. A subagent created with an explicit model now keeps that model instead of being switched back to the role-default model, so built-in and bundled agents run with the model the caller intended. Role reconciliation still preserves existing family role-model behavior for children whose model comes from a known agent policy.
+
+* fix(runtime): preserve explicit subagent model choices from role reconciliation ([e754e93](https://github.com/osovv/vv-opencode/commit/e754e93))
+
 ## 2.14.0 (2026-12-09)
 
 ### Summary
