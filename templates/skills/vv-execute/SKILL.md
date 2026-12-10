@@ -55,7 +55,7 @@ Recommend direct execution when tasks are clear, localized, mechanically verifia
 </step>
 
 <step name="confirm-delivery">
-Apply the delivery rules in rules. If the user chose direct implementation or requested native delegation (or already stated it for this run), reuse that choice; do not ask again. If neither the choice nor an agreed inline intent is available, present the recommendation and ask once. Do not auto-pick delegation.
+If the user chose direct implementation or requested native delegation (or already stated it for this run), reuse that choice; do not ask again. If neither the choice nor an agreed inline intent is available, present the recommendation and ask once. Do not auto-pick delegation.
 
 When confirmation is needed: Wait for the user's answer before editing files, dispatching vv-implementer, or running implementation commands. Requesting independent review does not delegate implementation.
 </step>

@@ -32,7 +32,7 @@ Classification:
 - If the durable value includes both memory and procedure, propose linked lesson and runbook entries unless the steps are the main value, in which case propose a runbook.
 
 Synthesis:
-- Treat the reflector's findings as evidence, then generalize each into a change that helps in a similar-but-not-identical future task.
+- Treat the reflector's findings as evidence, then generalize each into a change that helps in a similar-but-not-identical future task. Reject anything that merely retells what happened in this session.
 - Treat explicit user explanations as first-class evidence. Include durable user-provided knowledge when the user explained business context, domain semantics, product intent, repository policy, terminology, constraints, or rationale that is not already visible in repository files and should affect future work.
 - Prefer lessons that change future behavior: what to inspect first, what assumption to avoid, which repository convention dominates, which abstraction boundary matters, or which verification evidence is required.
 - Do not preserve arbitrary user chatter, temporary preferences, or private/personal details unless they materially affect the repository, product behavior, domain interpretation, or future engineering decisions.
