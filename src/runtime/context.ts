@@ -2,7 +2,7 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location.
-//   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
+//   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
 //   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: RUNTIME
@@ -23,7 +23,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-003 - The managed runtime now selects its permission service between the context's in-process permission domain and the authenticated client, so permission work never requires client acquisition on hosts that expose the domain.]
+//   LAST_CHANGE: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
+//   PREVIOUS: [C-INPROCESS-PERMISSIONS T-003 - The managed runtime now selects its permission service between the context's in-process permission domain and the authenticated client, so permission work never requires client acquisition on hosts that expose the domain.]
 //   PREVIOUS: [Direct fix - Session mutation, settings birth, and auxiliary work are now limited to sessions whose location matches this runtime; family roots stay native, and creation reconciliation compares the freshly read session model.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Replaced the family-binding snapshot service and dispatch guard with session-owned settings: lazy root birth, lineage resolution, RMW metadata writes, one-shot creation reconciliation, and the legacy-binding migration.]
 // END_CHANGE_SUMMARY
@@ -968,9 +969,11 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
 
       /**
        * One-shot creation reconciliation: a host-created child of a role-managed
-       * family adopts the family's role model exactly once at creation. There is
-       * no later validation; an explicit model choice after creation is never
-       * touched.
+       * family adopts the family's role model exactly once at creation, but only
+       * while it still carries its agent's current policy selection. Any other
+       * model was chosen explicitly at creation (the host applies the subagent
+       * tool's `model` parameter before this event fires), and an explicit
+       * choice is never touched — at creation or after it.
        */
       const reconcileCreatedChild = async (created: {
         readonly sessionID: string;
@@ -999,6 +1002,20 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         // Compare against the freshly read session, not the creation event:
         // another runtime may already have applied the expected selection.
         if (sameModelSelection(view.model, expected)) return;
+        // Explicit-choice guard: reconcile only a child whose model is still
+        // attributable to a vvoc-known agent policy — the binding recomputed
+        // from the current config or the last captured native binding. A model
+        // matching neither was selected explicitly by the caller at creation
+        // (the host applies such choices before this event fires), and that
+        // explicit choice wins over role reconciliation.
+        const inherited = (bindings: ReadonlyArray<AgentPolicyBinding> | undefined): boolean => {
+          const binding = bindings?.find((entry) => entry.agentID === view.agent);
+          return sameModelSelection(view.model, binding?.selection);
+        };
+        if (!inherited(state.config.agentBindings) && !inherited(state.agentBindings)) {
+          reconciledChildren.add(created.sessionID);
+          return;
+        }
         reconciledChildren.add(created.sessionID);
         await ctx.session.switchModel({ sessionID: created.sessionID, model: toRef(expected) });
       };
