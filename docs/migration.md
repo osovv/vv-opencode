@@ -102,6 +102,23 @@ with the restored CLI. Never restore over newer work without comparing it first.
 
 VVOC is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. On a machine still running a V1 OpenCode host, `vvoc upgrade` updates VVOC, detects the unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself. After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a private backup as described above before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
 
+### Mixed OpenCode settings
+
+When settings compete, `vvoc sync` lists the keys without their values and stops
+before backing up or replacing that `opencode.json(c)` file.
+
+- Consolidate each top-level pair into one setting, even if the values match or
+  the entries are disjoint: `plugin`/`plugins`, `command`/`commands`,
+  `provider`/`providers`, `reference`/`references`, `snapshot`/`snapshots`,
+  `attachment`/`media`, `autoshare`/`share` and `autoupdate`/`update`.
+- Combine legacy provider entries that map to the same V2 provider ID.
+- Sync merges distinct names across `agent`, `agents` and `mode`. Keep only one
+  definition per repeated name. Within an agent, choose one of `prompt` and
+  `system`. If `small_model` is not a role reference, choose between it and the
+  `title` agent's `model`.
+
+Save the edited file and rerun `vvoc sync`.
+
 ## Legacy orchestration migration
 
 Earlier versions offered four session-wide orchestration profiles. They are no longer a CLI, config, preset, or session-settings choice: `vvoc orchestration`, `vvoc session set --profile`, and the `/vv-settings profile` action are gone, presets assign roles only, and completions and `vvoc status` never offer a profile.

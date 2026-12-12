@@ -1,0 +1,14 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-MIXED-CONFIG>
+    <Summary>Prevent silent replacement of user settings in mixed OpenCode configuration during sync.</Summary>
+    <Goals><Goal>Require manual resolution before migration can discard either source of a competing setting.</Goal></Goals>
+    <Constraints><Constraint>Use the existing unmappable checklist and backup boundary. Never print setting values. Keep supported conversions and the public result shape.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new write strategy, schema, CLI flags or general rewrite of nested provider or MCP conversions.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Refuse competing plugin lists, command or provider maps, simple rename pairs and duplicate canonical legacy provider IDs. Preserve disjoint agent maps; refuse repeated agent names across agent, mode and agents, competing title models and agent prompt/system pairs.</Criterion>
+      <Criterion>Abort before backup or file replacement independent of key order and truthiness. Show relevant keys, not values. Keep native-only and unambiguous V1 flows working.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-CLI-CONFIG /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/lib/opencode/config-migration.test.ts src/commands/sync.test.ts</ExpectedCommand><ExpectedEvidence>Byte-preserving aborts and positive controls, full suite and independent review.</ExpectedEvidence></VerificationIntent>
+  </C-MIXED-CONFIG>
+</GraceChangeSpec>

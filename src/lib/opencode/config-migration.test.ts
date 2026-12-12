@@ -1,8 +1,8 @@
 // FILE: src/lib/opencode/config-migration.test.ts
-// VERSION: 1.0.0
+// VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the V1-to-V2 OpenCode config migration module against guide-aligned mappings, nested all-or-nothing conversion, report-only and unmappable detection, backup-on-change, idempotency, and no-write abort behavior.
-//   SCOPE: Classification, transformation and isolated file migration including private project JSONC backups and unsafe destinations.
+//   SCOPE: Classification, conflicting source diagnostics, safe agent merges and isolated migration including no-write refusal, private project JSONC backups and unsafe destinations.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/opencode/config-migration.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V1-OPENCODE-CONFIG-MIGRATION T-001 - Added migration module coverage.]
+//   LAST_CHANGE: [C-MIXED-CONFIG T-001 - Verify order-independent refusal before backup and safe conversions.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -77,6 +77,62 @@ describe("classifyOpenCodeConfig", () => {
 });
 
 describe("planOpenCodeConfigMigration", () => {
+  test("refuses competing replacements even for empty, equal or falsy settings", () => {
+    for (const [legacy, native, value] of [
+      ["plugin", "plugins", []],
+      ["command", "commands", {}],
+      ["provider", "providers", {}],
+      ["reference", "references", []],
+      ["snapshot", "snapshots", false],
+      ["attachment", "media", null],
+      ["autoshare", "share", false],
+      ["autoupdate", "update", false],
+    ] as const) {
+      for (const input of [
+        { [legacy]: value, [native]: value },
+        { [native]: "private-value", [legacy]: value },
+      ]) {
+        const plan = planOpenCodeConfigMigration(input);
+        expect(plan.changed).toBe(false);
+        expect(plan.document).toEqual(input);
+        expect(plan.unmappable).toHaveLength(1);
+        expect(plan.unmappable[0]).toContain(`"${legacy}"`);
+        expect(plan.unmappable[0]).toContain(`"${native}"`);
+        expect(plan.unmappable[0]).not.toContain("private-value");
+      }
+    }
+  });
+
+  test("detects repeated agent targets and canonical provider IDs in either order", () => {
+    for (const input of [
+      { agents: { a: {} }, agent: { a: {} } },
+      { agent: { a: {} }, mode: { a: {} } },
+      { agents: { a: {} }, mode: { a: {} } },
+      { agents: { a: { prompt: "legacy", system: "native" } } },
+      { agent: { a: { system: "native", prompt: "legacy" } } },
+      { small_model: "p/x", agents: { title: { model: "p/y" } } },
+      { provider: { azure: {}, "azure-cognitive-services": {} } },
+      { provider: { "google-vertex-anthropic": {}, "google-vertex": {} } },
+    ]) {
+      expect(planOpenCodeConfigMigration(input).unmappable).toHaveLength(1);
+    }
+  });
+
+  test("still merges disjoint agent names without replacing the native title model", () => {
+    const plan = planOpenCodeConfigMigration({
+      small_model: "vv-role:fast",
+      agents: { title: { model: "p/y" } },
+      agent: { a: { prompt: "A" } },
+      mode: { b: { prompt: "B" } },
+    });
+    expect(plan.unmappable).toEqual([]);
+    expect(plan.document.agents).toEqual({
+      title: { model: "p/y" },
+      a: { system: "A" },
+      b: { system: "B", mode: "primary" },
+    });
+  });
+
   test("materializes the vvoc 1.7.0 managed document into the native shape", () => {
     const plan = planOpenCodeConfigMigration(VVOC_V1_CONFIG);
     expect(plan.unmappable).toEqual([]);
@@ -240,6 +296,23 @@ describe("planOpenCodeConfigMigration", () => {
 });
 
 describe("migrateOpenCodeConfig", () => {
+  test("reports all competing sections without creating a backup or rewriting JSONC", async () => {
+    const original = `{\n  // retain this\n  "plugin": ["old"], "plugins": ["new"],\n  "command": {}, "commands": {"mine": {"template":"private-value"}}\n}\n`;
+    const dir = await makeConfigDir(original);
+    try {
+      const path = join(dir, "opencode.json");
+      const result = await migrateOpenCodeConfig(pathsFor(path));
+      expect(result.action).toBe("aborted");
+      expect(result.unmappable).toHaveLength(2);
+      expect(result.unmappable.join(" ")).not.toContain("private-value");
+      expect(result.backupPath).toBeUndefined();
+      expect(await readdir(dir)).toEqual(["opencode.json"]);
+      expect(await readFile(path, "utf8")).toBe(original);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("project JSONC backup refuses unsafe storage and separates identical filenames", async () => {
     const root = await mkdtemp(join(tmpdir(), "vvoc-xdg-"));
     const previous = process.env.XDG_DATA_HOME;
