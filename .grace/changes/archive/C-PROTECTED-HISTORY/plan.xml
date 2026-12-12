@@ -1,0 +1,20 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-PROTECTED-HISTORY>
+    <IntentSummary>Bound correlation work by the existing protection guarantee.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/plugins/tool-history-compaction/index.ts</File><Text>messages.length === 0</Text></MustContain></BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-PLUGIN-TOOL-HISTORY-COMPACTION</Module></MustVerify>
+      <MustContain><File>src/plugins/tool-history-compaction/index.ts</File><Text>Math.max(1, policy.config.protectRecentMessages)</Text></MustContain>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/plugins/tool-history-compaction.integration.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated autonomy. At most one logical group originates per row; unknown sources are protected. Never infer the converse.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-PLUGIN-TOOL-HISTORY-COMPACTION /></GraphAnchors><VerificationAnchors><V-M-PLUGIN-TOOL-HISTORY-COMPACTION /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/plugins/tool-history-compaction/index.ts</File><File>src/plugins/tool-history-compaction.integration.test.ts</File></ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Skip protected history reads and exercise the boundary</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>Check zero and wider windows, fresh recency above the window, aggregate and standalone behavior.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/tool-history-compaction.integration.test.ts</Command><Command>bun run check</Command></Verification>
+      </T-001>
+    </ImplementationPlan>
+  </C-PROTECTED-HISTORY>
+</GraceChangePlan>

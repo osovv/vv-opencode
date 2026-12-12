@@ -1,8 +1,8 @@
 // FILE: src/plugins/tool-history-compaction.integration.test.ts
-// VERSION: 2.1.0
+// VERSION: 2.1.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native ToolHistoryCompactionPlugin contract: unconditional context-hook registration, per-bound-family capture gating, native message compaction, aggregate context-management suppression, unknown/disabled no-op, and cleanup.
-//   SCOPE: Native-boundary tests with an injected shared-runtime seam, a recording native session hook, native @opencode/ai messages, long histories crossing the recent-message window and per-call protection, and lifecycle release.
+//   SCOPE: Native-boundary tests with an injected runtime, history read counts, changing recency, message and call protection, aggregate suppression and lifecycle release.
 //   DEPENDS: [bun:test, @opencode/ai, src/lib/vvoc-config.ts, src/plugins/tool-history-compaction/index.ts, src/plugins/tool-history-compaction/prune.ts]
 //   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
 //   ROLE: TEST
@@ -25,7 +25,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Aggregate suppresses moving cuts on enabled or unknown policy, preserving standalone and explicit disabled behavior.]
+//   LAST_CHANGE: [C-PROTECTED-HISTORY T-001 - Check skipped and fresh reads across the protection boundary.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 - Rewrote the V1 experimental transform integration tests over native session context hooks and captured policy.]
 // END_CHANGE_SUMMARY
 
@@ -81,6 +81,7 @@ async function createHarness(
   const policy = options.policy ?? "enabled";
   const hooks = new Map<string, SessionHandler>();
   let released = false;
+  let historyReads = 0;
   const capture = { familyId: "fam-1", vvoc: config };
   const fakeRuntime = {
     settings: {
@@ -91,7 +92,14 @@ async function createHarness(
     },
     client: async () => {
       if (options.clientThrows) throw new Error("client unavailable");
-      return { session: { context: async () => options.sessionContextMessages ?? [] } };
+      return {
+        session: {
+          context: async () => {
+            historyReads++;
+            return options.sessionContextMessages ?? [];
+          },
+        },
+      };
     },
     release: async () => {
       released = true;
@@ -122,7 +130,13 @@ async function createHarness(
     await handler(event);
     return event;
   };
-  return { hooks, runContext, isReleased: () => released, cleanup };
+  return {
+    hooks,
+    runContext,
+    historyReads: () => historyReads,
+    isReleased: () => released,
+    cleanup,
+  };
 }
 
 let seq = 0;
@@ -281,10 +295,29 @@ describe("ToolHistoryCompactionPlugin", () => {
     expect(outputOf(recent)).toBe("recent");
   });
 
-  test("authenticated stored-message recency correlates the window by source id, not array position", async () => {
+  test("fully protected histories need no session read, even at the one-message minimum", async () => {
+    for (const protectRecentMessages of [0, 3]) {
+      const harness = await createHarness(
+        configFor({ enabled: true, protectLastCalls: 0, protectRecentMessages }),
+      );
+      for (const count of protectRecentMessages === 0 ? [1] : [2, 3]) {
+        const messages = Array.from({ length: count }, () => createToolMessage("bash", BIG));
+        await harness.runContext(messages);
+        expect(harness.historyReads()).toBe(0);
+        expect(messages.every((message) => outputOf(message) === BIG)).toBe(true);
+      }
+      await harness.cleanup();
+    }
+  });
+
+  test("authenticated stored-message recency is refreshed by source id on each eligible request", async () => {
     // Array order puts the OLDER source last; only real stored times can protect
     // the newest logical source. This exercises the default fetchMessageTimes path
     // with an encoded numeric session.context envelope.
+    const stored = [
+      { id: "m-new", time: { created: 9000 } },
+      { id: "m-old", time: { created: 1000 } },
+    ];
     const harness = await createHarness(
       configFor({
         enabled: true,
@@ -292,12 +325,7 @@ describe("ToolHistoryCompactionPlugin", () => {
         protectRecentMessages: 1,
         savePrunedOutput: false,
       }),
-      {
-        sessionContextMessages: [
-          { id: "m-new", time: { created: 9000 } },
-          { id: "m-old", time: { created: 1000 } },
-        ],
-      },
+      { sessionContextMessages: stored },
     );
     const newer = createToolMessage("bash", BIG, {}, "m-new");
     const older = createToolMessage("bash", BIG, {}, "m-old");
@@ -305,6 +333,15 @@ describe("ToolHistoryCompactionPlugin", () => {
 
     expect(outputOf(newer)).toBe(BIG);
     expect(outputOf(older)).toContain(PRUNE_MARKER);
+    expect(harness.historyReads()).toBe(1);
+
+    stored[1]!.time.created = 10000;
+    const replay = stored.map(({ id }) => createToolMessage("bash", BIG, {}, id));
+    await harness.runContext(replay);
+    expect(harness.historyReads()).toBe(2);
+    expect(outputOf(replay[0]!)).toContain(PRUNE_MARKER);
+    expect(outputOf(replay[1]!)).toBe(BIG);
+    await harness.cleanup();
   });
 
   test("context management suppresses the legacy moving window after both protections are crossed", async () => {
@@ -329,6 +366,7 @@ describe("ToolHistoryCompactionPlugin", () => {
     const before = [old, middle, recentB, recentA].map((message) => outputOf(message));
 
     await harness.runContext([old, middle, recentB, recentA, ...further]);
+    expect(harness.historyReads()).toBe(0);
 
     expect([old, middle, recentB, recentA].map((message) => outputOf(message))).toEqual(before);
     expect(outputOf(old)).toBe(BIG);

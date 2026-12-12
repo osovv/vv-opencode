@@ -1,8 +1,8 @@
 // FILE: src/plugins/tool-history-compaction/index.ts
-// VERSION: 2.2.0
+// VERSION: 2.2.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Register the native tool-history-compaction plugin: acquire the shared snapshot runtime, register the native session context hook unconditionally, and rewrite only the in-memory provider-context copy the model is about to receive, gated per bound family by its immutable captured policy and skipped for sessions owned by an enabled context-management aggregate.
-//   SCOPE: Native Plugin.define entry, per-family policy resolution from the captured vvoc config (unknown policy compacts nothing), an optional aggregate coordination seam that suppresses the legacy moving window when context management is enabled, per-request native message-time correlation through the authenticated client's session context, and lifecycle cleanup. No V1 fake SDK, no startup-global toggle, no cross-request time cache (a running turn's stored timestamps can still change), and no mutation of stored session messages or user inputs.
+//   SCOPE: Resolve family policy, suppress the aggregate when context management owns the session, skip fully protected short histories, and correlate eligible longer histories with fresh native timestamps. No cross-request time cache or mutation of stored session messages or user inputs.
 //   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/types.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/transform.ts]
 //   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
 //   ROLE: RUNTIME
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Added an optional aggregate coordination seam that suppresses the legacy moving window when context management owns the session; standalone and disabled paths keep the previous behavior.]
+//   LAST_CHANGE: [C-PROTECTED-HISTORY T-001 - Avoid timestamp correlation for fully protected short histories.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Correlation is re-read per request instead of cached, and logical grouping over the pinned split multi-call representation lives in transform.ts.]
 // END_CHANGE_SUMMARY
 
@@ -184,7 +184,9 @@ export function createToolHistoryCompactionPlugin(
           const policy = await resolvePolicy(runtime, sessionID, log, options.aggregate);
           if (policy === undefined || !policy.enabled) return;
           const messages = event.messages;
-          if (!Array.isArray(messages) || messages.length === 0) return;
+          if (!Array.isArray(messages)) return;
+          // Each row contributes at most one logical message; unknown rows are protected.
+          if (messages.length <= Math.max(1, policy.config.protectRecentMessages)) return;
           const times = await fetchMessageTimes(runtime, sessionID);
           compactMessages(messages, policy.config, times);
         } catch (error) {
