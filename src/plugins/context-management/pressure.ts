@@ -2,8 +2,8 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Implement provider-neutral context-pressure inspection and agent-directed checkpoint admission: measured-versus-estimated-versus-unknown usage, destination-model window recalculation, one stable context_management tool gated by captured enablement, normal permission checks, host-admitted checkpoints with duplicate/recursion protection, and bounded one-shot transition notices that never rewrite earlier messages or start a model turn.
-//   SCOPE: Mark upward transitions in prompt metadata; consistently replay a static note on the corresponding message across primary, summary and warming calls. Use host permissions before compaction; never rewrite user text or invoke a new model turn for notices.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts]
+//   SCOPE: Optionally compact initial skill guidance on request copies. Mark upward transitions in prompt metadata; consistently replay a static note on the corresponding message across primary, summary and warming calls. Use host permissions before compaction; never rewrite user text or invoke a new model turn for notices.
+//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts, ./skill-discovery.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-AGENT-TOOL-CONTRACT, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -28,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added host-reported pressure inspection, one-shot notices, and permission-gated checkpoint admission.]
+//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Share request policy between skill formatting and tool visibility.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
@@ -42,6 +42,7 @@ import {
   contextManagementResultSchema,
   validateContextManagementToolInput,
 } from "./pressure-contract.js";
+import { compactSkillDiscovery } from "./skill-discovery.js";
 
 /** Measured/estimated window ratio that starts the elevated band. */
 export const PRESSURE_ELEVATED_RATIO = 0.7;
@@ -258,7 +259,7 @@ interface PressureRuntimeState {
  */
 export async function registerPressure(
   ctx: Plugin.Context,
-  enabled: (sessionID: string) => Promise<boolean>,
+  policyFor: (sessionID: string) => Promise<{ enabled: boolean; compactSkillDiscovery: boolean }>,
   runtime: NativeSnapshotRuntime,
 ): Promise<() => Promise<void>> {
   const state: PressureRuntimeState = {
@@ -268,7 +269,7 @@ export async function registerPressure(
   };
   const isEnabled = async (sessionID: string): Promise<boolean> => {
     try {
-      return (await enabled(sessionID)) === true;
+      return (await policyFor(sessionID)).enabled === true;
     } catch {
       return false;
     }
@@ -405,9 +406,16 @@ export async function registerPressure(
         await ctx.session.hook(kind, async (event) => {
           // A location without the family cannot decide tool visibility. A
           // missing policy still fails closed at execution via isEnabled.
-          const policy = await enabled(event.sessionID).catch(() => undefined);
+          const policy = await policyFor(event.sessionID).catch(() => undefined);
           if (policy === undefined) return;
-          const active = !isControlAgent(event.agent) && policy;
+          if (policy.enabled && policy.compactSkillDiscovery) {
+            try {
+              compactSkillDiscovery(event.system);
+            } catch {
+              // Unexpected host shapes must not affect visibility or dispatch.
+            }
+          }
+          const active = !isControlAgent(event.agent) && policy.enabled;
           applyContextManagementVisibility(event.tools, active);
           if (!active) return;
           for (const message of event.messages) {

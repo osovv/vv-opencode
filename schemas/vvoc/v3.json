@@ -237,6 +237,9 @@
                 "idleCompaction": {
                   "type": "boolean"
                 },
+                "compactSkillDiscovery": {
+                  "type": "boolean"
+                },
                 "cacheTtl": {
                   "type": "object",
                   "propertyNames": {

@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
-//   SCOPE: Script ordinary file tools, compare wire prefixes, distinguish allowed/denied agent checkpoint admission from host outcomes, restart and switch models. No real credentials, providers or shared server.
+//   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, distinguish allowed/denied agent checkpoint admission from host outcomes, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -15,7 +15,7 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-005 - Verify automatic native timing without transport changes.]
+//   LAST_CHANGE: [C-COMPACT-SKILLS T-004 - Verify opt-in catalog stability on warming and summary requests.]
 // END_CHANGE_SUMMARY
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -53,6 +53,7 @@ export async function runContextParity(
       vvocOverrides(config) {
         config.plugins["context-management"] = {
           enabled: true,
+          compactSkillDiscovery: true,
           idleCompaction: idle,
           resumeProbability: 1,
         };
@@ -122,6 +123,10 @@ export async function runContextParity(
       .map((r) => r.body as Frame)
       .filter((b) => b?.tools?.length);
   const has = (b: Frame, needle: string) => JSON.stringify(b.messages).includes(needle);
+  const compactCatalog = (frame: Frame) =>
+    frame.messages.some((m) =>
+      m.role === "system" && String(m.content).includes("<available_skills>\n- ")
+    );
   const requirePrefix = (a: Frame, b: Frame) => {
     if (
       !a ||
@@ -145,6 +150,7 @@ export async function runContextParity(
     await turn(s, "CONTEXT_TOOLS");
     if ((await readFile(note, "utf8")).trim() !== "REAL_NOTE") throw Error("file write");
     const first = (await frames()).at(-1)!;
+    if (!compactCatalog(first)) throw Error("missing compact skill prefix");
     if (
       !has(first, note) ||
       !first.messages.some((m) => m.role === "tool" && String(m.content).includes("REAL_NOTE"))
@@ -182,6 +188,7 @@ export async function runContextParity(
     if (!has(resumed, "NEXT_CONTEXT_TURN")) throw Error("lost history");
     stage = "checkpoint";
     for (let n = 0; n < 2; n++) {
+      const before = (await readProviderTrace(host.tracePath)).length;
       if (
         !(await turn(s)).some(
           (m) =>
@@ -191,7 +198,12 @@ export async function runContextParity(
         )
       )
         throw Error("missing completed summary");
-      if (!n) requirePrefix(resumed, (await frames()).at(-1)!);
+      const summary = (await readProviderTrace(host.tracePath))
+        .slice(before)
+        .map((r) => r.body as Frame)
+        .find((frame) => frame?.messages && has(frame, "Context checkpoint guidance"));
+      if (!summary || !compactCatalog(summary)) throw Error("missing compact summary request");
+      if (!n) requirePrefix(resumed, summary);
       await turn(s, `RESUME_${n}`);
     }
     stage = "fork";

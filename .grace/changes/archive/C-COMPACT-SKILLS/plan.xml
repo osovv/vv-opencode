@@ -1,0 +1,30 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-COMPACT-SKILLS>
+    <IntentSummary>Apply an opt-in text-only formatter at the existing request hook.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>src/plugins/context-management/index.ts</File><Text>registerPressure(ctx, enabled, runtime)</Text></MustContain>
+      <MustContain><File>src/lib/vvoc-config.ts</File><Text>idleCompaction: { type: "boolean" }</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-PLUGIN-CONTEXT-MANAGEMENT</Module></MustVerify>
+      <MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustContain><File>src/plugins/context-management/skill-discovery.ts</File><Text>core/skill-guidance</Text></MustContain>
+      <MustContain><File>schemas/vvoc/v3.json</File><Text>"compactSkillDiscovery"</Text></MustContain>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/plugins/context-management src/lib/vvoc-config.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes><Note>Controller approved under autonomous delegation. Parallel work on separate files. Prefer unchanged output over a partial catalog. Require independent review, package checks and installed-host parity.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-PLUGIN-CONTEXT-MANAGEMENT /><M-CLI-CONFIG /><M-E2E-V2-HARNESS /></GraphAnchors><VerificationAnchors><V-M-PLUGIN-CONTEXT-MANAGEMENT /><V-M-CLI-CONFIG /><V-M-E2E-V2-HARNESS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope>
+      <File>src/plugins/context-management/skill-discovery.ts</File><File>src/plugins/context-management/skill-discovery.test.ts</File>
+      <File>src/plugins/context-management/index.ts</File><File>src/plugins/context-management/pressure.ts</File><File>src/plugins/context-management/pressure.test.ts</File>
+      <File>src/lib/vvoc-config.ts</File><File>src/lib/vvoc-config.test.ts</File><File>schemas/vvoc/v3.json</File><File>README.md</File><File>docs/plugins.md</File>
+      <File>scripts/e2e-v2/core.ts</File><File>scripts/e2e-v2/context-management.ts</File><File>scripts/e2e-v2/README.md</File><File>scripts/e2e-v2/parity.json</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Define the opt-in setting</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Strict sparse boolean with no default change, user guidance and schema parity.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/lib/vvoc-config.test.ts</Command></Verification></T-001>
+      <T-002><Title>Compact verified catalog spans</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Unique keyed source, exact match, lossless lines or untouched fallback.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/plugins/context-management/skill-discovery.test.ts</Command></Verification></T-002>
+      <T-003><Title>Apply at the shared policy boundary</Title><DependsOn>T-001, T-002</DependsOn><AcceptanceCriteria><Criterion>Use existing hooks and a single policy lookup without affecting visibility or updates.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/plugins/context-management/pressure.test.ts</Command></Verification></T-003>
+      <T-004><Title>Verify native discovery and replay</Title><DependsOn>T-003</DependsOn><AcceptanceCriteria><Criterion>Provider wire probes for opt-in and default, skill load and stable prefixes. Reconcile graph and verification.</Criterion></AcceptanceCriteria><Verification><Command>bun run check</Command><Command>bun run build</Command><Command>bun run pack:check</Command><Command>bun run release:check</Command><Command>bun run e2e:v2</Command></Verification></T-004>
+    </ImplementationPlan>
+  </C-COMPACT-SKILLS>
+</GraceChangePlan>

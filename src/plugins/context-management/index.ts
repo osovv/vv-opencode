@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
-//   SCOPE: Resolve family toggles at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
+//   SCOPE: Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-003 - Register location-owned native cache timing defaults.]
+//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Resolve optional discovery formatting alongside family enablement.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -42,16 +42,25 @@ export const ContextManagementPlugin = Plugin.define({
         }
       }
     };
-    const enabled = async (sessionID: string) => {
+    const policyFor = async (sessionID: string) => {
       const family = await runtime.settings.configFor(sessionID);
       // Unknown/foreign session: do not remove another location's instruction.
       if (!family) throw new Error("Session policy unavailable");
-      return family.settings.plugins["context-management"] === true;
+      const entry = family.vvoc.plugins["context-management"];
+      return {
+        enabled: family.settings.plugins["context-management"] === true,
+        compactSkillDiscovery:
+          typeof entry === "object" &&
+          entry !== null &&
+          !Array.isArray(entry) &&
+          entry.compactSkillDiscovery === true,
+      };
     };
+    const enabled = async (sessionID: string) => (await policyFor(sessionID)).enabled;
     try {
       cleanups.push(await registerWorkspace(ctx, enabled));
       cleanups.push(await registerWarming(ctx, runtime));
-      cleanups.push(await registerPressure(ctx, enabled, runtime));
+      cleanups.push(await registerPressure(ctx, policyFor, runtime));
       cleanups.push(await registerCheckpoint(ctx, enabled));
       cleanups.push(
         await registerIdle(ctx, runtime, {
