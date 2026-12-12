@@ -1,3 +1,17 @@
+## 3.0.0-rc.2 (2026-12-12)
+
+### Summary
+
+VVOC 3.0.0-rc.2 focuses on safer configuration handling and clearer release-candidate guidance. Sync now preserves a user-linked vvoc.json symlink instead of rewriting it, backs up and replaces only the resolved target when retired settings must change, and reports "symlink preserved" so dotfile-managed setups keep working across repeat runs. The installed-host acceptance harness was clarified to distinguish foreground subagent interruption from background cancellation and now records passing checks against both OpenCode 2.2.5 and 2.5.1. Test runs are bounded by an outer timeout so a busy-looping test cannot hang CI or local checks. Documentation was reorganized to separate RC onboarding, migration and contributor guidance, with acceptance criteria for the remaining 3.0 readiness work. Together these changes make the release candidate easier to evaluate and less likely to disturb existing linked configurations.
+
+* docs: propose acceptance criteria for remaining 3.0 readiness work ([52bba3b](https://github.com/osovv/vv-opencode/commit/52bba3b))
+* docs: record passing installed-host checks on both OpenCode versions ([ae7a89b](https://github.com/osovv/vv-opencode/commit/ae7a89b))
+* docs: separate RC onboarding, migration and contributor guidance ([181b56e](https://github.com/osovv/vv-opencode/commit/181b56e))
+* docs: specify linked vvoc.json sync and background-only host acceptance ([66eb40a](https://github.com/osovv/vv-opencode/commit/66eb40a))
+* fix: clarify preserved symlink and foreground interruption diagnostics ([ffc8a32](https://github.com/osovv/vv-opencode/commit/ffc8a32))
+* fix: preserve linked vvoc configs and verify background subagent cancellation ([b655949](https://github.com/osovv/vv-opencode/commit/b655949))
+* chore(test): bound Bun test runs with an outer timeout ([d1bf79d](https://github.com/osovv/vv-opencode/commit/d1bf79d))
+
 ## 3.0.0-rc.1 (2026-12-12)
 
 ### Summary
