@@ -1,0 +1,296 @@
+// FILE: scripts/e2e-v2/context-management.ts
+// VERSION: 1.0.0
+// START_MODULE_CONTRACT
+//   PURPOSE: Exercise the installed aggregate's context lifecycle against the pinned loopback host.
+//   SCOPE: Script ordinary file tools, compare wire prefixes, distinguish allowed/denied agent checkpoint admission from host outcomes, restart and switch models. No real credentials, providers or shared server.
+//   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
+//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
+//   ROLE: SCRIPT
+//   MAP_MODE: LOCALS
+// END_MODULE_CONTRACT
+// START_MODULE_MAP
+//   Frame - Captured provider request.
+//   Row - Native session outcome projection.
+//   runContextParity - Return bounded installed-host context evidence.
+// END_MODULE_MAP
+// START_CHANGE_SUMMARY
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Compare real requests and durable host outcomes.]
+// END_CHANGE_SUMMARY
+
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { bootAggregateHost, pollFor, type AggregateCheck } from "./core.ts";
+import { OwnedProcesses } from "./host.ts";
+import { readProviderTrace } from "./provider.ts";
+
+type Frame = {
+  model: string;
+  messages: Array<{ role: string; content: unknown }>;
+  tools: unknown[];
+};
+type Row = { id: string; type: string; status?: string; summary?: string; outcome?: string };
+
+// START_BLOCK_PARITY
+/** Compare requests as received by the provider, not plugin hook projections. */
+export async function runContextParity(
+  input: Pick<
+    Parameters<typeof bootAggregateHost>[0],
+    "scratchDir" | "hostBinary" | "workspaceRoot" | "packageDir"
+  >,
+): Promise<AggregateCheck> {
+  const id = "plugin.context-management";
+  const fixture = { valid: true };
+  const owned = new OwnedProcesses();
+  let note = "";
+  let stage = "startup";
+  const boot = (idle = false) =>
+    bootAggregateHost({
+      ...input,
+      owned,
+      label: "context-test",
+      checkpointFixture: fixture,
+      vvocOverrides(config) {
+        config.plugins["context-management"] = {
+          enabled: true,
+          idleCompaction: idle,
+          resumeProbability: 1,
+        };
+        config.plugins["tool-history-compaction"] = {
+          enabled: true,
+          protectRecentMessages: 1,
+          protectLastCalls: 1,
+        };
+      },
+      permissions: [
+        { action: "edit", resource: "*", effect: "allow" },
+        { action: "read", resource: "*denied.md", effect: "deny" },
+      ],
+      toolPlanActivationText: "CONTEXT_TOOLS",
+      toolPlan: [
+        { tool: "write", argsFromRequest: () => ({ path: note, content: "REAL_NOTE" }) },
+        { tool: "read", argsFromRequest: () => ({ path: note }) },
+        {
+          tool: "grep",
+          args: {
+            pattern: "PREFIX_DATA",
+            path: join(input.scratchDir, "context-test-project", "large.txt"),
+          },
+        },
+        {
+          tool: "read",
+          argsFromRequest: () => ({
+            path: join(input.scratchDir, "context-test-project", "denied.md"),
+          }),
+        },
+        { tool: "context_management", args: { action: "inspect" } },
+      ],
+    });
+  let host: Awaited<ReturnType<typeof boot>> | undefined;
+  const call = async (path: string, body?: object) => {
+    const r = await host!.api(
+      `/api/session${path}`,
+      body ? { method: "POST", body: JSON.stringify(body) } : {},
+    );
+    if (r.status >= 400) throw Error(`http-${r.status}`);
+    return (r.body as { data?: unknown } | undefined)?.data;
+  };
+  const open = async () => {
+    const session = await pollFor(
+      async () => (await call("", { location: { directory: host!.projectDir } })) as { id: string },
+      (s) => !!s.id,
+      12000,
+    );
+    if (!session) throw Error("open");
+    return session.id;
+  };
+  const rows = async (s: string) => (await call(`/${s}/message`)) as Row[];
+  const turn = async (s: string, text?: string) => {
+    const before = new Set((await rows(s)).map((m) => m.id));
+    await call(`/${s}/${text ? "prompt" : "compact"}`, text ? { text } : {});
+    const fresh = await pollFor(
+      async () => (await rows(s)).filter((m) => !before.has(m.id)),
+      (ms) => ms.some((m) => m.type === "idle"),
+      15000,
+      100,
+    );
+    if (!fresh) throw Error("no idle");
+    return fresh;
+  };
+  const frames = async () =>
+    (await readProviderTrace(host!.tracePath))
+      .map((r) => r.body as Frame)
+      .filter((b) => b?.tools?.length);
+  const has = (b: Frame, needle: string) => JSON.stringify(b.messages).includes(needle);
+  const requirePrefix = (a: Frame, b: Frame) => {
+    if (
+      !a ||
+      !b ||
+      JSON.stringify(a.tools) !== JSON.stringify(b.tools) ||
+      JSON.stringify(a.messages) !== JSON.stringify(b.messages.slice(0, a.messages.length))
+    )
+      throw Error("prefix changed");
+  };
+  try {
+    host = await boot();
+    const s = await open();
+    const base = join(input.scratchDir, "context-test-data", "vvoc", "workspaces");
+    note = join(base, s, "state.md");
+    await writeFile(
+      join(host.projectDir, "large.txt"),
+      "PREFIX_DATA ".repeat(7).concat("\n").repeat(95),
+    );
+    await writeFile(join(host.projectDir, "denied.md"), "DENIED_PRIVATE_DATA");
+    stage = "workspace";
+    await turn(s, "CONTEXT_TOOLS");
+    if ((await readFile(note, "utf8")).trim() !== "REAL_NOTE") throw Error("file write");
+    const first = (await frames()).at(-1)!;
+    if (
+      !has(first, note) ||
+      !first.messages.some((m) => m.role === "tool" && String(m.content).includes("REAL_NOTE"))
+    )
+      throw Error("file read");
+    if (!has(first, "permission.rejected") || has(first, "DENIED_PRIVATE_DATA"))
+      throw Error("denial");
+    if (
+      !has(first, "measuredTokens") ||
+      !has(first, "PREFIX_DATA") ||
+      has(first, "tool output pruned")
+    )
+      throw Error("history or inspection");
+    stage = "warm replay";
+    await writeFile(note, "OUT_OF_BAND_EDIT");
+    await turn(s, "NEXT_CONTEXT_TURN");
+    const primary = (await frames()).at(-1)!;
+    requirePrefix(first, primary);
+    const warm = await pollFor(
+      async () =>
+        (await frames()).find((b) => has(b, "NEXT_CONTEXT_TURN") && has(b, "WARM_CONTEXT_TEST")),
+      () => true,
+      6500,
+      100,
+    );
+    if (!warm || has(warm, "OUT_OF_BAND_EDIT")) throw Error("warming");
+    requirePrefix(primary, warm);
+    stage = "invalid summary";
+    fixture.valid = false;
+    if (!(await turn(s)).some((m) => m.type === "compaction" && m.status === "failed"))
+      throw Error("accepted bad summary");
+    fixture.valid = true;
+    await turn(s, "AFTER_FAILURE");
+    const resumed = (await frames()).at(-1)!;
+    if (!has(resumed, "NEXT_CONTEXT_TURN")) throw Error("lost history");
+    stage = "checkpoint";
+    for (let n = 0; n < 2; n++) {
+      if (
+        !(await turn(s)).some(
+          (m) =>
+            m.type === "compaction" &&
+            m.status === "completed" &&
+            m.summary?.includes("CHECKPOINT_FIXTURE"),
+        )
+      )
+        throw Error("missing completed summary");
+      if (!n) requirePrefix(resumed, (await frames()).at(-1)!);
+      await turn(s, `RESUME_${n}`);
+    }
+    stage = "fork";
+    const fork = (await call(`/${s}/fork`, {})) as { id: string };
+    await turn(fork.id, "FORK_PROBE");
+    if (!has((await frames()).at(-1)!, join(base, fork.id))) throw Error("fork path");
+    stage = "restart";
+    host.stop();
+    await owned.stopAll();
+    host = await boot(true);
+    await open();
+    await call(`/${s}/model`, { model: { providerID: "loopback", id: "seam-fast" } });
+    await turn(s, "MODEL_PROBE");
+    const next = (await frames()).at(-1)!;
+    if (
+      next.model !== "seam-fast" ||
+      !has(next, join(base, s)) ||
+      !has(next, "CHECKPOINT_FIXTURE") ||
+      has(next, "OUT_OF_BAND_EDIT")
+    )
+      throw Error("restart/model");
+    stage = "idle";
+    const independent = await open();
+    await turn(independent, "IDLE_PROBE");
+    const isolated = (await frames()).at(-1)!;
+    if (!has(isolated, join(base, independent)) || has(isolated, join(base, s)))
+      throw Error("session leak");
+    const result = await pollFor(
+      () => rows(independent),
+      (ms) => ms.some((m) => m.type === "compaction" && m.status === "completed"),
+      15000,
+      200,
+    );
+    if (!result) {
+      const outcomes = host
+        .hostOutput()
+        .match(/idle (?:skipped|failed|completed|admission): [a-z_]+/g);
+      return {
+        id,
+        ok: false,
+        detail: `idle checkpoint absent: ${outcomes?.slice(-4).join(", ") ?? "no outcome"}`,
+      };
+    }
+    for (const effect of ["deny", "allow"] as const) {
+      stage = `checkpoint ${effect}`;
+      host.stop();
+      await owned.stopAll();
+      host = await bootAggregateHost({
+        ...input,
+        owned,
+        label: `checkpoint-${effect}`,
+        checkpointFixture: fixture,
+        // Denying '*' hides the tool at discovery. Exercise the real guard
+        // by matching the session resource only after the tool is called.
+        permissions: [{ action: "context_management", resource: "ses_*", effect }],
+        toolPlanActivationText: "AGENT_CHECKPOINT",
+        toolPlan: [{ tool: "context_management", args: { action: "checkpoint" } }],
+      });
+      const session = await open();
+      const outcome = await turn(session, "AGENT_CHECKPOINT");
+      const requests = await frames();
+      const response = requests
+        .flatMap((b) => b.messages)
+        .find((m) => m.role === "tool" && String(m.content).includes("context_management"));
+      if (!response) throw Error("missing tool result");
+      const receipt = JSON.parse(String(response.content));
+      const checkpoints = outcome.filter((m) => m.type === "compaction");
+      if (effect === "deny") {
+        if (
+          receipt.status !== "denied" ||
+          checkpoints.length ||
+          requests.some((b) => has(b, "Context checkpoint guidance"))
+        )
+          throw Error("denied checkpoint dispatched");
+      } else {
+        if (receipt.status !== "admitted" || receipt.completion !== "pending" || !receipt.inboxID)
+          throw Error("invalid admission");
+        if (
+          checkpoints.length !== 1 ||
+          checkpoints[0]?.status !== "completed" ||
+          !checkpoints[0].summary?.includes("CHECKPOINT_FIXTURE")
+        )
+          throw Error("checkpoint not completed");
+      }
+    }
+    return {
+      id,
+      ok: true,
+      detail:
+        "stable prefix, warm, denied read, failed/repeated summary, fork, restart, model switch, idle and allowed/denied agent checkpoint",
+    };
+  } catch (error) {
+    const code =
+      error instanceof Error && /^[a-zA-Z0-9 /-]{1,48}$/.test(error.message)
+        ? error.message
+        : "unexpected";
+    return { id, ok: false, detail: `${stage}: ${code}` };
+  } finally {
+    host?.stop();
+    await owned.stopAll();
+  }
+}
+// END_BLOCK_PARITY

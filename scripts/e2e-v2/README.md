@@ -69,7 +69,7 @@ cross-references (AC-11); a silently pending row or a `residual-accepted` row
 missing a reason/cross-references counts as unverified and keeps `--full`
 failing.
 `--installed` verifies the installed package's root aggregate, every standalone
-plugin subpath, the four-tool catalog census, presets/variants, managed
+plugin subpath, the five-tool catalog census, presets/variants, managed
 agent/skill assets, and the installed `vvoc` CLI lifecycle. The installed
 **aggregate** tier (`--aggregate`) additionally drives the installed root
 aggregate on the real host: system-context injection, provider-reported

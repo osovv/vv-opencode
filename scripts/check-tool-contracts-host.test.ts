@@ -1,7 +1,7 @@
 // FILE: scripts/check-tool-contracts-host.test.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify pure host-runner helpers for both routes: environment allowlist, host version gating, owned-root cleanup, fail-closed journal/stdout/harness parsing, probe and full-matrix observation evaluation, exact built-descriptor projection comparison, cohort/wire-definition normalization, composing-wrapper generation, isolated config builders, evidence lifecycle helpers, fingerprint drift, native-matrix coverage declarations, and compatibility-evidence assembly.
+//   PURPOSE: Verify host-runner isolation, contract coverage, evidence handling, native matrix projections and the aggregate as the sole source of context_management registration.
 //   SCOPE: Check OpenCode 2.5.1 and Effect 4.1.0 pins with isolated helper fixtures. Live routes run via `bun scripts/check-tool-contracts-host.ts --probe` and `bun run contracts:host`.
 //   DEPENDS: [bun:test, scripts/check-tool-contracts-host, src/lib/vvoc-config.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
@@ -27,8 +27,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN T-004 - Rewrote host-matrix unit fixtures over the four surviving tools: hook/execute rejection, expectJson, unchanged-file, native-matrix editor coverage, harness-wrapper generation without the workflow results import, and the four-tool evidence projection.]
-//   PREVIOUS: [Direct fix - The evidence lifecycle test pins the scratch-base evidence path via the exported constants, asserts the evidence directory is created without the evidence file, never creates the GRACE change tree, and fails closed with a bounded reason when the directory cannot be created.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the five-tool union, the wrapper pressure registration, the scripted inspect output checks, and the evidence projections.]
+//   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN T-004 - Rewrote host-matrix unit fixtures over the four surviving tools: hook/execute rejection, expectJson, unchanged-file, native-matrix editor coverage, harness-wrapper generation without the workflow results import, and the four-tool evidence projection.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Added native-matrix coverage assertions over the then-nine-tool matrix. Prior C-AGENT-TOOL-CONTRACTS recovery: dependency-closure and pinned-manifest tests.]
 // END_CHANGE_SUMMARY
 
@@ -634,6 +634,9 @@ function syntheticDescriptor(toolId: string): BuiltToolDescriptor {
       enum: ["view", "create", "str_replace", "insert"],
     };
   }
+  if (toolId === "context_management") {
+    properties.action = { enum: ["inspect", "checkpoint"] };
+  }
   return {
     toolId,
     description: `${toolId} description`,
@@ -787,7 +790,7 @@ describe("full host matrix cohort definitions", () => {
     expect(HOST_COHORTS[0]!.loweringRoute).toContain("verbatim");
   });
 
-  test("four sessions cover the whole four-tool union without forcing hidden tools", () => {
+  test("four sessions cover the whole five-tool union without forcing hidden tools", () => {
     const specs = hostSessionSpecs();
     expect(specs.map((spec) => spec.id)).toEqual([
       "openai-positive",
@@ -799,10 +802,28 @@ describe("full host matrix cohort definitions", () => {
     expect([...union].sort()).toEqual([...OWNED_TOOL_IDS].sort());
     expect(specs[0]!.expectedToolNames).toContain("str_replace_editor");
     expect(specs[0]!.expectedToolNames).not.toContain("hashline_edit");
+    expect(specs[0]!.expectedToolNames).toContain("context_management");
     expect(specs[2]!.expectedToolNames).toContain("hashline_edit");
     expect(specs[2]!.expectedToolNames).not.toContain("str_replace_editor");
+    expect(specs[2]!.expectedToolNames).toContain("context_management");
     expect(specs[0]!.visibleEditorTool).toBe("str_replace_editor");
     expect(specs[2]!.visibleEditorTool).toBe("hashline_edit");
+  });
+
+  test("both positive cohorts script a read-only context_management inspect", () => {
+    for (const spec of hostSessionSpecs().filter((entry) => entry.id.endsWith("positive"))) {
+      const inspect = spec.steps.find((step) => step.tool === "context_management");
+      expect(inspect).toBeDefined();
+      expect(inspect!.expect).toBe("completed");
+      expect(inspect!.buildArgs("", { workspace: "/tmp/workspace", port: 0 })).toEqual({
+        action: "inspect",
+      });
+      expect(inspect!.expectJson).toMatchObject({
+        tool: "context_management",
+        action: "inspect",
+        status: "ok",
+      });
+    }
   });
 
   test("negative sessions dispatch no web request and keep files unchanged", () => {
@@ -1182,6 +1203,109 @@ describe("host session evaluation", () => {
     expect(bad.failed.some((label) => label.includes("owned success semantics"))).toBe(true);
   });
 
+  test("verifies the context_management inspect schema projection and actual output", () => {
+    const built = syntheticBuilt({
+      descriptors: [
+        ...SYNTHETIC_TOOL_IDS.map(syntheticDescriptor),
+        syntheticDescriptor("context_management"),
+      ],
+    });
+    const spec = unitSpec({
+      steps: [
+        {
+          id: "inspect",
+          tool: "context_management",
+          expect: "completed",
+          buildArgs: () => ({ action: "inspect" }),
+          expectJson: {
+            tool: "context_management",
+            action: "inspect",
+            status: "ok",
+          },
+        },
+      ],
+      expectedToolNames: ["context_management"],
+    });
+    const payload = JSON.stringify({
+      tool: "context_management",
+      action: "inspect",
+      status: "ok",
+      pressure: { source: "measured", band: "normal", warnings: [] },
+      checkpoint: { state: "idle" },
+    });
+    const good = evaluateHostSession(
+      unitResult(spec, {
+        toolParts: defaultToolParts(spec, { inspect: payload }),
+        journalEntries: [
+          {
+            kind: "exec",
+            tool: "context_management",
+            callID: "call-inspect",
+            args: { action: "inspect" },
+            producerContract: "ok",
+            ownedResult: { output: payload },
+          },
+        ],
+      }),
+      built,
+    );
+    expect(good.failed).toEqual([]);
+
+    const missingPressure = evaluateHostSession(
+      unitResult(spec, {
+        toolParts: defaultToolParts(spec, {
+          inspect: JSON.stringify({
+            tool: "context_management",
+            action: "inspect",
+            status: "ok",
+            checkpoint: { state: "idle" },
+          }),
+        }),
+        journalEntries: [
+          {
+            kind: "exec",
+            tool: "context_management",
+            callID: "call-inspect",
+            args: { action: "inspect" },
+            producerContract: "ok",
+            ownedResult: { output: "{}" },
+          },
+        ],
+      }),
+      built,
+    );
+    expect(
+      missingPressure.failed.some((label) =>
+        label.includes("context management inspect has no pressure object"),
+      ),
+    ).toBe(true);
+
+    const driftedDefinition = observedDefinition("context_management");
+    driftedDefinition.parameters = {
+      type: "object",
+      properties: { action: { enum: ["inspect"] } },
+      additionalProperties: false,
+    };
+    const schemaDrift = evaluateHostSession(
+      unitResult(spec, {
+        definitions: [driftedDefinition],
+        toolParts: defaultToolParts(spec, { inspect: payload }),
+        journalEntries: [
+          {
+            kind: "exec",
+            tool: "context_management",
+            callID: "call-inspect",
+            args: { action: "inspect" },
+            producerContract: "ok",
+            ownedResult: { output: payload },
+          },
+        ],
+      }),
+      built,
+    );
+    expect(schemaDrift.failed.some((label) => label.includes("drift"))).toBe(true);
+  });
+
   test("verifies a journaled media attachment MIME", () => {
     const spec = unitSpec({
       steps: [
@@ -1279,7 +1403,7 @@ describe("host session evaluation", () => {
 });
 
 describe("host harness generation and isolation", () => {
-  test("native wrapper imports the built dist aggregate and validators, hashes payloads, and denies egress", () => {
+  test("native wrapper imports the built aggregate, real pressure registration and validators, hashes payloads, and denies egress", () => {
     const source = generateHostHarnessPluginSource({
       rootAggregateUrl: "file:///repo/dist/index.js",
       hashlineSchemasUrl: "file:///repo/dist/plugins/hashline-edit/schemas.js",
@@ -1291,6 +1415,9 @@ describe("host harness generation and isolation", () => {
     expect(source).toContain("file:///repo/dist/plugins/hashline-edit/schemas.js");
     expect(source).toContain("file:///repo/dist/plugins/web-tools/schemas.js");
     expect(source).toContain("root.default.setup");
+    expect(source).not.toContain("registerPressure(");
+    expect(source).toContain('"context_management"');
+    expect(source).toContain("context management output is not a JSON object");
     expect(source).toContain('ctx.tool.hook("execute.after"');
     expect(source).toContain('ctx.tool.hook("execute.before"');
     expect(source).toContain("api.exa.ai");
@@ -1626,6 +1753,7 @@ describe("local dependency closure discovery", () => {
 
   test("closure roots and extra material paths are declared and de-duplicated", () => {
     expect(CLOSURE_ROOTS.length).toBeGreaterThan(0);
+    expect(CLOSURE_ROOTS).toContain("dist/plugins/context-management/pressure.js");
     expect(EXTRA_FINGERPRINT_PATHS).toContain("package.json");
     expect(EXTRA_FINGERPRINT_PATHS).toContain("scripts/check-tool-contracts-host.ts");
     expect(uniqueSorted(["b", "a", "a"])).toEqual(["a", "b"]);
@@ -1666,6 +1794,28 @@ describe("native matrix coverage", () => {
         (OWNED_TOOL_IDS as readonly string[]).includes(tool),
       ),
     ).toBe(false);
+  });
+
+  test("scripts the read-only context_management inspect and keeps checkpoint out of the matrix", () => {
+    const inspect = NATIVE_MATRIX_STEPS.find((step) => step.tool === "context_management");
+    expect(inspect).toBeDefined();
+    expect(inspect!.expect).toBe("completed");
+    expect(inspect!.buildArgs("", { workspace: "/tmp/native-matrix", port: 0 })).toEqual({
+      action: "inspect",
+    });
+    expect(inspect!.expectJson).toMatchObject({
+      tool: "context_management",
+      action: "inspect",
+      status: "ok",
+    });
+    expect(
+      NATIVE_MATRIX_STEPS.some(
+        (step) => step.tool === "context_management" && step.buildArgs("", { workspace: "", port: 0 }).action === "checkpoint",
+      ),
+    ).toBe(false);
+    expect(NATIVE_MATRIX_LIMITS.some((limit) => limit.includes("context_management inspect"))).toBe(
+      true,
+    );
   });
 });
 
@@ -1726,7 +1876,10 @@ describe("compatibility evidence document", () => {
     expect(coverage.caseCount).toBe(1);
     const isolation = document.isolation as { inheritedProviderCredentials: boolean };
     expect(isolation.inheritedProviderCredentials).toBe(false);
-    expect((document.cohorts as { projections: unknown[] }[])[0]!.projections.length).toBe(4);
+    const projections = (document.cohorts as { projections: { name: string }[] }[])[0]!
+      .projections;
+    expect(projections.length).toBe(5);
+    expect(projections.map((projection) => projection.name)).toContain("context_management");
     const fingerprints = document.fingerprints as {
       drift: string[];
       addedDeps: string[];

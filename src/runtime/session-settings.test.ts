@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the session-owned settings record codec, config birth values, live-config projection, RMW metadata merging with foreign-key preservation, lineage resolution guards, and the one-shot legacy-binding migration.
-//   SCOPE: Deterministic in-memory fixtures only; no real host, filesystem data dir, or network.
+//   SCOPE: In-memory legacy and new family projections, including context toggles; no real host or network.
 //   DEPENDS: [bun:test, src/runtime/session-settings.js, src/lib/vvoc-config.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-001 - Covered the settings record, projection, RMW merge, lineage, and migration.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Distinguish new families from legacy records.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -127,6 +127,21 @@ describe("decodeFamilySettings", () => {
 });
 
 describe("settingsFromConfig and projection", () => {
+  test("old families do not adopt new context defaults or idle consent", () => {
+    const live = baseConfig();
+    const family = settingsFromConfig(live);
+    expect(family.plugins["context-management"]).toBe(true);
+    live.plugins["context-management"] = { enabled: true, idleCompaction: true };
+    const records: Record<string, boolean>[] = [{}, { "context-management": false }];
+    for (const plugins of records) {
+      expect(projectFamilyConfig({ ...family, plugins }, live).plugins["context-management"]).toBe(
+        false,
+      );
+    }
+    expect(projectFamilyConfig(family, live).plugins["context-management"]).toEqual(
+      live.plugins["context-management"],
+    );
+  });
   test("resolves toggles and roles from the effective config without recording a profile", () => {
     const settings = settingsFromConfig(baseConfig());
     expect(settings.version).toBe(1);
@@ -304,7 +319,7 @@ describe("legacy binding migration", () => {
       version: 1,
       roles: { smart: "prov/m1" },
       profile: "orchestrated",
-      plugins: { guardian: false, analytics: true },
+      plugins: { guardian: false, analytics: true, "context-management": false },
     });
   });
 

@@ -237,6 +237,14 @@
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
+      "id": "plugin.context-management",
+      "surface": "Portable checkpoints, workspace isolation and stable cache prefixes",
+      "phase": "T-007",
+      "status": "implemented-full",
+      "acceptance": "Check actual primary, warming and summary requests and durable checkpoints with a scripted loopback provider.",
+      "command": "bun scripts/e2e-v2.ts --aggregate"
+    },
+    {
       "id": "plugin.tool-history-compaction",
       "surface": "Tool-history compaction cutoff",
       "phase": "T-006",

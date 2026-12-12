@@ -2,9 +2,9 @@
 // FILE: scripts/check-tool-contracts-host.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full four-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist HashlineEditPlugin/WebToolsPlugin aggregate, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes. Fingerprint executable inputs and host assets without the retired manual.
-//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js]
+//   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full five-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
+//   SCOPE: Isolated disposable harnesses, allowlisted child environment, built aggregate as the only tool registrar, loopback responders, outbound definition capture, scripted accept/reject calls with side-effect journaling and fail-closed compatibility evidence. No real provider traffic, host patching or recursive parent deletes.
+//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/runtime/context.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js, dist/plugins/context-management/pressure.js]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -64,7 +64,7 @@
 //   SYNTHETIC_EXA_API_KEY - Synthetic Exa credential injected through the isolated project vvoc config.
 //   SYNTHETIC_PROVIDER_KEY - Synthetic provider key written into the isolated OpenCode config.
 //   SYNTHETIC_LOOPBACK_KEY - Synthetic loopback provider credential accepted only by the isolated responder.
-//   OWNED_TOOL_IDS - The nine vvoc-owned tools the cohort union must expose.
+//   OWNED_TOOL_IDS - The five vvoc-owned tools the cohort union must expose.
 //   PROVENANCE_SOURCES - Provenance URLs the derived provider-lowering fixtures and matrix are based on.
 //   CohortDefinition - One transport/cohort definition exercised by the live matrix.
 //   HOST_COHORTS - The two exercised transports: SDK-compatible OpenAI and Anthropic messages.
@@ -100,7 +100,7 @@
 //   anthropicToolCallResponse - Anthropic SSE response streaming a scripted tool_use block.
 //   HostPlan - Scripted steps plus child report and completion text for one responder.
 //   startHostResponder - Start the cohort loopback responder (model + Exa + web fetch).
-//   generateHostHarnessPluginSource - Emit the composing wrapper importing built dist plugins.
+//   generateHostHarnessPluginSource - Emit the composing wrapper importing built dist plugins and the context-management pressure registration.
 //   buildCohortHostConfig - Build the isolated cohort OpenCode config with synthetic agents.
 //   buildHostVvocConfig - Build the isolated project vvoc config with a synthetic Exa credential and cohort-pinned roles.
 //   CHILD_REPORT - Synthetic plain child report body for native subagent delivery.
@@ -137,7 +137,7 @@
 //   resolvePinnedHostBinary - Resolve and SHA-verify the pinned native host binary.
 //   verifyPinnedHost - Isolated version+SHA gate for the pinned native host.
 //   runNativeMatrix - Run the bounded native contract matrix and return observed host evidence.
-//   NATIVE_MATRIX_STEPS - Deterministic native matrix calls over the four surviving tools.
+//   NATIVE_MATRIX_STEPS - Deterministic native matrix calls over the owned tools, including a read-only context_management inspect.
 //   NATIVE_MATRIX_LIMITS - Declared native-matrix coverage limits recorded in compatibility evidence.
 //   RETIRED_WORKFLOW_TOOL_IDS - Workflow tool ids retired with the plugin; asserted absent from model-visible definitions.
 //   resolveEvidenceTarget - Resolve and create the evidence directory under the harness scratch base.
@@ -150,8 +150,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Fingerprint executable inputs and host assets without the retired manual.]
-//   PREVIOUS: [Direct fix - A missing active change bundle directory now fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the owned tool inventory, the composing wrapper registration over the real shared runtime, the model-visible projection checks, the scripted live inspections, and the evidence coverage.]
+//   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Fingerprint executable inputs and host assets without the retired manual. Prior: a missing active change bundle directory fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-HOST - Ported the live harness to native 2.0.18: pinned-binary SHA/version gating, native probe and composing-aggregate plugins (native tool domain + hooks), native cohorts/config/pins/provenance, current-bundle evidence, and a bounded native matrix that verifies the nine owned registrations, native projections, accept/reject diagnostics and side-effect isolation.]
 // END_CHANGE_SUMMARY
@@ -1294,12 +1294,13 @@ export const SYNTHETIC_EXA_API_KEY = "vvoc-synthetic-exa-key";
 export const SYNTHETIC_PROVIDER_KEY = "vvoc-synthetic-provider-key";
 /** Synthetic loopback provider credential; only the isolated loopback responder accepts it. */
 export const SYNTHETIC_LOOPBACK_KEY = "vvoc-synthetic-loopback-key";
-/** The four vvoc-owned tools the union of the exercised cohorts must expose. */
+/** The five vvoc-owned tools the union of the exercised cohorts must expose. */
 export const OWNED_TOOL_IDS = [
   "hashline_edit",
   "str_replace_editor",
   "web_search",
   "web_fetch",
+  "context_management",
 ] as const;
 /** Native 2.0.18 source references the matrix behavior is based on (pinned checkout paths). */
 export const PROVENANCE_SOURCES = [
@@ -2089,6 +2090,7 @@ const OWNED_TOOLS = new Set([
   "str_replace_editor",
   "web_search",
   "web_fetch",
+  "context_management",
 ]);
 
 const realFetch = globalThis.fetch.bind(globalThis);
@@ -2198,6 +2200,51 @@ function validateOwnedResult(tool, result) {
     if (parsed === undefined) return { status: "failed", detail: "web output is not JSON" };
     const schema = tool === "web_search" ? webSchemas.webSearchResultSchema : webSchemas.webFetchResultSchema;
     return schema.safeParse(parsed).success ? { status: "ok" } : { status: "failed", detail: "web result contract failed" };
+  }
+  if (tool === "context_management") {
+    const parsed = parseOutputJson(result);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { status: "failed", detail: "context management output is not a JSON object" };
+    }
+    if (parsed.tool !== "context_management") {
+      return { status: "failed", detail: "context management output names another tool" };
+    }
+    if (parsed.action === "inspect") {
+      if (parsed.status !== "ok") {
+        return { status: "failed", detail: "context management inspect did not report ok" };
+      }
+      const pressure = parsed.pressure;
+      if (typeof pressure !== "object" || pressure === null || Array.isArray(pressure)) {
+        return { status: "failed", detail: "context management inspect has no pressure object" };
+      }
+      if (
+        typeof pressure.source !== "string" ||
+        typeof pressure.band !== "string" ||
+        !Array.isArray(pressure.warnings)
+      ) {
+        return { status: "failed", detail: "context management pressure contract failed" };
+      }
+      const checkpoint = parsed.checkpoint;
+      if (
+        typeof checkpoint !== "object" ||
+        checkpoint === null ||
+        Array.isArray(checkpoint) ||
+        typeof checkpoint.state !== "string"
+      ) {
+        return { status: "failed", detail: "context management checkpoint state contract failed" };
+      }
+      return { status: "ok" };
+    }
+    if (parsed.action === "checkpoint") {
+      if (
+        !["admitted", "duplicate", "busy", "denied", "failed"].includes(parsed.status) ||
+        (parsed.status !== "admitted" && typeof parsed.reason !== "string")
+      ) {
+        return { status: "failed", detail: "context management checkpoint outcome contract failed" };
+      }
+      return { status: "ok" };
+    }
+    return { status: "failed", detail: "context management output has no supported action" };
   }
   return { status: "not-applicable" };
 }
@@ -2373,6 +2420,19 @@ function openAIPositiveSpec(): HostSessionSpec {
         }),
         outputIncludes: ["hello from host matrix"],
       },
+      {
+        id: "context-inspect",
+        tool: "context_management",
+        expect: "completed",
+        buildArgs: () => ({ action: "inspect" }),
+        expectJson: {
+          tool: "context_management",
+          action: "inspect",
+          status: "ok",
+          pressure: {},
+          checkpoint: {},
+        },
+      },
     ],
     expectNoWebDispatch: false,
     unchangedFiles: [],
@@ -2380,6 +2440,7 @@ function openAIPositiveSpec(): HostSessionSpec {
       "str_replace_editor",
       "web_search",
       "web_fetch",
+      "context_management",
     ],
     visibleEditorTool: "str_replace_editor",
     expectSearchDefaultCount: false,
@@ -2498,6 +2559,19 @@ function anthropicPositiveSpec(): HostSessionSpec {
         }),
         expectAttachmentMime: "image/png",
       },
+      {
+        id: "context-inspect",
+        tool: "context_management",
+        expect: "completed",
+        buildArgs: () => ({ action: "inspect" }),
+        expectJson: {
+          tool: "context_management",
+          action: "inspect",
+          status: "ok",
+          pressure: {},
+          checkpoint: {},
+        },
+      },
     ],
     expectNoWebDispatch: false,
     unchangedFiles: [],
@@ -2505,6 +2579,7 @@ function anthropicPositiveSpec(): HostSessionSpec {
       "hashline_edit",
       "web_search",
       "web_fetch",
+      "context_management",
     ],
     visibleEditorTool: "hashline_edit",
     expectSearchDefaultCount: true,
@@ -2798,6 +2873,67 @@ export function evaluateHostSession(
             producerContract = revalidated.ok ? "ok" : "failed";
             if (!revalidated.ok)
               fail(`built str editor metadata contract failed: ${revalidated.detail ?? ""}`);
+          }
+          if (step.tool === "context_management") {
+            let payload: unknown;
+            try {
+              payload = JSON.parse(outputText);
+            } catch {
+              fail("context management output is not JSON");
+            }
+            if (
+              payload !== undefined &&
+              (typeof payload !== "object" || payload === null || Array.isArray(payload))
+            ) {
+              fail("context management output is not a JSON object");
+            } else if (payload !== undefined) {
+              const record = payload as Record<string, unknown>;
+              const rawArgs =
+                typeof executed.args === "object" &&
+                executed.args !== null &&
+                !Array.isArray(executed.args)
+                  ? (executed.args as Record<string, unknown>)
+                  : {};
+              if (record.tool !== "context_management") {
+                fail("context management output names another tool");
+              }
+              if (typeof rawArgs.action !== "string" || record.action !== rawArgs.action) {
+                fail(
+                  `context management action ${String(record.action)} does not match the executed action ${String(rawArgs.action)}`,
+                );
+              }
+              if (record.action === "inspect") {
+                if (record.status !== "ok") {
+                  fail("context management inspect did not report ok");
+                }
+                const pressure = record.pressure;
+                if (
+                  typeof pressure !== "object" ||
+                  pressure === null ||
+                  Array.isArray(pressure)
+                ) {
+                  fail("context management inspect has no pressure object");
+                } else {
+                  const pressureRecord = pressure as Record<string, unknown>;
+                  if (
+                    typeof pressureRecord.source !== "string" ||
+                    typeof pressureRecord.band !== "string" ||
+                    !Array.isArray(pressureRecord.warnings)
+                  ) {
+                    fail("context management pressure contract failed");
+                  }
+                }
+                const checkpoint = record.checkpoint;
+                if (
+                  typeof checkpoint !== "object" ||
+                  checkpoint === null ||
+                  Array.isArray(checkpoint) ||
+                  typeof (checkpoint as Record<string, unknown>).state !== "string"
+                ) {
+                  fail("context management checkpoint state contract failed");
+                }
+              }
+            }
           }
           if (step.expectAttachmentMime) {
             const attachments = Array.isArray(executed.ownedResult?.attachments)
@@ -3150,6 +3286,19 @@ export const NATIVE_MATRIX_STEPS: readonly HostToolStep[] = [
     expectDiagnostic: { path: "not available for this session's model" },
     rejectionLevel: "hook",
   },
+  {
+    id: "context-inspect",
+    tool: "context_management",
+    expect: "completed",
+    buildArgs: () => ({ action: "inspect" }),
+    expectJson: {
+      tool: "context_management",
+      action: "inspect",
+      status: "ok",
+      pressure: {},
+      checkpoint: {},
+    },
+  },
 ];
 
 /**
@@ -3157,8 +3306,9 @@ export const NATIVE_MATRIX_STEPS: readonly HostToolStep[] = [
  * as an exported constant so the runner and tests agree on what is unexercised.
  */
 export const NATIVE_MATRIX_LIMITS: readonly string[] = [
-  "str_replace_editor/hashline_edit positive execution and web_search/web_fetch execution are not exercised here: str_replace_editor write paths need the native runtime service that a standalone run does not register, and hashline_edit needs a hashline-edit-mode session; execution positives for the four surviving tools belong to the installed-parity tier (e2e-v2).",
+  "str_replace_editor/hashline_edit positive execution and web_search/web_fetch execution are not exercised here: str_replace_editor write paths need the native runtime service that a standalone run does not register, and hashline_edit needs a hashline-edit-mode session; execution positives for the four editor/web tools belong to the installed-parity tier (e2e-v2).",
   "The anthropic-compatible transport cohort is declared with a native provider package but is not exercised by this bounded native matrix.",
+  "Only the read-only context_management inspect action is exercised here; checkpoint admission needs a normal permission prompt and host compaction, so it belongs to the installed-parity tier.",
 ];
 
 /** Tool ids retired with the workflow plugin; they must never be visible to a model. */
@@ -3489,7 +3639,8 @@ async function runNativeMatrix(
 
 // START_BLOCK_FULL_MATRIX_ORCHESTRATION
 /**
- * Roots of the local import closure: the three built plugin entry points plus the
+ * Roots of the local import closure: the built plugin entry points (including the
+ * context-management pressure registration the aggregate imports) plus the
  * built catalog/identity modules the runner loads. The closure is derived from
  * these roots at run time, never from a hand-picked file list.
  */
@@ -3497,6 +3648,7 @@ export const CLOSURE_ROOTS: readonly string[] = [
   "dist/index.js",
   "dist/plugins/hashline-edit/index.js",
   "dist/plugins/web-tools/index.js",
+  "dist/plugins/context-management/pressure.js",
   "dist/lib/agent-tool-catalog.js",
   "dist/lib/agent-tool-contract.js",
 ];

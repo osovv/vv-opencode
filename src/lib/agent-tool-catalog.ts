@@ -1,10 +1,10 @@
 // FILE: src/lib/agent-tool-catalog.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Own the pure four-tool agent-tool catalog: one entry per vvoc-owned registered tool aggregating its descriptor contract, model-facing vocabularies, checked positive/negative operation fixtures, execute-time defaults, state/host prerequisites, conditional requirements, path kinds, result variants, representative errors, a fixture runner over the actual exported validators/result schemas, and the recorded contract-size baseline.
-//   SCOPE: Catalog aggregation and verification only. Imports descriptor modules (edit schemas, web schemas) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance. Keep executable catalog validation and size measurement independent of documentation.
-//   DEPENDS: [src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, zod (types)]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-HASHLINE-EDIT, M-PLUGIN-WEB-TOOLS]
+//   PURPOSE: Own the pure five-tool agent-tool catalog: one entry per vvoc-owned registered tool aggregating its descriptor contract, model-facing vocabularies, checked positive/negative operation fixtures, execute-time defaults, state/host prerequisites, conditional requirements, path kinds, result variants, representative errors, a fixture runner over the actual exported validators/result schemas, and the recorded contract-size baseline.
+//   SCOPE: Catalog aggregation and verification only. Imports descriptor modules (edit schemas, web schemas, context-management pressure contract) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance. Keep executable catalog validation and size measurement independent of documentation.
+//   DEPENDS: [src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts, zod (types)]
+//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-HASHLINE-EDIT, M-PLUGIN-WEB-TOOLS, M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
@@ -19,7 +19,7 @@
 //   CatalogValidationResult - Structural validation outcome exposed for fixture checks.
 //   AgentToolCatalogEntry - Aggregated catalog entry for one owned tool.
 //   CONTRACT_SIZE_BASELINE - Recorded pre-change contract-size baseline with provenance.
-//   agentToolCatalog - The four owned tool catalog entries.
+//   agentToolCatalog - The five owned tool catalog entries.
 //   AGENT_TOOL_CATALOG_TOOL_IDS - Sorted tool ids covered by the catalog.
 //   catalogToolIds - Sorted tool ids covered by the catalog.
 //   measureCatalogContractSize - Current description/input-schema UTF-8 byte measurement.
@@ -33,8 +33,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Keep executable catalog validation and size measurement independent of documentation.]
-//   PREVIOUS: [direct change - Added the deepseek provider result fixtures for web_search and web_fetch alongside the existing provider families. Prior: C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Array-element traversal with finite-primitive (boolean/number) literal discriminators so batch item and nested provider families are coverage-checked; added the batch-failure fixture and the per-operation/branch negative fixtures for review_only, generic open paths, request_changes/rework, verify/review/bind/amend/record_approval/revoke_authority, delete/rename/replace/prepend, and every freshness/format branch.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect/checkpoint control entry and its catalog fixtures.]
+//   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Keep executable catalog validation and size measurement independent of documentation. Prior: direct change - Added the deepseek provider result fixtures for web_search and web_fetch alongside the existing provider families. Prior: C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Array-element traversal with finite-primitive (boolean/number) literal discriminators so batch item and nested provider families are coverage-checked; added the batch-failure fixture and the per-operation/branch negative fixtures for review_only, generic open paths, request_changes/rework, verify/review/bind/amend/record_approval/revoke_authority, delete/rename/replace/prepend, and every freshness/format branch.]
 // END_CHANGE_SUMMARY
 
 import { z, type ZodRawShape, type ZodType } from "zod";
@@ -61,6 +61,13 @@ import {
   webSearchContract,
   webSearchResultSchema,
 } from "../plugins/web-tools/schemas.js";
+import {
+  CONTEXT_MANAGEMENT_ACTIONS,
+  CONTEXT_MANAGEMENT_TOOL_ID,
+  contextManagementContract,
+  contextManagementResultSchema,
+  validateContextManagementToolInput,
+} from "../plugins/context-management/pressure-contract.js";
 
 // START_BLOCK_TYPES
 /** One checked positive/negative input fixture with independent coverage metadata. */
@@ -932,6 +939,151 @@ const webEntries: AgentToolCatalogEntry[] = [
 ];
 // END_BLOCK_WEB_ENTRIES
 
+// START_BLOCK_CONTEXT_ENTRY
+const contextEntries: AgentToolCatalogEntry[] = [
+  {
+    toolId: CONTEXT_MANAGEMENT_TOOL_ID,
+    summary:
+      "Inspect host-reported context pressure or request one host-admitted checkpoint at a safe boundary.",
+    contract: contextManagementContract,
+    validate: validateContextManagementToolInput,
+    resultSchema: contextManagementResultSchema,
+    vocabularies: [{ field: "action", values: [...CONTEXT_MANAGEMENT_ACTIONS] }],
+    operations: [
+      {
+        id: "context_management:inspect",
+        label: "read reported pressure without a model call",
+        expect: "accept",
+        input: { action: "inspect" },
+        covers: { action: "inspect" },
+      },
+      {
+        id: "context_management:checkpoint",
+        label: "request one host-admitted checkpoint",
+        expect: "accept",
+        input: { action: "checkpoint" },
+        covers: { action: "checkpoint" },
+      },
+      {
+        id: "context_management:reject-unknown-action",
+        label: "an unsupported action is rejected",
+        expect: "reject",
+        input: { action: "verify" },
+        tags: ["invalid_value"],
+      },
+      {
+        id: "context_management:reject-inspect-unknown-key",
+        label: "inspection rejects an unknown note payload",
+        expect: "reject",
+        input: { action: "inspect", note: "private text" },
+        tags: ["unknown_key"],
+      },
+      {
+        id: "context_management:reject-checkpoint-unknown-key",
+        label: "checkpoint rejects an unknown path payload",
+        expect: "reject",
+        input: { action: "checkpoint", path: "/tmp/state.md" },
+        tags: ["unknown_key"],
+      },
+      {
+        id: "context_management:reject-missing-action",
+        label: "the action is required",
+        expect: "reject",
+        input: {},
+        tags: ["missing_required"],
+      },
+    ],
+    defaults: [],
+    prerequisites: [
+      "enabled captured context-management policy for the session",
+      "host-reported context usage and a positive destination-model window for measured pressure",
+      "normal resource permission and host admission for checkpoint requests",
+    ],
+    conditionals: [
+      "action is required and limited to inspect or checkpoint",
+      "inspect is read-only; checkpoint admission is never reported as completion",
+      "duplicate or in-progress checkpoint requests are refused without a second host admission",
+    ],
+    pathKinds: [],
+    results: [
+      {
+        id: "context_management:inspect-measured",
+        label: "measured pressure with a separate estimate",
+        fixture: JSON.stringify({
+          tool: CONTEXT_MANAGEMENT_TOOL_ID,
+          action: "inspect",
+          status: "ok",
+          pressure: {
+            source: "measured",
+            band: "elevated",
+            measuredTokens: 82_000,
+            estimatedTokens: 90_000,
+            limitTokens: 100_000,
+            percentUsed: 82,
+          },
+          checkpoint: { state: "idle" },
+        }),
+      },
+      {
+        id: "context_management:inspect-unknown",
+        label: "unknown pressure when usage is unavailable",
+        fixture: JSON.stringify({
+          tool: CONTEXT_MANAGEMENT_TOOL_ID,
+          action: "inspect",
+          status: "ok",
+          pressure: {
+            source: "unknown",
+            band: "unknown",
+            warnings: ["usage_unavailable: no measured or estimated context usage is available"],
+          },
+          checkpoint: { state: "idle" },
+        }),
+      },
+      {
+        id: "context_management:checkpoint-admitted",
+        label: "host admission only, completion still pending",
+        fixture: JSON.stringify({
+          tool: CONTEXT_MANAGEMENT_TOOL_ID,
+          action: "checkpoint",
+          status: "admitted",
+          completion: "pending",
+          inboxID: "inbox_1",
+        }),
+      },
+      {
+        id: "context_management:checkpoint-duplicate",
+        label: "duplicate request refused without another admission",
+        fixture: JSON.stringify({
+          tool: CONTEXT_MANAGEMENT_TOOL_ID,
+          action: "checkpoint",
+          status: "duplicate",
+          reason: "checkpoint_already_admitted",
+          inboxID: "inbox_1",
+        }),
+      },
+      {
+        id: "context_management:checkpoint-denied",
+        label: "normal permission denial with no host admission",
+        fixture: JSON.stringify({
+          tool: CONTEXT_MANAGEMENT_TOOL_ID,
+          action: "checkpoint",
+          status: "denied",
+          reason: "permission_denied",
+        }),
+      },
+    ],
+    errors: [
+      { path: "action", expectation: "an unsupported action is rejected before any host read" },
+      { path: "note", expectation: "note/memory payloads are not accepted by this control tool" },
+    ],
+    normalization: [
+      "the action is never inferred or defaulted; inspect and checkpoint are the only accepted values",
+      "checkpoint admission never claims a completed compaction",
+    ],
+  },
+];
+// END_BLOCK_CONTEXT_ENTRY
+
 // START_BLOCK_CATALOG
 /**
  * Recorded pre-change contract-size baseline with provenance.
@@ -954,8 +1106,12 @@ export const CONTRACT_SIZE_BASELINE = {
   },
 } as const;
 
-/** The nine owned tool catalog entries in stable registration order. */
-export const agentToolCatalog: readonly AgentToolCatalogEntry[] = [...editEntries, ...webEntries];
+/** The five owned tool catalog entries in stable registration order. */
+export const agentToolCatalog: readonly AgentToolCatalogEntry[] = [
+  ...editEntries,
+  ...webEntries,
+  ...contextEntries,
+];
 
 /** Sorted tool ids covered by the catalog. */
 export const AGENT_TOOL_CATALOG_TOOL_IDS: readonly string[] = agentToolCatalog

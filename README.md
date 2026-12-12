@@ -1,6 +1,6 @@
 # @osovv/vv-opencode
 
-**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up ten server plugins, a TUI extension and two OpenCode-specific skills.
+**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up eleven server plugins, a TUI extension and two OpenCode-specific skills.
 
 <p>
   <a href="https://www.npmjs.com/package/@osovv/vv-opencode"><img src="https://img.shields.io/npm/v/%40osovv%2Fvv-opencode?style=flat&label=npm&color=blue" alt="npm"></a>
@@ -12,6 +12,8 @@
 </p>
 
 Use VVOC directly from a conversation, with a plan you supply, or alongside a workflow you manage separately. No external skill collection is required.
+
+For long tasks, [context management](docs/plugins.md#context-management) gives each session a working directory outside Git and keeps earlier tool results stable between checkpoints. The agent can inspect pressure or request an OpenCode summary. Paid idle compaction is off unless explicitly enabled.
 
 > This guide describes VVOC 3.0. Check the current npm tags before installing.
 > Coming from [2.14.2](https://github.com/osovv/vv-opencode/tree/v2.14.2)?

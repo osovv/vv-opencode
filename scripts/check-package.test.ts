@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Reject unexpected documentation assets and missing native readers.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-006 - Require the standalone context management export.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for the manifest-driven export/entry/tarball package gate.]
 // END_CHANGE_SUMMARY
 
@@ -66,7 +66,8 @@ describe("export requirements", () => {
     expect(subpaths).toContain("./server");
     expect(subpaths).toContain("./tui");
     const plugins = subpaths.filter((subpath) => subpath.startsWith("./plugins/"));
-    expect(plugins).toHaveLength(10);
+    expect(plugins).toHaveLength(11);
+    expect(plugins).toContain("./plugins/context-management");
     expect(plugins).not.toContain("./plugins/spec-guard");
     expect(plugins).toContain("./plugins/tool-history-compaction");
     expect(plugins).toContain("./plugins/telegram");

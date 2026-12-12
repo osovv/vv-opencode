@@ -12,7 +12,8 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | **SystemContextInjectionPlugin** | Adds missing template sections to `vv-controller` requests only. It leaves every other agent's system prompt and messages unchanged. |
 | **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
 | **WebToolsPlugin** | Two provider-neutral tools — `web_search` and `web_fetch` — over Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, with permission checks and normalized output. |
-| **ToolHistoryCompactionPlugin** | Shrinks the context replayed to the model by compacting old tool outputs non-destructively, without touching on-disk history. |
+| **ContextManagementPlugin** | Provides session workspaces, pressure notices and cache-stable replay with host checkpoints. |
+| **ToolHistoryCompactionPlugin** | Shrinks old tool outputs when context management is off or when loaded standalone. |
 | **AnalyticsPlugin** | Local-only token and cache telemetry per model step, a live `cache NN%` indicator in the TUI, and `vvoc analytics cache-hit-rate` for retrospective comparison. |
 | **PeakHoursPlugin** | Warns or blocks models whose provider is in peak-priced hours right now, suggests connected off-peak providers, and shows a persistent orange banner in the TUI. |
 | **TelegramBridgePlugin** | Runs a single-owner Telegram bot inside the OpenCode server process: one private-chat DM topic per active session with a live status emoji in the topic title, a General control topic, manual permission and question buttons, and durable state that survives `opencode service restart`. |
@@ -87,6 +88,32 @@ can check your configuration but cannot restore that parent. Restore the
 missing lineage from a trusted backup or start a new root session and transfer
 only the context you need. A subsequent request retries policy resolution.
 Do not disable redaction to work around missing history.
+
+## Context management
+
+New session families use `plugins["context-management"]` by default. Families with a recorded toggle map from before this feature keep their old replay policy until explicitly enabled. Disabling context management restores the existing tool-history settings. The standalone tool-history plugin is unchanged; do not load a second copy alongside the aggregate.
+
+Each session has a directory under `$XDG_DATA_HOME/vvoc/workspaces/<sessionID>/` (normally `~/.local/share/vvoc/workspaces/<sessionID>/`). Ask the agent to keep `state.md` there for long tasks or name your own file. No template is required. VVOC advertises the path through a keyed session instruction, not the contents. The agent uses ordinary file tools and permissions. Notes are not approvals. Keep secrets out of them. Files survive restarts and are not automatically deleted; remove them yourself when no longer needed. Forks and children get distinct paths, not a filesystem sandbox or a new permission grant.
+
+Use `/context` in the TUI. The agent can call `context_management` with `{"action":"inspect"}` for measured and estimated usage or `{"action":"checkpoint"}` to queue compaction subject to permission. Admission is not completion. An upward pressure transition at 70%, 90% or the reported compaction trigger can attach a reminder to the next user turn. Replays use the same reminder, not a changing counter.
+
+The aggregate avoids pruning previously sent tool results as they age. This can increase window occupancy. Checkpoint guidance is appended after the transcript; OpenCode owns the summary template, retention, recovery and model selection. Text summaries are portable across model changes. Explicit provider-native settings are not overridden and do not provide that guarantee. Prefix stability cannot guarantee provider cache hits.
+
+To opt into **additional billable requests**, set this entry in the effective `vvoc.json`:
+
+```json
+{
+  "plugins": {
+    "context-management": {
+      "enabled": true,
+      "idleCompaction": true,
+      "resumeProbability": 0.5
+    }
+  }
+}
+```
+
+`resumeProbability` (0–1, default 0.5) estimates the chance of returning after expiry. Only eligible idle root sessions with known cache TTL, prices and measured cache use are considered. VVOC estimates the cost of a summary plus a later cold read against resuming without compaction. It leaves OpenCode warming alone, waits out applicable warming windows and skips stale or uncertain candidates. Activity, pending work or a model switch can cancel the request before admission. This is a forecast, not measured savings. The host can still compact normally when idle mode is off. Missing experimental host capabilities disable the affected feature.
 
 ## Tool history compaction
 

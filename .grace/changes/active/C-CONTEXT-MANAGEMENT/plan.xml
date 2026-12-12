@@ -1,0 +1,138 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-CONTEXT-MANAGEMENT>
+    <IntentSummary>Ship a provider-neutral context-management plugin in the vvoc aggregate. Keep the host responsible for summaries, history, normal permissions and warming. Make notes discoverable without copying them. Avoid replay churn and gate any extra idle request on explicit consent and credible savings.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>src/hosts.json</File><Text>"verified": ["2.5.1"</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"@opencode/plugin": "2.5.1"</Text></MustContain>
+      <MustContain><File>src/index.ts</File><Text>export { ToolHistoryCompactionPlugin }</Text></MustContain>
+      <MustContain><File>src/plugins/tool-history-compaction/index.ts</File><Text>compactMessages(messages, policy.config, times)</Text></MustContain>
+      <MustContain><File>src/lib/plugin-toggle-config.ts</File><Text>protectRecentMessages: 8</Text></MustContain>
+      <MustContain><File>src/runtime/session-settings.ts</File><Text>plugins: { ...value.plugins }</Text></MustContain>
+      <MustContain><File>scripts/e2e-v2/core.ts</File><Text>export async function bootAggregateHost</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustContain><File>src/index.ts</File><Text>ContextManagementPlugin</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"./plugins/context-management"</Text></MustContain>
+      <MustContain><File>src/lib/plugin-toggle-config.ts</File><Text>"context-management"</Text></MustContain>
+      <MustContain><File>schemas/vvoc/v3.json</File><Text>"context-management"</Text></MustContain>
+      <MustContain><File>docs/plugins.md</File><Text>state.md</Text></MustContain>
+      <MustContain><File>scripts/e2e-v2/parity.json</File><Text>context-management</Text></MustContain>
+      <MustVerify><Module>M-PLUGIN-CONTEXT-MANAGEMENT</Module></MustVerify>
+      <MustVerify><Module>M-PLUGIN-TOOL-HISTORY-COMPACTION</Module></MustVerify>
+      <MustVerify><Module>M-NATIVE-RUNTIME</Module></MustVerify>
+      <MustVerify><Module>M-PLUGIN-TOGGLE-CONFIG</Module></MustVerify>
+      <MustVerify><Module>M-AGENT-TOOL-CONTRACT</Module></MustVerify>
+      <MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="310">timeout 300 bun test src/plugins/context-management src/plugins/context-management.integration.test.ts src/plugins/tool-history-compaction.integration.test.ts src/runtime/session-settings.test.ts src/lib/plugin-toggle-config.test.ts scripts/e2e-v2.test.ts</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Execute in the selected worktree. Read each target contract and its owners and update the contract before edits. Apply durable graph, verification and context updates centrally. Do not edit dist or change host pins. The baseline subset of four existing test files took 0.76 s; allow the repository's 300 s hard test bound plus reporting overhead for the expanded gate.</Note>
+      <Note>The isolated 2.5.1 probe found that a system append in the context hook was absent from warming requests. A keyed session instruction established at prompt admission kept the same messages prefix and tools in the loopback warm request. This is not evidence for the aggregate or for actual billing. Verify native instruction ownership, fork inheritance and teardown before relying on it. If host guarantees are insufficient, stop rather than silently relaxing isolation or sending paid work.</Note>
+      <Note>Acceptance outside the leaf gate: run bun run check, bun run build, bun run pack:check, bun run release:check and bun run contracts:host. Run bun run e2e:v2 on OpenCode 2.5.1 only with matching pins, isolated scratch and loopback providers per docs/host-updates.md. Record unavailable or failed gates, not inferred passes. Obtain one independent code review before delivery; verify confirmed fixes and affected checks again. Publish a PR, not a release or merge.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors>
+        <M-PLUGIN-CONTEXT-MANAGEMENT /><M-PLUGIN-TOOL-HISTORY-COMPACTION /><M-PLUGIN-SYSTEM-CONTEXT-INJECTION />
+        <M-PLUGIN-TOGGLE-CONFIG /><M-NATIVE-RUNTIME /><M-CONFIG-LAYERS /><M-CLI-CONFIG /><M-CLI-COMMANDS />
+        <M-PLUGIN-CONTEXT-TUI /><M-PLUGIN-ANALYTICS /><M-AGENT-TOOL-CONTRACT /><M-E2E-V2-HARNESS /><M-RELEASE-AUTOMATION />
+        <DF-PLUGIN-INSTALL /><DF-CONFIG-SYNC /><DF-SYSTEM-CONTEXT /><DF-CONTEXT-INSPECTION /><DF-NATIVE-DELIVERY />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-PLUGIN-CONTEXT-MANAGEMENT /><V-M-PLUGIN-TOOL-HISTORY-COMPACTION /><V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION />
+        <V-M-PLUGIN-TOGGLE-CONFIG /><V-M-NATIVE-RUNTIME /><V-M-CONFIG-LAYERS /><V-M-CLI-CONFIG /><V-M-CLI-COMMANDS />
+        <V-M-PLUGIN-CONTEXT-TUI /><V-M-PLUGIN-ANALYTICS /><V-M-AGENT-TOOL-CONTRACT /><V-M-E2E-V2-HARNESS /><V-M-RELEASE-AUTOMATION />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact><ContextArtifact>deployment.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>README.md</File><File>docs/plugins.md</File><File>docs/configuration.md</File><File>package.json</File><File>schemas/vvoc/v3.json</File>
+      <File>src/index.ts</File><File>src/cli.ts</File>
+      <Glob>src/plugins/context-management/*.ts</Glob><File>src/plugins/context-management.integration.test.ts</File>
+      <File>src/plugins/tool-history-compaction/index.ts</File><File>src/plugins/tool-history-compaction.integration.test.ts</File>
+      <Glob>src/plugins/system-context-injection/*.ts</Glob><File>src/plugins/system-context-injection.integration.test.ts</File>
+      <File>src/plugins/peak-hours/index.test.ts</File>
+      <File>src/lib/plugin-toggle-config.ts</File><File>src/lib/plugin-toggle-config.test.ts</File>
+      <File>src/lib/vvoc-config.ts</File><File>src/lib/vvoc-config.test.ts</File><File>src/lib/opencode/vvoc-config-io.ts</File><File>src/lib/opencode.test.ts</File>
+      <File>src/lib/config-layers.ts</File><File>src/lib/config-layers.test.ts</File>
+      <File>src/commands/plugin-list.test.ts</File><File>src/commands/plugin-toggle.test.ts</File><File>src/commands/config-validate.test.ts</File>
+      <File>src/commands/sync.test.ts</File><File>src/commands/init.test.ts</File>
+      <Glob>src/lib/agent-tool-*.ts</Glob>
+      <File>src/runtime/types.ts</File><File>src/runtime/context.ts</File><File>src/runtime/context.test.ts</File>
+      <File>src/runtime/session-settings.ts</File><File>src/runtime/session-settings.test.ts</File>
+      <File>src/runtime/snapshot-config.ts</File><File>src/runtime/snapshot-config.test.ts</File>
+      <Glob>src/runtime/context-inspection*.ts</Glob><Glob>src/tui/context/*.ts</Glob><Glob>src/tui/context/*.tsx</Glob>
+      <File>src/plugins/analytics/index.ts</File><File>src/plugins/analytics/index.test.ts</File>
+      <File>scripts/check-package.test.ts</File><File>scripts/check-docs-sync.test.ts</File>
+      <File>scripts/check-tool-contracts-host.ts</File><File>scripts/check-tool-contracts-host.test.ts</File>
+      <File>scripts/e2e-v2.test.ts</File><File>scripts/e2e-v2/README.md</File><File>scripts/e2e-v2/parity.json</File><Glob>scripts/e2e-v2/*.ts</Glob>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Define configuration, defaults and session-family compatibility</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Expose context-management through strict vvoc v3 config, toggle/list, init and sync. Enable for new families, require explicit idle opt-in, preserve existing captured families and tool-history options. A missing legacy key is not implicit authorization for a new policy. No changes to host permissions, providers or warming.</Criterion>
+          <Criterion>Cover disabled, malformed, old and new records, explicit settings updates, repeated sync and independent locations. Do not infer consent for background cost from a boolean plugin toggle.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/plugin-toggle-config.test.ts src/lib/vvoc-config.test.ts src/lib/opencode.test.ts src/runtime/session-settings.test.ts src/commands/plugin-list.test.ts src/commands/plugin-toggle.test.ts</Command></Verification>
+      </T-001>
+      <T-002>
+        <Title>Build the private workspace and stable instruction lifecycle</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Use a validated host session identifier under the private host data root. Reject traversal and unsafe symlink components; do not copy, log or automatically read working notes. Use normal permission checks for effects. No user project files, mandated template or new memory APIs.</Criterion>
+          <Criterion>Idempotently establish one owned keyed instruction before the first eligible request. Preserve foreign entries. Ensure correct path across resume, fork, child creation, model change and compaction; remove stale owned guidance on disable. Missing features or denied access leave ordinary prompts usable. Never silently reuse an inherited workspace.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management/workspace.test.ts src/plugins/context-management.integration.test.ts</Command></Verification>
+      </T-002>
+      <T-003>
+        <Title>Protect previously dispatched history and guide portable checkpoints</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Coordinate the managed aggregate so the moving legacy transformer does not retroactively shrink dispatched outputs. Preserve legacy standalone and disabled paths, raw history, tool pairs, redaction and user policy. Test crossing both protections with large results and unchanged prior messages.</Criterion>
+          <Criterion>Use host text summaries, model selection, recovery and retained tail. Add bounded guidance for constraints, authority, decisions, evidence, rejected approaches, next steps and optional state.md without replacing the required template. No custom native state. Do not overwrite another plugin result. Check manual, automatic, repeated and failed paths.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/tool-history-compaction src/plugins/tool-history-compaction.integration.test.ts src/plugins/context-management/checkpoint.test.ts</Command></Verification>
+      </T-003>
+      <T-004>
+        <Title>Implement pressure inspection and agent-directed compaction</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Reuse reported context use and the existing inspection surface. Separate estimates, unknowns and measured values. Recalculate on model switch, including a smaller destination. Offer an agent inspection and checkpoint request surface without memory CRUD. Route requests through host admission and never report admission as completion.</Criterion>
+          <Criterion>Notify only on meaningful pressure transitions without rewriting old prompts or causing a new model turn. Test missing limits, repeated thresholds, control-only work, disabled families and duplicate requests. Align tool contracts, permission checks and inventory.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management/pressure.test.ts src/lib/agent-tool-catalog.test.ts src/tui/context</Command><Command>bun run contracts:check</Command></Verification>
+      </T-004>
+      <T-005>
+        <Title>Gate idle compaction on expected benefit and current session activity</Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Use an injectable clock and explicit pricing, usage, expected reuse, expiry and warming inputs. Require positive estimated savings after summary input, output and subsequent cold read. Skip if required inputs, warming horizon or safe dispatch state are unavailable. Do not issue speculative provider probes.</Criterion>
+          <Criterion>Use optional host idle notifications with one cancellable candidate per session. Invalidate stale timers and recheck identity, model, pending activity, descendants, policy and budget before host admission. Test resume races, duplicates, shutdown, failures and unsupported hosts. Record bounded outcomes without user content or double billing events.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management/idle.test.ts src/plugins/analytics/index.test.ts</Command></Verification>
+      </T-005>
+      <T-006>
+        <Title>Integrate the aggregate plugin and verify lifecycle and package surfaces</Title>
+        <DependsOn>T-002, T-003, T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Wire one shared runtime, deterministic setup order, partial failure rollback and reverse disposal. Export the plugin, synchronize registry counts, public docs, schema and package checks. Describe cache boundaries, legacy behavior, cost opt-in, file ownership, lack of automatic cleanup and host limitations.</Criterion>
+          <Criterion>Update module contracts, graph and verification alongside the implementation. Confirm no cross-session notes, credentials or automatic grants; document how an agent accesses its own state with ordinary tools.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management.integration.test.ts scripts/check-package.test.ts</Command><Command>bun run typecheck</Command><Command>bun run docs:check</Command><Command>bun run build</Command><Command>bun run pack:check</Command></Verification>
+      </T-006>
+      <T-007>
+        <Title>Exercise the installed aggregate on isolated OpenCode 2.5.1 and deliver the PR</Title>
+        <DependsOn>T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Script real tool reads/writes, crossing legacy recency cuts, changed notes, independent sessions, forks, restart, warming and model switch. Compare outgoing message prefixes and tool definitions. Check denial, malformed summary recovery, successful repeated checkpoints and the idle lifecycle on OpenCode 2.5.1. Never treat a synthetic loopback price as live savings.</Criterion>
+          <Criterion>Run the documented acceptance checks and collect independent review of cache integrity, permissions, isolation and paid dispatch. Resolve material findings, repeat affected checks and report limitations. Open a PR against main only after approval gates and verification; do not publish a package.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test scripts/e2e-v2.test.ts</Command><Command>bun run check</Command><Command>bun run release:check</Command><Command>bun run contracts:host</Command><Command>bun run e2e:v2</Command></Verification>
+      </T-007>
+    </ImplementationPlan>
+  </C-CONTEXT-MANAGEMENT>
+</GraceChangePlan>

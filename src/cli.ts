@@ -3,7 +3,7 @@
 // FILE: src/cli.ts
 // VERSION: 0.3.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Assemble and run the vvoc CLI entrypoint.
+//   PURPOSE: Assemble and run the vvoc CLI entrypoint and describe the installed server inventory.
 //   SCOPE: Package version lookup, top-level command registration, and main command execution. Retire XML validation from the native integration.
 //   DEPENDS: [citty, src/commands/analytics.ts, src/commands/completion.ts, src/commands/config.ts, src/commands/doctor.ts, src/commands/guardian.ts, src/commands/init.ts, src/commands/install.ts, src/commands/launch.ts, src/commands/patch-provider.ts, src/commands/preset.ts, src/commands/plugin.ts, src/commands/role.ts, src/commands/session.ts, src/commands/status.ts, src/commands/sync.ts, src/commands/telegram.ts, src/commands/upgrade.ts, src/commands/version.ts, src/lib/package.ts]
 //   LINKS: [M-CLI-COMMANDS]
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire XML validation from the native integration.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-006 - Include the context manager in the plugin count.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-003 - Registered the session command group for explicit family-settings changes.]
 // END_CHANGE_SUMMARY
 
@@ -50,7 +50,7 @@ const main = defineCommand({
     name: "vvoc",
     version: packageVersion,
     description:
-      "OpenCode integration — 10 plugins for the server, managed agents, two native skills, and the vvoc CLI.",
+      "OpenCode integration — 11 plugins for the server, managed agents, two native skills, and the vvoc CLI.",
   },
   subCommands: {
     analytics,

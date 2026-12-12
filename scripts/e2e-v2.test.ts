@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Verify returned TUI startup causes and thrown errno without leaking raw diagnostics.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Require the installed context-management parity row.]
 //   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
 // END_CHANGE_SUMMARY
 
@@ -612,10 +612,11 @@ describe("full installed-artifact parity runner", () => {
     expect(pendingAggregate.find((row) => row.id === "aggregate.a")?.outcome).toBe("unverified");
   });
 
-  test("the real inventory has 41 rows and full parity stays unverified until every tier lands", async () => {
+  test("the real inventory has 42 rows and full parity stays unverified until every tier lands", async () => {
     const inventory = readParityInventory(process.cwd());
-    expect(inventory).toHaveLength(41);
+    expect(inventory).toHaveLength(42);
     for (const id of [
+      "plugin.context-management",
       "managed.discovery-native",
       "managed.discovery-external",
       "managed.installed-history",
@@ -651,7 +652,7 @@ describe("full installed-artifact parity runner", () => {
       totals: { rows: number; verified: number; unverified: number };
       host: { binarySha256: string };
     };
-    expect(evidence.totals.rows).toBe(41);
+    expect(evidence.totals.rows).toBe(42);
     expect(evidence.totals.verified).toBeGreaterThan(0);
     expect(evidence.totals.unverified).toBeGreaterThan(0);
     expect(evidence.host.binarySha256).toBe("host-hash");

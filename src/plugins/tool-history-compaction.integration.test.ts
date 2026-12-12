@@ -1,8 +1,8 @@
 // FILE: src/plugins/tool-history-compaction.integration.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native ToolHistoryCompactionPlugin contract: unconditional context-hook registration, per-bound-family capture gating, native message compaction, unknown/disabled no-op, and cleanup.
-//   SCOPE: Native-boundary tests with an injected shared-runtime seam, a recording native session hook, native @opencode/ai messages, and lifecycle release.
+//   PURPOSE: Verify the native ToolHistoryCompactionPlugin contract: unconditional context-hook registration, per-bound-family capture gating, native message compaction, aggregate context-management suppression, unknown/disabled no-op, and cleanup.
+//   SCOPE: Native-boundary tests with an injected shared-runtime seam, a recording native session hook, native @opencode/ai messages, long histories crossing the recent-message window and per-call protection, and lifecycle release.
 //   DEPENDS: [bun:test, @opencode/ai, src/lib/vvoc-config.ts, src/plugins/tool-history-compaction/index.ts, src/plugins/tool-history-compaction/prune.ts]
 //   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
 //   ROLE: TEST
@@ -25,7 +25,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 - Rewrote the V1 experimental transform integration tests over native session context hooks and captured policy.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Aggregate suppresses moving cuts on enabled or unknown policy, preserving standalone and explicit disabled behavior.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 - Rewrote the V1 experimental transform integration tests over native session context hooks and captured policy.]
 // END_CHANGE_SUMMARY
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -73,6 +74,8 @@ async function createHarness(
     clientThrows?: boolean;
     /** Stored session-context messages returned by the authenticated client. */
     sessionContextMessages?: unknown[];
+    /** Aggregate coordination seam passed through to the plugin factory. */
+    aggregate?: boolean;
   } = {},
 ) {
   const policy = options.policy ?? "enabled";
@@ -109,6 +112,7 @@ async function createHarness(
   const plugin = createToolHistoryCompactionPlugin({
     acquireRuntime: async () => fakeRuntime as never,
     log: () => undefined,
+    aggregate: options.aggregate,
   });
   const cleanup = (await plugin.setup(fakeContext as never)) as () => Promise<void>;
   const runContext = async (messages: Message[], sessionID = "s1") => {
@@ -301,6 +305,83 @@ describe("ToolHistoryCompactionPlugin", () => {
 
     expect(outputOf(newer)).toBe(BIG);
     expect(outputOf(older)).toContain(PRUNE_MARKER);
+  });
+
+  test("context management suppresses the legacy moving window after both protections are crossed", async () => {
+    const harness = await createHarness(
+      configFor({
+        enabled: true,
+        protectLastCalls: 1,
+        protectRecentMessages: 2,
+        savePrunedOutput: false,
+      }),
+      { aggregate: true },
+    );
+    const old = createToolMessage("bash", BIG, {}, "m-old");
+    const middle = createToolMessage("bash", BIG, {}, "m-middle");
+    const recentB = createToolMessage("bash", "recent-b", {}, "m-recent-b");
+    const recentA = createToolMessage("bash", "recent-a", {}, "m-recent-a");
+    // Push the old result outside the recent-message window and beyond the
+    // per-call protection budget; a legacy pass would rewrite it here.
+    const further = Array.from({ length: 4 }, (_, index) =>
+      createToolMessage("bash", BIG, {}, `m-further-${index}`),
+    );
+    const before = [old, middle, recentB, recentA].map((message) => outputOf(message));
+
+    await harness.runContext([old, middle, recentB, recentA, ...further]);
+
+    expect([old, middle, recentB, recentA].map((message) => outputOf(message))).toEqual(before);
+    expect(outputOf(old)).toBe(BIG);
+    expect(outputOf(further[0])).toBe(BIG);
+  });
+
+  test("context management disabled retains legacy compaction once both protections are crossed", async () => {
+    const config = configFor({
+      enabled: true,
+      protectLastCalls: 1,
+      protectRecentMessages: 2,
+      savePrunedOutput: false,
+    });
+    config.plugins["context-management"] = false;
+    const harness = await createHarness(config, { aggregate: true });
+    const old = createToolMessage("bash", BIG, {}, "m-old-disabled");
+    const middle = createToolMessage("bash", BIG, {}, "m-middle-disabled");
+    const recentB = createToolMessage("bash", "recent-b", {}, "m-recent-b-disabled");
+    const recentA = createToolMessage("bash", "recent-a", {}, "m-recent-a-disabled");
+
+    await harness.runContext([old, middle, recentB, recentA]);
+
+    expect(outputOf(old)).toContain(PRUNE_MARKER);
+    expect(outputOf(middle)).toBe(BIG);
+    expect(outputOf(recentB)).toBe("recent-b");
+    expect(outputOf(recentA)).toBe("recent-a");
+  });
+
+  test("an unknown aggregate policy never retroactively rewrites the prefix", async () => {
+    const harness = await createHarness(
+      configFor({
+        enabled: true,
+        protectLastCalls: 1,
+        protectRecentMessages: 2,
+        savePrunedOutput: false,
+      }),
+      {
+        aggregate: true,
+        resolve: () => {
+          throw new Error("settings unavailable");
+        },
+      },
+    );
+    const old = createToolMessage("bash", BIG, {}, "m-old-failing");
+    const middle = createToolMessage("bash", BIG, {}, "m-middle-failing");
+    const recentB = createToolMessage("bash", "recent-b", {}, "m-recent-b-failing");
+    const recentA = createToolMessage("bash", "recent-a", {}, "m-recent-a-failing");
+
+    await expect(harness.runContext([old, middle, recentB, recentA])).resolves.toBeDefined();
+
+    expect(outputOf(old)).toBe(BIG);
+    expect(outputOf(middle)).toBe(BIG);
+    expect(outputOf(recentA)).toBe("recent-a");
   });
 
   test("cleanup disposes the hook and releases the shared runtime", async () => {

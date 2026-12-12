@@ -1,7 +1,7 @@
 // FILE: src/plugins/system-context-injection/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Deliver canonical controller guidance through the native session context hook only for vv-controller.
+//   PURPOSE: Match vv-controller guidance on primary, managed warming and summary requests, excluding auxiliary child generation.
 //   SCOPE: Exact agent identity, bundled guidance loading, line-ending-tolerant deduplication, session settings and plugin toggle resolution, default system policy or legacy user-tail policy, and lifecycle cleanup. All other requests remain untouched.
 //   DEPENDS: [@opencode/plugin, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./guidance.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, M-CLI-MANAGED-AGENTS, M-NATIVE-RUNTIME, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Restrict system and tail injection to vv-controller; no agent registry lookup or explore override.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Preserve controller prefix on managed generate and compaction requests without replaying legacy tail policy.]
 // END_CHANGE_SUMMARY
 
 import { SystemPart } from "@opencode/ai";
@@ -95,7 +95,9 @@ function appendTailContext(
 async function resolveCapturedFamily(
   runtime: NativeSnapshotRuntime,
   sessionID: string,
-): Promise<{ readonly profile: FamilySettingsView["settings"]["profile"] } | undefined> {
+): Promise<
+  { readonly profile: FamilySettingsView["settings"]["profile"]; managed: boolean } | undefined
+> {
   let view: FamilySettingsView | undefined;
   try {
     view = await runtime.settings.configFor(sessionID);
@@ -104,7 +106,10 @@ async function resolveCapturedFamily(
   }
   if (view === undefined) return undefined;
   if (!isVvocPluginEnabled(view.vvoc, "system-context-injection")) return undefined;
-  return { profile: view.settings.profile };
+  return {
+    profile: view.settings.profile,
+    managed: isVvocPluginEnabled(view.vvoc, "context-management"),
+  };
 }
 // END_BLOCK_POLICY
 
@@ -122,30 +127,51 @@ export function createSystemContextInjectionPlugin(
       const acquire =
         options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
       const runtime = await acquire(ctx);
-      const registration = await ctx.session.hook("context", async (event) => {
-        if (event.agent !== VV_CONTROLLER_AGENT) return;
-        try {
-          const family = await resolveCapturedFamily(runtime, String(event.sessionID));
-          if (family === undefined) return;
-          if (Array.isArray(event.system)) {
-            appendSystemContexts(
-              event.system as Array<{ type: "text"; text: string }>,
-              family.profile === undefined ? guidance.default : guidance.legacy,
-            );
-          }
-          const tail = policyForRecordedProfile(family.profile)?.controllerSystemContext;
-          if (tail !== undefined && Array.isArray(event.messages)) {
-            appendTailContext(event.messages as Array<{ role?: unknown; content?: unknown }>, tail);
-          }
-        } catch {
-          // Guidance injection must never fail a model request.
-        }
-      });
-
-      return async () => {
-        await registration.dispose();
+      const registrations: Array<{ dispose(): Promise<void> }> = [];
+      const dispose = async () => {
+        await Promise.allSettled(registrations.reverse().map((r) => r.dispose()));
         await runtime.release();
       };
+      try {
+        for (const kind of ["context", "generate", "compaction"] as const) {
+          registrations.push(
+            await ctx.session.hook(kind, async (event) => {
+              if (event.agent !== VV_CONTROLLER_AGENT) return;
+              try {
+                const family = await resolveCapturedFamily(runtime, String(event.sessionID));
+                if (family === undefined || (kind !== "context" && !family.managed)) return;
+                // OpenCode only warms parentless sessions. Title generation on a
+                // bound child must not pay for the controller's full instructions.
+                if (
+                  kind === "generate" &&
+                  (await ctx.session.get({ sessionID: event.sessionID })).parentID
+                )
+                  return;
+                if (Array.isArray(event.system)) {
+                  appendSystemContexts(
+                    event.system as Array<{ type: "text"; text: string }>,
+                    family.profile === undefined ? guidance.default : guidance.legacy,
+                  );
+                }
+                if (kind !== "context") return;
+                const tail = policyForRecordedProfile(family.profile)?.controllerSystemContext;
+                if (tail !== undefined && Array.isArray(event.messages)) {
+                  appendTailContext(
+                    event.messages as Array<{ role?: unknown; content?: unknown }>,
+                    tail,
+                  );
+                }
+              } catch {
+                // Guidance injection must never fail a model request.
+              }
+            }),
+          );
+        }
+        return dispose;
+      } catch (error) {
+        await dispose();
+        throw error;
+      }
     },
   });
 }

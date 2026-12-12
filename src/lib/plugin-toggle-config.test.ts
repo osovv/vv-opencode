@@ -1,7 +1,7 @@
 // FILE: src/lib/plugin-toggle-config.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify PLUGIN_TOGGLE_NAMES, createDefaultPluginToggleConfig, and pure isPluginEnabled behavior.
+//   PURPOSE: Verify the managed inventory including context management and default toggle behavior.
 //   SCOPE: Deterministic assertions for the utility module. Prevent defaults from restoring the retired guard.
 //   DEPENDS: [bun:test, src/lib/plugin-toggle-config.js]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-TOGGLE-CONFIG]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Prevent defaults from restoring the retired guard.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Cover the expanded inventory.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added systemone toggle coverage and updated the canonical plugin count.]
 // END_CHANGE_SUMMARY
 
@@ -50,6 +50,7 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
       "context",
       WEB_TOOLS_PLUGIN_NAME,
       "tool-history-compaction",
+      "context-management",
       "analytics",
       "peak-hours",
       "systemone",
@@ -58,7 +59,7 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
   });
   test("is a readonly tuple", () => {
     // Type-level guarantee, but verify the values are as expected
-    expect(PLUGIN_TOGGLE_NAMES.length).toBe(12);
+    expect(PLUGIN_TOGGLE_NAMES.length).toBe(13);
   });
 });
 // END_BLOCK_CONSTANTS_TEST

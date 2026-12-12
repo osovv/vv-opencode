@@ -79,6 +79,10 @@
       "types": "./dist/plugins/tool-history-compaction/index.d.ts",
       "import": "./dist/plugins/tool-history-compaction/index.js"
     },
+    "./plugins/context-management": {
+      "types": "./dist/plugins/context-management/index.d.ts",
+      "import": "./dist/plugins/context-management/index.js"
+    },
     "./plugins/analytics": {
       "types": "./dist/plugins/analytics/index.d.ts",
       "import": "./dist/plugins/analytics/index.js"
