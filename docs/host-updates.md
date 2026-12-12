@@ -74,9 +74,12 @@ contract checks with OpenCode 2.5.1. The initial full run did **not** pass:
   and the first child could be an auxiliary session. The corrected probe cancels
   the running implementer job and checks the parent's `cancelled` notification
   for that job's child ID. The isolated delivery checks passed on both hosts.
-- Both TUI rows failed with zero scenarios recorded by the combined run. The same
-  binary passed all 19 scenarios separately with `--tui`. Preserve the combined
-  runner's startup error before changing the UI or relaxing a check.
+- Both TUI rows initially failed with zero scenarios recorded. The startup
+  cause was not captured. The failure did not recur in the isolated full run.
+
+After the cancellation fix, `bun run e2e:v2` passed on both 2.2.5 and 2.5.1:
+40 verified rows, one accepted offline WebSocket residual and no failed or
+unverified rows per host. Each combined run passed all 19 TUI scenarios.
 
 This is not a promotion. Use `src/hosts.json` for the verified list.
 
