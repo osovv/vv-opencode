@@ -1,7 +1,7 @@
 // FILE: src/commands/init.test.ts
-// VERSION: 0.10.2
+// VERSION: 0.10.3
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify project initialization, exact native agent inventory and private backups only after confirmation.
+//   PURPOSE: Verify project initialization, exact native agent inventory, confirmation boundaries and defaults-only global batch reruns including linked client isolation.
 //   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
 //   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
@@ -15,16 +15,18 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Assert the exact new native profile inventory.]
+//   LAST_CHANGE: [C-INIT-DEFAULTS T-001 - Cover preconfigured global JSONC and preservation of user assets.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, spyOn, test } from "bun:test";
 import * as p from "@clack/prompts";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { parse } from "jsonc-parser";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInit } from "./init.js";
 import {
+  createDefaultVvocConfig,
   parseVvocConfigText,
   VVOC_CONFIG_SCHEMA_URL,
   VVOC_CONFIG_VERSION,
@@ -35,6 +37,75 @@ const SUPPORTED_RUNTIME = async () => ({
   version: "2.0.18",
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
+});
+
+test("configured global batch init adds only missing defaults without repinning or reinstalling", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "vvoc-existing-init-"));
+  const configDir = join(cwd, "cfg");
+  const options = {
+    scope: "global" as const,
+    cwd,
+    configDir,
+    nonInteractive: true,
+    inspectRuntime: SUPPORTED_RUNTIME,
+  };
+  try {
+    const server = join(configDir, "opencode");
+    const path = join(server, "opencode.jsonc");
+    const prompt = join(server, "agents", "vv-controller.md");
+    const client = join(server, "cli.json");
+    const settings = join(configDir, "vvoc", "vvoc.json");
+    await mkdir(join(server, "agents"), { recursive: true });
+    await mkdir(join(configDir, "vvoc"));
+    const pin = "@osovv/vv-opencode@2.1.2";
+    const registration = { package: pin, options: { custom: true } };
+    const clientText = JSON.stringify({ plugins: [pin] });
+    const settingsText = JSON.stringify(createDefaultVvocConfig());
+    await writeFile(client, clientText);
+    await writeFile(settings, settingsText);
+    await writeFile(prompt, "custom instructions");
+    for (const [selectors, missing] of [
+      [
+        ["opencode.tool.automation", "-opencode.tool.classify"],
+        [
+          "-opencode.prompt.identity",
+          "-opencode.tool.image-generate",
+          "-opencode.tool.video-generate",
+        ],
+      ],
+      [["opencode.tool.*"], ["-opencode.prompt.identity"]],
+      [["*"], []],
+    ]) {
+      const entries = [registration, ...selectors];
+      const before = `{\n  "plugins": [\n    // keep the pin\n    ${entries.map((item) => JSON.stringify(item)).join(",\n    ")}\n  ]\n}\n`;
+      await writeFile(path, before);
+      await runInit(options);
+      const after = await readFile(path, "utf8");
+      expect(parse(after)).toEqual({ plugins: [...entries, ...missing] });
+      expect(after).toContain("// keep the pin");
+      if (!missing.length) expect(after).toBe(before);
+      await runInit(options);
+      expect(await readFile(path, "utf8")).toBe(after);
+      expect(await readFile(prompt, "utf8")).toBe("custom instructions");
+      expect(await readFile(client, "utf8")).toBe(clientText);
+      expect(await readFile(settings, "utf8")).toBe(settingsText);
+      expect((await readdir(server)).sort()).toEqual(["agents", "cli.json", "opencode.jsonc"]);
+    }
+    for (const createLink of [symlink, link]) {
+      await rm(path);
+      await createLink(client, path);
+      await expect(runInit(options)).rejects.toThrow("linked");
+      expect(await readFile(client, "utf8")).toBe(clientText);
+    }
+    await rm(path);
+    await rm(client);
+    await writeFile(path, clientText);
+    await symlink(path, client);
+    await expect(runInit(options)).rejects.toThrow("linked");
+    expect(await readFile(client, "utf8")).toBe(clientText);
+  } finally {
+    await rm(cwd, { force: true, recursive: true });
+  }
 });
 
 test("interactive init defers migration until overwrite is confirmed", async () => {
