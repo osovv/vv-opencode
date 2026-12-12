@@ -1,8 +1,8 @@
 // FILE: src/plugins/web-tools/fetch-service.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the provider-neutral native web_fetch tool: strict contract validation with explicit execute-time defaults, URL validation, awaited permission before network work, provider dispatch, native file-content attachments, metadata, and credential errors.
-//   SCOPE: Deterministic native tool-level tests with a temporary global fetch stub and an injected permission guard; no live provider calls.
+//   SCOPE: Deterministic native tool-level tests with fetch stubs, loopback redirects and an injected permission guard; verify denial before dispatch and rejection of embedded credentials. No live provider calls.
 //   DEPENDS: [bun:test, @opencode/plugin/promise/tool, src/lib/agent-tool-contract.ts, src/plugins/web-tools/fetch-service.ts]
 //   LINKS: M-WEB-FETCH-SERVICE, V-M-WEB-FETCH-SERVICE, DF-WEB-FETCH
 //   ROLE: TEST
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-005 - Rewrote V1 SDK tool.schema/context.ask tests as native Tool.Info input, injected resource permission guard, and native file-content attachment tests.]
+//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Verify per-hop permission, denial before dispatch, approved retrieval and credential-safe input rejection.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -257,6 +257,84 @@ describe("createWebFetchTool", () => {
     expect(String(fileFrames(result)[0]?.uri)).toStartWith("data:application/pdf;base64,");
     expect(result.metadata).toMatchObject({ provider: "native", format: "markdown" });
   });
+
+  test("rejects initial native URL credentials before permission without echoing them", async () => {
+    const permission = createPermission();
+    const definition = createWebFetchToolForConfig({ provider: "native" }, permission);
+    for (const credentials of ["private-user", ":private-password"]) {
+      const error = await withFetch(
+        async () => new Response("unexpected"),
+        () =>
+          definition.execute({ url: `https://${credentials}@example.test/page` }, createContext()),
+      ).catch((caught) => caught);
+      expect(error).toBeInstanceOf(ContractInputError);
+      expect(String(error)).not.toContain("private-");
+      expect(JSON.stringify(error)).not.toContain("private-");
+    }
+    expect(permission.calls).toEqual([]);
+  });
+
+  for (const decision of ["deny", "allow"]) {
+    test(`checks each native redirect before dispatch: ${decision} cross-port destination`, async () => {
+      const requests: string[] = [];
+      const destinationRequests: string[] = [];
+      await using destination = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch(request) {
+          destinationRequests.push(request.url);
+          return new Response("destination content", { headers: { "content-type": "text/plain" } });
+        },
+      });
+      const final = `${destination.url.origin}/final?item=3`;
+      await using source = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch(request) {
+          requests.push(request.url);
+          const location =
+            new URL(request.url).pathname === "/dir/start"
+              ? "next?item=2#relative"
+              : `${final}#destination`;
+          return new Response(null, { status: 302, headers: { location } });
+        },
+      });
+      const initial = `${source.url.origin}/dir/start?item=1`;
+      const relative = `${source.url.origin}/dir/next?item=2`;
+      const denial = new Error("destination denied");
+      const calls: Array<Parameters<WebPermissionGuard["guard"]>[0]> = [];
+      const definition = createWebFetchToolForConfig(
+        { provider: "native" },
+        {
+          async guard(input, effect) {
+            calls.push(input);
+            if (decision === "deny" && input.resources[0] === final) throw denial;
+            return effect();
+          },
+        },
+      );
+      const result = definition.execute({ url: initial, format: "text" }, createContext());
+      if (decision === "deny") {
+        const error = await result.catch((caught) => caught);
+        expect(destinationRequests).toEqual([]);
+        expect(error).toBe(denial);
+      } else {
+        expect((await result).content).toBe("destination content");
+        expect(destinationRequests).toEqual([final]);
+      }
+      expect(requests).toEqual([initial, relative]);
+      expect(calls).toEqual(
+        [initial, relative, final].map((resource) =>
+          expect.objectContaining({
+            sessionID: "session-1",
+            agent: "test-agent",
+            action: "web_fetch",
+            resources: [resource],
+          }),
+        ),
+      );
+    });
+  }
 
   test("awaits permission before native dispatch and returns requested text", async () => {
     const events: string[] = [];

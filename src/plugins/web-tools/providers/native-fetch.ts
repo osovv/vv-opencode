@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Fetch HTTP and HTTPS resources directly and dispatch the body to media, HTML conversion, or plain text passthrough.
-//   SCOPE: Redirect following and size limits via the bounded transport, MIME and signature sniffing, local HTML conversion, and rejection of unsupported binaries.
+//   SCOPE: Require redirected resource authorization and enforce size limits via bounded transport, MIME and signature sniffing, local HTML conversion, and rejection of unsupported binaries.
 //   DEPENDS: [src/plugins/web-tools/http.ts, src/plugins/web-tools/html-markdown.ts, src/plugins/web-tools/media-loader.ts, src/plugins/web-tools/providers/exa.ts]
 //   LINKS: [M-WEB-NATIVE-FETCH, M-WEB-HTTP, M-WEB-HTML-MARKDOWN, M-WEB-MEDIA-LOADER]
 //   ROLE: RUNTIME
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial native fetch provider with local conversion.]
+//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Require a redirect guard on direct downloads.]
 // END_CHANGE_SUMMARY
 
 import type { OwnedToolAttachment } from "../../../lib/agent-tool-contract.js";
@@ -96,7 +96,7 @@ function looksLikeHtml(mime: string | undefined, text: string): boolean {
 
 // START_CONTRACT: fetchNative
 //   PURPOSE: Fetch one URL through the bounded transport with redirects followed and dispatch the body by content.
-//   INPUTS: { input: url, format, abort, timeoutMs, optional maxBytes; fetchImpl: injectable fetch }
+//   INPUTS: { input: authorized url, authorizeRedirect, format, abort, timeoutMs, optional maxBytes; fetchImpl: injectable fetch }
 //   OUTPUTS: { NativeFetchOutcome - text or media }
 //   SIDE_EFFECTS: performs network I/O through fetchImpl
 //   LINKS: M-WEB-FETCH-SERVICE
@@ -107,6 +107,7 @@ export async function fetchNative(
     format: "markdown" | "text" | "html";
     abort: AbortSignal;
     timeoutMs: number;
+    authorizeRedirect: (url: string, signal: AbortSignal) => Promise<void>;
     maxBytes?: number;
   },
   fetchImpl?: FetchLike,
@@ -118,6 +119,7 @@ export async function fetchNative(
       timeoutMs: input.timeoutMs,
       maxBytes: downloadCap,
       abort: input.abort,
+      authorizeRedirect: input.authorizeRedirect,
     },
     fetchImpl,
   );

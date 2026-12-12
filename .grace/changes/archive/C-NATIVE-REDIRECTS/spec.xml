@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-NATIVE-REDIRECTS>
+    <Summary>Enforce resource permission at each redirect in direct native web_fetch.</Summary>
+    <Goals><Goal>Never dispatch a redirected request before its destination is approved for the same session and agent.</Goal></Goals>
+    <Constraints><Constraint>Keep the existing tool schema, permission service, caller cancellation, timeout budget, content limits and media conversion. Preserve provider API requests.</Constraint></Constraints>
+    <NonGoals><NonGoal>No provider rewrites, credential handling changes for remote adapters, DNS policy, new permission actions or tool registration changes.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>For direct retrieval follow at most ten 301/302/303/307/308 hops. Resolve relative locations, omit fragments, reject unsupported schemes and embedded credentials. Await each permission and stop on denial, cancellation or expiry. Do not include redirected URLs in transport diagnostics.</Criterion><Criterion>Keep the final URL available for content handling. Demonstrate zero requests to a denied destination and one shared deadline across hops.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-WEB-HTTP /><M-WEB-FETCH-SERVICE /><M-WEB-NATIVE-FETCH /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/plugins/web-tools src/plugins/web-tools.integration.test.ts</ExpectedCommand><ExpectedEvidence>Local redirect fixture with an independently counted destination, bounded errors and existing provider suites.</ExpectedEvidence></VerificationIntent>
+  </C-NATIVE-REDIRECTS>
+</GraceChangeSpec>

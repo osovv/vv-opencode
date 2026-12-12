@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Provide shared bounded HTTP execution for the web tools providers and media loader.
-//   SCOPE: Timeout enforcement, caller abort propagation, a hard response-size cap, redirect following, and a transport error taxonomy.
+//   SCOPE: One timeout, caller cancellation, response caps and transport errors. Guard redirect destinations for direct GET requests; leave provider API transport unchanged.
 //   DEPENDS: [none]
 //   LINKS: [M-WEB-HTTP, M-WEB-EXA, M-WEB-BRAVE, M-WEB-NATIVE-FETCH, M-WEB-SPIDER, M-WEB-MEDIA-LOADER]
 //   ROLE: RUNTIME
@@ -22,7 +22,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial bounded HTTP transport and error taxonomy for the unified web tools.]
+//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Authorize bounded direct GET redirects before dispatch.]
 // END_CHANGE_SUMMARY
 
 export type WebHttpErrorCode = "NETWORK_ERROR" | "TIMEOUT" | "ABORTED" | "OVERSIZED" | "HTTP_ERROR";
@@ -51,6 +51,8 @@ export type BoundedHttpRequest = {
   maxBytes: number;
   /** Optional caller abort signal; combined with the internal timeout controller. */
   abort?: AbortSignal;
+  /** Direct, headerless GET only. Reject to stop before the next network effect. */
+  authorizeRedirect?: (url: string, signal: AbortSignal) => Promise<void>;
 };
 
 export type BoundedHttpResponse = {
@@ -71,6 +73,21 @@ export const DEFAULT_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 // START_BLOCK_HELPERS
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+
+function redirectTarget(location: string, base: string, status: number): string {
+  const url = URL.parse(location, base);
+  if (
+    !url ||
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    url.username ||
+    url.password
+  )
+    throw new WebHttpError("HTTP_ERROR", "Invalid redirect destination", status);
+  url.hash = "";
+  return url.href;
+}
+
 function safeMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -128,7 +145,7 @@ async function readBodyWithCap(
 // END_BLOCK_HELPERS
 
 // START_CONTRACT: requestBounded
-//   PURPOSE: Execute one bounded HTTP request.
+//   PURPOSE: Execute a bounded request, preserving permission denial and one cancellation budget across direct redirects.
 //   INPUTS: { request: BoundedHttpRequest; fetchImpl: injectable fetch implementation for tests }
 //   OUTPUTS: { BoundedHttpResponse - status, headers, bytes, and finalUrl }
 //   SIDE_EFFECTS: performs network I/O through fetchImpl; rejects with WebHttpError on failure
@@ -139,11 +156,19 @@ export async function requestBounded(
   fetchImpl: FetchLike = fetch,
 ): Promise<BoundedHttpResponse> {
   const controller = new AbortController();
+  const deadline = performance.now() + request.timeoutMs;
   let timedOut = false;
-  const timeout = setTimeout(() => {
+  const expire = () => {
+    if (controller.signal.aborted) return;
     timedOut = true;
     controller.abort();
-  }, request.timeoutMs);
+  };
+  const timeout = setTimeout(expire, request.timeoutMs);
+  const checkActive = () => {
+    // Permission callbacks can resolve before an overdue timer gets a turn.
+    if (request.authorizeRedirect && performance.now() >= deadline) expire();
+    controller.signal.throwIfAborted();
+  };
 
   const onCallerAbort = () => controller.abort();
   if (request.abort) {
@@ -155,23 +180,59 @@ export async function requestBounded(
   }
 
   try {
+    let url = request.url;
+    const authorize = request.authorizeRedirect;
     let response: Response;
-    try {
-      response = await fetchImpl(request.url, {
-        method: request.method ?? "GET",
-        headers: request.headers,
-        body: request.body,
-        signal: controller.signal,
-        redirect: "follow",
-      });
-    } catch (error) {
-      throw mapTransportError(error, controller, timedOut, request.timeoutMs);
+    for (let hop = 0; ; hop++) {
+      try {
+        checkActive();
+        response = await fetchImpl(url, {
+          method: request.method ?? "GET",
+          headers: request.headers,
+          body: request.body,
+          signal: controller.signal,
+          redirect: authorize ? "manual" : "follow",
+        });
+      } catch (error) {
+        throw mapTransportError(
+          authorize ? "direct fetch failed" : error,
+          controller,
+          timedOut,
+          request.timeoutMs,
+        );
+      }
+      if (!authorize || !redirectStatuses.has(response.status)) break;
+      const location = response.headers.get("location");
+      void response.body?.cancel().catch(() => {});
+      if (!location || hop >= 10 || request.headers || request.body || request.method === "POST") {
+        throw new WebHttpError("HTTP_ERROR", "Cannot follow redirect", response.status);
+      }
+      url = redirectTarget(location, url, response.status);
+      const { signal } = controller;
+      const cancelled = Promise.withResolvers<never>();
+      const stop = () => cancelled.reject(signal.reason);
+      try {
+        checkActive();
+        signal.addEventListener("abort", stop, { once: true });
+        await Promise.race([
+          cancelled.promise,
+          Promise.resolve().then(() => {
+            checkActive();
+            return authorize(url, signal);
+          }),
+        ]);
+      } catch (error) {
+        if (!signal.aborted) throw error;
+        throw mapTransportError(error, controller, timedOut, request.timeoutMs);
+      } finally {
+        signal.removeEventListener("abort", stop);
+      }
     }
 
     if (!response.ok) {
       throw new WebHttpError(
         "HTTP_ERROR",
-        `HTTP ${response.status} for ${request.url}`,
+        authorize ? `HTTP ${response.status}` : `HTTP ${response.status} for ${request.url}`,
         response.status,
       );
     }
@@ -179,18 +240,24 @@ export async function requestBounded(
     let bytes: Uint8Array;
     try {
       bytes = await readBodyWithCap(response, request.maxBytes, controller);
+      checkActive();
     } catch (error) {
       if (error instanceof WebHttpError) {
         throw error;
       }
-      throw mapTransportError(error, controller, timedOut, request.timeoutMs);
+      throw mapTransportError(
+        authorize ? "direct response failed" : error,
+        controller,
+        timedOut,
+        request.timeoutMs,
+      );
     }
 
     return {
       status: response.status,
       headers: response.headers,
       bytes,
-      finalUrl: response.url || request.url,
+      finalUrl: response.url || url,
     };
   } finally {
     clearTimeout(timeout);
