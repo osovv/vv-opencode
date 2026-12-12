@@ -306,6 +306,8 @@ Diagnose the bridge without opening the server: `vvoc telegram status` reports t
 - `web_search` requests the `web_search` permission and returns ranked titles, URLs, snippets, and publication dates. Search uses Exa by default, Brave when configured, the direct Z.AI/Zhipu Tool API for an explicitly selected region, or the direct DeepSeek Search Tool API.
 - `web_fetch` requests the `web_fetch` permission and retrieves a known HTTP or HTTPS URL as Markdown, text, raw HTML, or a direct JPEG, PNG, GIF, WebP, or PDF attachment. Fetch uses local native retrieval by default, Spider for configured textual extraction, the direct Z.AI/Zhipu Reader Tool API, or the direct DeepSeek Fetch Tool API, which always returns Markdown.
 
+For native retrieval only, `web_fetch` resolves relative redirects, normalizes each HTTP or HTTPS URL (including the initial URL), strips fragments, and rejects embedded credentials. It checks `web_fetch` permission for each normalized URL before sending the request. The timeout starts after initial approval and covers the entire request chain, including permission checks for up to ten redirects.
+
 The `web-tools` vvoc plugin toggle is enabled by default. Provider selection belongs to `vvoc.json`, not to individual model calls:
 
 ```json

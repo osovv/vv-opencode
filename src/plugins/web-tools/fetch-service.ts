@@ -1,7 +1,7 @@
 // FILE: src/plugins/web-tools/fetch-service.ts
 // VERSION: 2.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Build the provider-neutral native web_fetch tool: strict contract validation with explicit execute-time defaults, URL scheme/shape rejection, per-family captured policy/config resolution, awaited resource permission before any network effect, provider dispatch, and structured text or native file-content results.
+//   PURPOSE: Build web_fetch with strict validation and defaults, family policy, resource permission for the initial URL and each direct redirect, provider dispatch and native content results.
 //   SCOPE: Native Tool.Info factory plus provider result mapping. Validates raw host-forwarded arguments through the shared web_fetch contract before any permission request, credential lookup, or provider dispatch; awaits a resource-specific permission; delegates retrieval and conversion to the native, Spider, direct Z.AI, and direct DeepSeek adapters. Media attachments map to native Tool file content covering data-URI binary payloads. No V1 ToolDefinition/context.ask, no startup-global toggle.
 //   DEPENDS: [@opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/search-service.ts (WebPermissionGuard/WebToolsRuntime), src/plugins/web-tools/providers/native-fetch.ts, src/plugins/web-tools/providers/spider.ts, src/plugins/web-tools/providers/zai.ts, src/plugins/web-tools/providers/deepseek.ts, src/plugins/web-tools/providers/exa.ts]
 //   LINKS: [M-WEB-FETCH-SERVICE, M-WEB-NATIVE-FETCH, M-WEB-SPIDER, M-WEB-ZAI, M-WEB-DEEPSEEK, M-WEB-MEDIA-LOADER, M-WEB-EXA, M-PLUGIN-WEB-TOOLS, M-AGENT-TOOL-CONTRACT, V-M-WEB-FETCH-SERVICE, DF-WEB-FETCH]
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Added the direct DeepSeek fetch dispatch branch returning Markdown page content with status and title metadata.]
+//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Apply the session guard to every direct fetch destination.]
 // END_CHANGE_SUMMARY
 
 import { z } from "zod";
@@ -174,20 +174,38 @@ export async function executeWebFetch(
   if (!validation.ok) {
     throw new ContractInputError(WEB_FETCH_TOOL_ID, validation.issues);
   }
-  const { url, format, timeout: timeoutSeconds } = validation.data;
-
+  const { format, timeout: timeoutSeconds } = validation.data;
+  let url = validation.data.url;
+  if (resolved.provider === "native") {
+    const target = new URL(url);
+    if (target.username || target.password) {
+      throw new ContractInputError(WEB_FETCH_TOOL_ID, [
+        { code: "invalid_value", path: "url", message: "URL credentials are not supported" },
+      ]);
+    }
+    target.hash = "";
+    url = target.href;
+  }
+  const resource = (target: string) => ({
+    sessionID: context.sessionID,
+    action: "web_fetch",
+    resources: [target],
+    metadata: { provider: resolved.provider, format },
+    ...(context.agent === undefined ? {} : { agent: context.agent }),
+  });
   return permission.guard(
-    {
-      sessionID: context.sessionID,
-      action: "web_fetch",
-      resources: [url],
-      metadata: { provider: resolved.provider, format },
-      ...(context.agent === undefined ? {} : { agent: context.agent }),
-    },
+    resource(url),
     async () => {
       const timeoutMs = timeoutSeconds * 1000;
       if (resolved.provider === "native") {
-        const outcome = await fetchNative({ url, format, abort: context.signal, timeoutMs });
+        const outcome = await fetchNative({
+          url,
+          format,
+          abort: context.signal,
+          timeoutMs,
+          authorizeRedirect: (target, signal) =>
+            permission.guard(resource(target), () => undefined, { signal }),
+        });
         return nativeResult(url, format, outcome);
       }
       if (!resolved.credential) {

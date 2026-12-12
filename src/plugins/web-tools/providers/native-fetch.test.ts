@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native fetch provider dispatch: HTML conversion per format, plain text passthrough, media attachments, unsupported rejection, HTTP errors, redirects, and size limits.
-//   SCOPE: Deterministic tests using injected fetch implementations plus one local Bun.serve redirect case.
+//   SCOPE: Deterministic tests using injected fetch implementations plus a guarded local Bun.serve redirect with a final URL check.
 //   DEPENDS: [bun:test, src/plugins/web-tools/providers/native-fetch.ts]
 //   LINKS: [M-WEB-NATIVE-FETCH, V-M-WEB-NATIVE-FETCH]
 //   ROLE: TEST
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial coverage for the native fetch provider.]
+//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Correlate authorized and final URLs.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -30,6 +30,7 @@ const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
 function args(overrides: Partial<{ format: "markdown" | "text" | "html"; maxBytes: number }> = {}) {
   return {
     url: "https://x.test/page",
+    authorizeRedirect: async () => {},
     format: "markdown" as const,
     abort: new AbortController().signal,
     timeoutMs: 1000,
@@ -138,6 +139,7 @@ describe("fetchNative errors and limits", () => {
 
   test("redirects resolve and finalUrl reflects the last hop", async () => {
     const server = Bun.serve({
+      hostname: "127.0.0.1",
       port: 0,
       fetch(req) {
         const url = new URL(req.url);
@@ -148,14 +150,19 @@ describe("fetchNative errors and limits", () => {
       },
     });
     try {
+      const authorized: string[] = [];
       const outcome = await fetchNative({
-        url: `http://localhost:${server.port}/start`,
+        url: `http://127.0.0.1:${server.port}/start`,
+        authorizeRedirect: async (target) => {
+          authorized.push(target);
+        },
         format: "text",
         abort: new AbortController().signal,
         timeoutMs: 3000,
       });
       expect(outcome.kind).toBe("text");
       expect(outcome.finalUrl).toContain("/final");
+      expect(authorized).toEqual([outcome.finalUrl]);
     } finally {
       server.stop(true);
     }
