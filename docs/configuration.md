@@ -35,13 +35,21 @@ Native OpenCode 2.x discovers managed agent markdown from the `agents/` director
 
 OpenCode 2.x keeps one native config document per process. `opencode.json(c)` is loaded by the core/server plugin runtime and activates vvoc features such as model roles, Guardian, hashline edit, redaction, and web tools. The terminal UI process takes its own settings (tabs, keybinds, TUI-only plugin entries) from the native `cli.json`, and it also loads the TUI entrypoints of the plugins carried by the server inventory. vv-opencode uses that directly: the same pinned package entry (for example `@osovv/vv-opencode@X.Y.Z`) is registered once in the native `plugins` array, the host resolves its `./server` export for the server runtime and its `./tui` export for the terminal UI, and headless/server launches never load the UI module.
 
-`vvoc install`, `vvoc init`, and `vvoc sync` update the pinned base package
+`vvoc install`, initial setup with `vvoc init`, and `vvoc sync` update the pinned base package
 in the native `plugins` array as a string or `{ "package": …, "options": … }`.
 They preserve comments, unrelated entries, settings and options. Malformed
 entries fail without rewrite. Sync also replaces legacy `@osovv/vv-opencode/tui`
 and older managed pins. OpenCode can migrate the V1 `tui.json(c)` plugin list
 to `cli.json`. VVOC mirrors an existing managed client pin without adding
 one or changing preferences. `doctor` and `status` warn about pin drift.
+
+When the server plugin is registered and `vvoc.json` exists, `vvoc init --non-interactive`
+still [migrates obsolete settings](migration.md) in the selected profile. In global scope
+it then appends only the [built-in removals](../README.md#opencode-built-ins) not covered
+by an exact or wildcard selector in `opencode.json(c)`. This defaults-only write
+refuses linked server files and aliases of `cli.json`. Project reruns skip this step.
+Neither rerun updates server or client pins, agents, routing or managed files.
+Use `vvoc sync` for those updates. Interactive init asks before repeating setup.
 
 On supported hosts `sync` validates the planned V2 document and [backs up the
 original](migration.md) before replacing it. Ambiguous V1 settings are refused.

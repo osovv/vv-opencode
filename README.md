@@ -143,8 +143,12 @@ do not add these entries.
 
 To turn a feature back on, **remove the leading minus**, e.g. change
 `"-opencode.tool.automation"` to `"opencode.tool.automation"`. Deleting the entry
-instead lets the next global sync restore the default. VVOC respects existing
+instead lets the next global install, init or sync restore the default. VVOC respects existing
 selectors in that file, including `*` and namespace wildcards such as `opencode.tool.*`.
+
+On an already configured global profile, `vvoc init --non-interactive` migrates
+obsolete settings, then adds only missing built-in removals. Use `vvoc sync` to
+refresh package pins, agents, routing defaults and managed files.
 
 ## Documentation
 
@@ -161,7 +165,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 
 | Command | Purpose |
 |---|---|
-| `vvoc init` | Interactive bootstrap flow |
+| `vvoc init` | Guided setup; pass `--non-interactive` to skip prompts |
 | `vvoc install` | Non-interactive setup and scaffolding |
 | `vvoc sync` | Refresh native plugins/agents/skills registrations, prompts, skills, config |
 | `vvoc launch` | Launch OpenCode with deterministic runtime and vvoc config sources after a host-window preflight |

@@ -1,0 +1,20 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-INIT-DEFAULTS>
+    <IntentSummary>Share selector-aware append logic with the existing configured-profile branch.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/commands/init.ts</File><Text>Already configured. Run `vvoc sync` to update configs.</Text></MustContain><MustContain><File>src/lib/opencode/plugin-registration.ts</File><Text>function missingGlobalRemovals</Text></MustContain></BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-CLI-INIT</Module></MustVerify><MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustContain><File>src/commands/init.ts</File><Text>ensureGlobalPluginDefaults(paths)</Text></MustContain>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/commands/init.test.ts src/lib/opencode.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes><Note>Controller approved under user delegation. Preserve existing behavior for fully configured profiles except missing global removals. No live profile writes.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-CLI-CONFIG /><M-CLI-INIT /></GraphAnchors><VerificationAnchors><V-M-CLI-CONFIG /><V-M-CLI-INIT /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/lib/opencode/plugin-registration.ts</File><File>src/commands/init.ts</File><File>src/commands/init.test.ts</File><File>README.md</File><File>docs/configuration.md</File><File>docs/plugins.md</File></ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Reconcile defaults without refreshing an installation</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>Add regression coverage for idempotent and conservative batch init, clarify public scope and update graph and verification.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/commands/init.test.ts src/lib/opencode.test.ts</Command><Command>bun run check</Command><Command>bun run build</Command><Command>bun run release:check</Command></Verification>
+      </T-001>
+    </ImplementationPlan>
+  </C-INIT-DEFAULTS>
+</GraceChangePlan>

@@ -1,9 +1,9 @@
 // FILE: src/lib/opencode/plugin-registration.ts
-// VERSION: 2.1.0
+// VERSION: 2.1.1
 // START_MODULE_CONTRACT
-//   PURPOSE: Register the pinned package and seed unaddressed built-in plugin defaults only in global server config. Keep shared project and client normalization independent of these defaults.
+//   PURPOSE: Register the pinned package and seed unaddressed built-in plugin defaults only in global server config. Support defaults alone on configured batch reruns without refreshing pins.
 //   SCOPE: Native `plugins` array parsing/normalization preserving `-target` removal directives, string entries, `{package, options}` objects and their options while upgrading the pinned vvoc package and migrating legacy `/tui` specs; idempotent writes into opencode.json(c); re-exported supported-window constants and predicate.
-//   DEPENDS: [jsonc-parser, src/lib/package.ts, src/lib/host-compat.ts, src/lib/opencode/shared-utils.ts]
+//   DEPENDS: [jsonc-parser, node:fs/promises, src/lib/package.ts, src/lib/host-compat.ts, src/lib/opencode/shared-utils.ts]
 //   LINKS: [M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -17,17 +17,19 @@
 //   isSupportedOpenCodeVersion - True only inside the supported native OpenCode host window (re-exported).
 //   ensurePackageConfigText - Registers the pinned package and respects explicit native selectors when applying global server defaults.
 //   ensurePackageInstalled - Writes the pinned vvoc package into OpenCode config.
+//   ensureGlobalPluginDefaults - Add missing selectors to an unlinked, client-independent global registration without normalization.
 //   isManagedPackageTarget - True when a plugin target is the vvoc base package or a legacy `/tui` subpath.
 //   normalizePluginEntries - Rewrites the managed vvoc entry to the requested specifier preserving options and order.
 //   JsonObject - Re-exported JSON object shape for native config documents.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-RUNTIME-CLEANUP T-001 - Seed only missing global server removals without changing client mirroring.]
+//   LAST_CHANGE: [C-INIT-DEFAULTS T-001 - Share selector-aware appends with configured global init.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-007 - Replaced the V1 `plugin` string tuple handling with the native `plugins` array of string and {package, options} entries; removed the dedicated tui.json writer.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, format, modify } from "jsonc-parser";
+import { lstat, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { getPinnedPackageSpecifier, PACKAGE_NAME, PACKAGE_VERSION } from "../package.js";
 import {
@@ -83,6 +85,48 @@ function missingGlobalRemovals(entries: OpenCodePluginEntry[]): string[] {
   ).map((id) => `-${id}`);
 }
 
+function appendRemovals(text: string, removals: string[]): string {
+  for (const removal of removals) {
+    text = applyEdits(
+      text,
+      modify(text, ["plugins", -1], removal, { formattingOptions: JSON_FORMAT }),
+    );
+  }
+  return text;
+}
+
+/** A configured batch rerun is not permission to normalize or repin the installation. */
+export async function ensureGlobalPluginDefaults(paths: ResolvedPaths): Promise<void> {
+  if (paths.scope !== "global") return;
+  const path = paths.opencodeConfigPath;
+  const text = await readOptionalText(path);
+  if (!text?.trim()) return;
+  const document = parseObjectDocument(text, path);
+  assertNativeOpenCodeDocument(document, path, { configDir: dirname(path) });
+  const entries = readPluginEntries(document, path);
+  if (!entries.some((e) => isManagedPackageTarget(typeof e === "string" ? e : e.package))) return;
+  const removals = missingGlobalRemovals(entries);
+  if (!removals.length) return;
+  const server = await lstat(path);
+  const client = await stat(paths.cliConfigPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (
+    !server.isFile() ||
+    server.nlink !== 1 ||
+    (client && client.dev === server.dev && client.ino === server.ino)
+  ) {
+    throw new Error(`${path}: cannot add server defaults to a linked or non-regular file`);
+  }
+  const next = appendRemovals(text, removals);
+  const updated = readPluginEntries(parseObjectDocument(next, path), path);
+  if (JSON.stringify(updated) !== JSON.stringify([...entries, ...removals])) {
+    throw new Error(`${path}: cannot safely append built-in defaults; inspect the plugins array`);
+  }
+  await writeText(path, next);
+}
+
 export function ensurePackageConfigText(
   text: string | undefined,
   packageSpecifier = PACKAGE_NAME,
@@ -122,12 +166,7 @@ export function ensurePackageConfigText(
     );
   } else {
     // A defaults-only sync must not replace a user's commented plugin array.
-    for (const removal of removals) {
-      nextText = applyEdits(
-        nextText,
-        modify(nextText, ["plugins", -1], removal, { formattingOptions: JSON_FORMAT }),
-      );
-    }
+    nextText = appendRemovals(nextText, removals);
   }
 
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));

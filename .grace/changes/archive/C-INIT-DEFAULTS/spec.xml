@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-INIT-DEFAULTS>
+    <Summary>Honor global built-in defaults when non-interactive init finds an existing installation.</Summary>
+    <Goals><Goal>Close the configured-profile gap without turning init into sync.</Goal></Goals>
+    <Constraints><Constraint>Keep host and selected-profile preflight, migration and interactive confirmation order. Use existing native validation and selector precedence.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new defaults, forced installation, changes to pins or interactive UX.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>For already configured batch global init add only missing removals. Preserve explicit opt-ins, wildcards, JSONC comments, registration options, client pins and customized files. A second run is byte-stable. Keep project reruns unchanged.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-CLI-CONFIG /><M-CLI-INIT /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/commands/init.test.ts src/lib/opencode.test.ts</ExpectedCommand><ExpectedEvidence>Isolated preconfigured profiles with stale pins, partial selectors and user-owned assets.</ExpectedEvidence></VerificationIntent>
+  </C-INIT-DEFAULTS>
+</GraceChangeSpec>
