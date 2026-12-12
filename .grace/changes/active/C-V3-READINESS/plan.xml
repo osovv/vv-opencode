@@ -1,0 +1,106 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-V3-READINESS>
+    <IntentSummary>Prepare the stable release from 775ef22 on feat/v3-stable-readiness. Protect user data, verify OpenCode 2.5.1 with the matching SDK, harden release checks and provide evidence for the maintainer's release decision.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>package.json</File><Text>"version": "3.0.0-rc.2"</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"@opencode/plugin": "2.2.5"</Text></MustContain>
+      <MustContain><File>src/hosts.json</File><Text>"verified": ["2.2.5"]</Text></MustContain>
+      <MustContain><File>src/plugins/tool-history-compaction/transform.test.ts</File><Text>Message.text("keep me")</Text></MustContain>
+      <MustContain><File>src/lib/opencode/config-migration.ts</File><Text>await writeText(backupPath, currentText)</Text></MustContain>
+      <MustContain><File>src/lib/opencode/vvoc-orchestration-migration.ts</File><Text>const backup = `${path}.vvoc-backup-${Date.now()}`</Text></MustContain>
+      <MustContain><File>src/commands/upgrade.ts</File><Text>compareVersions(currentVersion, latestVersion) &gt;= 0</Text></MustContain>
+      <MustContain><File>.github/workflows/publish.yml</File><Text>npm publish --access public --provenance</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustContain><File>package.json</File><Text>"@opencode/plugin": "2.5.1"</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"effect": "4.1.0"</Text></MustContain>
+      <MustContain><File>src/hosts.json</File><Text>"2.5.1"</Text></MustContain>
+      <MustContain><File>src/hosts.json</File><Text>"2.2.5"</Text></MustContain>
+      <MustNotContain><File>src/lib/opencode/config-migration.ts</File><Text>await writeText(backupPath, currentText)</Text></MustNotContain>
+      <MustNotContain><File>src/commands/upgrade.ts</File><Text>compareVersions(currentVersion, latestVersion) &gt;= 0</Text></MustNotContain>
+      <MustContain><File>.github/workflows/publish.yml</File><Text>npm publish --access public --provenance</Text></MustContain>
+      <MustVerify><Module>M-HOST-COMPAT</Module></MustVerify>
+      <MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustVerify><Module>M-CLI-MANAGED-SKILLS</Module></MustVerify>
+      <MustVerify><Module>M-CLI-UPGRADE</Module></MustVerify>
+      <MustVerify><Module>M-RELEASE-AUTOMATION</Module></MustVerify>
+      <MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="310">timeout 300 bun test src/commands/sync.test.ts src/commands/upgrade.test.ts src/commands/doctor.test.ts src/commands/status.test.ts src/lib/managed-skills.test.ts src/lib/opencode/config-migration.test.ts src/lib/opencode/vvoc-orchestration-migration.test.ts</Command>
+        <Command budgetSeconds="310">timeout 300 bun test scripts/release-bump.test.ts scripts/release-check.test.ts scripts/release-summary.test.ts scripts/check-docs-sync.test.ts scripts/e2e-v2.test.ts src/lib/host-compat.test.ts src/plugins/tool-history-compaction/transform.test.ts</Command>
+        <Command budgetSeconds="60">bun run typecheck</Command>
+        <Command budgetSeconds="30">bun run docs:check</Command>
+        <Command budgetSeconds="30">bun run release:check</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Execute sequentially, updating file-local contracts first. The dependency-only rehearsal compiled production sources and failed only the Message.text constructor fixture. Use bounded commands; the baseline suite took 30 seconds. Full package and installed-host checks are external acceptance gates.</Note>
+      <Note>Use isolated XDG profiles and loopback providers. For each host set VVOC_HOST_VERSION, VVOC_E2E_V2_HOST, VVOC_E2E_V2_HOST_SHA256 and a distinct VVOC_E2E_SCRATCH. Never publish or change live installations. Preserve the running checkout and unrelated local main. Report remaining release blockers, then seek GRACE apply confirmation.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors>
+        <M-CLI-CONFIG /><M-CONFIG-LAYERS /><M-CLI-COMMANDS /><M-CLI-INIT /><M-CLI-UPGRADE />
+        <M-CLI-MANAGED-SKILLS /><M-CLI-MANAGED-AGENTS /><M-RELEASE-AUTOMATION />
+        <M-HOST-COMPAT /><M-E2E-V2-HARNESS /><M-AGENT-TOOL-CONTRACT />
+        <M-PLUGIN-TOOL-HISTORY-COMPACTION /><M-PLUGIN-MODEL-ROLES /><M-PLUGIN-SECRETS-REDACTION /><M-NATIVE-RUNTIME />
+        <DF-PLUGIN-INSTALL /><DF-CONFIG-SYNC /><DF-INIT /><DF-UPGRADE /><DF-RELEASE /><DF-NATIVE-DELIVERY />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-CLI-CONFIG /><V-M-CONFIG-LAYERS /><V-M-CLI-COMMANDS /><V-M-CLI-INIT /><V-M-CLI-UPGRADE />
+        <V-M-CLI-MANAGED-SKILLS /><V-M-CLI-MANAGED-AGENTS /><V-M-RELEASE-AUTOMATION />
+        <V-M-HOST-COMPAT /><V-M-E2E-V2-HARNESS /><V-M-AGENT-TOOL-CONTRACT />
+        <V-M-PLUGIN-TOOL-HISTORY-COMPACTION /><V-M-PLUGIN-MODEL-ROLES /><V-M-PLUGIN-SECRETS-REDACTION /><V-M-NATIVE-RUNTIME />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact><ContextArtifact>deployment.xml</ContextArtifact>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-V3-READINESS/spec.xml</File><File>.grace/changes/active/C-V3-READINESS/plan.xml</File>
+      <File>.grace/context/technology.xml</File><File>.grace/context/requirements.xml</File><File>.grace/context/deployment.xml</File>
+      <File>.grace/graph/main.xml</File><File>.grace/verification/main.xml</File>
+      <File>package.json</File><File>bun.lock</File><File>src/hosts.json</File>
+      <File>README.md</File><Glob>docs/*.md</Glob><File>.github/workflows/publish.yml</File>
+      <Glob>scripts/host-check*.ts</Glob><Glob>scripts/check-tool-contracts-host*.ts</Glob><Glob>scripts/check-package*.ts</Glob>
+      <Glob>scripts/e2e-v2/*.ts</Glob><File>scripts/e2e-v2.test.ts</File><File>scripts/e2e-v2/README.md</File>
+      <Glob>scripts/check-docs-sync*.ts</Glob><Glob>scripts/release-*.ts</Glob>
+      <File>src/plugins/tool-history-compaction/transform.test.ts</File><File>src/plugins/model-roles.integration.test.ts</File>
+      <Glob>src/plugins/secrets-redaction/*.test.ts</Glob><Glob>src/runtime/*.test.ts</Glob>
+      <Glob>src/lib/host-compat*.ts</Glob><Glob>src/lib/opencode/*.ts</Glob><File>src/lib/opencode.test.ts</File>
+      <Glob>src/lib/managed-*.ts</Glob><File>src/lib/vvoc-paths.ts</File><File>templates/agents/vv-reflector.md</File>
+      <Glob>src/commands/upgrade*.ts</Glob><Glob>src/commands/sync*.ts</Glob><Glob>src/commands/init*.ts</Glob>
+      <Glob>src/commands/install*.ts</Glob><Glob>src/commands/doctor*.ts</Glob><Glob>src/commands/status*.ts</Glob>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Align native dependencies and repair the host evidence path</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>AC-07, AC-08: align all five SDK pins and Effect; preserve opaque message contents using the 2.5.1 AI shape. Record bounded, sanitized startup diagnostics without weakening TUI or cancellation checks. Do not yet promote the host.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/tool-history-compaction/transform.test.ts scripts/check-tool-contracts-host.test.ts scripts/e2e-v2.test.ts</Command><Command>bun run typecheck</Command><Command>bun run build</Command></Verification>
+      </T-001>
+      <T-002>
+        <Title>Protect migration backups and linked profiles</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>AC-01, AC-09: use private profile-scoped XDG backups for project and linked files, verify original bytes, recovery output, unsafe paths, collisions, repeated sync and unchanged user links. Keep existing backups untouched.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/opencode/config-migration.test.ts src/lib/opencode/vvoc-orchestration-migration.test.ts src/commands/sync.test.ts src/commands/init.test.ts src/lib/opencode.test.ts</Command></Verification>
+      </T-002>
+      <T-003>
+        <Title>Recognize shipped files and diagnose incomplete native installations</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>AC-02, AC-03: verify historical and current hashes against trusted package inputs, not editable metadata. Test refresh, interrupted updates, missing readers, customized parents, links and external skills. Bind the reflector digest to the shipped script.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/managed-skills.test.ts src/lib/managed-agents.test.ts src/lib/opencode.test.ts src/commands/doctor.test.ts src/commands/status.test.ts</Command></Verification>
+      </T-003>
+      <T-004>
+        <Title>Correct upgrade comparisons and protect release channels</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>AC-04, AC-05: exercise stable and RC comparisons, no downgrade or unnecessary fetch, release-note extraction, independent workflow validation and negative channel examples without dispatch.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/commands/upgrade.test.ts scripts/release-bump.test.ts scripts/release-check.test.ts scripts/release-summary.test.ts</Command><Command>bun run release:check</Command></Verification>
+      </T-004>
+      <T-005>
+        <Title>Check outstanding regressions and extracted guides</Title><DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria><Criterion>AC-06, AC-10: validate guides against reference facts and bad fixture pairs. Classify issues against the new build and record evidence or a blocker. Do not disable redaction or silently change runtime policy.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test scripts/check-docs-sync.test.ts src/plugins/model-roles.integration.test.ts src/plugins/secrets-redaction/index.test.ts src/plugins/secrets-redaction/patterns.test.ts</Command><Command>bun run docs:check</Command></Verification>
+      </T-005>
+      <T-006>
+        <Title>Verify the package, promote the host and prepare a decision report</Title><DependsOn>T-002, T-003, T-004, T-005</DependsOn>
+        <AcceptanceCriteria><Criterion>All criteria: check both exact hosts and promote 2.5.1 only with passing evidence. Recheck the final package, rehearse upgrade and rollback from 2.14.2 and rc.2 with clean and edited profiles, including dotfiles. Obtain independent read-only review of write safety and publication boundaries. Report unverified conditions and stop before release.</Criterion></AcceptanceCriteria>
+        <Verification><Command>bun run build</Command><Command>bun run contracts:host --probe</Command><Command>bun run contracts:host</Command><Command>bun run e2e:v2</Command><Command>bun run check</Command><Command>bun run pack:check</Command><Command>bun run release:check</Command></Verification>
+      </T-006>
+    </ImplementationPlan>
+  </C-V3-READINESS>
+</GraceChangePlan>
