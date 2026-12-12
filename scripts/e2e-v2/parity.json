@@ -329,7 +329,7 @@
       "surface": "Native subagent cancellation is a distinct non-pass outcome",
       "phase": "C-REMOVE-WORKFLOW-PLUGIN",
       "status": "implemented-full",
-      "acceptance": "A separate host boot interrupts a foreground child mid-turn; the parent's subagent tool part shows the pinned 'Subagent cancelled (sessionID: ...)' shape; the cancellation is never reported as a delivered review and writes no workflow state.",
+      "acceptance": "Cancel active work on a separate boot. Require a parent tool interruption for foreground execution or a cancelled parent notification for the exact running subagent job on background-only hosts. No delivered finding or new workflow state.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {

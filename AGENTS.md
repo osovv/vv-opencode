@@ -2,6 +2,10 @@
 
 This repository ships OpenCode plugins and the `vvoc` CLI, built with Bun and TypeScript.
 
+VVOC owns native agents, tools and the two `vvoc-*` skills. Do not bundle, install or
+update portable `vv-*` skills here. External workflows own their artifacts; this repo's
+internal GRACE process is independent. See [the decision](docs/decisions/0001-independent-skills.md).
+
 ## Before changing code
 
 - Run `git status --short` and preserve unrelated changes.
@@ -26,10 +30,15 @@ This repository ships OpenCode plugins and the `vvoc` CLI, built with Bun and Ty
   change. `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
 - **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);
   take verified versions from `src/hosts.json`, not from a copied version number.
-- **Releases:** follow the [deployment policy](.grace/context/deployment.xml).
+- **Releases:** follow the [deployment policy](.grace/context/deployment.xml) and
+  [release procedure](docs/releases.md). Package version, OpenCode compatibility and
+  `vvoc.json` schema version are separate contracts. A test request never authorizes publishing.
 
 ## Choosing checks
 
 Use the matching rows in [Checks by change](CONTRIBUTING.md#checks-by-change).
 Run the narrow test first, then the required checks for the affected surfaces.
 Report skipped or blocked checks; a previous run is not evidence for the current change.
+
+Run `timeout 300 bun test <test-file>` for a narrow check or `bun run test` for the
+bounded suite. Never run bare `bun test`: a blocked event loop defeats Bun's own timeout.

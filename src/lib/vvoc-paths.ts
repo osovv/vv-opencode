@@ -4,7 +4,7 @@
 //   PURPOSE: Resolve vvoc and OpenCode config/data/cache roots from XDG and canonical project-local conventions.
 //   SCOPE: XDG config/data/cache home lookup, canonical global and project config path derivation, managed agent/skills directory resolution, and deterministic project data directory naming.
 //   DEPENDS: [node:os, node:path, node:crypto]
-//   LINKS: [M-CONFIG-LAYERS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN, M-SPEC-LINT]
+//   LINKS: [M-CONFIG-LAYERS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT

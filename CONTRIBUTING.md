@@ -1,19 +1,39 @@
 # Contributor guide
 
+## Start here
+
+Use the Bun version in `package.json`, Git and a `timeout` executable (GNU coreutils).
+Run `bun install --frozen-lockfile` and `bun run build`. For a disposable installation
+and TUI smoke test, see [local development](docs/development.md).
+
+| If you're changing… | Start with |
+|---|---|
+| A server plugin | `src/index.ts` for registration and lifecycle, `src/plugins/` for the implementation, `package.json` for public exports. Check defaults, toggles, package tests and the installed-host inventory together. |
+| Native prompts or skills | `templates/`, the corresponding `src/lib/managed-*.ts` loader and `src/lib/opencode/agent-registrations.ts`. Test a clean install, a second sync and a customized copy. [Scope of the integration](docs/decisions/0001-independent-skills.md). |
+| Commands and configuration | `src/cli.ts`, `src/commands/`, `src/lib/opencode/` and `schemas/vvoc/v3.json`. Test both scopes in isolated directories; never use a real profile as a fixture. |
+| Host support | [Host update procedure](docs/host-updates.md) and [installed-package tests](scripts/e2e-v2/README.md). A local CLI version is not a verified build pin. |
+| Releases | [Release and recovery procedure](docs/releases.md). Run release commands only with explicit permission. |
+
+For behavior changes, get an approved spec and plan **before implementation** as described in
+[AGENTS.md](AGENTS.md#before-changing-code) and [Working with GRACE](#working-with-grace).
+
 ## Checks by change
 
 Use the rows that apply to your diff. Add a deterministic regression assertion for a bug fix when possible.
 
+Use `timeout 300 bun test <file>` for narrow runs. `bun run test` bounds the full suite
+at 900 seconds. A synchronous busy loop blocks Bun's own timeout.
+
 | What changed | What to keep in sync | Minimum fresh checks |
 |---|---|---|
 | Documentation only | Check the diff against the named commands, paths and current code or schema. | Run `bun run docs:check` if plugin counts, host or pin versions, or the CLI table change. Code tests are optional unless the text makes an uncertain behavior claim. |
-| Implementation helper | Its contract, module map and nearby tests. | `bun test <test-file>`; add `bun run typecheck` if types changed. |
+| Implementation helper | Its contract, module map and nearby tests. | `timeout 300 bun test <test-file>`; add `bun run typecheck` if types changed. |
 | CLI command, flag, output or setup | `src/cli.ts`, command tests, README and the owning graph and verification entries. | Targeted command test, `bun run check`, `bun run build`. |
 | Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v3.json`, README, graph and verification. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
 | Module, dependency, data flow or public export | Graph ownership and dependencies; for exports, `src/index.ts` and `package.json`. Keep the root, server, TUI and plugin subpaths importable. | `bun run check`, `bun run build`; add `bun run pack:check` for package surface changes. |
 | Test strategy, critical scenario, verification command or log marker | The owning entry under `.grace/verification/`. | Targeted tests and the command recorded in that entry. |
-| Managed agent or skill | Templates under `templates/`, their loader tests and README if user-facing behavior changes. | Agents: `bun test src/lib/managed-agents.test.ts`. Skills: `bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (includes install/sync file counts). Then `bun run check`. |
-| Real-host parity scenarios, harness guards or installed-artifact evidence | `scripts/e2e-v2.ts`, `scripts/e2e-v2/`, `M-E2E-V2-HARNESS` and `V-M-E2E-V2-HARNESS`. Record which scenarios passed. | `bun test scripts/e2e-v2.test.ts`; also `bun run e2e:v2` when the host and pinned binary are available. |
+| Managed agent or skill | Templates under `templates/`, their loader tests and README if user-facing behavior changes. | Agents: `timeout 300 bun test src/lib/managed-agents.test.ts`. Skills: `timeout 300 bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (includes install/sync file counts). Then `bun run check`. |
+| Real-host parity scenarios, harness guards or installed-artifact evidence | `scripts/e2e-v2.ts`, `scripts/e2e-v2/`, `M-E2E-V2-HARNESS` and `V-M-E2E-V2-HARNESS`. Record which scenarios passed. | `timeout 300 bun test scripts/e2e-v2.test.ts`; also `bun run e2e:v2` when the host and pinned binary are available. |
 | Native host window, dependency pins or live host contract check | `package.json`, `src/lib/opencode/plugin-registration.ts`, `.grace/context/technology.xml` and README. | Targeted config tests, `bun run check`, then `bun run contracts:host` against the verified host per `src/hosts.json`. For a candidate version, follow [the host update procedure](docs/host-updates.md) to select its exact binary. |
 | Release behavior or package/schema versioning | Deployment policy, release scripts and tests, changelog, schema and package metadata. | `bun run release:check`, `bun run check`, `bun run pack:check`. Run all three before release. |
 

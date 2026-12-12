@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/provider.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Serve a deterministic loopback-only OpenAI-compatible provider and record the exact request payloads the owned host dispatches.
+//   PURPOSE: Serve deterministic loopback-only OpenAI responses, emit child reports only on child turns and record owned host requests.
 //   SCOPE: In-process 127.0.0.1 HTTP server, `/v1/models` catalog response, chat completion and streaming responses, JSONL trace of request bodies and models with all authorization material dropped, and loopback-only binding. It performs no paid or public network calls and never proxies to another origin.
 //   DEPENDS: [node:fs, node:path, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -197,12 +197,12 @@ export async function createLoopbackProvider(input: {
             (allMessages.includes("<assignment") || allMessages.includes("<review-request"));
           let text = "e2e-ok";
           if (childReport) {
-            text = input.childReportText ?? "";
             // Hold only genuine child turns (no probe activation marker); the
             // parent's own late turns must not stall on the hold timer.
             const isChildTurn =
               input.toolPlanActivationText === undefined ||
               !allMessages.includes(input.toolPlanActivationText);
+            if (isChildTurn) text = input.childReportText ?? "";
             if (isChildTurn && input.childHoldMs !== undefined && input.childHoldMs > 0) {
               await new Promise((resolvePromise) => setTimeout(resolvePromise, input.childHoldMs));
             }

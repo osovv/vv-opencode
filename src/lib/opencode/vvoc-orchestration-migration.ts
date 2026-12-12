@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/vvoc-orchestration-migration.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Remove retired VVOC configuration sections before strict setup writes.
+//   PURPOSE: Remove retired settings before setup writes. Sync alone accepts file symlinks, backs up the resolved document and replaces its target without replacing the link.
 //   SCOPE: Scope-aware removal of plugins.spec-guard and legacy orchestration, rejecting unsafe inputs before replacement. Preflight obsolete settings across affected scopes, back up originals privately and apply only validated edits.
 //   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, node:crypto, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -15,13 +15,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Preflight obsolete settings across affected scopes, back up originals privately and apply only validated edits.]
+//   LAST_CHANGE: [Direct fix - Resolve sync file links, reject aliases and recheck destinations before replacement.]
 // END_CHANGE_SUMMARY
 
 import { parseVvocConfigText, retiredPluginError } from "../vvoc-config.js";
 import { applyEdits, modify, visit } from "jsonc-parser";
 import { randomUUID } from "node:crypto";
-import { lstat, open, rename, rm } from "node:fs/promises";
+import { lstat, open, realpath, rename, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { dirname, resolve } from "node:path";
 
@@ -108,13 +108,38 @@ export async function migrateVvocConfig(
 ) {
   const migrated: MigratedVvocDocument[] = [];
   const unchanged: string[] = [];
-  const pending: Array<{ path: string; original: Buffer; edited: string; sections: string[] }> = [];
+  const linked = new Set<string>();
+  const targets = new Set<string>();
+  const pending: Array<{
+    path: string;
+    source: string;
+    original: Buffer;
+    edited: string;
+    sections: string[];
+  }> = [];
   for (const filePath of new Set(paths.map((entry) => resolve(entry.vvocConfigPath)))) {
-    const original = await readOriginal(filePath);
+    let target = filePath;
+    if (mode === "sync") {
+      const entry = await lstat(filePath).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      if (entry?.isSymbolicLink()) {
+        if ((await lstat(dirname(filePath))).isSymbolicLink())
+          throw new Error(`${filePath}: refuse linked configuration directory.`);
+        target = await realpath(filePath).catch(() => {
+          throw new Error(`${filePath}: cannot resolve configuration link; check its target.`);
+        });
+        linked.add(filePath);
+      }
+    }
+    const original = await readOriginal(target);
     if (!original) {
+      if (linked.has(filePath)) throw new Error(`${filePath}: missing configuration link target.`);
       unchanged.push(filePath);
       continue;
     }
+    if (targets.has(target)) throw new Error(`${filePath}: linked profiles share a target.`);
+    targets.add(target);
     const document = readDocument(original, filePath);
     const text = original.toString("utf8");
     let edited = text;
@@ -155,7 +180,7 @@ export async function migrateVvocConfig(
       unchanged.push(filePath);
       continue;
     }
-    pending.push({ path: filePath, original, edited, sections });
+    pending.push({ path: target, source: filePath, original, edited, sections });
   }
 
   const backups: string[] = [];
@@ -167,13 +192,16 @@ export async function migrateVvocConfig(
       await writePrivate(backup, original);
       backups.push(backup);
     }
-    for (const [i, { path, original, edited, sections }] of pending.entries()) {
+    for (const [i, { path, source, original, edited, sections }] of pending.entries()) {
       const backupPath = backups[i]!;
       action = `replace ${path}`;
       const temp = `${path}.${randomUUID()}.tmp`;
       await writePrivate(temp, edited);
       try {
-        if (!(await readOriginal(path))?.equals(original)) {
+        if (
+          (source !== path && (await realpath(source)) !== path) ||
+          !(await readOriginal(path))?.equals(original)
+        ) {
           action = `replace ${path}: original changed during migration`;
           throw new Error();
         }
@@ -190,6 +218,6 @@ export async function migrateVvocConfig(
       `Could not ${action}${code ? ` (${code})` : ""}. Changed: ${migrated.map((item) => item.path).join(", ") || "none"}. Backups: ${backups.join(", ") || "none"}. Inspect files and restore affected originals if needed before retrying vvoc sync.`,
     );
   }
-  return { migrated, unchanged };
+  return { migrated, unchanged, linked };
 }
 // END_BLOCK_MIGRATE_VVOC_CONFIG
