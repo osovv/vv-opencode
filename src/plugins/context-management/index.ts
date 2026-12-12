@@ -2,8 +2,8 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
-//   SCOPE: Resolve recorded family toggles at use time, register workspace, control, checkpoint and idle features, unwind partial setup, and dispose in reverse. No custom storage for transcripts or memory.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts]
+//   SCOPE: Resolve family toggles at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
+//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-006 - Share policy and runtime ownership across context features.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-003 - Register location-owned native cache timing defaults.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -24,6 +24,7 @@ import { registerWorkspace } from "./workspace.js";
 import { registerCheckpoint } from "./checkpoint.js";
 import { registerPressure } from "./pressure.js";
 import { registerIdle } from "./idle.js";
+import { registerWarming } from "./warming.js";
 
 // START_BLOCK_PLUGIN
 /** Register against this exact context, not a process-wide session registry. */
@@ -49,6 +50,7 @@ export const ContextManagementPlugin = Plugin.define({
     };
     try {
       cleanups.push(await registerWorkspace(ctx, enabled));
+      cleanups.push(await registerWarming(ctx, runtime));
       cleanups.push(await registerPressure(ctx, enabled, runtime));
       cleanups.push(await registerCheckpoint(ctx, enabled));
       cleanups.push(

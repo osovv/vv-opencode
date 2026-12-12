@@ -237,6 +237,14 @@
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
+      "id": "plugin.automatic-cache-policy",
+      "surface": "Native warming and automatic idle policy",
+      "phase": "T-005",
+      "status": "implemented-full",
+      "acceptance": "Compare automatic and disabled scheduling on a loopback model, no transport retention, stable prefix and a completed checkpoint near refreshed expiry.",
+      "command": "bun scripts/e2e-v2.ts --aggregate"
+    },
+    {
       "id": "plugin.context-management",
       "surface": "Portable checkpoints, workspace isolation and stable cache prefixes",
       "phase": "T-007",

@@ -1,7 +1,7 @@
 // FILE: src/lib/vvoc-config.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify strict web and context settings, parsing, rejection, normalization, rendering and schema-file parity.
+//   PURPOSE: Verify strict web and context settings including TTL rows, parsing, rejection, normalization, rendering and schema-file parity.
 //   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
 //   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
 //   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-PLUGIN-WEB-TOOLS, V-M-CLI-CONFIG, V-M-WEB-CONFIG]
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Test idle settings isolation and preservation.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-002 - Verify TTL map shape and duration bounds.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered the optional telegram section: acceptance, required fields, connectivity exclusivity, rejection cases, round-trip, and file schema parity.]
 // END_CHANGE_SUMMARY
 
@@ -39,16 +39,27 @@ import {
 
 const SCHEMA_PATH = join(import.meta.dir, "..", "..", "schemas", "vvoc", "v3.json");
 
-test("idle billing needs an explicit context-management option", () => {
+test("context defaults remain implicit and sparse cache settings round-trip", () => {
   const config = createDefaultVvocConfig();
   expect(config.plugins["context-management"]).toBe(true);
-  const entry = { enabled: false, idleCompaction: true, resumeProbability: 0.6 };
+  const entry = {
+    enabled: false,
+    idleCompaction: true,
+    resumeProbability: 0.6,
+    cacheTtl: { openai: "30m", "openai/gpt-6.3-astra-fast": "12h", deepseek: false },
+  };
   config.plugins["context-management"] = entry;
   expect(
     parseVvocConfigText(renderVvocConfig(config), "test").plugins["context-management"],
   ).toEqual(entry);
   for (const invalid of [
     { idleCompaction: "true" },
+    ...["", "0m", "25h", "2ms", "auto", true, 10, null].map((value) => ({
+      cacheTtl: { openai: value },
+    })),
+    ...["", "/bad", "bad/", "bad//model", "spaces here"].map((key) => ({
+      cacheTtl: { [key]: "5m" },
+    })),
     { resumeProbability: 1.1 },
     { mode: "warn" },
   ]) {

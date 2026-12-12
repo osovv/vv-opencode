@@ -17,7 +17,7 @@
     <Goal>Provide one CLI, vvoc, for setup, sync, launch, status, diagnostics, roles, presets, plugin toggles, completions, and upgrades.</Goal>
     <Goal>Let the owner drive several parallel OpenCode sessions from a phone through a single-owner Telegram bridge inside the OpenCode server process, with one DM topic per active session, manual permission and question decisions, and durable state across service restarts.</Goal>
     <Goal>Expose an honest OpenCode-native /context view that combines provider-reported usage with clearly labeled approximate category accounting.</Goal>
-    <Goal>Preserve dispatched prefixes across long sessions, offer optional file-native working notes and host checkpoints, and require explicit opt-in and current economic evidence before idle compaction.</Goal>
+    <Goal>Preserve dispatched prefixes across long sessions, offer optional file-native working notes and host checkpoints, and supply model-aware native warming and economically gated idle compaction by default, respecting explicit opt-outs without changing provider retention.</Goal>
     <Goal>Provide provider-neutral web_search and web_fetch tools with stable runtime defaults, permission checks, bounded transport, and normalized outputs.</Goal>
     <Goal>Make provider peak-hour pricing visible and optionally gate new peak-priced work through warnings, blocking with dynamic off-peak suggestions, and grace for work already in flight.</Goal>
     <Goal>Keep setup commands, native skill names, public package exports and schema v3 stable unless a release explicitly documents a breaking change.</Goal>

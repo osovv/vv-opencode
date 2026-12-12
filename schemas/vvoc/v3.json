@@ -237,6 +237,24 @@
                 "idleCompaction": {
                   "type": "boolean"
                 },
+                "cacheTtl": {
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._:-]*)?$",
+                    "maxLength": 256
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "const": false
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^([5-9]s|[1-5][0-9]s|[1-9]m|[1-5][0-9]m|[1-9]h|1[0-9]h|2[0-4]h)$"
+                      }
+                    ]
+                  }
+                },
                 "resumeProbability": {
                   "type": "number",
                   "minimum": 0,

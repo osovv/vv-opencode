@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.4.2
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped setup, external skill registration, asset ownership and config sync including explicit context and legacy replay settings.
+//   PURPOSE: Verify scoped setup, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Prove sync preserves both context policies and does not opt in to idle costs.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -771,7 +771,12 @@ describe("canonical vvoc config helpers", () => {
       expectedPlugins["peak-hours"] = materializePeakHoursEntry(true);
       expect(created?.plugins).toEqual(expectedPlugins);
       expect(created?.plugins["context-management"]).toBe(true);
-      const settings = { enabled: false, idleCompaction: false, resumeProbability: 0.3 };
+      const settings = {
+        enabled: false,
+        idleCompaction: false,
+        resumeProbability: 0.3,
+        cacheTtl: { openai: "30m", "openai/gpt-6.3-astra": false },
+      };
       const custom = createDefaultVvocConfig();
       custom.plugins["context-management"] = settings;
       custom.plugins["tool-history-compaction"] = { enabled: true, protectRecentMessages: 17 };
@@ -783,6 +788,11 @@ describe("canonical vvoc config helpers", () => {
         protectRecentMessages: 17,
       });
       expect((await syncVvocConfig(paths)).action).toBe("kept");
+      settings.cacheTtl.openai = "0m";
+      const broken = JSON.stringify(custom);
+      await writeFile(paths.vvocConfigPath, broken);
+      await expect(syncVvocConfig(paths)).rejects.toThrow();
+      expect(await readFile(paths.vvocConfigPath, "utf8")).toBe(broken);
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }

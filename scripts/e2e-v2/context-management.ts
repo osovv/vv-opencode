@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Exercise the installed aggregate's context lifecycle against the pinned loopback host.
+//   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare wire prefixes, distinguish allowed/denied agent checkpoint admission from host outcomes, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -12,9 +12,10 @@
 //   Frame - Captured provider request.
 //   Row - Native session outcome projection.
 //   runContextParity - Return bounded installed-host context evidence.
+//   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Compare real requests and durable host outcomes.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-005 - Verify automatic native timing without transport changes.]
 // END_CHANGE_SUMMARY
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -294,3 +295,126 @@ export async function runContextParity(
   }
 }
 // END_BLOCK_PARITY
+
+// START_BLOCK_CACHE_PROBE
+/** Accelerate scheduling via a sparse VVOC estimate, not the native retention field. */
+export async function runCacheParity(
+  input: Parameters<typeof runContextParity>[0],
+): Promise<AggregateCheck> {
+  const id = "plugin.automatic-cache-policy";
+  const owned = new OwnedProcesses();
+  let stage = "startup";
+  try {
+    for (const mode of ["automatic", "disabled"] as const) {
+      stage = mode;
+      const host = await bootAggregateHost({
+        ...input,
+        owned,
+        label: `cache-${mode}`,
+        cacheProbe: mode,
+        checkpointFixture: { valid: true },
+        vvocOverrides(config) {
+          config.plugins["context-management"] = {
+            cacheTtl: { "loopback/seam-smart": "5s" },
+            ...(mode === "disabled" ? { idleCompaction: false } : {}),
+          };
+        },
+      });
+      try {
+        const session = await pollFor(
+          async () => {
+            const res = await host.api("/api/session", {
+              method: "POST",
+              body: JSON.stringify({ location: { directory: host.projectDir } }),
+            });
+            return (res.body as { data?: { id: string } })?.data;
+          },
+          (s) => !!s.id,
+          12000,
+        );
+        if (!session) throw Error("session");
+        const path = `/api/session/${session.id}`;
+        const res = await host.api(`${path}/prompt`, {
+          method: "POST",
+          body: JSON.stringify({ text: "TTL_PROBE" }),
+        });
+        if (res.status >= 400) throw Error("prompt");
+        const rows = async () => ((await host.api(`${path}/message`)).body as { data: Row[] }).data;
+        if (
+          !(await pollFor(
+            rows,
+            (ms) => ms.some((m) => m.type === "idle" && m.outcome === "succeeded"),
+            10000,
+            100,
+          ))
+        )
+          throw Error("no idle");
+        const catalog = await host.api(
+          `/api/model?location[directory]=${encodeURIComponent(host.projectDir)}`,
+        );
+        const cache = (
+          catalog.body as {
+            data: {
+              providerID: string;
+              id: string;
+              settings?: { cache?: { ttl?: string; warming?: { interval?: string } } };
+            }[];
+          }
+        ).data.find((m) => m.providerID === "loopback" && m.id === "seam-smart")?.settings?.cache;
+        if (cache?.ttl !== undefined) throw Error("retention changed");
+        if (mode === "disabled") {
+          if (cache?.warming !== undefined) throw Error("disabled overridden");
+          continue;
+        }
+        if (cache?.warming?.interval !== "4500 millis") throw Error("wrong native interval");
+        stage = "await automatic checkpoint";
+        const final = await pollFor(
+          rows,
+          (ms) => ms.some((m) => m.type === "compaction" && m.status === "completed"),
+          16000,
+          150,
+        );
+        if (!final || final.filter((m) => m.type === "compaction").length !== 1)
+          throw Error("missing or duplicate checkpoint");
+        const requests = (await readProviderTrace(host.tracePath)).filter(
+          (r) => !!(r.body as Frame)?.tools?.length,
+        );
+        const pings = requests.filter((r) =>
+          JSON.stringify(r.body).includes("This is a keep-alive request."),
+        );
+        const summary = requests.find((r) =>
+          JSON.stringify(r.body).includes("Context checkpoint guidance"),
+        );
+        if (pings.length !== 1 || !summary || summary.at - pings[0]!.at < 3500)
+          throw Error("early summary or ping count");
+        const primary = requests[0]!.body as Frame;
+        for (const r of requests) {
+          const b = r.body as Frame;
+          if (
+            "prompt_cache_options" in b ||
+            "prompt_cache_retention" in b ||
+            JSON.stringify(b.messages.slice(0, primary.messages.length)) !==
+              JSON.stringify(primary.messages) ||
+            JSON.stringify(b.tools) !== JSON.stringify(primary.tools)
+          )
+            throw Error("wire prefix or TTL changed");
+        }
+      } finally {
+        host.stop();
+        await owned.stopAll();
+      }
+    }
+    return {
+      id,
+      ok: true,
+      detail: "one native ping, refreshed deadline, stable prefix, no retention field, global veto",
+    };
+  } catch (e) {
+    return {
+      id,
+      ok: false,
+      detail: `${stage}: ${e instanceof Error && /^[a-zA-Z ]{1,50}$/.test(e.message) ? e.message : "unexpected"}`,
+    };
+  }
+}
+// END_BLOCK_CACHE_PROBE
