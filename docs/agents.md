@@ -19,7 +19,11 @@ The reviewer also denies `edit` and is instructed not to run mutating commands. 
 not a filesystem sandbox. [Model roles](model-roles.md) can select a different model for
 each job.
 
-The controller template is `templates/agents/vv-controller.md`. The plugin reads it at startup and adds only sections missing from the host-supplied `vv-controller` prompt. For a session family without a recorded profile it includes `work_policy_default` in the system prompt; for a family with a legacy profile it appends the recorded policy to the last user message instead. `build`, `explore` and custom agents keep their own instructions.
+OpenCode loads `vv-controller` from its native agent definition. `vvoc sync` refreshes
+the managed body from `templates/agents/vv-controller.md`. An explicit system prompt
+is authoritative: VVOC no longer appends sections from the template, even if your
+prompt contains only part of it. OpenCode still supplies project instructions,
+available skills and tools.
 
 ## Managed skills
 
@@ -38,9 +42,15 @@ Setup does not require Python. For a recap, `vvoc-project-session-history` uses 
 
 ## Controller execution default
 
-The controller prompt carries one short stable default: repository exploration, investigation, planning, implementation, and verification happen in the current session unless you explicitly request delegation or a selected plan calls for it. Bounded search assistance does not select an execution mode. An independent reviewer is used when you explicitly request review or when a materially risky completed change benefits from it — one review round by default, findings validated personally, confirmed fixes applied by the controller, and fresh verification. Review-only requests report findings and stop before fixes unless you confirm them.
+The controller works directly by default and offers delegation when helpful.
+Requesting separate research or review does not authorize delegated implementation.
+The controller requests independent review when required or requested and considers
+the consequences of missed defects otherwise. Data isolation, irreversible changes
+and shared contracts favor review; a routine local edit usually doesn't need one.
 
-The default stays in the cached system prefix. New families receive no session-wide profile policy at the request tail. Optional repository lessons and runbooks are advisory, not a workflow trigger.
+The `system-context-injection` toggle now controls only the transient policy appended
+to the final user turn for a controller family with a [recorded legacy profile](migration.md#legacy-orchestration-migration).
+It does not turn the native agent prompt on or off.
 
 ## Independent review without a tracker
 

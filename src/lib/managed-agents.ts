@@ -1,8 +1,8 @@
 // FILE: src/lib/managed-agents.ts
-// VERSION: 0.5.0
+// VERSION: 0.6.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Describe vvoc-managed OpenCode agent prompts and load them from bundled templates or scoped vvoc config roots.
-//   SCOPE: Native inventory and permissions for controller, bounded implementer, independent reviewer, reflector and hidden guardian; prompt path resolution, bundled template loading (including the canonical controller work-policy-default section projected by system-context-injection), and project/global prompt lookup.
+//   SCOPE: Native inventory and permissions for controller, bounded implementer, independent reviewer, reflector and hidden guardian; prompt path resolution, complete native template loading and project/global prompt lookup.
 //   DEPENDS: [node:fs/promises, node:path, node:crypto, src/lib/vvoc-paths.ts, src/lib/managed-skills.ts]
 //   LINKS: M-CLI-MANAGED-AGENTS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN
 //   ROLE: RUNTIME
@@ -37,7 +37,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-001 - Consolidate reviewers, retire enhancer and investigator, and deny nested delegation by both working profiles.]
+//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-001 - Align primary agent metadata with native controller ownership.]
 // END_CHANGE_SUMMARY
 
 import { readFile } from "node:fs/promises";
@@ -120,8 +120,7 @@ export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
 export const MANAGED_PRIMARY_AGENTS: readonly ManagedPrimaryAgentDefinition[] = [
   {
     name: "vv-controller",
-    description:
-      "Default vvoc workflow controller for routing, implementation, review, and verification.",
+    description: "Owns design, coordination, verification and acceptance in the main conversation.",
     promptFileName: "vv-controller.md",
     mode: "primary",
   },

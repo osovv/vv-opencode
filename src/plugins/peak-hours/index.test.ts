@@ -2,7 +2,7 @@
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native peak-hours plugin policy gating, hard blocks, grace, kind/agent exemptions, suggestions, soft pass-through, fail-open behavior, and an optional isolated real-host smoke that loads the actual built T-006 plugins on the pinned OpenCode 2.0.18 binary.
-//   SCOPE: Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the retained repository_memory marker to prove primary payload context, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
+//   SCOPE: Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the exact user turn to prove primary dispatch, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
 //   DEPENDS: [bun:test, node:fs, node:http, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-PEAK-HOURS, V-M-PLUGIN-PEAK-HOURS, M-E2E-V2-HARNESS]
 //   ROLE: TEST
@@ -28,11 +28,12 @@
 //   smokePluginSource - Generate the plugin module composing the built T-006 plugins.
 //   smokeProviderScript - Generate the loopback provider script for the smoke host.
 //   providerTraceLines - Parse the recorded provider request trace.
+//   isPrimaryTurn - Distinguish the primary request from a title quoting its user prompt.
 //   readUsageRecords - Read persisted analytics usage records from the data home.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Primary-dispatch smoke checks use retained repository_memory and consolidated evidence_discipline markers.]
+//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-003 - Attribute peak-hours dispatch independently of injected agent instructions.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -425,10 +426,10 @@ describe("message builders", () => {
 // START_BLOCK_REAL_HOST_SMOKE
 /**
  * Optional isolated real-host smoke. Runs only when VVOC_E2E_V2_HOST points at
- * the pinned OpenCode 2.0.18 binary; otherwise it is skipped. It loads the ACTUAL
+ * the pinned OpenCode binary; otherwise it is skipped. It loads the ACTUAL
  * built T-006 plugins plus ModelRoles on the same native context, drives real
  * primary prompts through a loopback-only provider, and proves: the primary
- * request payload receives the injected system context, real native
+ * request carries the exact user turn, real native
  * `session.step.ended` usage becomes an analytics record, and a hard peak policy
  * yields ZERO primary provider dispatches while the soft control does dispatch.
  *
@@ -578,6 +579,13 @@ function providerTraceLines(
   } catch {
     return [];
   }
+}
+
+function isPrimaryTurn(body: unknown, text: string): boolean {
+  const tail = (
+    body as { messages?: Array<{ role: string; content: unknown }> } | undefined
+  )?.messages?.at(-1);
+  return tail?.role === "user" && tail.content === text;
 }
 
 function readUsageRecords(dataHome: string): Array<Record<string, unknown>> {
@@ -837,7 +845,7 @@ t006SmokeDescribe("real OpenCode 2.0.18 T-006 smoke (actual built plugins)", () 
     }
   }
 
-  test("soft peak control dispatches the primary payload with injected context and emits native usage", async () => {
+  test("soft peak control dispatches the primary payload and emits native usage", async () => {
     const started = await startSmokeHost({ peak: "soft", promptText: "T006 soft control prompt" });
     try {
       expect(started.terminalOutcome).toBe("succeeded");
@@ -845,10 +853,9 @@ t006SmokeDescribe("real OpenCode 2.0.18 T-006 smoke (actual built plugins)", () 
         (line) => line.event === "provider.request",
       );
       const primary = requests.filter((line) =>
-        JSON.stringify(line.body).includes("<repository_memory>"),
+        isPrimaryTurn(line.body, "T006 soft control prompt"),
       );
       expect(primary.length).toBeGreaterThan(0);
-      expect(JSON.stringify(primary[0]!.body)).toContain("<evidence_discipline>");
 
       // Real native session.step.ended usage must land in the analytics store.
       let usage: Record<string, unknown> | undefined;
@@ -876,11 +883,9 @@ t006SmokeDescribe("real OpenCode 2.0.18 T-006 smoke (actual built plugins)", () 
       const requests = providerTraceLines(started.providerTrace).filter(
         (line) => line.event === "provider.request",
       );
-      // The primary context carries `<repository_memory>`; a hard block must prevent
-      // any primary dispatch. Title/auxiliary requests never carry it, so this
-      // marker counts primary dispatches only.
+      // The title request quotes the turn instead of sending it verbatim.
       const primaryDispatches = requests.filter((line) =>
-        JSON.stringify(line.body).includes("<repository_memory>"),
+        isPrimaryTurn(line.body, "T006 hard block prompt"),
       );
       expect(primaryDispatches).toHaveLength(0);
     } finally {

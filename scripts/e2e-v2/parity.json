@@ -222,10 +222,10 @@
     },
     {
       "id": "plugin.system-context-injection",
-      "surface": "System context and agent/model attribution",
+      "surface": "Custom controller prompt isolation",
       "phase": "T-006",
       "status": "implemented-full",
-      "acceptance": "Guidance injection and attribution retain visible effects under native V2 lifecycle events.",
+      "acceptance": "An explicit controller prompt reaches the primary request without managed defaults. Discovery probes separately check native managed controller delivery.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {

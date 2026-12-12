@@ -3,7 +3,7 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Run isolated packed-host cases including automatic cache scheduling and persist bounded evidence for the installed aggregate and subagent cancellation.
-//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
+//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, native controller delivery and custom system isolation on primary requests, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -29,8 +29,7 @@
 //   aggregateOpencodeConfig - Broad-allow native config that loads the installed package directory as the root aggregate.
 //   bootAggregateHost - Start an installed aggregate host; discovery runs use the real prompt installer, not fixture agents.
 //   aggregatePrompt - Send one prompt through the native API and return the created session id.
-//   waitForProviderRequests - Wait until the provider trace shows at least one recorded request body.
-//   traceHasSystemText - True when any request body carries the given injected system context marker.
+//   primarySystem - Read the system message of a specific primary loopback request.
 //   waitForAnalyticsUsage - Wait for a real analytics usage record with provider-reported non-zero tokens.
 //   runAggregateParity - Drive installed-aggregate real-host parity: analytics usage and peak-hours PRIMARY dispatch gating.
 //   createFetchOracle - Loopback HTTP target that counts inbound fetches (web_fetch side-effect oracle).
@@ -59,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Verify fresh profiles, worker restrictions and vv-reviewer delivery.]
+//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-003 - Verify managed and custom prompts in provider-bound primary requests.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1112,6 +1111,7 @@ export interface AggregateCheck {
 
 /** Broad-allow native config that loads the INSTALLED package directory as the root aggregate. */
 function aggregateOpencodeConfig(input: {
+  readonly controllerSystem?: string;
   readonly cacheProbe?: "automatic" | "disabled";
   readonly checkpointFixture?: { valid: boolean };
   readonly providerPort: number;
@@ -1153,6 +1153,7 @@ function aggregateOpencodeConfig(input: {
         description: "Aggregate controller",
         mode: "primary",
         model: "loopback/seam-smart",
+        ...(input.controllerSystem ? { system: input.controllerSystem } : {}),
       },
       "vv-implementer": {
         description: "Aggregate delegated implementer",
@@ -1170,6 +1171,7 @@ function aggregateOpencodeConfig(input: {
  * Returns the authenticated API plus the provider trace path and a stop handle.
  */
 export async function bootAggregateHost(input: {
+  readonly controllerSystem?: string;
   readonly cacheProbe?: "automatic" | "disabled";
   readonly checkpointFixture?: { valid: boolean };
   readonly workspaceRoot: string;
@@ -1259,6 +1261,7 @@ export async function bootAggregateHost(input: {
     join(projectDir, "opencode.json"),
     JSON.stringify(
       aggregateOpencodeConfig({
+        controllerSystem: input.controllerSystem,
         cacheProbe: input.cacheProbe,
         checkpointFixture: input.checkpointFixture,
         providerPort,
@@ -1282,7 +1285,9 @@ export async function bootAggregateHost(input: {
   if (!input.discovery) {
     const agentsDir = join(dirs.cfg, "opencode", "agents");
     await mkdir(agentsDir, { recursive: true });
-    for (const name of ["vv-implementer", "vv-reviewer", "vv-reflector"]) {
+    const names = ["vv-implementer", "vv-reviewer", "vv-reflector"];
+    if (!input.controllerSystem) names.push("vv-controller");
+    for (const name of names) {
       const template = join(input.packageDir, "templates", "agents", `${name}.md`);
       await writeFile(join(agentsDir, `${name}.md`), await readFile(template, "utf8"));
     }
@@ -1388,41 +1393,16 @@ async function aggregatePrompt(
   }
 }
 
-/** Wait until the provider trace shows at least one recorded request body. */
-async function waitForProviderRequests(
-  tracePath: string,
-  minimum: number,
-  timeoutMs: number,
-): Promise<ProviderRequestRecord[]> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const records = await readProviderTrace(tracePath);
-    if (records.length >= minimum) return records;
-    if (Date.now() > deadline) return records;
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
-  }
-}
-
-/** True when any request body carries the given injected system context marker. */
-function traceHasSystemText(records: readonly ProviderRequestRecord[], marker: string): boolean {
+/** Match the first primary dispatch, never a title quoting the probe or a tool reply. */
+function primarySystem(records: readonly ProviderRequestRecord[], probe: string): string | undefined {
   for (const record of records) {
-    const body = record.body as { system?: unknown; messages?: unknown } | undefined;
-    if (body === undefined) continue;
-    const system = body.system;
-    if (Array.isArray(system)) {
-      for (const part of system) {
-        if (
-          typeof part === "object" &&
-          part !== null &&
-          typeof (part as { text?: unknown }).text === "string"
-        ) {
-          if ((part as { text: string }).text.includes(marker)) return true;
-        }
-      }
-    }
-    if (JSON.stringify(body.messages ?? "").includes(marker)) return true;
+    const body = record.body as { messages?: Array<{ role: string; content: unknown }> } | undefined;
+    const tail = body?.messages?.at(-1);
+    if (tail?.role !== "user" || tail.content !== probe) continue;
+    return body?.messages?.filter((message) => message.role === "system")
+      .map((message) => String(message.content)).join("\n");
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -1469,7 +1449,7 @@ async function waitForAnalyticsUsage(
 
 /**
  * Drive the INSTALLED root aggregate on the real host for rows observable in
- * the actual provider payload: system-context injection, provider-reported
+ * the actual provider payload: custom controller isolation, provider-reported
  * analytics usage, and peak-hours hard/soft PRIMARY dispatch gating. Every
  * observation comes from a real loopback host turn.
  */
@@ -1484,19 +1464,22 @@ export async function runAggregateParity(input: {
   const checks: AggregateCheck[] = [];
   const timeoutMs = input.timeoutMs ?? 60_000;
 
-  // system-context-injection: eligible primary request carries the injected guidance.
+  // An explicit system prompt must not acquire managed defaults at dispatch.
   try {
-    const host = await bootAggregateHost({ ...input, label: "sysctx" });
+    const controllerSystem = "CUSTOM-CONTROLLER-ONLY";
+    const host = await bootAggregateHost({ ...input, label: "sysctx", controllerSystem });
     try {
-      await aggregatePrompt(host.api, host.projectDir, "aggregate warmup");
-      await waitForProviderRequests(host.tracePath, 1, timeoutMs);
-      await aggregatePrompt(host.api, host.projectDir, "aggregate primary probe");
-      const records = await waitForProviderRequests(host.tracePath, 2, timeoutMs);
-      const injected = traceHasSystemText(records, "<repository_memory>");
+      const probe = "aggregate primary probe";
+      await aggregatePrompt(host.api, host.projectDir, probe);
+      const system = await pollFor(
+        async () => primarySystem(await readProviderTrace(host.tracePath), probe),
+        () => true, timeoutMs,
+      );
+      const preserved = system?.startsWith(controllerSystem) && !system.includes("<ownership>");
       checks.push({
         id: "plugin.system-context-injection",
-        ok: injected,
-        detail: `providerRequests=${records.length} injectedGuidance=${injected}`,
+        ok: preserved === true,
+        detail: `customControllerPreserved=${preserved === true}`,
       });
       const analytics = await waitForAnalyticsUsage(join(input.scratchDir, "sysctx-data"), 20_000);
       checks.push({
@@ -1838,6 +1821,8 @@ export async function runIndependentDiscovery(
               (!marker || JSON.stringify(p.state.content ?? "").includes(marker)),
           );
         const trace = await readProviderTrace(host.tracePath);
+        const system = primarySystem(trace, label);
+        const delivered = system?.split("<ownership>").length === 2 && system.includes("</communication>");
         const clean = !/\[spec-guard\]/i.test(JSON.stringify([parts, trace]));
         const successful =
           discovery === "native"
@@ -1847,8 +1832,8 @@ export async function runIndependentDiscovery(
             : succeeded("skill", "EXTERNAL-SKILL-MARKER");
         checks.push({
           id,
-          ok: Boolean(native && registered && independent && clean && successful),
-          detail: `native=${native} agents=${registered} independent=${independent} noVerdict=${clean} successful=${successful} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
+          ok: Boolean(native && registered && delivered && independent && clean && successful),
+          detail: `native=${native} agents=${registered} controller=${delivered} independent=${independent} noVerdict=${clean} successful=${successful} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
         });
       } finally {
         host.stop();

@@ -1,8 +1,8 @@
 // FILE: src/lib/managed-agents.test.ts
-// VERSION: 0.9.0
+// VERSION: 0.10.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify prompt loading and review contracts, including rejection of untrusted session readers and preservation of edited scripts.
-//   SCOPE: Bundled inventory and native permissions, bounded worker statuses and independent review with assigned reporting, the canonical controller and work-policy-default section, scoped prompt lookup and native history readers without portable skills.
+//   SCOPE: Bundled inventory and native permissions, bounded worker statuses and independent review with assigned reporting, native controller metadata and compact guidance, scoped prompt lookup and native history readers without portable skills.
 //   DEPENDS: [bun:test, node:child_process, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-AGENTS, V-M-CLI-MANAGED-AGENTS]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-001 - Check shipped inventory, native metadata parity and bounded working profiles.]
+//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-001 - Check native controller structure and host markers without pinning paragraphs.]
 //   PREVIOUS: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
 // END_CHANGE_SUMMARY
 
@@ -77,170 +77,23 @@ describe("managed agent prompts", () => {
     }
   });
 
-  test("loads bundled vv-controller template with profile-neutral universal guidance", async () => {
+  test("ships the native primary controller without skill or agent catalogs", async () => {
     const template = await loadManagedAgentPromptTemplate("vv-controller");
-    expect(template).toStartWith("---\n");
-    expect(template).toContain("mode: primary");
-    expect(template).toContain(
-      "You are vv-controller, a coding agent responsible for the user's requested outcome.",
+    const [, frontmatter, body] = template.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/) ?? [];
+    expect(Bun.YAML.parse(frontmatter ?? "")).toEqual(
+      getManagedNativeAgentFrontmatter("vv-controller"),
     );
-    expect(MANAGED_PRIMARY_AGENT_NAMES.filter((name) => name === "vv-controller")).toHaveLength(1);
-    expect([...template.matchAll(/^<([a-z_]+)>$/gm)].map((match) => match[1])).toEqual([
-      "task_and_scope",
-      "work_policy_default",
-      "project_context",
-      "repository_memory",
-      "evidence_discipline",
-      "working_cycle",
-      "delegation_and_workflow",
-      "communication",
-    ]);
-    const normalized = template.replace(/\s+/g, " ");
-    expect(normalized).toContain("Use the user's language in replies");
-    expect(normalized).toContain(
-      "Keep system-level prompts and workflow artifacts in English unless their owning format requires otherwise",
+    expect(body?.trim()).toStartWith("You are vv-controller.");
+    expect(body?.match(/\bvv(?:oc)?-[\w-]+/g)).toEqual(["vv-controller"]);
+    expect(body).toContain("<system-update>");
+    expect(body).toContain("<background-result>");
+    const sections = ["ownership", "delegation", "evidence", "communication"];
+    expect(body?.split("\n").filter((line) => /^<\/?[\w-]+>$/.test(line))).toEqual(
+      sections.flatMap((name) => [`<${name}>`, `</${name}>`]),
     );
-    expect(normalized).toContain(
-      "Follow the work policy in this prompt or supplied for this session",
-    );
-    expect(normalized).toContain(
-      "Perform repository exploration, investigation, planning, implementation, and verification in the current session",
-    );
-    expect(normalized).toContain(
-      "For questions, reviews, investigations, and planning requests, present the requested findings or plan",
-    );
-    expect(normalized).toContain("Proceed to implementation when authorized by the user");
-    for (const retired of [
-      "core_principles",
-      "working_state",
-      "assumption_discipline",
-      "editing_workflow",
-      "reroute_on_evidence",
-      "skill_trigger_rule",
-      "source_and_authority",
-      "stop_and_recovery",
-      "plan_artifacts",
-      "final_response_format",
-      "task",
-    ]) {
-      expect(template).not.toContain(`<${retired}>`);
-    }
-    expect(template).not.toContain(".vvoc/specs/");
-    expect(template).not.toContain("`vv-spec`");
-
-    for (const inactivePolicyTerm of [
-      "direct_change",
-      "change_with_review",
-      "explore",
-      "investigator",
-      "vv-implementer",
-      "requiredReviewers",
-      "VVOC_WORK_ITEM_ID",
-      "work_item_open",
-      "tracked_implementation_loop",
-      "delegation_packet_convention",
-    ]) {
-      expect(template).not.toContain(inactivePolicyTerm);
-    }
-  });
-
-  test("vv-controller template distinguishes stops, recovery, and completion without automatic handoff files", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const normalized = template.replace(/\s+/g, " ");
-
-    // The automatic blocker-to-handoff-file ritual is gone.
-    expect(template).not.toContain("<hard_stop_handoff>");
-    expect(template).not.toContain("leave a compact handoff");
-
-    expect(normalized).toContain(
-      "A worker stop or exhausted loop returns control to the controller for diagnosis; it does not itself end the session",
-    );
-    expect(normalized).toContain(
-      "redispatch only with a changed condition or approach, and never grant unlimited retries",
-    );
-    expect(normalized).toContain("A retry is not acceptance, a passing review, or completion");
-    expect(normalized).toContain(
-      "Write a handoff file only when the user requests a transfer or the session genuinely ends",
-    );
-    expect(normalized).toContain(
-      "Resolve repository-answerable technical questions from code, contracts, tests, and documentation yourself",
-    );
-    expect(normalized).toContain("ask the user for genuine business-semantics decisions");
-  });
-
-  test("vv-controller template carries profile-neutral correctness leadership", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const normalized = template.replace(/\s+/g, " ");
-
-    expect(template).toContain("<delegation_and_workflow>");
-    expect(normalized).toContain("Own the correctness of delegated work");
-    expect(normalized).toContain(
-      "Before dispatch, resolve missing consumer-visible acceptance criteria",
-    );
-    expect(normalized).toContain(
-      "Give each bounded task its material dependencies and at least one diagnostic scenario",
-    );
-    expect(normalized).toContain(
-      "absence of discovered defects alone does not establish acceptance",
-    );
-    expect(normalized).toContain(
-      "Support substantive completion claims with observed evidence that exercises the behavior at risk",
-    );
-  });
-
-  test("vv-controller template keeps supported conclusions and separates pressure from evidence", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const normalized = template.replace(/\s+/g, " ");
-
-    expect(normalized).toContain("Surface false premises and investigate the actual mechanism");
-    expect(normalized).toContain("Vague doubt or unsupported pressure alone is not a trigger");
-    expect(normalized).toContain(
-      "briefly explain the supported conclusion and ask for a specific discrepancy when needed",
-    );
-    expect(normalized).toContain(
-      "Handle explicit user changes in requirements through the applicable scope and approval process",
-    );
-    expect(normalized).toContain("Reopen supported conclusions on concrete evidence");
-    expect(normalized).toContain("An unchecked claim is not settled");
-    expect(normalized).toContain(
-      "Once the required checks support the material claims for the current files and inputs, proceed",
-    );
-    expect(normalized).toContain(
-      "Treat test results as evidence against the request and contracts",
-    );
-    expect(normalized).toContain(
-      "Preserve required fresh verification, independent review, and explicit acceptance",
-    );
-    expect(normalized).toContain(
-      "Surface a failing test that contradicts the agreed contract as a discrepancy before deciding whether the implementation or tests should change",
-    );
-
-    // No blanket bans on apologizing or agreeing, and no mandatory per-claim rituals.
-    for (const banned of ["Never apologize", "Do not agree", "Mark each claim"]) {
-      expect(template).not.toContain(banned);
-    }
-    expect(template).not.toContain("restate the requirement in one line in your own words");
-  });
-
-  test("controller retains repository memory, bounded authority and acceptance distinctions", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const normalized = template.replace(/\s+/g, " ");
-    for (const obligation of [
-      "Treat lessons and runbooks as advisory memory",
-      "Direct requests, supplied requirements and external plans are valid sources",
-      "An unavailable independent reviewer never counts as a pass",
-      "Do not impose a universal final-review pair",
-      "keep the grant bounded and finite",
-      "Respect reserved stops, host permissions, and destructive, publication, or credential-operation boundaries",
-      "BLOCKED and NEEDS_CONTEXT suspend the affected work",
-      "Report completion as controller-accepted when no independent review was assigned",
-      "independently reviewed only after every registered review obligation passes for the current result",
-      "two major strategy changes for the same task, two review rounds without convergence",
-      "challenge at least one material assumption with a diagnostic counterexample",
-      "Distinguish write scope, impact scope, and verification scope",
-      "reconcile the result with every part of the request",
-    ])
-      expect(normalized).toContain(obligation);
+    expect(body).toMatch(/independent review/i);
+    expect(body).toMatch(/authorization/i);
+    expect(body).toMatch(/acceptance/i);
   });
 
   test("worker stays within the assigned design and reports fresh verification with a plain status", async () => {

@@ -75,7 +75,7 @@ failing.
 plugin subpath, the five-tool catalog census, presets/variants, managed
 agent/skill assets, and the installed `vvoc` CLI lifecycle. The installed
 **aggregate** tier (`--aggregate`) additionally drives the installed root
-aggregate on the real host: system-context injection, provider-reported
+aggregate on the real host: native controller delivery and custom prompt isolation, provider-reported
 analytics usage, peak-hours primary-dispatch gating, real WebSocket transport
 observation, and a native tool control plane (scripted loopback tool calls plus
 native permission deny/allow) for permission-before-network rows. `--full` runs
