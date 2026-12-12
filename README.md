@@ -105,6 +105,7 @@ OpenCode settings        ~/.config/opencode/opencode.json    .opencode/opencode.
 Project setup can mirror an existing global `cli.json` pin. Sync checks both scopes
 for retired settings. `vvoc sync` preserves `vvoc.json` symlinks and [migrates the
 target](docs/migration.md#linked-vvocjson) only when retired settings are present.
+Broken local config links stop setup before it can write to a parent project.
 Project and linked backups go under `$XDG_DATA_HOME/vvoc/backups` (default `~/.local/share/vvoc/backups`).
 
 ## Documentation

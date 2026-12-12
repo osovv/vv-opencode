@@ -9,7 +9,7 @@
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
-//   inspectNativeAssets - Classify each trusted package asset without following user links.
+//   inspectNativeAssets - Classify each package asset and its required-reader policy without following user links.
 //   deliverNativeAssets - Write missing and verified stale assets, then record the verified inventory.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
@@ -31,15 +31,15 @@ import {
 import { PACKAGE_VERSION } from "../package.js";
 import type { WriteResult } from "./shared-utils.js";
 
+const requiredReader = "vvoc-project-session-history/scripts/session-graph.py";
+
 // Keep published content hashes when changing a file. Never extend this list from a receipt.
 const history: Record<string, readonly string[]> = {
   "vvoc-project-session-history/SKILL.md": [
     "bf8b7496abf07eb3798102367df8e5e4c0434697a7e40616b9fad50919281f34",
     "f16fb289d9bf9b6cb5fb2ba8b973d1a5c5dd979c3068cea8d9a695780fde94d6",
   ],
-  "vvoc-project-session-history/scripts/session-graph.py": [
-    "9e363de2b972d29c3e8dd609bf846a49d322fc17ac699882b8139b0d386dbef1",
-  ],
+  [requiredReader]: ["9e363de2b972d29c3e8dd609bf846a49d322fc17ac699882b8139b0d386dbef1"],
   "vvoc-project-session-history/scripts/context_history.py": [
     "b4a457c38cbb4b2200b275f9766b05e518cf2725867b42684249d73e438bbf40",
   ],
@@ -91,7 +91,16 @@ export async function inspectNativeAssets(root: string) {
             : history[key]?.includes(actual)
               ? "stale"
               : "customized";
-      assets.push({ key, file, path: join(root, key), text, hash, actual, state, blocked });
+      assets.push({
+        key,
+        required: key === requiredReader,
+        path: join(root, key),
+        text,
+        hash,
+        actual,
+        state,
+        blocked,
+      });
       if (file === "SKILL.md") blocked = state === "customized" || state === "untrusted";
     }
   }

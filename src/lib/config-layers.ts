@@ -22,7 +22,7 @@
 //   ConfigLayerOptions - Common layered config resolution inputs.
 //   LoadVvocConfigOptions - Optional runtime config inputs accepted by loadVvocConfig.
 //   findNearestProjectConfigRoot - Finds the closest ancestor with .vvoc/vvoc.json or .opencode/opencode.json(c).
-//   resolveProjectWriteRoot - Selects the project root that project-scope mutations write to.
+//   resolveProjectWriteRoot - Select the nearest write root without skipping broken local config links.
 //   resolveProjectOpenCodeConfigPath - Selects the canonical project .opencode/opencode.json(c) path.
 //   resolveVvocConfigSource - Resolves vvoc source metadata for global, project, or effective reads.
 //   resolveOpenCodeConfigSource - Resolves OpenCode source metadata for global, project, or effective reads.
@@ -43,7 +43,7 @@
 //   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-007 - Removed the dedicated TUI config layer and re-pointed the raw intent reader at the native vvoc plugins modelIntent envelope.]
 // END_CHANGE_SUMMARY
 
-import { access, readFile } from "node:fs/promises";
+import { access, lstat, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { createDefaultVvocConfig, parseVvocConfigText, type VvocConfig } from "./vvoc-config.js";
@@ -133,12 +133,22 @@ const OPENCODE_CONFIG_FILE_NAMES = ["opencode.json", "opencode.jsonc"] as const;
 export async function findNearestProjectConfigRoot(
   cwd: string,
 ): Promise<ProjectConfigRoot | undefined> {
+  return discoverProjectRoot(cwd, pathExists);
+}
+
+async function discoverProjectRoot(
+  cwd: string,
+  exists: typeof pathExists,
+): Promise<ProjectConfigRoot | undefined> {
   let currentDir = resolve(cwd);
 
   while (true) {
     const vvocConfigPath = getProjectVvocConfigPath(currentDir);
-    const opencodeConfigPath = await findExistingProjectOpenCodeConfigPath(currentDir);
-    const hasVvocConfig = await pathExists(vvocConfigPath);
+    const opencodeConfigPath = await findExistingOpenCodeConfigPath(
+      getProjectOpencodeDir(currentDir),
+      exists,
+    );
+    const hasVvocConfig = await exists(vvocConfigPath);
 
     if (hasVvocConfig || opencodeConfigPath) {
       return {
@@ -157,7 +167,24 @@ export async function findNearestProjectConfigRoot(
 }
 
 export async function resolveProjectWriteRoot(cwd: string): Promise<string> {
-  return (await findNearestProjectConfigRoot(cwd))?.rootDir ?? resolve(cwd);
+  return (await discoverProjectRoot(cwd, writeCandidateExists))?.rootDir ?? resolve(cwd);
+}
+
+// Only an absent entry allows a write to fall back to an ancestor. In particular,
+// ENOENT from following a dangling symlink does not mean the entry is absent.
+async function writeCandidateExists(path: string): Promise<boolean> {
+  const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (!entry) return false;
+  if (entry.isSymbolicLink()) {
+    const target = await stat(path).catch(() => {
+      throw new Error(`${path}: cannot resolve configuration link; check its target.`);
+    });
+    if (!target.isFile()) throw new Error(`${path}: non-regular configuration link target.`);
+  }
+  return true;
 }
 
 export async function resolveProjectOpenCodeConfigPath(projectRoot: string): Promise<string> {
@@ -741,10 +768,13 @@ async function findExistingProjectOpenCodeConfigPath(
   return findExistingOpenCodeConfigPath(getProjectOpencodeDir(projectRoot));
 }
 
-async function findExistingOpenCodeConfigPath(baseDir: string): Promise<string | undefined> {
+async function findExistingOpenCodeConfigPath(
+  baseDir: string,
+  exists = pathExists,
+): Promise<string | undefined> {
   for (const name of OPENCODE_CONFIG_FILE_NAMES) {
     const candidate = join(baseDir, name);
-    if (await pathExists(candidate)) {
+    if (await exists(candidate)) {
       return candidate;
     }
   }

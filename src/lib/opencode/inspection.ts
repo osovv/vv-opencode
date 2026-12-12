@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/inspection.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Inspect native host compatibility and installation health, including missing, untrusted, stale or customized assets and blocked reader repair.
+//   PURPOSE: Inspect host and installation health using inventory-owned required-reader policy and blocked-repair diagnostics.
 //   SCOPE: opencode --version execution and native supported-window comparison, installation-state inspection across native OpenCode `plugins`/`agents`/`skills` and vvoc config files with modelIntent role-reference resolution, read-only managed prompt/skill/script drift, duplicate skills-root, and deprecated permission-action warnings, strict/effective layered-scope inspection with config-source attribution, and write-result formatting for CLI output. Inspect only native skills for drift and report potential shadowing without following foreign links.
 //   DEPENDS: [node:path, src/lib/managed-skills.ts, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts]
 //   LINKS: [M-CLI-CONFIG, M-ORCHESTRATION-PROFILES]
@@ -322,7 +322,7 @@ async function collectInstallationWarnings(
     }
   }
 
-  for (const { state, path, file, blocked } of await inspectNativeAssets(
+  for (const { state, path, required, blocked } of await inspectNativeAssets(
     paths.managedSkillsDirPath,
   )) {
     if (state === "healthy") continue;
@@ -331,7 +331,7 @@ async function collectInstallationWarnings(
       : state === "missing" || state === "stale"
         ? `run vvoc sync --scope ${paths.scope}`
         : "inspect manually before replacing it";
-    const issues = file === "scripts/session-graph.py" ? problems : warnings;
+    const issues = required ? problems : warnings;
     issues.push(`managed skill asset ${path} is ${state}; ${recovery}`);
   }
 

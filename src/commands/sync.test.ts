@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Exercise migration through setup, repeated sync and upgrade, including failure without writes.]
+//   LAST_CHANGE: [Direct fix - Exercise broken child links, unchanged ancestors and actionable unsafe backup refusals.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -91,6 +91,89 @@ test("sync command rejects invalid existing global vvoc config without rewriting
     expect(await readFile(vvocConfigPath, "utf8")).toBe(invalidText);
   } finally {
     await rm(configHome, { recursive: true, force: true });
+  }
+});
+
+test("broken child config links never redirect setup to the parent profile", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vvoc-broken-child-"));
+  const previous = process.cwd();
+  const child = join(root, "child");
+  const configDir = join(root, "config");
+  const parent = join(root, ".vvoc", "vvoc.json");
+  const original = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
+  const inspectRuntime = async () => SUPPORTED_RUNTIME;
+  try {
+    await mkdir(join(root, ".vvoc"));
+    await writeFile(parent, original);
+    await mkdir(child);
+    process.chdir(child);
+    for (const [dir, name] of [
+      [".vvoc", "vvoc.json"],
+      [".opencode", "opencode.json"],
+      [".opencode", "opencode.jsonc"],
+    ] as const) {
+      const path = join(child, dir, name);
+      await mkdir(join(child, dir), { recursive: true });
+      await symlink("missing", path);
+      const args = { scope: "project", "config-dir": configDir };
+      for (const run of [
+        () => runSyncCommand(args),
+        () => runSyncCommand({ ...args, scope: "global" }),
+        () => runInstall(args, { inspectRuntime }),
+        () =>
+          runInit({
+            scope: "project",
+            cwd: child,
+            configDir,
+            nonInteractive: true,
+            inspectRuntime,
+          }),
+      ]) {
+        await expect(captureConsoleLog(run)).rejects.toThrow(path);
+        expect(await readFile(parent, "utf8")).toBe(original);
+        expect(await readdir(join(root, ".vvoc"))).toEqual(["vvoc.json"]);
+        expect((await readdir(root)).sort()).toEqual([".vvoc", "child"]);
+        expect(await readlink(path)).toBe("missing");
+      }
+      await rm(path);
+    }
+    expect(await backupsIn(dataHome)).toEqual([]);
+    expect((await resolvePaths({ scope: "project", cwd: child, configDir })).projectRoot).toBe(
+      root,
+    );
+  } finally {
+    process.chdir(previous);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("unsafe backup diagnostics identify the destination without config values", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vvoc-unsafe-destination-"));
+  const previous = process.cwd();
+  try {
+    process.chdir(root);
+    await mkdir(".vvoc");
+    const text = JSON.stringify({
+      ...createDefaultVvocConfig(),
+      orchestration: { value: "private-fixture" },
+    });
+    await writeFile(".vvoc/vvoc.json", text);
+    process.env.XDG_DATA_HOME = join(root, "unsafe");
+    const failure = await runSyncCommand({
+      scope: "project",
+      "config-dir": join(root, "config"),
+    }).then(
+      () => "",
+      (error) => String(error),
+    );
+    expect(failure).toContain("Backup location inside configuration or project");
+    expect(failure).toContain(join(root, "unsafe"));
+    expect(failure).not.toContain("private-fixture");
+    expect(await readFile(".vvoc/vvoc.json", "utf8")).toBe(text);
+  } finally {
+    process.env.XDG_DATA_HOME = dataHome;
+    process.chdir(previous);
+    await rm(root, { recursive: true, force: true });
   }
 });
 

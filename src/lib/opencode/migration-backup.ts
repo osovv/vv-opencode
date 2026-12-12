@@ -9,6 +9,7 @@
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
+//   BackupSafetyError - Value-free safety refusal suitable for migration diagnostics.
 //   saveMigrationBackup - Validate the location and persist original bytes without overwrite.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
@@ -35,6 +36,8 @@ async function inRepository(path: string) {
 }
 
 // START_BLOCK_PRIVATE_BACKUP
+export class BackupSafetyError extends Error {}
+
 export async function saveMigrationBackup(
   path: string,
   original: Buffer,
@@ -44,7 +47,7 @@ export async function saveMigrationBackup(
   const file = resolve(path);
   const info = await lstat(file);
   if (!info.isFile() || info.nlink !== 1 || !(await readFile(file)).equals(original))
-    throw new Error(`Unsafe or changed migration input: ${file}`);
+    throw new BackupSafetyError(`Unsafe or changed migration input: ${file}`);
   const name = `${basename(file)}.vvoc-backup-${Date.now()}`;
   let dir = dirname(file);
   const parent = await realpath(dir);
@@ -53,10 +56,10 @@ export async function saveMigrationBackup(
     const key = createHash("sha256").update(resolve(source)).digest("hex");
     dir = join(root, "backups", key);
     if (!isAbsolute(root) || (await inRepository(dir)))
-      throw new Error(`Unsafe backup location: ${dir}`);
+      throw new BackupSafetyError(`Unsafe backup location: ${dir}`);
     for (const excluded of [parent, ...(projectRoot ? [await realpath(projectRoot)] : [])]) {
       if (dir === excluded || dir.startsWith(excluded + sep))
-        throw new Error(`Backup location inside configuration or project: ${dir}`);
+        throw new BackupSafetyError(`Backup location inside configuration or project: ${dir}`);
     }
     // Validate each component before descending. Never chmod existing user directories.
     const chain: string[] = [];
@@ -74,7 +77,7 @@ export async function saveMigrationBackup(
         (privateDir && (current.mode & 0o077) !== 0) ||
         ((privateDir || p === root) && process.getuid && current.uid !== process.getuid())
       )
-        throw new Error(`Unsafe backup directory: ${p}`);
+        throw new BackupSafetyError(`Unsafe backup directory: ${p}`);
     }
   }
   const backup = join(dir, name);

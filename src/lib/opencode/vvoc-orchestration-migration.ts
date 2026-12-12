@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V3-READINESS - Route project and linked backups outside working trees.]
+//   LAST_CHANGE: [Direct fix - Preserve safe backup refusal reasons without exposing raw migration errors.]
 // END_CHANGE_SUMMARY
 
 import { parseVvocConfigText, retiredPluginError } from "../vvoc-config.js";
@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, open, realpath, rename, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { saveMigrationBackup } from "./migration-backup.js";
+import { BackupSafetyError, saveMigrationBackup } from "./migration-backup.js";
 
 /** One migrated document with its removed sections and backup path. */
 export interface MigratedVvocDocument {
@@ -214,8 +214,9 @@ export async function migrateVvocConfig(
     }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
+    const reason = error instanceof BackupSafetyError ? error.message : code;
     throw new Error(
-      `Could not ${action}${code ? ` (${code})` : ""}. Changed: ${migrated.map((item) => item.path).join(", ") || "none"}. Backups: ${backups.join(", ") || "none"}. Inspect files and restore affected originals if needed before retrying vvoc sync.`,
+      `Could not ${action}${reason ? ` (${reason})` : ""}. Changed: ${migrated.map((item) => item.path).join(", ") || "none"}. Backups: ${backups.join(", ") || "none"}. Inspect files and restore affected originals if needed before retrying vvoc sync.`,
     );
   }
   return { migrated, unchanged, linked };
