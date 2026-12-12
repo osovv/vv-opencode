@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Conservative vvoc-managed native OpenCode agent markdown, managed skills registration including script files, and managed agent model IO.
 //   SCOPE: Native default agent and skill registration, agent markdown and model overrides, legacy inline prompt reconciliation and discovery alias. Deduplicate only the unlinked managed root. Create missing native assets and refresh only known shipped content; force never claims customized, linked or unrecognized skills, scripts or references.
-//   DEPENDS: [jsonc-parser, node:crypto, node:fs, node:fs/promises, node:path, src/lib/managed-agents.ts, src/lib/managed-skills.ts, src/lib/model-roles.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
+//   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, src/lib/managed-agents.ts, src/lib/managed-skills.ts, src/lib/model-roles.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts]
 //   LINKS: [M-CLI-CONFIG, M-CLI-MANAGED-AGENTS, M-CLI-MANAGED-SKILLS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -27,11 +27,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Preserve ambiguous native assets, external registrations and foreign links even on forced updates.]
+//   LAST_CHANGE: [C-V3-READINESS - Use trusted per-file history and record verified native delivery outside discovery.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, format, modify } from "jsonc-parser";
-import { createHash } from "node:crypto";
+import { deliverNativeAssets } from "./native-assets.js";
 import { lstatSync } from "node:fs";
 import { lstat, mkdir, readlink, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -46,17 +46,7 @@ import {
   type ManagedNativeAgentFrontmatter,
   type ManagedOpenCodeAgentName,
 } from "../managed-agents.js";
-import {
-  MANAGED_SKILL_NAMES,
-  linkedSkillPath,
-  type ManagedSkillName,
-  getManagedSkillFilePath,
-  listManagedSkillReferenceNames,
-  listManagedSkillScriptNames,
-  loadManagedSkillReference,
-  loadManagedSkillScript,
-  loadManagedSkillTemplate,
-} from "../managed-skills.js";
+import { linkedSkillPath } from "../managed-skills.js";
 import { isRoleReference } from "../model-roles.js";
 import { getPinnedPackageSpecifier } from "../package.js";
 import {
@@ -623,27 +613,10 @@ async function renderManagedPrompt(agentName: ManagedAgentPromptName): Promise<s
 // START_BLOCK_MANAGED_SKILL_FUNCTIONS
 export async function installManagedSkillFiles(
   paths: ResolvedPaths,
-  options: { force: boolean },
+  _options: { force: boolean },
 ): Promise<WriteResult[]> {
   await assertOpencodeConfigForAssets(paths);
-  const results: WriteResult[] = [];
-
-  for (const skillName of MANAGED_SKILL_NAMES) {
-    const link = await linkedSkillPath(paths.managedSkillsDirPath, skillName, "SKILL.md");
-    if (link) {
-      results.push({ action: "skipped", path: link, reason: "symbolic link; inspect manually" });
-      continue;
-    }
-    const skill = await syncManagedSkill(paths, skillName, options.force);
-    results.push(skill);
-    if (skill.action === "skipped" || (skill.action === "kept" && !options.force)) continue;
-    const refResults = await syncManagedSkillReferences(paths.managedSkillsDirPath, skillName);
-    results.push(...refResults);
-    const scriptResults = await syncManagedSkillScripts(paths.managedSkillsDirPath, skillName);
-    results.push(...scriptResults);
-  }
-
-  return results;
+  return deliverNativeAssets(paths.managedSkillsDirPath);
 }
 
 export async function syncManagedSkillFiles(
@@ -955,95 +928,6 @@ function ensureManagedSkillsPathConfigText(
   );
 
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
-}
-
-async function syncManagedSkillReferences(
-  skillsDirPath: string,
-  skillName: ManagedSkillName,
-): Promise<WriteResult[]> {
-  const results: WriteResult[] = [];
-  const referenceNames = await listManagedSkillReferenceNames(skillName);
-  for (const refName of referenceNames) {
-    const templateContent = await loadManagedSkillReference(skillName, refName);
-    const targetPath = join(skillsDirPath, skillName, "references", refName);
-    const link = await linkedSkillPath(skillsDirPath, skillName, "references", refName);
-    if (link) {
-      results.push({ action: "skipped", path: link, reason: "symbolic link; inspect manually" });
-      continue;
-    }
-    const currentContent = await readOptionalText(targetPath);
-    if (currentContent !== undefined) {
-      results.push(existingAsset(targetPath, currentContent === templateContent));
-      continue;
-    }
-    await writeText(targetPath, templateContent);
-    results.push({ action: "created", path: targetPath });
-  }
-  return results;
-}
-
-async function syncManagedSkillScripts(
-  skillsDirPath: string,
-  skillName: ManagedSkillName,
-): Promise<WriteResult[]> {
-  const results: WriteResult[] = [];
-  const scriptNames = await listManagedSkillScriptNames(skillName);
-  for (const scriptName of scriptNames) {
-    const templateContent = await loadManagedSkillScript(skillName, scriptName);
-    const targetPath = join(skillsDirPath, skillName, "scripts", scriptName);
-    const link = await linkedSkillPath(skillsDirPath, skillName, "scripts", scriptName);
-    if (link) {
-      results.push({ action: "skipped", path: link, reason: "symbolic link; inspect manually" });
-      continue;
-    }
-    const currentContent = await readOptionalText(targetPath);
-    if (currentContent !== undefined) {
-      results.push(existingAsset(targetPath, currentContent === templateContent));
-      continue;
-    }
-    await writeText(targetPath, templateContent);
-    results.push({ action: "created", path: targetPath });
-  }
-  return results;
-}
-
-function existingAsset(path: string, matches: boolean): WriteResult {
-  return matches
-    ? { action: "kept", path }
-    : {
-        action: "skipped",
-        path,
-        reason: "unrecognized content; inspect manually before replacing it",
-      };
-}
-
-async function syncManagedSkill(
-  paths: ResolvedPaths,
-  skillName: ManagedSkillName,
-  refresh: boolean,
-): Promise<WriteResult> {
-  const skillPath = getManagedSkillFilePath(paths.managedSkillsDirPath, skillName);
-  const currentText = await readOptionalText(skillPath);
-
-  const nextText = await loadManagedSkillTemplate(skillName);
-  if (currentText === undefined) {
-    await writeText(skillPath, nextText);
-    return { action: "created", path: skillPath };
-  }
-
-  if (currentText === nextText) {
-    return { action: "kept", path: skillPath };
-  }
-
-  // The only native template changed since 2.14.2. Only an exact shipped copy is upgradable.
-  const previous =
-    skillName === "vvoc-project-session-history" &&
-    createHash("sha256").update(currentText).digest("hex") ===
-      "bf8b7496abf07eb3798102367df8e5e4c0434697a7e40616b9fad50919281f34";
-  if (!previous || (await lstat(skillPath)).nlink !== 1) return existingAsset(skillPath, false);
-  if (!refresh) return { action: "kept", path: skillPath };
-  await writeText(skillPath, nextText);
-  return { action: "updated", path: skillPath };
 }
 
 // END_BLOCK_MANAGED_AGENT_HELPERS

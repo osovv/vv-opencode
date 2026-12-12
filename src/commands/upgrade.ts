@@ -25,7 +25,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Keep host-window guidance independent of the VVOC major version.]
+//   LAST_CHANGE: [C-V3-READINESS - Distinguish newer installs and display each applicable release once.]
 // END_CHANGE_SUMMARY
 import { realpathSync } from "node:fs";
 import { defineCommand } from "citty";
@@ -41,6 +41,7 @@ export type UpgradeFlowResult = {
   exitCode: number;
   status:
     | "already-latest"
+    | "installed-newer"
     | "registry-failed"
     | "install-failed"
     | "sync-warning"
@@ -124,7 +125,15 @@ export async function runUpgradeFlow(
       return { exitCode: 1, status: "registry-failed" };
     }
 
-    if (compareVersions(currentVersion, latestVersion) >= 0) {
+    const comparison = compareVersions(currentVersion, latestVersion);
+    if (comparison > 0) {
+      const channel = options.allowPrerelease ? "rc" : "latest";
+      logger.log(
+        `Installed ${currentVersion} is newer than ${channel} (${latestVersion}). Not downgrading.`,
+      );
+      return { exitCode: 0, status: "installed-newer" };
+    }
+    if (comparison === 0) {
       const channel = options.allowPrerelease ? "release candidate" : "latest";
       logger.log(`Already at ${channel} version: ${currentVersion}`);
       return { exitCode: 0, status: "already-latest" };
@@ -349,32 +358,15 @@ function parseChangelogRange(
   fromVersion: string,
   toVersion: string,
 ): string | null {
-  const entries: string[] = [];
-  const lines = fullText.split("\n");
-  let capturing = false;
-  let currentEntry: string[] = [];
-  for (const line of lines) {
-    const headerMatch = /^##\s*(?:<small>)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/.exec(line);
-    if (headerMatch) {
-      const entryVersion = headerMatch[1] ?? "";
-      if (capturing) {
-        entries.push(currentEntry.join("\n"));
-        currentEntry = [];
-      }
-      if (entryVersion === fromVersion) {
-        // Stop — we've reached the from version (exclusive).
-        break;
-      }
-      capturing = entryVersion === toVersion || (capturing && entryVersion !== fromVersion);
-    }
-    if (capturing) {
-      currentEntry.push(line);
-    }
+  const entries = new Map<string, string>();
+  for (const block of fullText.split(/(?=^##[ \t]+)/m)) {
+    const version =
+      /^##[ \t]+(?:<small>)?\[?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?=[\]\s(<]|$)/.exec(block)?.[1];
+    if (!version || entries.has(version)) continue;
+    if (compareVersions(version, fromVersion) > 0 && compareVersions(version, toVersion) <= 0)
+      entries.set(version, block.trim());
   }
-  if (capturing && currentEntry.length > 0) {
-    entries.push(currentEntry.join("\n"));
-  }
-  return entries.length > 0 ? entries.reverse().join("\n\n").trim() : null;
+  return entries.has(toVersion) ? [...entries.values()].reverse().join("\n\n") : null;
 }
 
 /**

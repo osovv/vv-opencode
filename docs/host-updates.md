@@ -49,7 +49,7 @@ loads, the CLI still reports, and config writes proceed best-effort.
 ## Bump train: a new minor (2.N.0) or a promoted patch
 
 1. `bun add --exact @opencode/{ai,client,plugin,protocol,schema}@<version> effect@<peer>`
-   (the peer version is declared by `@opencode/schema`), and the matching `@opentui/*`
+   (match `@opencode/schema` dependencies and the `@opencode/client` peer), and the matching `@opentui/*`
    versions when their peer floors move.
 2. Update `NATIVE_PINNED_DEPENDENCIES` / `NATIVE_PINNED_DEV_DEPENDENCIES` in
    `scripts/check-tool-contracts-host.ts` to the same versions.
@@ -65,7 +65,7 @@ loads, the CLI still reports, and config writes proceed best-effort.
 8. For an authorized release, follow the [channel and recovery procedure](releases.md).
    Do not use a patch bump as a test: it can promote a candidate to stable.
 
-## Candidate host: 2.5.1
+## Verified host: 2.5.1
 
 On 2026-12-12, the 3.0.0-rc.1 runtime passed 26 probe assertions and 14 tool
 contract checks with OpenCode 2.5.1. The initial full run did **not** pass:
@@ -81,7 +81,10 @@ After the cancellation fix, `bun run e2e:v2` passed on both 2.2.5 and 2.5.1:
 40 verified rows, one accepted offline WebSocket residual and no failed or
 unverified rows per host. Each combined run passed all 19 TUI scenarios.
 
-This is not a promotion. Use `src/hosts.json` for the verified list.
+The stable-readiness build uses `@opencode/{ai,client,plugin,protocol,schema}` `2.5.1`
+and Effect 4.1.0. Both Linux x64 hosts passed the 26-assertion probe, 14 tool
+checks and full parity with those dependencies. OpenCode 2.5.1 is the default
+verified host; 2.2.5 remains verified. See `src/hosts.json`.
 
 ## Known observations on 2.2.5
 

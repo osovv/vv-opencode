@@ -16,10 +16,14 @@ The following are examples, not a sequence to run. Use the actual authorized ver
 
 | Intent | Example publication command |
 |---|---|
-| Next candidate after rc.1 | `bun run release:bump 3.0.0-rc.2 --channel rc` |
+| Next candidate after rc.2 | `bun run release:bump 3.0.0-rc.3 --channel rc` |
 | Stable, only after acceptance | `bun run release:bump 3.0.0 --channel latest` |
 
-The wrapper derives the channel from the version and rejects a conflicting explicit value. This check is not a reason to dispatch the publication workflow by hand. Verify the channel independently during recovery.
+Both the wrapper and the publication workflow reject mismatched channels.
+Only `X.Y.Z` goes to `latest` and `X.Y.Z-rc.N` to `rc`. Other prereleases
+are rejected. Do not dispatch the workflow manually to bypass the wrapper.
+`release:check` requires a single top entry for the package version and rejects
+`Unreleased` sections and the old manual Spec Guard removal instruction.
 
 ## What the wrapper does
 

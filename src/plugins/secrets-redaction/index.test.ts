@@ -18,7 +18,7 @@
 //   BEARER_TOKEN - Bearer credential fixture.
 //   OPENAI_KEY - OpenAI-format credential fixture.
 //   UUID - UUID non-secret identifier fixture.
-//   SecretsPolicyUnboundErrorLike - Structural shape of the unbound policy error.
+//   SecretsPolicyUnboundErrorLike - Unbound failure shape before a restored family can safely dispatch again.
 //   makeRegistration - Build native handlers with an injected family policy resolution.
 //   registrationWithPolicy - Build native handlers with an arbitrary injected policy decision.
 //   registrationFromConfig - Build enabled handlers bound to one concrete config.
@@ -377,11 +377,18 @@ describe("SecretsRedactionPlugin", () => {
     expect(messages[0]!.content[0]!.text).toBe(`x ${EMAIL}`);
   });
 
-  test("an unresolvable settings lineage is reported as its own unbound reason", async () => {
-    const registration = registrationWithPolicy(() => ({
-      unbound: true,
-      reason: "settings-lineage-unresolvable",
-    }));
+  test("an unresolved lineage fails closed and retries policy binding after repair", async () => {
+    let restored = false;
+    const { config } = resolveSecretsRedactionRuntimeConfig({
+      config: createDefaultVvocConfig(),
+      source: { kind: "default" },
+      warnings: [],
+    });
+    const registration = registrationWithPolicy(() =>
+      restored
+        ? { key: "repaired-family", config }
+        : { unbound: true, reason: "settings-lineage-unresolvable" },
+    );
     const messages: ContextMessage[] = [
       { role: "user", content: [{ type: "text", text: `x ${EMAIL}` }] },
     ];
@@ -394,6 +401,13 @@ describe("SecretsRedactionPlugin", () => {
     expect(error!.reason).toBe("settings-lineage-unresolvable");
     expect(error!.message).toContain("settings lineage");
     expect(error!.message).not.toContain(EMAIL);
+    restored = true;
+    const retry: ContextMessage[] = [
+      { role: "user", content: [{ type: "text", text: `Bearer ${BEARER_TOKEN}` }] },
+    ];
+    await registration.handlers.context({ sessionID: "s1", messages: retry });
+    expect(retry[0]!.content[0]!.text).not.toContain(BEARER_TOKEN);
+    expect(retry[0]!.content[0]!.text).toMatch(/__VVOC_SECRET_BEARER_AUTH_[0-9a-f]{12}__/);
   });
 });
 

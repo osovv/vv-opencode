@@ -12,7 +12,7 @@
 //
 // START_MODULE_MAP
 //   TuiScenarioResult - Machine-readable outcome of one PTY scenario.
-//   TuiAcceptanceResult - Machine-readable outcome of the whole TUI tier.
+//   TuiAcceptanceResult - TUI outcome with path-free startup causes for combined reports.
 //   ScreenBuffer - Minimal ANSI terminal screen buffer used for visible-content assertions.
 //   blank - Allocate a blank character matrix for one terminal screen.
 //   TuiOptions - Inputs controlling one real-PTY TUI acceptance run.
@@ -70,6 +70,7 @@ export interface TuiAcceptanceResult {
   readonly hostSha256?: string;
   readonly sourceCommit: string;
   readonly scenarios: readonly TuiScenarioResult[];
+  readonly startupCause?: "missing-build" | "host-unavailable" | "pin-mismatch";
   readonly error?: string;
   readonly note: string;
 }
@@ -270,6 +271,7 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       implemented: true,
       sourceCommit: PINNED_SOURCE_COMMIT,
       scenarios,
+      startupCause: "host-unavailable",
       error: `no OpenCode ${PINNED_HOST_VERSION} host binary; set VVOC_E2E_V2_HOST`,
       note: "TUI acceptance requires the pinned host binary.",
     };
@@ -282,6 +284,7 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       hostSha256,
       sourceCommit: PINNED_SOURCE_COMMIT,
       scenarios,
+      startupCause: "pin-mismatch",
       error: `host ${hostBinary} sha256 does not match the pin`,
       note: "Refusing to run against an unpinned host binary.",
     };
@@ -305,6 +308,7 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       hostSha256,
       sourceCommit: PINNED_SOURCE_COMMIT,
       scenarios,
+      startupCause: "missing-build",
       error: "built dist/tui.js or model-roles plugin is missing; run bun run build first",
       note: "TUI acceptance packs and installs the actual built artifact.",
     };

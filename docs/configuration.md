@@ -35,7 +35,18 @@ Native OpenCode 2.x discovers managed agent markdown from the `agents/` director
 
 OpenCode 2.x keeps one native config document per process. `opencode.json(c)` is loaded by the core/server plugin runtime and activates vvoc features such as model roles, Guardian, hashline edit, redaction, and web tools. The terminal UI process takes its own settings (tabs, keybinds, TUI-only plugin entries) from the native `cli.json`, and it also loads the TUI entrypoints of the plugins carried by the server inventory. vv-opencode uses that directly: the same pinned package entry (for example `@osovv/vv-opencode@X.Y.Z`) is registered once in the native `plugins` array, the host resolves its `./server` export for the server runtime and its `./tui` export for the terminal UI, and headless/server launches never load the UI module.
 
-`vvoc install`, `vvoc init`, and `vvoc sync` conservatively write that single pinned base-package entry — a string, or a `{ "package": …, "options": … }` object — into the native `plugins` array; sync also migrates the broken legacy `@osovv/vv-opencode/tui` form and older managed pins. Machines upgraded from a V1 host carry a second, host-migrated vvoc entry in the client-side `cli.json` (the host moves the retired `tui.json(c)` plugin list there on first start), so the same commands mirror an existing managed `cli.json` entry to the pinned specifier — comments, client preferences, unrelated entries, and the entry's options are preserved, and nothing is created when no client pin exists. `vvoc doctor` and `vvoc status` print the TUI client pin beside the server pin and warn when the two drift apart. Existing comments, unrelated settings, unrelated plugin entries, and their `options` are preserved; malformed plugin entries fail without rewrite. Supported V1 document shapes are materialized into the native V2 shape by `vvoc sync` once the host is inside the supported window, using the official OpenCode V1-to-V2 migration guide, with a timestamped `*.vvoc-backup-<timestamp>` sibling and validate-before-write. Residual or ambiguous V1 fields are refused before any mutation, so `plugin`, `agent`, `provider`, `command`, `small_model`, and `tools` never remain in a document vvoc writes. A legacy inline `agents.<id>.system = {file:...}` reference to a vvoc-managed prompt is refreshed in place by `vvoc sync`; a user-owned inline system is reported with its source path and never overwritten.
+`vvoc install`, `vvoc init`, and `vvoc sync` update the pinned base package
+in the native `plugins` array as a string or `{ "package": …, "options": … }`.
+They preserve comments, unrelated entries, settings and options. Malformed
+entries fail without rewrite. Sync also replaces legacy `@osovv/vv-opencode/tui`
+and older managed pins. OpenCode can migrate the V1 `tui.json(c)` plugin list
+to `cli.json`. VVOC mirrors an existing managed client pin without adding
+one or changing preferences. `doctor` and `status` warn about pin drift.
+
+On supported hosts `sync` validates the planned V2 document and [backs up the
+original](migration.md) before replacing it. Ambiguous V1 settings are refused.
+Legacy `agents.<id>.system = {file:...}` references to managed prompts are
+refreshed in place. User-owned inline systems are reported, not overwritten.
 
 Example for the first 3.0 release candidate. Keep the exact package pin written by your installed CLI:
 
@@ -74,8 +85,9 @@ The optional schema-v3 `web` section follows the same layer precedence and is om
 
 ## Diagnostics never mutate
 
-`vvoc doctor` reports problems separately from warnings. In rc.1, check required
-history readers directly as well; see [verification after upgrade](migration.md#verify-the-result).
+`vvoc doctor` reports problems separately from warnings. A missing, changed or
+linked `session-graph.py` is a problem, not a warning.
+See [verification after upgrade](migration.md#verify-the-result).
 
 `vvoc status` and `vvoc doctor` report the installed OpenCode version, the supported window (`OpenCode supported range: >=2.0.18 <3.0.0`) and the verified host list, selected runtime/vvoc config paths, plugin registration, and validation problems without normalizing or rewriting files. `vvoc doctor` additionally warns when a managed agent prompt or managed skill body is stale relative to the installed package, when two `skills` entries resolve to the same real path, or when a permission rule uses a deprecated action such as `apply_patch`; those warnings do not change the exit code, while a missing `{file:...}` reference remains a problem.
 

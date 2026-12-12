@@ -1,7 +1,7 @@
 // FILE: scripts/release-bump.test.ts
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify exact-SHA CI publication is awaited before authenticated local tag and GitHub Release finalization.
+//   PURPOSE: Verify independent workflow and wrapper channel guards and exact-SHA publication before tag and release finalization.
 //   SCOPE: Pure command-runner capture for workflow dispatch/finalization, run URL parsing, changelog extraction, and static workflow ordering assertions; no git, GitHub, or npm mutations. Guard the release file set and absence of documentation generation.
 //   DEPENDS: [bun:test, node:fs, scripts/release-bump.ts, .github/workflows/publish.yml]
 //   LINKS: [M-RELEASE-AUTOMATION, V-M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
@@ -394,13 +394,32 @@ describe("publish workflow ordering", () => {
 });
 
 describe("release channel derivation", () => {
-  test("derives rc for rc pre-release versions and latest otherwise", () => {
+  test("derives rc for numbered candidates and latest only for stable versions", () => {
     expect(deriveReleaseChannel("1.4.0-rc.1")).toBe("rc");
     expect(deriveReleaseChannel("1.4.0-rc.12")).toBe("rc");
-    expect(deriveReleaseChannel("2.0.0-0")).toBe("latest");
-    expect(deriveReleaseChannel("1.4.0-beta.1")).toBe("latest");
+    expect(() => deriveReleaseChannel("2.0.0-0")).toThrow("Unsupported");
+    expect(() => deriveReleaseChannel("1.4.0-beta.1")).toThrow("Unsupported");
     expect(deriveReleaseChannel("1.4.0")).toBe("latest");
     expect(deriveReleaseChannel("v1.4.0-rc.2")).toBe("rc");
+  });
+
+  test("workflow independently refuses channel mismatches before any publication", () => {
+    const workflow = readFileSync(new URL("../.github/workflows/publish.yml", import.meta.url), "utf8");
+    const start = workflow.indexOf("stable='");
+    const end = workflow.indexOf('if [ "${PKG_VERSION}"', start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    expect(end).toBeLessThan(workflow.indexOf("npm publish"));
+    const guard = workflow.slice(start, end);
+    for (const version of ["3.0.0", "3.0.0-rc.2", "3.0.0-beta.1", "3.0.0-rc.01", "oops"]) {
+      for (const channel of ["latest", "rc"]) {
+        const valid = version === (channel === "rc" ? "3.0.0-rc.2" : "3.0.0");
+        const result = Bun.spawnSync(["bash", "-eu", "-c", guard], {
+          env: { PATH: process.env.PATH, PKG_VERSION: version, REQUESTED_CHANNEL: channel },
+        });
+        expect(result.exitCode === 0).toBe(valid);
+      }
+    }
   });
 
   test("resolveReleaseChannel accepts a confirming explicit channel and rejects contradiction", () => {

@@ -2,7 +2,7 @@
 // FILE: scripts/release-check.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify release consistency: package name, version, schema $id, schema config format const, CHANGELOG.md presence, and latest changelog entry summary gate.
+//   PURPOSE: Verify package and schema consistency and require unique current release notes without pending blocks or superseded migration guidance.
 //   SCOPE: Reads package.json, schemas/vvoc/v3.json, and CHANGELOG.md; validates that schema $id matches expected CDN URL, that schema config format const is correct, that CHANGELOG.md exists with valid content, and that the latest release block has a valid ### Summary section.
 //   DEPENDS: [node:fs, scripts/release-summary]
 //   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
@@ -124,6 +124,14 @@ export function collectReleaseConsistencyErrors(input: ReleaseConsistencyInputs)
   } else if (!CHANGELOG_VERSION_HEADER.test(input.changelogText)) {
     errors.push("CHANGELOG.md contains no version headers (expected ## [version] format)");
   } else {
+    const blocks = input.changelogText.split(/(?=^##[ \t]+)/m).filter((block) => /^##[ \t]+/.test(block));
+    const headings = blocks.map((block) => /^##[ \t]+(?:<small>)?\[?([^\]\s(<]+)/.exec(block)?.[1]);
+    if (headings.some((heading) => heading?.toLowerCase() === "unreleased"))
+      errors.push("CHANGELOG.md contains an Unreleased block");
+    if (headings[0] !== version || headings.filter((heading) => heading === version).length !== 1)
+      errors.push(`CHANGELOG.md must start with one release entry for ${version}`);
+    if (/\bremove\s+`?plugins\.spec-guard`?\s+manually\b/i.test(blocks[0] ?? ""))
+      errors.push("CHANGELOG.md contains superseded manual Spec Guard removal instructions");
     const summary = validateLatestChangelogSummary(input.changelogText);
     if (!summary.ok) {
       errors.push(`CHANGELOG.md latest release summary is invalid: ${summary.reason}`);

@@ -13,7 +13,7 @@ Check `--scope global` and `--scope project` separately when both are configured
 your OpenCode and VVOC configuration, customized prompts and skills outside discovery roots
 and outside Git. Check link targets separately. Snapshot active project work too.
 
-For rc.1, add these patterns to your project's ignore rules **before** migration if
+For rc.1 and rc.2, add these patterns to your project's ignore rules **before** migration if
 the project tracks files in either directory. The backups can contain credentials.
 Ignore rules do not protect files already committed or staged.
 
@@ -35,7 +35,13 @@ For project-only setup, install the chosen CLI version explicitly and run
 
 `vvoc upgrade` runs `vvoc sync` after installing the CLI. Sync automatically removes `plugins.spec-guard`, even when disabled, from both the current project's `.vvoc/vvoc.json` and the global `$XDG_CONFIG_HOME/vvoc/vvoc.json` (`~/.config/vvoc/vvoc.json` by default), if present. Run `vvoc sync --scope project` in each other project that has its own installation. Install and confirmed or noninteractive init migrate only the selected profile. Status, doctor and config validation never edit files.
 
-Before replacing a file, VVOC saves its original bytes in a private `vvoc.json.vvoc-backup-<timestamp>` sibling and reports the paths. Keep backups private and out of Git: they may contain credentials. A repeat sync does not create another backup unless retired settings reappear. If migration fails, inspect the reported files and backups, correct the cause and retry `vvoc sync`. A package upgrade can already have completed. To roll back, restore the matching backups with the previous CLI, not over newer edits.
+Before replacement, VVOC reports a private, byte-for-byte recovery copy. Project,
+Git-managed and linked files use `$XDG_DATA_HOME/vvoc/backups/<profile-hash>/`
+(default `~/.local/share/vvoc/backups/`). Ordinary global files retain sibling
+backups. Keep the data directory outside repositories and projects. Existing
+backups are not moved or deleted. Repeat sync creates no new backup unless
+retired settings reappear. If migration fails, inspect the reported paths,
+correct the cause and retry `vvoc sync`. The package may already be upgraded.
 
 Run `vvoc status` or `vvoc doctor` for each installed scope. Old `vv-*` skills under `.vvoc/skills/` or `$XDG_CONFIG_HOME/vvoc/skills/` may shadow another copy, including through `$XDG_CONFIG_HOME/opencode/skills/vvoc`. Inspect the reported paths and link targets. Keep the copy you intend to use and manually move unwanted copies outside all discovery roots. VVOC neither removes nor refreshes those trees, even with `--force`. Update separately installed skills with their own distribution mechanism. Restart OpenCode after syncing.
 
@@ -55,10 +61,12 @@ pin, and check any existing `cli.json` pin. The config field `version: 3` is not
 of the installed CLI version. Read warnings even when the command exits successfully.
 
 For reflection, check that `vvoc-project-session-history/scripts/session-graph.py` is
-present, is not redirected and matches the installed reader. In rc.1, a missing or
-linked reader can pass `doctor` without a warning. A plain `install` can keep an old
-native skill; use `sync`. If the parent skill is customized, save and resolve it
-manually before retrying. Do not overwrite it with `--force`.
+present, is not redirected and matches the installed reader. `doctor` fails for
+an unusable reader. Run `sync` to repair missing or known older shipped files.
+If the parent skill is customized, save and resolve it manually before retrying.
+Even `--force` preserves unknown edits and links. The `.vvoc-native-assets.json`
+receipt beside `skills/` records delivered hashes and package version; changing
+it cannot authorize overwriting a file.
 
 In a new session, check that the skills you chose load from their intended sources.
 Keep `vv-*` agent files: they are not the former portable skill directories.
@@ -74,7 +82,7 @@ with the restored CLI. Never restore over newer work without comparing it first.
 
 ## Upgrading from vvoc 1.x with a V1 OpenCode host
 
-VVOC is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. On a machine still running a V1 OpenCode host, `vvoc upgrade` updates VVOC, detects the unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself. After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a timestamped `*.vvoc-backup-<timestamp>` sibling before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
+VVOC is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. On a machine still running a V1 OpenCode host, `vvoc upgrade` updates VVOC, detects the unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself. After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a private backup as described above before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
 
 ## Legacy orchestration migration
 
@@ -87,8 +95,8 @@ Use `vvoc sync` to remove legacy root and per-preset `orchestration` sections. W
 `vvoc sync` accepts an absolute or relative link to a regular file in dotfiles.
 It checks both profiles, leaves current linked files byte-for-byte unchanged and
 never replaces the link. To remove retired settings, it backs up the original
-beside the resolved target, reports the backup path and updates the target.
-Keep `*.vvoc-backup-*` out of the dotfiles repository: backups can contain secrets.
+in the private data directory, reports the backup path and updates the target.
+Keep older `*.vvoc-backup-*` files out of Git: backups can contain secrets.
 Check project links before syncing, even in global mode.
 
 Repair broken or cyclic links first. Linked setup directories, hard-linked files

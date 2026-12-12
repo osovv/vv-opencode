@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Describe both foreground and background-only cancellation evidence.]
+//   LAST_CHANGE: [Direct fix - Preserve structured TUI startup causes instead of substituting policy notes.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Resolves rows per case/check across the core, real-PTY TUI, installed-surface, and installed-aggregate tiers so one flaky scenario no longer cascades; records installed paths, per-check observations, and native limits, and never promotes an unobserved row.]
 // END_CHANGE_SUMMARY
 
@@ -163,6 +163,12 @@ export async function runFull(
   }
 
   const installedSummary = coreSummary.installedSurface;
+  // Never persist arbitrary exception text (paths, credentials or PTY output).
+  const startupError = !tuiSummary.ok && tuiSummary.scenarios.length === 0
+    ? (tuiSummary.startupCause
+      ?? tuiSummary.error?.match(/\b(?:ENOENT|EACCES|EADDRINUSE|ETIMEDOUT|EMFILE|ENOSPC)\b/)?.[0]
+      ?? "TUI startup failed without a recognized cause")
+    : undefined;
   const installedCheck = new Map(
     (installedSummary?.checks ?? []).map((check) => [check.id, check.ok] as const),
   );
@@ -245,6 +251,7 @@ export async function runFull(
       ? {
           scenarios: tuiSummary.scenarios.length,
           failed: tuiSummary.scenarios.filter((scenario) => scenario.status === "fail").length,
+          ...(startupError ? { startupError: startupError.slice(0, 180) } : {}),
         }
       : undefined,
     limits: [

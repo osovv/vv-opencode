@@ -1,7 +1,7 @@
 // FILE: src/lib/host-compat.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Tests for the supported and verified native OpenCode host window.
+//   PURPOSE: Verify OpenCode 2.5.1 is primary, preserving the previous verified host and support window.
 //   SCOPE: Window bounds, prerelease refusal, verified-list classification, and the shipped hosts.json shape.
 //   DEPENDS: bun:test, host-compat
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
@@ -71,6 +71,8 @@ describe("supported host window", () => {
 
 describe("verified host list", () => {
   test("ships a non-empty sorted evidence list", () => {
+    expect(VERIFIED_HOST_VERSION).toBe("2.5.1");
+    expect(openCodeHostSupport("2.2.5")).toBe("verified");
     expect(VERIFIED_HOST_VERSIONS.length).toBeGreaterThan(0);
     expect(VERIFIED_HOST_VERSIONS).toEqual([...VERIFIED_HOST_VERSIONS].sort(compareDesc));
     expect(VERIFIED_HOST_VERSIONS[0]).toBe(VERIFIED_HOST_VERSION);

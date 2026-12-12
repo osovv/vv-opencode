@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Skip canonical rewriting for linked dotfiles after strict migration preflight.]
+//   LAST_CHANGE: [C-V3-READINESS - Distinguish prompt force from automatic verified asset refresh.]
 // END_CHANGE_SUMMARY
 
 import { resolve } from "node:path";
@@ -57,7 +57,7 @@ export default defineCommand({
     },
     force: {
       type: "boolean",
-      description: "Refresh managed agent prompts and native skill files, not external skills.",
+      description: "Force agent prompt refresh. Verified native skill files refresh automatically.",
     },
   },
   async run({ args }) {

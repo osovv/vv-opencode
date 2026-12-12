@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Preserve external skills and native setup boundaries.]
+//   LAST_CHANGE: [C-V3-READINESS - Check missing and untrusted readers and reject forged native ownership.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -23,7 +23,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { Config as NativeConfig } from "@opencode/schema/config";
 import { ConfigAgent as NativeConfigAgent } from "@opencode/schema/config/agent";
 import { ConfigPlugin as NativeConfigPlugin } from "@opencode/schema/config/plugin";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "jsonc-parser";
@@ -1462,6 +1462,56 @@ describe("inspectInstallation", () => {
     }
   });
 
+  test("reader repair refuses untrusted links and forged ownership, and respects a customized parent", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "vvoc-repair-"));
+    try {
+      const paths = await resolvePaths({ scope: "project", cwd });
+      await ensurePackageInstalled(paths);
+      await installVvocConfig(paths);
+      const sync = () => syncManagedSkillFiles(paths, { force: true });
+      const errors = async () => (await inspectInstallation(paths)).problems.join("\n");
+      await sync();
+      const skill = join(paths.managedSkillsDirPath, "vvoc-project-session-history");
+      const reader = join(skill, "scripts", "session-graph.py");
+      const original = await readFile(reader, "utf8");
+      const receipt = join(paths.vvocBaseDir, ".vvoc-native-assets.json");
+      const metadata = JSON.parse(await readFile(receipt, "utf8"));
+      const key = "vvoc-project-session-history/scripts/session-graph.py";
+      expect(metadata.files[key]).toHaveLength(64);
+      await rm(reader);
+      expect(await errors()).toContain(`${reader} is missing`);
+      await sync();
+      expect(await readFile(reader, "utf8")).toBe(original);
+      const outside = join(cwd, "external");
+      await writeFile(outside, original);
+      for (const connect of [symlink, link]) {
+        await rm(reader);
+        await connect(outside, reader);
+        expect(await errors()).toContain(`${reader} is untrusted`);
+        expect((await sync()).find((result) => result.path === reader)?.action).toBe("skipped");
+      }
+      await rm(reader);
+      await writeFile(reader, "edited");
+      metadata.files[key] = new Bun.CryptoHasher("sha256").update("edited").digest("hex");
+      await writeFile(receipt, JSON.stringify(metadata));
+      await sync();
+      expect(await readFile(reader, "utf8")).toBe("edited");
+      expect(await errors()).toContain(`${reader} is customized`);
+      await rm(reader);
+      await writeFile(receipt, "{");
+      await sync();
+      expect(await readFile(receipt, "utf8")).toBe("{");
+      expect(await readFile(reader, "utf8")).toBe(original);
+      await rm(reader);
+      await writeFile(join(skill, "SKILL.md"), "custom");
+      await sync();
+      expect(await errors()).toContain("parent SKILL.md");
+      expect(await exists(reader)).toBe(false);
+    } finally {
+      await rm(cwd, { force: true, recursive: true });
+    }
+  });
+
   test("warns when an installed managed skill script drifts from the template", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-managed-script-drift-"));
     try {
@@ -1489,7 +1539,7 @@ describe("inspectInstallation", () => {
       await writeFile(scriptPath, "# drifted script\n", "utf8");
       const drifted = await inspectInstallation(paths);
       expect(drifted.warnings).toContain(
-        `managed skill script ${scriptPath} differs from the shipped template; inspect manually before replacing it`,
+        `managed skill asset ${scriptPath} is customized; inspect manually before replacing it`,
       );
     } finally {
       await rm(configHome, { recursive: true, force: true });

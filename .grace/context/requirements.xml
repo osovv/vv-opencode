@@ -33,7 +33,7 @@
       <Name>ManagedWorkflowSync</Name>
       <Action>User runs vvoc sync after package updates, config drift, or moving to another machine.</Action>
       <Goal>Refresh vvoc-owned config, prompts, skills, presets, and native OpenCode plugins/agents/skills registrations without clobbering user-owned state.</Goal>
-      <Acceptance>Sync removes plugins.spec-guard even if disabled, combining it with legacy orchestration cleanup in both scopes. Preflight affected documents and save one private, byte-identical backup per changed file before replacing originals. Preserve unrelated plugin modes, role assignments, user presets and native entries. Read-only diagnostics direct users to sync without changing files.</Acceptance>
+      <Acceptance>Sync removes plugins.spec-guard even if disabled, combining it with legacy orchestration cleanup in both scopes. Preflight affected documents and save one private, byte-identical backup per changed file before replacing originals. Keep project, Git and linked recovery files outside working trees, report recovery paths and preserve dotfiles symlinks. Preserve unrelated plugin modes, role assignments, user presets and native entries. Read-only diagnostics direct users to sync without changing files.</Acceptance>
       <RelatedFlow>DF-CONFIG-SYNC</RelatedFlow>
     </UC-002>
     <UC-003>
@@ -75,7 +75,7 @@
       <Name>IndependentSkillDiscovery</Name>
       <Action>User sets up native skills alongside a separately installed workflow or without one.</Action>
       <Goal>Manage only vvoc-usage-analytics and vvoc-project-session-history. Leave external skills to OpenCode discovery and their own distribution mechanism.</Goal>
-      <Acceptance>Setup preserves external registrations and former skill trees, even under force. Setup and inspection report possible shadowing in managed discovery paths with manual resolution guidance. Native agents, review and read-only session analysis remain available without a portable collection.</Acceptance>
+      <Acceptance>Setup preserves external registrations and former skill trees, even under force. Refresh missing and verified shipped assets, preserving custom files and links. Scope-local receipts cannot authorize writes. Setup and inspection report possible shadowing in managed discovery paths with manual resolution guidance. Doctor treats a missing or untrusted session graph reader as a problem. Native agents, review and read-only session analysis remain available without a portable collection.</Acceptance>
       <RelatedFlow>DF-CONFIG-SYNC</RelatedFlow>
     </UC-008>
     <UC-009>
@@ -139,7 +139,7 @@
       <Name>UpgradeAndPartialRecovery</Name>
       <Action>User runs vvoc upgrade and the follow-up sync cannot complete.</Action>
       <Goal>Allow package upgrade to succeed while making config refresh failure explicit and recoverable.</Goal>
-      <Acceptance>Already-latest, network failure, install failure, successful install, and post-install sync failure are reported distinctly. A partial upgrade reports the failed sync and recovery instructions; it does not roll back completed migration steps.</Acceptance>
+      <Acceptance>Already-latest, installed-newer, network failure, install failure, successful install, and post-install sync failure are reported distinctly. Never downgrade. A partial upgrade reports the failed sync and recovery instructions; it does not roll back completed migration steps.</Acceptance>
       <RelatedFlow>DF-UPGRADE</RelatedFlow>
     </UC-020>
     <UC-021>

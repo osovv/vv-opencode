@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Materialize a legacy V1 OpenCode configuration into the native V2 shape described by the official V1-to-V2 migration guide, with a timestamped backup and a validate-before-write guarantee.
 //   SCOPE: V1-shape classification, guide-aligned top-level and nested transformation planning with wholly-or-not-at-all nested entries, report-only field detection, vvoc role-reference removal, native codec validation, and atomic backup-plus-write orchestration.
-//   DEPENDS: [jsonc-parser, node:path, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
+//   DEPENDS: [jsonc-parser, node:path, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/migration-backup.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -37,6 +37,7 @@ import {
   type JsonObject,
 } from "./shared-utils.js";
 import type { ResolvedPaths } from "./paths.js";
+import { saveMigrationBackup } from "./migration-backup.js";
 
 const TOP_LEVEL_V1_KEYS = [
   "plugin",
@@ -733,7 +734,7 @@ async function detectLegacyTuiPaths(opencodeConfigPath: string): Promise<string[
 //   PURPOSE: Read an OpenCode config, materialize the native V2 document when V1-shaped, back it up, and write it only when valid.
 //   INPUTS: { paths: ResolvedPaths - resolved OpenCode config path bundle. }
 //   OUTPUTS: { OpenCodeConfigMigrationResult - action, backup path, and field lists. }
-//   SIDE_EFFECTS: Writes a timestamped sibling backup and the migrated config atomically; never touches a legacy tui.json(c).
+//   SIDE_EFFECTS: Saves an exclusive private backup outside project trees before replacement; never touches a legacy tui.json(c).
 //   LINKS: [fn-classifyOpenCodeConfig, fn-planOpenCodeConfigMigration]
 // END_CONTRACT: migrateOpenCodeConfig
 export async function migrateOpenCodeConfig(
@@ -792,8 +793,12 @@ export async function migrateOpenCodeConfig(
     };
   }
 
-  const backupPath = `${paths.opencodeConfigPath}.vvoc-backup-${Date.now()}`;
-  await writeText(backupPath, currentText);
+  const backupPath = await saveMigrationBackup(
+    paths.opencodeConfigPath,
+    Buffer.from(currentText),
+    paths.opencodeConfigPath,
+    paths.scope === "project" ? (paths.projectRoot ?? paths.cwd) : undefined,
+  );
   await writeText(paths.opencodeConfigPath, nextText);
 
   return {

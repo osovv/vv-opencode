@@ -82,6 +82,12 @@ Native `str_replace_editor` calls targeting the same canonical path are serializ
 
 **Policy errors.** `SECRETS_POLICY_UNBOUND` means no trustworthy policy is bound to the session's family and provider-bound requests are refused (fail-closed). The error names the reason — an unresolvable settings lineage or a configuration load failure — and recovery guidance (`vvoc doctor`, config repair + restart, or an explicit plugin disable for the scope). Disabling the plugin via `vvoc plugin disable secrets-redaction` is the supported explicit bypass.
 
+If an imported or forked session references a missing parent, `vvoc doctor`
+can check your configuration but cannot restore that parent. Restore the
+missing lineage from a trusted backup or start a new root session and transfer
+only the context you need. A subsequent request retries policy resolution.
+Do not disable redaction to work around missing history.
+
 ## Tool history compaction
 
 `ToolHistoryCompactionPlugin` shrinks the context replayed to the model on every turn without touching on-disk storage. It rewrites only the in-memory provider-context copy the model is about to receive, through the native session `context` hook and gated per bound session family by its captured policy, and only the `output` of old completed tool parts — `input` and part structure (callID/type/order) are never changed, so provider tool_use/tool_result stitching stays intact.

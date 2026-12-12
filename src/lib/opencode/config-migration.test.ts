@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the V1-to-V2 OpenCode config migration module against guide-aligned mappings, nested all-or-nothing conversion, report-only and unmappable detection, backup-on-change, idempotency, and no-write abort behavior.
-//   SCOPE: classification, pure plan transformations, and file-level migrateOpenCodeConfig orchestration over isolated temp directories.
+//   SCOPE: Classification, transformation and isolated file migration including private project JSONC backups and unsafe destinations.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/opencode/config-migration.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -21,7 +21,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -240,6 +240,45 @@ describe("planOpenCodeConfigMigration", () => {
 });
 
 describe("migrateOpenCodeConfig", () => {
+  test("project JSONC backup refuses unsafe storage and separates identical filenames", async () => {
+    const root = await mkdtemp(join(tmpdir(), "vvoc-xdg-"));
+    const previous = process.env.XDG_DATA_HOME;
+    const original = `// private\n${JSON.stringify(VVOC_V1_CONFIG)}\n`;
+    const data = join(root, "data");
+    try {
+      await mkdir(data);
+      const backups = new Set<string>();
+      for (const project of ["a", "b"]) {
+        const cwd = join(root, project);
+        await mkdir(join(cwd, ".opencode"), { recursive: true });
+        const path = join(cwd, ".opencode", "opencode.jsonc");
+        await writeFile(path, original);
+        const paths = { ...pathsFor(path), scope: "project" as const, cwd, projectRoot: cwd };
+        process.env.XDG_DATA_HOME = cwd;
+        await expect(migrateOpenCodeConfig(paths)).rejects.toThrow("Backup location");
+        if (project === "a") {
+          process.env.XDG_DATA_HOME = data;
+          await symlink(cwd, join(data, "vvoc"));
+          await expect(migrateOpenCodeConfig(paths)).rejects.toThrow("Unsafe backup");
+          await rm(join(data, "vvoc"));
+        }
+        expect(await readFile(path, "utf8")).toBe(original);
+        process.env.XDG_DATA_HOME = data;
+        const { backupPath } = await migrateOpenCodeConfig(paths);
+        expect(backupPath!.startsWith(data + "/")).toBe(true);
+        expect((await stat(backupPath!)).mode & 0o777).toBe(0o600);
+        expect(await readFile(backupPath!, "utf8")).toBe(original);
+        expect(await readdir(join(cwd, ".opencode"))).toEqual(["opencode.jsonc"]);
+        backups.add(join(backupPath!, ".."));
+      }
+      expect(backups.size).toBe(2);
+    } finally {
+      if (previous === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = previous;
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   test("writes the native document with a timestamped backup", async () => {
     const dir = await makeConfigDir(`${JSON.stringify(VVOC_V1_CONFIG, null, 2)}\n`);
     const configPath = join(dir, "opencode.json");
