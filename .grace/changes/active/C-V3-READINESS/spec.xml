@@ -1,0 +1,49 @@
+<GraceChangeSpec graceVersion="4.0" status="draft">
+  <C-V3-READINESS>
+    <Summary>Harden upgrades, diagnostics, package ownership and release checks before the stable VVOC 3.0 release. Make the current verification map usable from project-local development skills.</Summary>
+    <Problem>The first candidate exposed migration backups in working trees, incomplete diagnostics for native assets, a one-version ownership check and contradictory release instructions. OpenCode 2.5.1 passed tool probes but not full installed-host acceptance. The stable channel still points to 2.14.2.</Problem>
+    <Goals>
+      <Goal>Protect config backups and make native asset updates repeatable across versions without claiming user edits.</Goal>
+      <Goal>Make doctor and upgrade results actionable for missing or untrusted assets, incompatible profiles and newer installed candidates.</Goal>
+      <Goal>Keep channel selection, release notes and documentation checks consistent with actual behavior at the point of publication.</Goal>
+      <Goal>Investigate installed-host cancellation and missing TUI evidence on 2.5.1. Use the same evidence sources for project-local verification, review and release preparation.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Extend the same PR from its current branch. This change governs prospective behavior only. Earlier documentation and timeout work is not retroactively included. Preserve schema v3, the supported host window, native agent names, external skill independence and safe recovery from 2.14.2.</Constraint>
+      <Constraint>Use isolated fixtures. Do not edit live configurations, scan private session databases or include credentials, user data or external skill bodies in fixtures or public logs. Update contracts before implementation and maintain GRACE graph, verification and context.</Constraint>
+      <Constraint>Keep scope and authority separate: install or confirmed init acts on the selected profile, sync checks both existing scopes, and read-only checks never mutate. Refuse ambiguous ownership, redirected writes, invalid migration targets and accidental overwrites even under force.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No merge, package publication, deprecation, visibility change, live upgrade, tag or release dispatch. No rewriting old archives or altering published tarballs. No replacement workflow, new public CLI, documentation site or mandatory project-skills setup.</NonGoal>
+      <NonGoal>No host promotion solely on the strength of a probe, removal of mandatory scenarios, arbitrary provider changes or SDK bump without a separate compatibility decision.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>AC-01: Protect new project migration backups for VVOC and OpenCode config, including JSONC, under a private per-project location outside the working tree. Keep existing backups untouched. Prevent collisions across projects, link redirection, disclosure and overwrite. Report a usable recovery location; fail before replacing originals if backups are unsafe or unavailable. Preserve one byte-identical backup per changed document, repeat sync idempotence and global recovery.</Criterion>
+      <Criterion>AC-02: Track delivered native asset versions and content hashes per scope outside discovery. Install missing files and refresh unchanged shipped assets on later updates. Recognize verified earlier stock copies, never infer authority from a filename or untrusted manifest alone. Preserve customized, unrecognized, linked and multiply linked assets. Do not touch portable skills. Handle interrupted updates and damaged metadata conservatively.</Criterion>
+      <Criterion>AC-03: Doctor and status distinguish missing, stale, customized, untrusted and healthy native skills, references and scripts. Identify the path and safe recovery action, including when a customized parent blocks repair. An unusable required reader must not silently pass. Keep setup independent of Python. Derive the reflector's expected digest from the shipped script at a trusted boundary without using the candidate file itself as the oracle.</Criterion>
+      <Criterion>AC-04: Upgrade distinguishes installed-equal from installed-newer for latest and rc, reports both selected and installed versions when different, never downgrades and avoids unnecessary network and subprocess work after comparison. Stable 3.0.0 supersedes its own candidates.</Criterion>
+      <Criterion>AC-05: Independently reject mismatched version/channel pairs in publish.yml before publication, including direct dispatch. Reject unrecognized prerelease families rather than defaulting to latest. Preserve exact-SHA checks, trusted publishing, gitHead verification and tag ordering. Prevent stale Unreleased blocks, conflicting superseded migration directions and missing release notes in the actual release path. Test both successful and failing cases without dispatch.</Criterion>
+      <Criterion>AC-06: Keep checks of plugin counts, host and pin claims effective in the extracted guides. Check guide routes and local anchors as well as README command coverage. Detect a broken link, wrong host claim and unknown plugin in a guide without treating historical or explicitly illustrative examples as current configuration.</Criterion>
+      <Criterion>AC-07: Preserve the underlying TUI failure in combined parity evidence, distinguishing a zero-scenario startup error from a failed UI assertion. Establish actual 2.5.1 cancellation semantics with a controlled in-flight child and distinguish cancellation from success, missing output and timeout. Correct confirmed harness or runtime errors without weakening acceptance on the verified host. If parity still fails, report the exact blocker and keep 2.5.1 tolerated.</Criterion>
+      <Criterion>AC-08: Provide project-local verify, maintain-verification, review-vvoc and release-vvoc instructions routed to CONTRIBUTING, GRACE verification and the deployment policy. Test discovery and routing on relevant and unrelated examples. Do not duplicate the map, install global skills or include development-only skills in the npm package. Release preparation is read-only unless separately authorized.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CLI-CONFIG /><M-CONFIG-LAYERS /><M-CLI-COMMANDS /><M-CLI-INIT /><M-CLI-UPGRADE />
+      <M-CLI-MANAGED-SKILLS /><M-CLI-MANAGED-AGENTS /><M-RELEASE-AUTOMATION />
+      <M-HOST-COMPAT /><M-E2E-V2-HARNESS /><M-AGENT-TOOL-CONTRACT />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>timeout 300 bun test src/lib/opencode.test.ts src/lib/managed-skills.test.ts src/lib/managed-agents.test.ts src/commands/sync.test.ts src/commands/doctor.test.ts src/commands/status.test.ts src/commands/upgrade.test.ts</ExpectedCommand>
+      <ExpectedCommand>timeout 300 bun test scripts/release-bump.test.ts scripts/release-check.test.ts scripts/release-summary.test.ts scripts/check-docs-sync.test.ts scripts/e2e-v2.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun run check</ExpectedCommand>
+      <ExpectedCommand>bun run pack:check</ExpectedCommand>
+      <ExpectedCommand>bun run release:check</ExpectedCommand>
+      <ExpectedCommand>bun run contracts:host</ExpectedCommand>
+      <ExpectedCommand>bun run e2e:v2</ExpectedCommand>
+      <ExpectedEvidence>Rehearse upgrade, interruption, repeat sync and rollback on isolated project and global profiles. Compare hashes, permissions, Git visibility and actual loaded resources. Use valid and invalid fixture pairs for workflow and documentation controls. Verify the supported baseline and separately capture the 2.5.1 host, TUI and cancellation results. Require independent read-only review of write safety and publication boundaries.</ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Use the existing XDG data conventions with explicit rejection of unsafe project-local destinations. Treat metadata as advisory until verified. Keep product requirements in GRACE rather than adding a second PRODUCT.md. Deprecating 2.14.2 is a future maintainer decision, not a side effect of this PR.</Assumption>
+    </Assumptions>
+  </C-V3-READINESS>
+</GraceChangeSpec>
