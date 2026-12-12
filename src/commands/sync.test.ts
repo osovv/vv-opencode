@@ -1,7 +1,7 @@
 // FILE: src/commands/sync.test.ts
-// VERSION: 1.0.0
+// VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped sync and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
+//   PURPOSE: Verify scoped setup, global-only native server defaults and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
 //   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Exercise broken child links, unchanged ancestors and actionable unsafe backup refusals.]
+//   LAST_CHANGE: [C-NATIVE-RUNTIME-CLEANUP T-002 - Check global server defaults and user opt-ins through setup and repeated sync.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -504,6 +504,18 @@ for (const scope of ["global", "project"] as const) {
             ? runInit({ scope, cwd: root, configDir, nonInteractive: true, inspectRuntime })
             : runInstall({ scope, "config-dir": configDir }, { inspectRuntime });
         await captureConsoleLog(run);
+        const server = JSON.parse(await readFile(selected.opencodeConfigPath, "utf8"));
+        expect(server.plugins.filter((entry: unknown) => typeof entry === "string")).toEqual(
+          scope === "global"
+            ? [
+                "-opencode.prompt.identity",
+                "-opencode.tool.image-generate",
+                "-opencode.tool.video-generate",
+                "-opencode.tool.automation",
+                "-opencode.tool.classify",
+              ]
+            : [],
+        );
         const parsed = JSON.parse(await readFile(selected.vvocConfigPath, "utf8"));
         expect(parsed.plugins).not.toHaveProperty("spec-guard");
         expect(parsed.plugins.other).toBe(false);
@@ -533,7 +545,10 @@ for (const scope of ["global", "project"] as const) {
         const dir = layer === "project" ? join(root, ".vvoc") : join(configDir, "vvoc");
         await mkdir(native, { recursive: true });
         await mkdir(dir, { recursive: true });
-        files.set(join(native, "opencode.json"), '{ "plugins": ["other"] }\n');
+        files.set(
+          join(native, "opencode.json"),
+          '{ "plugins": ["other", "opencode.tool.automation"] }\n',
+        );
         files.set(
           join(dir, "vvoc.json"),
           JSON.stringify({
@@ -561,6 +576,15 @@ for (const scope of ["global", "project"] as const) {
       expect(before.vvoc.parseError).toContain("vvoc sync");
       for (const [path, text] of files) expect(await readFile(path, "utf8")).toBe(text);
       await captureConsoleLog(() => runSyncCommand(args));
+      const { opencodeConfigPath } = await resolvePaths({ scope, cwd: root, configDir });
+      const serverText = await readFile(opencodeConfigPath, "utf8");
+      const plugins = JSON.parse(serverText).plugins;
+      expect(plugins).toContain("opencode.tool.automation");
+      expect(plugins).not.toContain("-opencode.tool.automation");
+      expect(plugins.includes("-opencode.prompt.identity")).toBe(scope === "global");
+      expect(plugins.includes("-opencode.tool.classify")).toBe(scope === "global");
+      const client = JSON.parse(await readFile(join(configDir, "opencode", "cli.json"), "utf8"));
+      expect(client.plugins).toHaveLength(1);
       for (const dir of [join(root, ".vvoc"), join(configDir, "vvoc")]) {
         const path = join(dir, "vvoc.json");
         const backup = await backupsIn(dir === join(root, ".vvoc") ? dataHome : dir);
@@ -580,6 +604,7 @@ for (const scope of ["global", "project"] as const) {
       expect(JSON.parse(synced).plugins.checks).toEqual({ enabled: false, mode: "enforce" });
       await captureConsoleLog(() => runSyncCommand(args));
       expect(await readFile(fixed, "utf8")).toBe(synced);
+      expect(await readFile(opencodeConfigPath, "utf8")).toBe(serverText);
       expect(await backupsIn(join(root, ".vvoc"))).toEqual([]);
       expect(await backupsIn(dataHome)).toHaveLength(1);
       expect(await backupsIn(join(configDir, "vvoc"))).toHaveLength(1);
