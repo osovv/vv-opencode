@@ -124,7 +124,7 @@ export async function runSync(
   const managedPrompts = await syncManagedAgentPrompts(paths, { force: Boolean(args.force) });
   const managedSkills = await syncManagedSkillFiles(paths, { force: Boolean(args.force) });
   const vvocConfig = linked.has(resolve(paths.vvocConfigPath))
-    ? { action: "kept" as const, path: paths.vvocConfigPath }
+    ? { action: "kept" as const, path: paths.vvocConfigPath, reason: "symlink preserved" }
     : await syncVvocConfig(paths);
 
   console.log(`${opencode.changed ? "Updated" : "Kept"} ${opencode.path}`);

@@ -43,7 +43,7 @@
 //   isAnyRecord - True when a value is a non-array object.
 //   collectTypedParts - Collect every nested object that carries a type string (native part shapes).
 //   pollFor - Poll an async producer until it satisfies a predicate or the deadline passes.
-//   PARENT_CANCEL_RE - Pinned 2.0.18 parent subagent failure shapes on the native assistant tool part.
+//   PARENT_CANCEL_RE - Foreground subagent interruption messages on the parent's native tool part.
 //   RETIRED_WORKFLOW_TOOLS - Tool ids retired with the workflow plugin; never visible to a model.
 //   NATIVE_FINDING_MARKER - Marker proving a plain reviewer finding reached the parent session.
 //   readWorkflowSentinelFiles - List workflow-state sentinel files under an isolated vvoc data home.
@@ -2215,7 +2215,7 @@ export async function pollFor<T>(
   }
 }
 
-/** Pinned 2.0.18 parent subagent failure shapes on the native assistant tool part. */
+/** Foreground subagent interruption messages on the parent's native tool part. */
 const PARENT_CANCEL_RE = /^(Subagent cancelled|Tool execution interrupted) \(sessionID: .+\)$/;
 
 /** Tool ids retired with the workflow plugin; they must never be visible to a model. */
