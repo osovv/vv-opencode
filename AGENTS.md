@@ -33,3 +33,10 @@ This repository ships OpenCode plugins and the `vvoc` CLI, built with Bun and Ty
 Use the matching rows in [Checks by change](CONTRIBUTING.md#checks-by-change).
 Run the narrow test first, then the required checks for the affected surfaces.
 Report skipped or blocked checks; a previous run is not evidence for the current change.
+
+Every `bun test` invocation needs a hard outer timeout. A synchronous busy loop in a test
+blocks the event loop, so bun's per-test timeout never fires and a detached run spins a core
+forever (2026-12-09: an orphaned `bun test src/runtime/permissions.test.ts` burned one core
+for 36 h on the dev VM). Run the suite as `bun run test` (already wrapped with `timeout 900`);
+run a narrow check as `timeout 300 bun test <test-file>`. Never launch a bare `bun test` in a
+detached or long-lived context.
