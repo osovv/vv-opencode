@@ -1,3 +1,13 @@
+## 3.0.0-rc.3 (2026-12-12)
+
+### Summary
+
+VVOC 3.0.0-rc.3 verifies OpenCode 2.5.1 as the primary host, aligning the native SDK packages and Effect to the 2.5.1/4.1.0 pins while keeping 2.2.5 verified with regression evidence. Setup now stops at broken project links instead of falling back, refusing dangling and cyclic local config links and preserving actionable diagnostics; migration backups for project, linked and Git-managed profiles move to private XDG_DATA_HOME/vvoc/backups locations outside working trees, with value-free safety refusals that name the destination and existing recovery files left untouched. Upgrades distinguish installed-newer versions and never downgrade, and the publishing workflow independently rejects mismatched version/channel pairs, requiring stable versions on latest and numbered rc.N candidates on rc while rejecting other prerelease families. Documentation now scopes stable readiness and the OpenCode 2.5.1 verification, giving users a clearer, safer upgrade path from earlier releases.
+
+* fix: stop setup at broken project links and preserve actionable diagnostics ([d8d0ddd](https://github.com/osovv/vv-opencode/commit/d8d0ddd))
+* feat: verify OpenCode 2.5.1 and harden VVOC 3.0 upgrades and release gates ([a48e3b9](https://github.com/osovv/vv-opencode/commit/a48e3b9))
+* docs: scope stable readiness and OpenCode 2.5.1 verification ([5600faa](https://github.com/osovv/vv-opencode/commit/5600faa))
+
 ## 3.0.0-rc.2 (2026-12-12)
 
 ### Summary

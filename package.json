@@ -1,6 +1,6 @@
 {
   "name": "@osovv/vv-opencode",
-  "version": "3.0.0-rc.2",
+  "version": "3.0.0-rc.3",
   "description": "OpenCode integration with native agents, independent review, portable model roles, guarded tools, usage analytics, session history, and the vvoc CLI.",
   "type": "module",
   "main": "./dist/index.js",
