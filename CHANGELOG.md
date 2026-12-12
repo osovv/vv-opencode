@@ -1,3 +1,12 @@
+## 3.0.0-rc.4 (2026-12-12)
+
+### Summary
+
+The new context-management plugin helps long sessions retain requirements, decisions, and next steps through portable checkpoints and private session notes. It preserves previously sent tool outputs to improve cache reuse and lets agents inspect context usage and request checkpoints. Idle compaction requires explicit opt-in and runs only when estimated savings outweigh the cost.
+
+* chore(grace): apply and archive context management ([457cdee](https://github.com/osovv/vv-opencode/commit/457cdee))
+* feat(context): preserve replay prefixes and support portable session checkpoints ([74da9b2](https://github.com/osovv/vv-opencode/commit/74da9b2))
+
 ## 3.0.0-rc.3 (2026-12-12)
 
 ### Summary
