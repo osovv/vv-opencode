@@ -1,9 +1,9 @@
 // FILE: src/plugins/context-management/idle.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Admit at most one opted-in profitable idle checkpoint per root idle period; require confirmed warming usage, current metadata consent, text variant pricing and no active descendants.
+//   PURPOSE: Evaluate one profitable checkpoint by default per eligible root idle period, near the last confirmed cache expiry, respecting opt-outs, current family, route and activity.
 //   SCOPE: One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
-//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/runtime/context.ts, src/runtime/session-settings.ts]
+//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,26 +15,29 @@
 //   IDLE_WARMING_DEFAULT_DURATION_MS - Host default keep-alive duration used to validate the warming horizon.
 //   IdleReason - Bounded, user-content-free reason and lifecycle code.
 //   IdleOutcome - Bounded admission, completion, failure or skip observation.
-//   IdlePolicy - The live, explicitly opted-in idle policy.
+//   IdlePolicy - Live automatic eligibility and sparse scheduling overrides.
 //   IdlePolicyRead - Readable policy or a bounded skip reason.
 //   IdleEconomicsInput - Explicit pricing, usage, reuse, expiry, retained-tail and warming inputs.
 //   IdleEconomics - Estimated component costs, savings and the admission decision.
 //   IdleOptions - Injectable clock, timer, config reader and bounded outcome sink for tests and the aggregate.
 //   parseDurationMs - Parse host duration strings such as `5m`, `1 second` or `1000 millis`.
-//   readIdlePolicy - Read the explicit idle opt-in and resume probability from an effective vvoc config.
+//   readIdlePolicy - Read automatic idle eligibility and explicit opt-outs from the effective config.
 //   idleDispatchDelayMs - Choose a delay that keeps dispatch before the expected cache expiry.
 //   evaluateIdleCompaction - Decide admission from explicit economics with no host or clock access.
 //   registerIdle - Register the optional idle lifecycle and return an idempotent reverse disposer.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-005 - Added the economically gated, cancellable idle-compaction lifecycle.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-004 - Default to evaluation; include cache survival and rearm after confirmed warm reads.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
+import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
+import { cacheLifetime, cacheOverrides, type CacheOverrides } from "./cache-policy.js";
+import { DEFAULT_WARM_PROMPT } from "./warming.js";
 
 // START_BLOCK_CONSTANTS
 /** Conservative expected-reuse probability when the config omits one. */
@@ -51,8 +54,6 @@ const IDLE_SUMMARY_OUTPUT_RATIO = 0.1;
 const IDLE_SUMMARY_MIN_OUTPUT_TOKENS = 512;
 const IDLE_SUMMARY_MAX_OUTPUT_TOKENS = 4_096;
 const DEFAULT_KEEP_TOKENS = 15_000;
-const DEFAULT_WARM_PROMPT =
-  "This is a keep-alive request. Do not perform any work or use tools. Reply with exactly: OK";
 const IDLE_IDLE_CONFIRM_TOLERANCE_MS = 60_000;
 const IDLE_CONTROL_AGENTS: ReadonlySet<string> = new Set([
   "compaction",
@@ -134,9 +135,10 @@ export interface IdleOutcome {
   readonly cacheTtlMs?: number;
 }
 
-/** The live, explicitly opted-in idle policy. */
+/** The live policy; expiry is an estimate, not guaranteed eviction. */
 export interface IdlePolicy {
   readonly resumeProbability: number;
+  readonly overrides?: CacheOverrides;
 }
 
 /** Readable policy or a bounded skip reason. */
@@ -161,6 +163,8 @@ export interface IdleEconomicsInput {
   readonly inputUsdPerMillion: number;
   readonly outputUsdPerMillion: number;
   readonly cacheReadUsdPerMillion: number;
+  readonly cacheWriteUsdPerMillion?: number;
+  readonly cacheLossProbability?: number;
   /** Estimated summary output tokens. */
   readonly summaryOutputTokens: number;
   /** Estimated recent context the host retains after compaction. */
@@ -217,27 +221,24 @@ export function parseDurationMs(value: unknown): number | undefined {
 }
 
 /**
- * Read the explicit idle opt-in and resume probability from an effective vvoc
- * config. A boolean plugin toggle, a missing key, an object without
- * `idleCompaction: true`, or an explicit disable never authorizes paid idle
- * work; a malformed probability is rejected rather than guessed.
+ * The existing boolean true entry and an enabled object both opt into
+ * evaluation. Missing or malformed effective settings cannot authorize work.
  */
 export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
   const plugins = isRecord(config) && isRecord(config.plugins) ? config.plugins : undefined;
-  const entry = plugins?.["context-management"];
-  if (entry === undefined || entry === false || entry === true) {
-    return { ok: false, reason: "idle_disabled" };
-  }
+  const raw = plugins?.["context-management"];
+  const entry = raw === true ? {} : raw;
   if (!isRecord(entry)) return { ok: false, reason: "idle_disabled" };
   if (entry.enabled !== undefined && typeof entry.enabled !== "boolean") {
     return { ok: false, reason: "idle_disabled" };
   }
   if (entry.enabled === false) return { ok: false, reason: "idle_disabled" };
-  if (entry.idleCompaction !== true) return { ok: false, reason: "idle_disabled" };
-  const rawProbability = entry.resumeProbability;
-  if (rawProbability === undefined) {
-    return { ok: true, policy: { resumeProbability: IDLE_DEFAULT_RESUME_PROBABILITY } };
-  }
+  if (entry.idleCompaction !== undefined && entry.idleCompaction !== true)
+    return { ok: false, reason: "idle_disabled" };
+  const rawProbability =
+    entry.resumeProbability === undefined
+      ? IDLE_DEFAULT_RESUME_PROBABILITY
+      : entry.resumeProbability;
   if (
     typeof rawProbability !== "number" ||
     !Number.isFinite(rawProbability) ||
@@ -246,16 +247,21 @@ export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
   ) {
     return { ok: false, reason: "resume_probability_invalid" };
   }
-  return { ok: true, policy: { resumeProbability: rawProbability } };
+  return {
+    ok: true,
+    policy: {
+      resumeProbability: rawProbability,
+      ...(entry.cacheTtl === undefined ? {} : { overrides: cacheOverrides(entry) }),
+    },
+  };
 }
 // END_BLOCK_POLICY
 
 // START_BLOCK_ECONOMICS
 /**
  * Decide admission from explicit economics with no host, clock or config
- * access. The paid summary is certain now; the full cold read it avoids is
- * weighted by the expected resume probability, and the compacted context
- * (summary output plus retained tail) is paid again as a cold read on resume.
+ * access. Compare a certain summary and a cold checkpoint read on resume
+ * against a mixture of warm and cold resumes. Never assume eviction at TTL.
  */
 export function evaluateIdleCompaction(input: IdleEconomicsInput): IdleEconomics {
   const zero = {
@@ -299,17 +305,22 @@ export function evaluateIdleCompaction(input: IdleEconomicsInput): IdleEconomics
   }
 
   const perMillion = 1_000_000;
+  // Sensitivity assumption, not measured provider eviction probability.
+  const loss = input.cacheLossProbability ?? 0.5;
+  const write = input.cacheWriteUsdPerMillion ?? input.inputUsdPerMillion;
+  if (!isFiniteNonNegative(loss) || loss > 1 || !isFiniteNonNegative(write))
+    return { admitted: false, reason: "cost_unknown", ...zero };
+  const cold = Math.max(input.inputUsdPerMillion, write);
   const cached = Math.min(input.measuredCacheTokens, input.contextTokens);
   const summaryInputUsd =
-    (cached * input.cacheReadUsdPerMillion +
-      (input.contextTokens - cached) * input.inputUsdPerMillion) /
-    perMillion;
+    (cached * input.cacheReadUsdPerMillion + (input.contextTokens - cached) * cold) / perMillion;
   const summaryOutputUsd = (input.summaryOutputTokens / perMillion) * input.outputUsdPerMillion;
   const compactedColdReadUsd =
-    ((input.summaryOutputTokens + input.retainedTailTokens) / perMillion) *
-    input.inputUsdPerMillion;
+    ((input.summaryOutputTokens + input.retainedTailTokens) / perMillion) * cold;
   const expectedBaselineUsd =
-    input.resumeProbability * (input.contextTokens / perMillion) * input.inputUsdPerMillion;
+    input.resumeProbability *
+    (input.contextTokens / perMillion) *
+    (loss * input.inputUsdPerMillion + (1 - loss) * input.cacheReadUsdPerMillion);
   const expectedCompactedUsd =
     summaryInputUsd + summaryOutputUsd + input.resumeProbability * compactedColdReadUsd;
   const estimatedSavingsUsd = expectedBaselineUsd - expectedCompactedUsd;
@@ -351,6 +362,7 @@ interface ModelRefLike {
 }
 
 interface CostRates {
+  readonly cacheWriteUsdPerMillion: number;
   readonly inputUsdPerMillion: number;
   readonly outputUsdPerMillion: number;
   readonly cacheReadUsdPerMillion: number;
@@ -446,7 +458,7 @@ function sameModelIdentity(left: ModelRefLike, right: ModelRefLike): boolean {
 function findModelInfo(rows: unknown, model: ModelRefLike): Record<string, unknown> | undefined {
   if (!Array.isArray(rows)) return undefined;
   for (const row of rows) {
-    if (!isRecord(row)) continue;
+    if (!isRecord(row) || row.enabled !== true) continue;
     if (readString(row.providerID) !== model.providerID) continue;
     if ((readString(row.id) ?? readString(row.modelID)) === model.id) return row;
   }
@@ -464,10 +476,10 @@ function readModelSettings(
   return isRecord(modelInfo.settings) ? modelInfo.settings : undefined;
 }
 
-function readCacheTtlMs(modelInfo: Record<string, unknown>): number | undefined {
+function nativeTtl(modelInfo: Record<string, unknown>): unknown {
   const settings = readModelSettings(modelInfo);
   const cache = isRecord(settings?.cache) ? settings.cache : undefined;
-  return parseDurationMs(cache?.ttl);
+  return cache?.ttl;
 }
 
 function readModelWarming(modelInfo: Record<string, unknown>): unknown {
@@ -517,6 +529,7 @@ function readCostRates(cost: unknown, contextTokens: number): CostRates | undefi
   if (input === undefined || output === undefined) return undefined;
   return {
     inputUsdPerMillion: input,
+    cacheWriteUsdPerMillion: finiteNonNegative(cache?.write) ?? input,
     outputUsdPerMillion: output,
     cacheReadUsdPerMillion: finiteNonNegative(cache?.read) ?? input,
   };
@@ -602,9 +615,11 @@ function documentConfiguresNativeCompaction(
   return false;
 }
 
-function readWarmingTiming(raw: unknown, ttlMs: number): WarmingTiming {
+function readWarmingTiming(raw: unknown, nativeLifetime: unknown): WarmingTiming {
   if (raw === undefined || raw === null || raw === false) return { enabled: false };
-  const autoInterval = Math.max(1, Math.round(ttlMs * IDLE_WARMING_AUTO_TTL_RATIO));
+  const ttlMs = parseDurationMs(nativeLifetime);
+  const autoInterval =
+    ttlMs === undefined ? 240_000 : Math.max(1, Math.round(ttlMs * IDLE_WARMING_AUTO_TTL_RATIO));
   if (raw === true) {
     return {
       enabled: true,
@@ -640,6 +655,7 @@ export async function registerIdle(
   runtime: NativeSnapshotRuntime,
   options: IdleOptions = {},
 ): Promise<() => Promise<void>> {
+  if (ctx.app?.version !== VERIFIED_HOST_VERSION) return async () => {};
   const now = options.now ?? (() => Date.now());
   const setTimer = options.setTimer ?? defaultSetTimer;
   const clearTimer = options.clearTimer ?? defaultClearTimer;
@@ -853,7 +869,12 @@ export async function registerIdle(
       emit({ stage: "skipped", reason: "model_unknown", sessionID });
       return;
     }
-    const ttlMs = readCacheTtlMs(modelInfo);
+    const ttlMs = cacheLifetime(
+      session.model.providerID,
+      session.model.id,
+      nativeTtl(modelInfo),
+      policy.policy.overrides,
+    );
     if (ttlMs === undefined) {
       emit({ stage: "skipped", reason: "cache_ttl_unknown", sessionID });
       return;
@@ -869,7 +890,10 @@ export async function registerIdle(
       return;
     }
     if (state.disposed || state.candidates.has(sessionID) || sent.get(sessionID) !== start) return;
-    const warming = readWarmingTiming(readModelWarming(modelInfo) ?? config.warming, ttlMs);
+    const warming = readWarmingTiming(
+      readModelWarming(modelInfo) ?? config.warming,
+      nativeTtl(modelInfo),
+    );
     if (warming.invalid) {
       emit({ stage: "skipped", reason: "warming_horizon_unknown", sessionID });
       return;
@@ -898,6 +922,10 @@ export async function registerIdle(
       timer: undefined,
     };
     state.candidates.set(sessionID, candidate);
+    schedule(candidate, delay);
+  }
+
+  function schedule(candidate: IdleCandidate, delay: number) {
     try {
       candidate.timer = setTimer(async () => {
         try {
@@ -908,7 +936,7 @@ export async function registerIdle(
         }
       }, delay);
     } catch {
-      state.candidates.delete(sessionID);
+      finishCandidate(candidate);
     }
   }
 
@@ -1017,7 +1045,12 @@ export async function registerIdle(
       return;
     }
 
-    const ttlMs = readCacheTtlMs(modelInfo);
+    const ttlMs = cacheLifetime(
+      session.model.providerID,
+      session.model.id,
+      nativeTtl(modelInfo),
+      policy.policy.overrides,
+    );
     if (ttlMs === undefined) {
       skip(candidate, "cache_ttl_unknown");
       return;
@@ -1057,7 +1090,7 @@ export async function registerIdle(
     const modelWarming = readModelWarming(modelInfo);
     const warmingTiming = readWarmingTiming(
       modelWarming === undefined ? hostConfig.warming : modelWarming,
-      ttlMs,
+      nativeTtl(modelInfo),
     );
     if (
       candidate.timing !==
@@ -1068,6 +1101,14 @@ export async function registerIdle(
       ])
     ) {
       skip(candidate, "warming_horizon_unknown");
+      return;
+    }
+
+    // At the end of warming a recent successful ping can still cover most
+    // of another lifetime. Reuse this candidate and repeat all gates later.
+    const remaining = candidate.lastRequest + idleDispatchDelayMs(ttlMs) - now();
+    if (remaining > 0) {
+      if (isCurrent(candidate)) schedule(candidate, remaining);
       return;
     }
 
@@ -1103,6 +1144,7 @@ export async function registerIdle(
       inputUsdPerMillion: cost.inputUsdPerMillion,
       outputUsdPerMillion: cost.outputUsdPerMillion,
       cacheReadUsdPerMillion: cost.cacheReadUsdPerMillion,
+      cacheWriteUsdPerMillion: cost.cacheWriteUsdPerMillion,
       summaryOutputTokens: estimateSummaryOutputTokens(usage.contextTokens),
       retainedTailTokens,
       warming: {
@@ -1128,6 +1170,12 @@ export async function registerIdle(
 
     if (
       finalPolicy.policy.resumeProbability !== policy.policy.resumeProbability ||
+      cacheLifetime(
+        session.model.providerID,
+        session.model.id,
+        nativeTtl(modelInfo),
+        finalPolicy.policy.overrides,
+      ) !== ttlMs ||
       !(await readActivity(client, candidate.sessionID)).ok
     ) {
       skip(candidate, "activity_detected");

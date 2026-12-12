@@ -99,21 +99,43 @@ Use `/context` in the TUI. The agent can call `context_management` with `{"actio
 
 The aggregate avoids pruning previously sent tool results as they age. This can increase window occupancy. Checkpoint guidance is appended after the transcript; OpenCode owns the summary template, retention, recovery and model selection. Text summaries are portable across model changes. Explicit provider-native settings are not overridden and do not provide that guarantee. Prefix stability cannot guarantee provider cache hits.
 
-To opt into **additional billable requests**, set this entry in the effective `vvoc.json`:
+### Automatic cache policy
+
+Starting with 3.0.0-rc.5, `context-management: true` (including an existing RC.4 setting) enables both native warming defaults and idle checkpoint evaluation. **Both can consume tokens and quota while you are away.** Use `vvoc upgrade --rc` on the candidate channel or `vvoc upgrade` on stable. The upgrade syncs the selected installation. No model table needs to be installed by hand.
+
+| Provider ID | Model | Scheduling lifetime | Default warming in 30 minutes |
+|---|---|---:|---|
+| `openai` | GPT-6.1, 6.2 and 6.3 Astra, Sol and Terra, including Fast | 30 min | Once at 27 min |
+| `anthropic` | All | 5 min | Every 4 min 30 s |
+| `deepseek`, `zai-coding-plan`, `xiaomi`, other unlisted routes | All | Unknown or long-lived | No automatic pings |
+
+These are local estimates, not provider retention requests. VVOC trusts the provider ID and model name even behind a proxy. It does not change `baseURL`, `cache.ttl` or the provider's cache write tier. If your proxy behaves differently, override that route or disable it.
+
+OpenCode 2.5.1 schedules the pings. VVOC supplies defaults to its location-wide model catalog at prompt admission, with a separate guard for disabled session families. Explicit OpenCode `warming` settings (including `false`, at global, provider or model level) take precedence. VVOC creates no second loop. Without the required native APIs or readable settings it skips the defaults.
+
+To disable idle summaries only, set `idleCompaction: false`. To disable warming only, set `warming: false` in OpenCode. To exclude a route from both VVOC defaults, use `false` in the optional `cacheTtl` table in `vvoc.json`. This does not cancel a manually configured OpenCode schedule. For example:
 
 ```json
 {
   "plugins": {
     "context-management": {
       "enabled": true,
-      "idleCompaction": true,
-      "resumeProbability": 0.5
+      "idleCompaction": false,
+      "cacheTtl": {
+        "openai": "30m",
+        "openai/gpt-6.3-astra-fast": false,
+        "local-provider/chat": "10m"
+      }
     }
   }
 }
 ```
 
-`resumeProbability` (0–1, default 0.5) estimates the chance of returning after expiry. Only eligible idle root sessions with known cache TTL, prices and measured cache use are considered. VVOC estimates the cost of a summary plus a later cold read against resuming without compaction. It leaves OpenCode warming alone, waits out applicable warming windows and skips stale or uncertain candidates. Activity, pending work or a model switch can cancel the request before admission. This is a forecast, not measured savings. The host can still compact normally when idle mode is off. Missing experimental host capabilities disable the affected feature.
+Use whole durations `5s`–`59s`, `1m`–`59m` or `1h`–`24h`. Model entries take precedence over provider entries. An explicit native TTL takes precedence over duration estimates. Defaults are not copied into your config. VVOC schedules at most seven pings per idle window, fewer for short overrides, and skips reminders that would fall outside the window.
+
+Only idle root sessions with measured cache reads and known prices qualify for a summary. For example, after a confirmed warm read at minute 27, a 30-minute lifetime moves evaluation to about minute 54, not minute 30. A matching request plus increased cache-read counters is indirect evidence, not a per-request receipt. Activity, configuration changes and model switches can invalidate pending work.
+
+`resumeProbability` (0–1, default 0.5) estimates the chance of returning. Separately, the forecast assumes an even chance of a warm or cold return, not guaranteed eviction at expiry. It compares that baseline with a summary plus a later cold read of the shortened context. Nonpositive savings skip the request. This is a heuristic, not measured savings. Normal host compaction remains independent.
 
 ## Tool history compaction
 

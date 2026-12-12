@@ -1,0 +1,102 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-AUTOMATIC-CACHE-POLICY>
+    <IntentSummary>Ship automatic native warming and cost-gated idle checkpoint timing to enabled context-management installations through normal upgrade. Keep TTL estimates local and optional user overrides sparse. Demonstrate safe precedence on OpenCode 2.5.1 before enabling model defaults.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>package.json</File><Text>"version": "3.0.0-rc.4"</Text></MustContain>
+      <MustContain><File>src/hosts.json</File><Text>"verified": ["2.5.1"</Text></MustContain>
+      <MustContain><File>src/plugins/context-management/index.ts</File><Text>await registerIdle(ctx, runtime,</Text></MustContain>
+      <MustContain><File>src/plugins/context-management/idle.ts</File><Text>if (entry.idleCompaction !== true) return { ok: false, reason: "idle_disabled" };</Text></MustContain>
+      <MustContain><File>src/lib/vvoc-config.ts</File><Text>resumeProbability: { type: "number", minimum: 0, maximum: 1 }</Text></MustContain>
+      <MustContain><File>scripts/e2e-v2/context-management.ts</File><Text>idleCompaction: idle</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustContain><File>schemas/vvoc/v3.json</File><Text>"cacheTtl"</Text></MustContain>
+      <MustContain><File>src/lib/vvoc-config.ts</File><Text>cacheTtl</Text></MustContain>
+      <MustContain><File>docs/plugins.md</File><Text>cacheTtl</Text></MustContain>
+      <MustContain><File>scripts/e2e-v2/parity.json</File><Text>automatic-cache-policy</Text></MustContain>
+      <MustNotContain><File>src/plugins/context-management/idle.ts</File><Text>if (entry.idleCompaction !== true) return { ok: false, reason: "idle_disabled" };</Text></MustNotContain>
+      <MustVerify><Module>M-PLUGIN-CONTEXT-MANAGEMENT</Module></MustVerify>
+      <MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="310">timeout 300 bun test src/plugins/context-management src/plugins/context-management.integration.test.ts src/lib/vvoc-config.test.ts src/lib/opencode.test.ts src/runtime/session-settings.test.ts scripts/e2e-v2.test.ts</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>The current nine-file baseline took 1.4 seconds. Allow the repository's hard timeout plus ten seconds for gate reporting. Read owning entries, file contracts, consumers and tests before writing. Keep durable XML edits centralized. Separate config and runtime work can proceed independently; native and idle consumers share a single policy resolver.</Note>
+      <Note>Use an isolated host, disposable profiles and loopback transports only. A model-level warming override outranks global false. Do not inject a model default when native intent is explicit or cannot be resolved safely. Stop if the native surface cannot honor the required boundaries. Never infer provider cache hits from elapsed time or promise savings.</Note>
+      <Note>Run an independent review of opt-outs, ownership, billing and timing before PR, verify any fixes and run fresh checks. Merge and RC publication are separately authorized delivery steps outside this implementation bundle: after GRACE acceptance and successful PR CI, use the repository release procedure for 3.0.0-rc.5 on rc only, verify npm gitHead and tag identity and leave latest untouched.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors>
+        <M-PLUGIN-CONTEXT-MANAGEMENT /><M-NATIVE-RUNTIME /><M-CONFIG-LAYERS /><M-CLI-CONFIG /><M-PLUGIN-TOGGLE-CONFIG /><M-CLI-UPGRADE /><M-E2E-V2-HARNESS />
+        <DF-CONFIG-SYNC /><DF-LAYERED-CONFIG /><DF-UPGRADE /><DF-CONTEXT-INSPECTION />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-PLUGIN-CONTEXT-MANAGEMENT /><V-M-NATIVE-RUNTIME /><V-M-CONFIG-LAYERS /><V-M-CLI-CONFIG /><V-M-PLUGIN-TOGGLE-CONFIG /><V-M-CLI-UPGRADE /><V-M-E2E-V2-HARNESS />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+    <ObservedWriteScope>
+      <Glob>src/plugins/context-management/*.ts</Glob><File>src/plugins/context-management.integration.test.ts</File>
+      <File>src/lib/vvoc-config.ts</File><File>src/lib/vvoc-config.test.ts</File><File>schemas/vvoc/v3.json</File>
+      <File>src/lib/plugin-toggle-config.ts</File><File>src/lib/plugin-toggle-config.test.ts</File>
+      <File>src/lib/config-layers.ts</File><File>src/lib/config-layers.test.ts</File>
+      <File>src/lib/opencode/vvoc-config-io.ts</File><File>src/lib/opencode.test.ts</File>
+      <File>src/commands/sync.test.ts</File><File>src/commands/upgrade.test.ts</File><File>src/commands/config-validate.test.ts</File>
+      <File>src/runtime/context.ts</File><File>src/runtime/context.test.ts</File><File>src/runtime/types.ts</File>
+      <File>src/runtime/model-registry.ts</File><File>src/runtime/model-registry.test.ts</File>
+      <File>src/runtime/session-settings.ts</File><File>src/runtime/session-settings.test.ts</File>
+      <File>scripts/e2e-v2.test.ts</File><File>scripts/e2e-v2/README.md</File><File>scripts/e2e-v2/parity.json</File><Glob>scripts/e2e-v2/*.ts</Glob>
+      <File>README.md</File><File>docs/plugins.md</File><File>docs/configuration.md</File><File>docs/migration.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Prove safe native warming control and implement route resolution</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Probe the pinned host with an isolated plugin and loopback model. Confirm how to read effective native warming and match the actual provider, transport and model before applying an interval. Demonstrate explicit global false, unavailable settings and a lookalike proxy cannot be overridden. If reliable native control is impossible, stop and report the limitation.</Criterion>
+          <Criterion>Ship a pure scheduling table for supported direct OpenAI Responses GPT-6.1 through 6.3, including Astra Fast, and direct Anthropic Messages. Resolve disabled, manual and unknown routes distinctly. Cover DeepSeek, GLM, Xiaomi and aliases. Prefer explicit native retention over estimates. Never inject retention parameters or credentials.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management/cache-policy.test.ts</Command><Command>bun run typecheck</Command></Verification>
+      </T-001>
+      <T-002>
+        <Title>Support sparse TTL overrides and RC.4 upgrade without configuration edits</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Accept an optional cacheTtl map of validated provider and provider/model keys to positive bounded durations or false. Preserve true, false, existing objects and explicit idleCompaction:false. Reject invalid values before writes and retain embedded/published schema equivalence.</Criterion>
+          <Criterion>Repeated install and sync preserve custom rows, native config, foreign fields and recorded family toggles. Do not materialize package defaults as explicit overrides. Test upgrade handoff without changing channel selection.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/vvoc-config.test.ts src/lib/opencode.test.ts src/runtime/session-settings.test.ts src/commands/sync.test.ts src/commands/upgrade.test.ts</Command><Command>bun run release:check</Command></Verification>
+      </T-002>
+      <T-003>
+        <Title>Apply automatic warming through the host without changing request retention</Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Wire one native warming policy per owning location, not a second keep-alive loop. Set bounded defaults only where no user choice exists. Use 27 minutes for the 30-minute OpenAI default and 4.5 minutes for the five-minute Anthropic default in a 30-minute window. Suppress unnecessary pings for long TTLs and cap request count for short overrides.</Criterion>
+          <Criterion>Cover disable, reload, model switch, failed setup, unavailable APIs and teardown. No duplicate transforms or cross-location effects. Keep manual settings, model selection, request fields and the provider-visible prefix intact. Document the actual host scope.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management src/plugins/context-management.integration.test.ts src/runtime/context.test.ts</Command><Command>bun run typecheck</Command></Verification>
+      </T-003>
+      <T-004>
+        <Title>Evaluate idle compaction automatically near the last supported expiry</Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>For an enabled family, absent idleCompaction means automatic evaluation. Respect explicit opt-outs, recheck family and live config, route, variant, native mode, activity, descendants, inbox and prices before admission. Reuse the resolver; do not assume guaranteed cold reads or charge for unpriced or ambiguous work.</Criterion>
+          <Criterion>Rearm a single candidate after confirmed cache-read evidence, not merely a sent ping. For a 30-minute lifetime refreshed at minute 27, do not compact at minute 30. Test misses, cancellation, stale callbacks, continued warming, partial cache coverage, high write and summary costs, separate resume and cache-loss probabilities, and at most one admission per idle period.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management/idle.test.ts src/plugins/context-management/cache-policy.test.ts src/plugins/analytics/index.test.ts</Command></Verification>
+      </T-004>
+      <T-005>
+        <Title>Verify installed behavior, document defaults and collect independent review</Title>
+        <DependsOn>T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Exercise positive and negative installed-package paths on OpenCode 2.5.1, checking native effective timing, no duplicate scheduler, explicit opt-outs, stable provider payloads, actual checkpoint outcome and cancellation. Check disposable RC.4 default and customized profiles through sync and rollback.</Criterion>
+          <Criterion>Update user guidance, graph and verification. Document charges, TTL table, precedence, opt-outs, estimation limits and channel behavior. Resolve review findings and reverify before delivery. No paid provider traffic during tests.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test scripts/e2e-v2.test.ts</Command><Command>bun run check</Command><Command>bun run build</Command><Command>bun run pack:check</Command><Command>bun run release:check</Command><Command>bun run contracts:host</Command><Command>bun run e2e:v2</Command></Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-AUTOMATIC-CACHE-POLICY>
+</GraceChangePlan>

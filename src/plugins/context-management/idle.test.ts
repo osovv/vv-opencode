@@ -1,7 +1,7 @@
 // FILE: src/plugins/context-management/idle.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify opt-in, cost and timing, confirmed warming, late revocation, descendant activity, variant policy, cancellation, duplicate suppression and cleanup.
+//   PURPOSE: Verify verified-host eligibility, route revocation, vetoes, survival-adjusted economics, refreshed expiry, activity and cancellation.
 //   SCOPE: Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
 //   DEPENDS: [bun:test, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-config.ts, ./idle.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
@@ -28,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-005 - Initial idle scheduling, gating, cancellation and disposal coverage.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-004 - Exercise implicit evaluation, residual cache value and last confirmed expiry.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -83,6 +83,7 @@ function modelInfo(
   if (options.warming !== undefined) cache.warming = options.warming;
   return {
     id: MODEL_REF.id,
+    enabled: true,
     modelID: MODEL_REF.id,
     providerID: MODEL_REF.providerID,
     settings: {
@@ -300,7 +301,7 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
   const compactCalls: unknown[] = [];
   const events = createEventQueue();
   const state: HarnessState = {
-    config: overrides.config ?? liveConfig(),
+    config: overrides.config ?? liveConfig({ resumeProbability: 1 }),
     session: overrides.session ?? sessionInfo(),
     family: overrides.family ?? familyView(),
     models: overrides.models ?? [modelInfo()],
@@ -376,6 +377,7 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
   } as unknown as NativeSnapshotRuntime;
 
   const ctx = {
+    app: { version: "2.5.1" },
     location: {
       directory: "/repo",
       project: { id: "project", directory: "/repo", canonical: "/repo" },
@@ -469,7 +471,7 @@ async function scheduleAndRun(harness: Harness): Promise<void> {
 }
 
 describe("idle policy and duration parsing", () => {
-  test("idle billing requires the explicit object opt-in and defaults the resume probability", () => {
+  test("enabled RC.4 profiles evaluate idle by default without overriding a veto", () => {
     expect(readIdlePolicy(liveConfig())).toEqual({
       ok: true,
       policy: { resumeProbability: IDLE_DEFAULT_RESUME_PROBABILITY },
@@ -478,14 +480,14 @@ describe("idle policy and duration parsing", () => {
       ok: true,
       policy: { resumeProbability: 0.8 },
     });
-    expect(readIdlePolicy({ plugins: { "context-management": true } })).toEqual({
-      ok: false,
-      reason: "idle_disabled",
-    });
-    expect(readIdlePolicy({ plugins: { "context-management": { enabled: true } } })).toEqual({
-      ok: false,
-      reason: "idle_disabled",
-    });
+    for (const entry of [true, { enabled: true }, {}]) {
+      expect(readIdlePolicy({ plugins: { "context-management": entry } })).toEqual(
+        readIdlePolicy(liveConfig()),
+      );
+    }
+    for (const entry of [false, { enabled: false }, undefined, { idleCompaction: "true" }]) {
+      expect(readIdlePolicy({ plugins: { "context-management": entry } }).ok).toBe(false);
+    }
     expect(
       readIdlePolicy({ plugins: { "context-management": { idleCompaction: false } } }),
     ).toEqual({ ok: false, reason: "idle_disabled" });
@@ -521,8 +523,17 @@ describe("idle economics", () => {
     warming: { enabled: false },
   } as const;
 
-  test("a profitable warm summary admits and reports positive expected savings", () => {
-    const result = evaluateIdleCompaction(base);
+  test("resuming does not imply cold billing, and expensive writes can reverse the decision", () => {
+    expect(evaluateIdleCompaction(base).admitted).toBe(false);
+    const result = evaluateIdleCompaction({ ...base, resumeProbability: 1 });
+    expect(result.expectedBaselineUsd).toBeCloseTo(0.165);
+    expect(
+      evaluateIdleCompaction({ ...base, resumeProbability: 1, cacheLossProbability: 0 }).admitted,
+    ).toBe(false);
+    expect(
+      evaluateIdleCompaction({ ...base, resumeProbability: 1, cacheWriteUsdPerMillion: 12 })
+        .admitted,
+    ).toBe(false);
     expect(result.admitted).toBe(true);
     expect(result.reason).toBe("admitted");
     expect(result.estimatedSavingsUsd).toBeGreaterThan(0);
@@ -564,6 +575,92 @@ describe("idle economics", () => {
 });
 
 describe("idle scheduling and dispatch", () => {
+  test("an unverified host cannot schedule paid summaries", async () => {
+    const h = createHarness();
+    Object.assign(h.ctx.app, { version: "2.5.99" });
+    await h.setup();
+    expect(h.hooks.size).toBe(0);
+    await h.cleanup();
+  });
+  test("a disabled route cannot schedule or dispatch after a late revoke", async () => {
+    for (const late of [false, true]) {
+      const h = createHarness();
+      await h.setup();
+      if (late) await h.idle();
+      h.state.models = [{ ...modelInfo(), enabled: false }];
+      if (!late) await h.idle();
+      expect(h.clock.pending()).toBe(late ? 1 : 0);
+      await h.runNextTimer();
+      expect(h.calls.compact).toHaveLength(0);
+      await h.cleanup();
+    }
+  });
+  test("unmodified RC.4 config and Astra Fast: rearm at minute 30 for minute 54, cancel on resume", async () => {
+    for (const resume of [true, false]) {
+      const model = { providerID: "openai", id: "gpt-6.3-astra-fast" };
+      const config = liveConfig();
+      config.plugins["context-management"] = true;
+      const h = createHarness({
+        config,
+        session: sessionInfo({ model }),
+        models: [
+          {
+            ...modelInfo({
+              ttl: null,
+              warming: { interval: "27 minutes", duration: "30 minutes" },
+            }),
+            ...model,
+          },
+        ],
+        usage: usageInfo({ model, measured: 200000, cacheRead: 199000 }),
+      });
+      await h.setup();
+      await h.idle();
+      expect(h.clock.lastDelay).toBe(30 * 60000);
+      h.clock.jump(27 * 60000);
+      await h.hooks.get("generate")?.({
+        sessionID: SESSION_ID,
+        model,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "This is a keep-alive request. Do not perform any work or use tools. Reply with exactly: OK",
+              },
+            ],
+          },
+        ],
+      });
+      h.events.push({
+        type: "session.usage.updated",
+        created: h.clock.now(),
+        data: { sessionID: SESSION_ID, tokens: { cache: { read: 299000, write: 0 } } },
+      });
+      await h.flushEvents();
+      await h.runNextTimer();
+      expect(h.calls.compact).toHaveLength(0);
+      expect(h.clock.pending()).toBe(1);
+      expect(h.clock.lastDelay).toBe(24 * 60000);
+      if (resume) await h.hooks.get("prompt")?.({ sessionID: SESSION_ID });
+      await h.runNextTimer();
+      expect(h.calls.compact).toHaveLength(resume ? 0 : 1);
+      await h.cleanup();
+    }
+  });
+  test("sparse lifetime override supports a custom model, then false revokes it", async () => {
+    const h = createHarness({ models: [modelInfo({ ttl: null })] });
+    h.state.config.plugins["context-management"] = { cacheTtl: { "provider-a": "30m" } };
+    await h.setup();
+    await h.idle();
+    expect(h.clock.lastDelay).toBe(27 * 60000);
+    h.state.config.plugins["context-management"] = { cacheTtl: { "provider-a": false } };
+    await h.runNextTimer();
+    expect(h.calls.compact).toHaveLength(0);
+    expect(h.skipReasons()).toContain("cache_ttl_unknown");
+    await h.cleanup();
+  });
   test("family revocation during measurement wins over the earlier approval", async () => {
     const h = createHarness();
     h.state.onUsage = () => {
@@ -895,6 +992,8 @@ describe("idle scheduling and dispatch", () => {
       },
     });
     await observed.flushEvents();
+    await observed.runNextTimer();
+    expect(observed.calls.compact).toHaveLength(0);
     await observed.runNextTimer();
     expect(observed.calls.compact).toHaveLength(1);
     await observed.cleanup();

@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/core.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Run isolated packed-host cases including context continuity and persist bounded evidence for the installed aggregate and subagent cancellation.
+//   PURPOSE: Run isolated packed-host cases including automatic cache scheduling and persist bounded evidence for the installed aggregate and subagent cancellation.
 //   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -57,7 +57,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Expand the installed inventory, exercise managed and legacy replay separately, and distinguish primary dispatch from auxiliary generation by actual probe and outcome.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-005 - Allow short loopback schedules without setting provider retention.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1110,6 +1110,7 @@ export interface AggregateCheck {
 
 /** Broad-allow native config that loads the INSTALLED package directory as the root aggregate. */
 function aggregateOpencodeConfig(input: {
+  readonly cacheProbe?: "automatic" | "disabled";
   readonly checkpointFixture?: { valid: boolean };
   readonly providerPort: number;
   readonly packageDir: string;
@@ -1121,7 +1122,7 @@ function aggregateOpencodeConfig(input: {
     model: "loopback/seam-smart",
     default_agent: "vv-controller",
     ...(input.checkpointFixture ? {
-      warming: { interval: "1 second", duration: "3 seconds", prompt: "WARM_CONTEXT_TEST" },
+      warming: input.cacheProbe ? (input.cacheProbe === "disabled" ? false : undefined) : { interval: "1 second", duration: "3 seconds", prompt: "WARM_CONTEXT_TEST" },
       compaction: { keep: { tokens: 0 } },
     } : {}),
     permissions: input.permissions ?? [{ action: "*", resource: "*", effect: "allow" }],
@@ -1137,7 +1138,7 @@ function aggregateOpencodeConfig(input: {
         },
         models: {
           "seam-smart": input.checkpointFixture ? {
-            name: "Seam Smart", settings: {cache:{ttl:"8s"}},
+            name: "Seam Smart", settings: input.cacheProbe ? {} : {cache:{ttl:"8s"}},
             limit: {context:272000,output:32000},
             cost: {input:16,output:80,cache:{read:0.8,write:0}},
           } : { name: "Seam Smart" },
@@ -1167,6 +1168,7 @@ function aggregateOpencodeConfig(input: {
  * Returns the authenticated API plus the provider trace path and a stop handle.
  */
 export async function bootAggregateHost(input: {
+  readonly cacheProbe?: "automatic" | "disabled";
   readonly checkpointFixture?: { valid: boolean };
   readonly workspaceRoot: string;
   readonly hostBinary: string;
@@ -1255,6 +1257,7 @@ export async function bootAggregateHost(input: {
     join(projectDir, "opencode.json"),
     JSON.stringify(
       aggregateOpencodeConfig({
+        cacheProbe: input.cacheProbe,
         checkpointFixture: input.checkpointFixture,
         providerPort,
         packageDir: input.packageDir,
@@ -2039,8 +2042,9 @@ export async function runToolControlPlaneParity(input: {
   }
 
   checks.push(...(await runIndependentDiscovery(input)));
-  const { runContextParity } = await import("./context-management.ts");
+  const { runContextParity, runCacheParity } = await import("./context-management.ts");
   checks.push(await runContextParity(input));
+  checks.push(await runCacheParity(input));
 
   // tool-history-compaction: a long tool history is compacted on the real
   // dispatched request while the protected recent window stays intact.

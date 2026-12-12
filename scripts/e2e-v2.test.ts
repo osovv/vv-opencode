@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the v2 harness mode contract, scratch and process safety guards, allow-listed environments, parity inventory shape, installed-artifact full-runner row gating and evidence, and that the fixture plugin forwards to the real runtime with mandatory guards and correct cleanup.
+//   PURPOSE: Verify native harness controls, scratch and process safety, parity inventory including automatic cache scheduling and installed-artifact gates.
 //   SCOPE: Argument parsing, full/TUI refusal, missing-host refusal, injected core exit codes, installed-artifact parity-row outcomes and mandatory-row failures, default evidence-path placement outside the workspace GRACE tree, loopback/scratch/cleanup guards, actual scratch creation and removal, env allow-list and redaction, live-handle owner refusal, parity.json vocabulary, packed-version semver pattern, fixture guard forwarding and failure cleanup. Prove installed native resources and independent skill discovery without artifact enforcement.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Require the installed context-management parity row.]
+//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-005 - Require the installed automatic scheduling row.]
 //   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
 // END_CHANGE_SUMMARY
 
@@ -612,11 +612,12 @@ describe("full installed-artifact parity runner", () => {
     expect(pendingAggregate.find((row) => row.id === "aggregate.a")?.outcome).toBe("unverified");
   });
 
-  test("the real inventory has 42 rows and full parity stays unverified until every tier lands", async () => {
+  test("the real inventory has 43 rows and full parity stays unverified until every tier lands", async () => {
     const inventory = readParityInventory(process.cwd());
-    expect(inventory).toHaveLength(42);
+    expect(inventory).toHaveLength(43);
     for (const id of [
       "plugin.context-management",
+      "plugin.automatic-cache-policy",
       "managed.discovery-native",
       "managed.discovery-external",
       "managed.installed-history",
@@ -652,7 +653,7 @@ describe("full installed-artifact parity runner", () => {
       totals: { rows: number; verified: number; unverified: number };
       host: { binarySha256: string };
     };
-    expect(evidence.totals.rows).toBe(42);
+    expect(evidence.totals.rows).toBe(43);
     expect(evidence.totals.verified).toBeGreaterThan(0);
     expect(evidence.totals.unverified).toBeGreaterThan(0);
     expect(evidence.host.binarySha256).toBe("host-hash");
