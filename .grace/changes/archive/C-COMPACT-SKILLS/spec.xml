@@ -1,0 +1,15 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-COMPACT-SKILLS>
+    <Summary>Offer compact skill listings without taking over native discovery or subsequent system updates.</Summary>
+    <Goals><Goal>Retain the host introduction and available_skills wrapper while replacing repetitive entry markup with readable lines containing IDs, distinct names and complete descriptions.</Goal></Goals>
+    <Constraints><Constraint>Require enabled family context management and explicit compactSkillDiscovery true in projected config. Boolean defaults remain unchanged. Preserve host permissions, metadata, messages, registry, tools, redaction and chronological updates. Use the existing request policy lookup.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new plugin, tool, cache, provider adapter, dependencies, session settings format or change to installed skills.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Format only a unique matching initial core/skill-guidance source, consistently on context, generate and compaction. Fail unchanged for unrecognized layouts, ambiguous fields, duplicates, malformed metadata, missing source or redacted source mismatch. Never reconstruct surrounding text.</Criterion>
+      <Criterion>Preserve order, differing display names and Unicode. Updates remain native. Verify actual primary payloads with and without opt-in, skill loading, stable warming and compaction prefixes and unchanged tool access.</Criterion>
+      <Criterion>Validate the sparse boolean option in both schema copies and explain fallback, reload behavior and provider limitations.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-CONTEXT-MANAGEMENT /><M-CLI-CONFIG /><M-E2E-V2-HARNESS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/plugins/context-management src/lib/vvoc-config.test.ts</ExpectedCommand><ExpectedEvidence>Deterministic fallback and replay tests plus pinned installed OpenCode loopback parity.</ExpectedEvidence></VerificationIntent>
+  </C-COMPACT-SKILLS>
+</GraceChangeSpec>

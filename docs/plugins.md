@@ -99,6 +99,30 @@ Use `/context` in the TUI. The agent can call `context_management` with `{"actio
 
 The aggregate avoids pruning previously sent tool results as they age. This can increase window occupancy. Checkpoint guidance is appended after the transcript; OpenCode owns the summary template, retention, recovery and model selection. Text summaries are portable across model changes. Explicit provider-native settings are not overridden and do not provide that guarantee. Prefix stability cannot guarantee provider cache hits.
 
+### Compact skill discovery
+
+To shorten the initial skill list sent to the provider, use this setting in `vvoc.json`:
+
+```json
+{
+  "plugins": {
+    "context-management": { "enabled": true, "compactSkillDiscovery": true }
+  }
+}
+```
+
+VVOC keeps OpenCode's introduction and `<available_skills>` wrapper. Each entry becomes
+`- id (name): description` in the original order, with the full description and no
+parentheses when the name matches the ID. If VVOC cannot safely match the entire
+catalog (for example, after redaction or a layout change), it leaves the text untouched.
+
+Only the initial provider-facing text changes. OpenCode still controls skill visibility,
+permissions, loading and subsequent updates. Providers that rebuild instructions from
+metadata may still send the native listing. The boolean plugin toggle alone, an omitted option or `compactSkillDiscovery: false`
+keeps the native format. The session family must have context management enabled.
+Unlike that family toggle, this option follows the current configuration, so changing
+it can alter an existing session's prompt prefix after reload.
+
 ### Automatic cache policy
 
 Starting with 3.0.0-rc.5, `context-management: true` (including an existing RC.4 setting) enables both native warming defaults and idle checkpoint evaluation. **Both can consume tokens and quota while you are away.** Use `vvoc upgrade --rc` on the candidate channel or `vvoc upgrade` on stable. The upgrade syncs the selected installation. No model table needs to be installed by hand.

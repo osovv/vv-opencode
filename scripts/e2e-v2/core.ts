@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/core.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Run isolated packed-host cases including automatic cache scheduling and persist bounded evidence for the installed aggregate and subagent cancellation.
+//   PURPOSE: Run isolated packed-host cases including native versus compact skill delivery, automatic cache scheduling and bounded evidence for the installed aggregate and subagent cancellation.
 //   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, native controller delivery and custom system isolation on primary requests, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -58,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-003 - Verify managed and custom prompts in provider-bound primary requests.]
+//   LAST_CHANGE: [C-COMPACT-SKILLS T-004 - Compare native and opt-in skill listings at primary dispatch.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1762,6 +1762,11 @@ export async function runIndependentDiscovery(
         ...input,
         label,
         discovery,
+        vvocOverrides(config) {
+          if (discovery === "external") {
+            config.plugins["context-management"] = { enabled: true, compactSkillDiscovery: true };
+          }
+        },
         toolPlanActivationText: label,
         toolPlan:
           discovery === "native"
@@ -1823,6 +1828,11 @@ export async function runIndependentDiscovery(
         const trace = await readProviderTrace(host.tracePath);
         const system = primarySystem(trace, label);
         const delivered = system?.split("<ownership>").length === 2 && system.includes("</communication>");
+        const catalog = system?.split("<available_skills>\n")[1]?.split("\n</available_skills>")[0];
+        const listing = discovery === "native"
+          ? names.every((name) => catalog?.includes(`<id>${name}</id>`))
+          : catalog?.includes("- vv-spec: Independent synthetic fixture") &&
+            !catalog.includes("<skill>") && names.every((name) => catalog.includes(`- ${name}: `));
         const clean = !/\[spec-guard\]/i.test(JSON.stringify([parts, trace]));
         const successful =
           discovery === "native"
@@ -1832,8 +1842,8 @@ export async function runIndependentDiscovery(
             : succeeded("skill", "EXTERNAL-SKILL-MARKER");
         checks.push({
           id,
-          ok: Boolean(native && registered && delivered && independent && clean && successful),
-          detail: `native=${native} agents=${registered} controller=${delivered} independent=${independent} noVerdict=${clean} successful=${successful} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
+          ok: Boolean(native && registered && delivered && listing && independent && clean && successful),
+          detail: `native=${native} agents=${registered} controller=${delivered} listing=${listing} independent=${independent} noVerdict=${clean} successful=${successful} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
         });
       } finally {
         host.stop();

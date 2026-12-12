@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify pressure projection and the registered context_management runtime: measured/estimated/unknown separation, destination-window recalculation, one-shot tail notices, control-only suppression, enabled/permission gates, host-admitted checkpoints and duplicate/active compaction protection.
-//   SCOPE: Native-boundary fixtures covering multi-location fan-out, fresh request copies, replay from stored metadata, tool registration, permissions and compaction lifecycle.
+//   SCOPE: Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and compaction lifecycle.
 //   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -13,6 +13,7 @@
 //   HarnessOptions - Script usage and permissions.
 //   PressureEvent - Simulated checkpoint events.
 //   SESSION_ID - Fixture session identifier.
+//   defaultPolicy - Enabled family without skill formatting.
 //   ToolInfo - Registered tool fixture.
 //   createEventQueue - Controllable event stream.
 //   measuredUsage - Host usage fixture.
@@ -24,7 +25,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Initial pressure and checkpoint coverage.]
+//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Check formatting, updates and visibility across request hooks.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -47,7 +48,6 @@ import {
 type PressureEvent = { readonly type: string; readonly data?: unknown };
 
 interface HarnessOptions {
-  readonly enabled?: (sessionID: string) => Promise<boolean>;
   readonly usage?: unknown;
   readonly usageError?: Error;
   readonly sessionModel?: unknown;
@@ -77,6 +77,7 @@ type ToolInfo = {
 };
 
 const SESSION_ID = "ses_pressure";
+const defaultPolicy = async () => ({ enabled: true, compactSkillDiscovery: false });
 
 function createEventQueue(): {
   push(event: PressureEvent): void;
@@ -328,11 +329,98 @@ describe("pressure projection", () => {
   });
 });
 
+describe("skill discovery request policy", () => {
+  const source = `Intro.
+<available_skills>
+  <skill>
+    <id>x</id>
+    <name>x</name>
+    <description>Example</description>
+  </skill>
+</available_skills>`;
+  const compact = "Intro.\n<available_skills>\n- x: Example\n</available_skills>";
+
+  for (const [kind, agent] of [
+    ["context", "build"],
+    ["generate", "title"],
+    ["compaction", "compaction"],
+  ] as const) {
+    test(`${kind} shares one policy lookup and preserves native skill updates`, async () => {
+      const harness = createHarness();
+      const calls: string[] = [];
+      const dispose = await registerPressure(
+        harness.ctx,
+        async (sessionID) => {
+          calls.push(sessionID);
+          if (sessionID === "foreign") throw Error("foreign");
+          return {
+            enabled: sessionID !== "disabled",
+            compactSkillDiscovery: sessionID !== "default",
+          };
+        },
+        harness.runtime,
+      );
+      try {
+        for (const sessionID of ["opted-in", "default", "disabled", "foreign"]) {
+          const instructions = [{ key: "core/skill-guidance", text: source }];
+          const part = { text: source, metadata: { experimental: { instructions } } };
+          const messages = [
+            { role: "user", content: [{ type: "text", text: `Skill update: ${source}` }] },
+          ];
+          const event = {
+            sessionID,
+            agent,
+            system: [structuredClone(part)],
+            messages: structuredClone(messages),
+            tools: { [CONTEXT_MANAGEMENT_TOOL_ID]: {}, skill: {} },
+          };
+          await harness.hooks.get(kind)!(event);
+          expect(event.system).toEqual([
+            { ...part, text: sessionID === "opted-in" ? compact : source },
+          ]);
+          expect(event.messages).toEqual(messages);
+          expect(event.tools).toHaveProperty("skill");
+          expect(Object.hasOwn(event.tools, CONTEXT_MANAGEMENT_TOOL_ID)).toBe(
+            sessionID === "foreign" || (agent === "build" && sessionID !== "disabled"),
+          );
+        }
+        expect(calls).toEqual(["opted-in", "default", "disabled", "foreign"]);
+      } finally {
+        await dispose();
+      }
+    });
+  }
+
+  test("unexpected system access errors do not bypass control tool suppression", async () => {
+    const harness = createHarness();
+    const dispose = await registerPressure(
+      harness.ctx,
+      async () => ({ enabled: true, compactSkillDiscovery: true }),
+      harness.runtime,
+    );
+    try {
+      const event = {
+        sessionID: SESSION_ID,
+        agent: "summary",
+        get system() {
+          throw Error("unavailable");
+        },
+        tools: { [CONTEXT_MANAGEMENT_TOOL_ID]: {} },
+        messages: [],
+      };
+      await harness.hooks.get("generate")!(event);
+      expect(event.tools).not.toHaveProperty(CONTEXT_MANAGEMENT_TOOL_ID);
+    } finally {
+      await dispose();
+    }
+  });
+});
+
 describe("registered context_management tool", () => {
   test("foreign location hooks never remove the owner's tool regardless of hook order", async () => {
     const owner = createHarness(),
       foreign = createHarness();
-    const closeOwner = await registerPressure(owner.ctx, async () => true, owner.runtime);
+    const closeOwner = await registerPressure(owner.ctx, defaultPolicy, owner.runtime);
     const closeForeign = await registerPressure(
       foreign.ctx,
       async () => {
@@ -363,7 +451,7 @@ describe("registered context_management tool", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 10_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const tool = harness.tools.get(CONTEXT_MANAGEMENT_TOOL_ID);
       expect(tool).toBeDefined();
@@ -385,7 +473,7 @@ describe("registered context_management tool", () => {
         model: { id: "model-small", providerID: "provider-a" },
       }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const payload = await executeTool(harness, "inspect");
       expect(payload.tool).toBe(CONTEXT_MANAGEMENT_TOOL_ID);
@@ -408,7 +496,7 @@ describe("registered context_management tool", () => {
 
   test("inspect stays unknown when host usage or the destination limit is unavailable", async () => {
     const noUsage = createHarness({ usageError: new Error("usage unavailable") });
-    const disposeNoUsage = await registerPressure(noUsage.ctx, async () => true, noUsage.runtime);
+    const disposeNoUsage = await registerPressure(noUsage.ctx, defaultPolicy, noUsage.runtime);
     try {
       const pressure = (await executeTool(noUsage, "inspect")).pressure as ContextPressureSnapshot;
       expect(pressure.source).toBe("unknown");
@@ -424,7 +512,7 @@ describe("registered context_management tool", () => {
     const noLimit = createHarness({
       usage: { window: { measured: 50_000, limit: 0 } },
     });
-    const disposeNoLimit = await registerPressure(noLimit.ctx, async () => true, noLimit.runtime);
+    const disposeNoLimit = await registerPressure(noLimit.ctx, defaultPolicy, noLimit.runtime);
     try {
       const pressure = (await executeTool(noLimit, "inspect")).pressure as ContextPressureSnapshot;
       expect(pressure.source).toBe("unknown");
@@ -454,7 +542,7 @@ describe("registered context_management tool", () => {
         { id: "model-large", providerID: "provider-a", limit: { context: 200_000 } },
       ],
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const pressure = (await executeTool(harness, "inspect")).pressure as ContextPressureSnapshot;
       expect(pressure.limitTokens).toBe(50_000);
@@ -472,7 +560,7 @@ describe("registered context_management tool", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 10_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       await expect(executeTool(harness, "verify")).rejects.toThrow(/INVALID_INPUT/);
       await expect(executeTool(harness, undefined)).rejects.toThrow(/INVALID_INPUT/);
@@ -486,7 +574,11 @@ describe("registered context_management tool", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 95_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => false, harness.runtime);
+    const dispose = await registerPressure(
+      harness.ctx,
+      async () => ({ enabled: false, compactSkillDiscovery: false }),
+      harness.runtime,
+    );
     try {
       const event = {
         sessionID: SESSION_ID,
@@ -509,7 +601,7 @@ describe("transition notices", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 95_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const messages = userMessages();
       const older = structuredClone(messages.slice(0, 2));
@@ -567,7 +659,7 @@ describe("transition notices", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 99_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const messages = userMessages();
       const before = structuredClone(messages);
@@ -604,7 +696,7 @@ describe("checkpoint admission", () => {
   });
   test("cancelling the queued checkpoint releases only the matching admission", async () => {
     const harness = createHarness();
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       await executeTool(harness, "checkpoint");
       for (const inboxID of ["other", "inbox_1"]) {
@@ -625,7 +717,7 @@ describe("checkpoint admission", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 85_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const payload = await executeTool(harness, "checkpoint");
       expect(payload.status).toBe("admitted");
@@ -649,7 +741,7 @@ describe("checkpoint admission", () => {
     const harness = createHarness({
       permissionError: new PermissionDeniedError("context_management"),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       const payload = await executeTool(harness, "checkpoint");
       expect(payload.status).toBe("denied");
@@ -664,7 +756,7 @@ describe("checkpoint admission", () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 85_000, limit: 100_000 }),
     });
-    const dispose = await registerPressure(harness.ctx, async () => true, harness.runtime);
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
     try {
       expect((await executeTool(harness, "checkpoint")).status).toBe("admitted");
       const duplicate = await executeTool(harness, "checkpoint");

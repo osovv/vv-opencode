@@ -105,6 +105,10 @@ VVOC settings            ~/.config/vvoc/vvoc.json            .vvoc/vvoc.json
 OpenCode settings        ~/.config/opencode/opencode.json    .opencode/opencode.json
 ```
 
+To shorten the initial skill list sent to the provider, set `compactSkillDiscovery: true`
+in the `plugins["context-management"]` object in `vvoc.json`. The default `true`
+plugin toggle keeps [OpenCode's native listing](docs/plugins.md#compact-skill-discovery).
+
 Project setup can mirror an existing global `cli.json` pin. Sync checks both scopes
 for retired settings. `vvoc sync` preserves `vvoc.json` symlinks and [migrates the
 target](docs/migration.md#linked-vvocjson) only when retired settings are present.
