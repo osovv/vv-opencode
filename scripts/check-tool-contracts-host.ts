@@ -117,7 +117,7 @@
 //   evaluateHostSession - Evaluate one session against built descriptors/identity; failures stop the gate.
 //   runHostSession - Run one isolated session against a loopback responder; returns its observed result.
 //   stripDescriptions - Deep-clone a JSON value with description keys removed.
-//   NATIVE_PINNED_DEPENDENCIES - Exact native runtime pins the package manifest must declare.
+//   NATIVE_PINNED_DEPENDENCIES - Exact OpenCode 2.5.1 and Effect 4.1.0 pins required by the live gate.
 //   NATIVE_PINNED_DEV_DEPENDENCIES - Exact native TUI pins the package manifest must declare.
 //   readManifestVersion - Read an installed package manifest version; null when missing or invalid.
 //   CLOSURE_ROOTS - Built plugin/catalog/identity roots the local closure is derived from.
@@ -3659,12 +3659,12 @@ export function fingerprintDrift(
 
 /** Exact native runtime pins the package manifest must declare. */
 export const NATIVE_PINNED_DEPENDENCIES: Readonly<Record<string, string>> = {
-  "@opencode/plugin": "2.2.5",
-  "@opencode/client": "2.2.5",
-  "@opencode/schema": "2.2.5",
-  "@opencode/ai": "2.2.5",
-  "@opencode/protocol": "2.2.5",
-  effect: "4.0.6",
+  "@opencode/plugin": "2.5.1",
+  "@opencode/client": "2.5.1",
+  "@opencode/schema": "2.5.1",
+  "@opencode/ai": "2.5.1",
+  "@opencode/protocol": "2.5.1",
+  effect: "4.1.0",
   zod: "4.1.8",
 };
 

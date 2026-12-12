@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Migrate an existing selected Spec Guard setting before setup writes.]
+//   LAST_CHANGE: [C-V3-READINESS - Distinguish prompt force from automatic verified asset refresh.]
 // END_CHANGE_SUMMARY
 
 import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
@@ -55,7 +55,7 @@ export default defineCommand({
     },
     force: {
       type: "boolean",
-      description: "Refresh managed agent prompts and native skill files, not external skills.",
+      description: "Force agent prompt refresh. Verified native skill files refresh automatically.",
     },
   },
   async run({ args }) {

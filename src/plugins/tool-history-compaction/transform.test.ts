@@ -2,7 +2,7 @@
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Test the native transform core with pinned real @opencode/ai representations: id-bearing assistant rows with tool calls followed by id-less Message.tool(result) children, logical source-message grouping, correlated recency windows, retained-tool budget, retention dispatch, read-slim from the native call input, prune application, recoverable saved-output markers, opaque/unknown fail-safe preservation, input/structure immutability, and idempotence.
-//   SCOPE: compactMessages and recentMessageIndexes over native AI message fixtures including the split multi-call representation emitted by core/session/runner/to-llm-message.ts.
+//   SCOPE: compactMessages and recentMessageIndexes over native 2.5.1 AI message fixtures, including opaque text and split multi-call representations.
 //   DEPENDS: [bun:test, @opencode/ai, src/plugins/tool-history-compaction/transform.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/prune.ts]
 //   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
 //   ROLE: TEST
@@ -393,7 +393,11 @@ describe("compactMessages", () => {
   });
 
   test("opaque non-tool context parts are never touched and remain fail-safe", () => {
-    const opaque = Message.make({ id: "opaque", role: "user", content: [Message.text("keep me")] });
+    const opaque = Message.make({
+      id: "opaque",
+      role: "user",
+      content: [{ type: "text", text: "keep me" }],
+    });
     const messages = [opaque, soloResult("bash", BIG, "m0"), soloResult("bash", "recent", "m1")];
     compactMessages(
       messages,

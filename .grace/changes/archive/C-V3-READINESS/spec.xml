@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-V3-READINESS>
     <Summary>Prepare VVOC 3.0 for stable release with OpenCode 2.5.1 as the primary verified host and SDK, safe upgrades, actionable diagnostics and publication safeguards.</Summary>
     <Problem>RC.2 passed installed-host acceptance on OpenCode 2.5.1 using the 2.2.5 SDK. New migration backups can still enter project or dotfiles repositories. Native asset recognition, diagnostics, upgrade messaging and publishing safeguards need work before moving latest from 2.14.2.</Problem>

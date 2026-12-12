@@ -18,9 +18,19 @@ bun run release:check        # Verify package/schema release consistency
 
 `bun run contracts:check` is a repository-only, read-only gate. It counts owned tool registrations independently of the catalog, executes catalog fixtures through the real validators and result schemas, and fails on a fake tool, a missing fixture or result variant, an opaque known object, or a changed default. It runs as part of `bun run check` without a network or host process.
 
-`bun run contracts:host` proves the same contract against the real host. It requires a locally installed `opencode` binary inside the supported window (2.2.5, checked by exact version), a current `bun run build` (it exercises the built `dist/` plugins), and pinned native manifests with no stale `@opencode-ai` dependency. Observed evidence is written under the harness scratch base (`VVOC_E2E_SCRATCH`, default `/tmp/opencode`) as `vvoc-contracts-host-evidence/compatibility-evidence.json`, and the runner creates that directory when missing; evidence never lands inside the workspace or the GRACE change tree, so a run leaves `grace lint` green. The runner never writes into an archive and never finalizes lifecycle state — approval and lifecycle are owned by the GRACE controller. It creates disposable HOME/XDG/config/workspace directories, uses only local built plugin URLs, synthetic agents/messages/credentials, and loopback OpenAI-compatible and Anthropic-compatible responders, and it sends no real provider or paid request. `bun scripts/check-tool-contracts-host.ts --probe` runs the minimal host-seam feasibility test, while the default full run executes the four-tool matrix and writes `compatibility-evidence.json` only on a full observed pass; a missing executable, an unsupported host version, or any failed scenario exits nonzero instead of recording a skipped success. The generated evidence is one of three distinct levels and never stands in for the separately executed pinned-native unit fixtures (the 2.0.18 schema projection plus OpenAI/Anthropic/Google lowering fixtures) or for real remote-provider acceptance and model quality — paid-provider effectiveness stays explicitly unverified.
+`bun run contracts:host` requires the pinned native OpenCode 2.5.1 binary, a current
+`bun run build` and matching native dependencies. Start with `--probe`, then run
+the four-tool matrix. The harness uses disposable profiles, synthetic data and
+loopback providers. It writes `vvoc-contracts-host-evidence/compatibility-evidence.json`
+under `VVOC_E2E_SCRATCH` (default `/tmp/opencode`) only on success. A missing
+or incompatible binary is a failure, not a skip. The checks do not assess
+remote providers or paid models. See [host selection](host-updates.md).
 
-`bun run e2e:v2` runs the installed-package parity harness (`bun scripts/e2e-v2.ts --full`): it verifies the pinned native OpenCode 2.2.5 binary and packed-tarball hashes, isolates `HOME`/`XDG_*`/scratch state, and exercises the installed artifact with loopback providers. `scripts/e2e-v2/parity.json` lists the scenarios, not their results. For observed passes, failures and accepted residuals from a particular run, read `core-evidence.json` and `parity-evidence.json` in `vvoc-e2e-evidence/` under the scratch base (`VVOC_E2E_SCRATCH`, default `/tmp/opencode`). A mandatory row without a pass or an accepted residual keeps the full run from passing.
+`bun run e2e:v2` verifies the host and tarball hashes, isolates `HOME` and XDG
+state, then exercises the installed package with loopback providers. The matrix
+in `scripts/e2e-v2/parity.json` lists scenarios, not results. Read `core-evidence.json`
+and `parity-evidence.json` in `vvoc-e2e-evidence/` under the scratch base.
+Every mandatory row needs a pass or an explicitly accepted residual.
 
 Git hooks are managed via `lefthook`.
 

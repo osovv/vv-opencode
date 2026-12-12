@@ -1,9 +1,9 @@
 // FILE: src/lib/opencode/inspection.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Native OpenCode host compatibility diagnostics and source-aware installation inspection.
+//   PURPOSE: Inspect native host compatibility and installation health, including missing, untrusted, stale or customized assets and blocked reader repair.
 //   SCOPE: opencode --version execution and native supported-window comparison, installation-state inspection across native OpenCode `plugins`/`agents`/`skills` and vvoc config files with modelIntent role-reference resolution, read-only managed prompt/skill/script drift, duplicate skills-root, and deprecated permission-action warnings, strict/effective layered-scope inspection with config-source attribution, and write-result formatting for CLI output. Inspect only native skills for drift and report potential shadowing without following foreign links.
-//   DEPENDS: [node:path, src/lib/managed-skills.ts, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts]
+//   DEPENDS: [node:path, src/lib/managed-skills.ts, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts]
 //   LINKS: [M-CLI-CONFIG, M-ORCHESTRATION-PROFILES]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -50,17 +50,8 @@ import {
   getManagedAgentPromptPath,
   loadManagedAgentPromptTemplate,
 } from "../managed-agents.js";
-import {
-  MANAGED_SKILL_NAMES,
-  linkedSkillPath,
-  skillDiscoveryWarnings,
-  getManagedSkillFilePath,
-  listManagedSkillReferenceNames,
-  listManagedSkillScriptNames,
-  loadManagedSkillReference,
-  loadManagedSkillScript,
-  loadManagedSkillTemplate,
-} from "../managed-skills.js";
+import { skillDiscoveryWarnings } from "../managed-skills.js";
+import { inspectNativeAssets } from "./native-assets.js";
 import {
   assertNativeOpenCodeDocument,
   parseObjectDocument,
@@ -304,6 +295,7 @@ async function collectInstallationWarnings(
   paths: ResolvedPaths,
   document: JsonObject,
   warnings: string[],
+  problems: string[],
 ): Promise<void> {
   const agents = readNativeAgents(document, paths.opencodeConfigPath);
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
@@ -330,44 +322,17 @@ async function collectInstallationWarnings(
     }
   }
 
-  for (const skillName of MANAGED_SKILL_NAMES) {
-    if (await linkedSkillPath(paths.managedSkillsDirPath, skillName, "SKILL.md")) continue;
-    const skillPath = getManagedSkillFilePath(paths.managedSkillsDirPath, skillName);
-    const current = await readOptionalText(skillPath);
-    if (current !== undefined) {
-      const template = await loadManagedSkillTemplate(skillName);
-      if (current !== template) {
-        warnings.push(
-          `managed skill ${skillPath} differs from the shipped template; inspect manually before replacing it`,
-        );
-      }
-    }
-    for (const refName of await listManagedSkillReferenceNames(skillName)) {
-      if (await linkedSkillPath(paths.managedSkillsDirPath, skillName, "references", refName))
-        continue;
-      const refPath = join(paths.managedSkillsDirPath, skillName, "references", refName);
-      const refText = await readOptionalText(refPath);
-      if (refText === undefined) continue;
-      const refTemplate = await loadManagedSkillReference(skillName, refName);
-      if (refText !== refTemplate) {
-        warnings.push(
-          `managed skill reference ${refPath} differs from the shipped template; inspect manually before replacing it`,
-        );
-      }
-    }
-    for (const scriptName of await listManagedSkillScriptNames(skillName)) {
-      if (await linkedSkillPath(paths.managedSkillsDirPath, skillName, "scripts", scriptName))
-        continue;
-      const scriptPath = join(paths.managedSkillsDirPath, skillName, "scripts", scriptName);
-      const scriptText = await readOptionalText(scriptPath);
-      if (scriptText === undefined) continue;
-      const scriptTemplate = await loadManagedSkillScript(skillName, scriptName);
-      if (scriptText !== scriptTemplate) {
-        warnings.push(
-          `managed skill script ${scriptPath} differs from the shipped template; inspect manually before replacing it`,
-        );
-      }
-    }
+  for (const { state, path, file, blocked } of await inspectNativeAssets(
+    paths.managedSkillsDirPath,
+  )) {
+    if (state === "healthy") continue;
+    const recovery = blocked
+      ? "resolve the customized or untrusted parent SKILL.md before running vvoc sync"
+      : state === "missing" || state === "stale"
+        ? `run vvoc sync --scope ${paths.scope}`
+        : "inspect manually before replacing it";
+    const issues = file === "scripts/session-graph.py" ? problems : warnings;
+    issues.push(`managed skill asset ${path} is ${state}; ${recovery}`);
   }
 
   const baseDir = skillsBaseDir(paths);
@@ -448,7 +413,7 @@ export async function inspectInstallation(
   }
 
   if (opencodeDocument !== undefined) {
-    await collectInstallationWarnings(paths, opencodeDocument, warnings);
+    await collectInstallationWarnings(paths, opencodeDocument, warnings, problems);
   }
 
   const cliText = await readOptionalText(paths.cliConfigPath);

@@ -32,7 +32,7 @@
 //   parseNpmVersionArgs - Validates supported npm version target arguments without shell interpolation.
 //   parseReleaseBumpArgs - Parses release:bump arguments into npm version args plus an optional explicit channel.
 //   deriveReleaseChannel - Deterministically derives the latest or rc publication channel from a version.
-//   resolveReleaseChannel - Derives the channel for a bumped version and rejects a contradicting explicit channel.
+//   resolveReleaseChannel - Accept only stable and rc.N versions and reject contradictory explicit channels.
 //   readPackageVersion - Reads the package version from package.json.
 //   run - Runs a command via execFileSync with inherited stdio and exits on failure.
 //   runCapture - Runs a command and captures stdout as a string.
@@ -137,15 +137,9 @@ export interface PublishedReleaseFinalizationInput {
 
 /** Deterministically derives the publication channel from a bumped version. */
 export function deriveReleaseChannel(version: string): "latest" | "rc" {
-  const match = /^v?\d+\.\d+\.\d+(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(version.trim());
-  const prerelease = match?.[1];
-  if (prerelease) {
-    const firstIdentifier = prerelease.split(".")[0] ?? "";
-    if (firstIdentifier === "rc" || firstIdentifier.startsWith("rc-")) {
-      return "rc";
-    }
-  }
-  return "latest";
+  const match = /^v?(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(-rc\.(?:0|[1-9]\d*))?$/.exec(version.trim());
+  if (!match) throw new Error(`Unsupported release version: ${version}. Expected stable or rc.N.`);
+  return match[1] ? "rc" : "latest";
 }
 
 function gitStatus(): string {

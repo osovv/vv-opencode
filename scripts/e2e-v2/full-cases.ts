@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/full-cases.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Map the versioned parity inventory to installed-artifact outcomes and assemble the machine-readable parity evidence document.
+//   PURPOSE: Map the parity inventory to installed-artifact outcomes including bounded TUI startup diagnostics.
 //   SCOPE: Pure row/tier mapping and evidence assembly over injectable inputs: which parity rows the packed core and real-PTY TUI tiers verify, which rows remain unverified against the installed artifact, and the bounded evidence record (binary/source/package/dependency hashes, per-row outcomes, and honest limits). No host is spawned here.
 //   DEPENDS: [node:crypto]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -300,7 +300,7 @@ export interface ParityEvidenceInput {
   readonly installedSurface?: readonly { readonly id: string; readonly ok: boolean; readonly detail: string }[] | undefined;
   readonly aggregateChecks?: readonly { readonly id: string; readonly ok: boolean; readonly detail: string }[] | undefined;
   readonly coreSummary: { readonly cases: number; readonly failed: number } | undefined;
-  readonly tuiSummary: { readonly scenarios: number; readonly failed: number } | undefined;
+  readonly tuiSummary: { readonly scenarios: number; readonly failed: number; readonly startupError?: string } | undefined;
   readonly limits: readonly string[];
   readonly generatedAt: string;
 }

@@ -1,7 +1,7 @@
 // FILE: scripts/release-check.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify release-check validates latest changelog summary while preserving package and schema consistency checks.
+//   PURPOSE: Verify release-check refuses missing, duplicated, stale and contradictory release notes while preserving package and schema checks.
 //   SCOPE: Pure collectReleaseConsistencyErrors tests with package, schema, and changelog fixtures.
 //   DEPENDS: [bun:test, scripts/release-check]
 //   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
@@ -36,6 +36,16 @@ function fixture(
 }
 
 describe("release-check latest summary validation", () => {
+  test("refuses stale, missing, duplicate and superseded current notes", () => {
+    const valid = "## 1.2.3\n\n### Summary\n\nA clear summary.\n";
+    for (const text of [
+      valid + "## [Unreleased]\n",
+      valid.replace("1.2.3", "1.2.30"),
+      valid + valid,
+      valid + "Remove plugins.spec-guard manually before syncing.",
+    ]) expect(collectReleaseConsistencyErrors(fixture(text)).length).toBeGreaterThan(0);
+    expect(collectReleaseConsistencyErrors(fixture(valid + "## 1.2.2\nRemove plugins.spec-guard manually."))).toEqual([]);
+  });
   // -----------------------------------------------------------------------
   // Summary gate tests
   // -----------------------------------------------------------------------

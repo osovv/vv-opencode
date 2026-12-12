@@ -1,7 +1,7 @@
 // FILE: src/commands/sync.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped sync and migration, preserving linked dotfiles and third-party settings while rejecting linked setup roots and unsafe file targets.
+//   PURPOSE: Verify scoped sync and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
 //   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
@@ -11,6 +11,9 @@
 //
 // START_MODULE_MAP
 //   SUPPORTED_RUNTIME - Supported runtime inspection fixture stub.
+//   dataHome - Isolated XDG recovery directory for the current case.
+//   originalDataHome - Previous XDG value restored after each case.
+//   backupsIn - Enumerate recovery copies under a fixture root.
 //   V1_OPENCODE_CONFIG - vvoc 1.7.0 OpenCode config fixture used by migration coverage.
 //   captureConsoleLog - Captures sync command diagnostics.
 //   runSyncCommand - Runs the sync command against isolated fixtures.
@@ -20,7 +23,7 @@
 //   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Exercise migration through setup, repeated sync and upgrade, including failure without writes.]
 // END_CHANGE_SUMMARY
 
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   symlink,
   readlink,
@@ -51,6 +54,25 @@ const SUPPORTED_RUNTIME = {
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
 };
+
+let dataHome: string;
+let originalDataHome: string | undefined;
+beforeEach(async () => {
+  originalDataHome = process.env.XDG_DATA_HOME;
+  dataHome = await mkdtemp(join(tmpdir(), "vvoc-sync-data-"));
+  process.env.XDG_DATA_HOME = dataHome;
+});
+afterEach(async () => {
+  if (originalDataHome === undefined) delete process.env.XDG_DATA_HOME;
+  else process.env.XDG_DATA_HOME = originalDataHome;
+  await rm(dataHome, { recursive: true, force: true });
+});
+
+async function backupsIn(dir: string) {
+  return (await readdir(dir, { recursive: true }))
+    .filter((name) => name.includes(".vvoc-backup-"))
+    .map((name) => join(dir, name));
+}
 
 test("sync command rejects invalid existing global vvoc config without rewriting it", async () => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-invalid-global-"));
@@ -114,9 +136,10 @@ for (const scope of ["global", "project"]) {
       await sync();
       expect(await readlink(path)).toBe(link);
       expect(await readFile(target, "utf8")).toBe(migrated);
-      const backups = (await readdir(dotfiles)).filter((name) => name.includes(".vvoc-backup-"));
+      expect(await backupsIn(dotfiles)).toEqual([]);
+      const backups = await backupsIn(dataHome);
       expect(backups).toHaveLength(1);
-      expect(await readFile(join(dotfiles, backups[0]!), "utf8")).toBe(old);
+      expect(await readFile(backups[0]!, "utf8")).toBe(old);
     } finally {
       process.chdir(cwd);
       await rm(root, { recursive: true, force: true });
@@ -402,9 +425,9 @@ for (const scope of ["global", "project"] as const) {
         expect(parsed.plugins).not.toHaveProperty("spec-guard");
         expect(parsed.plugins.other).toBe(false);
         await captureConsoleLog(run);
-        expect(
-          (await readdir(selected.vvocBaseDir)).filter((n) => n.includes("vvoc-backup")),
-        ).toHaveLength(1);
+        expect(await backupsIn(scope === "project" ? dataHome : selected.vvocBaseDir)).toHaveLength(
+          1,
+        );
         expect(await readdir(other.vvocBaseDir)).toEqual(["vvoc.json"]);
         expect(await readFile(other.vvocConfigPath, "utf8")).toBe(original);
       } finally {
@@ -457,9 +480,9 @@ for (const scope of ["global", "project"] as const) {
       await captureConsoleLog(() => runSyncCommand(args));
       for (const dir of [join(root, ".vvoc"), join(configDir, "vvoc")]) {
         const path = join(dir, "vvoc.json");
-        const backup = (await readdir(dir)).filter((n) => n.includes(".vvoc-backup-"));
+        const backup = await backupsIn(dir === join(root, ".vvoc") ? dataHome : dir);
         expect(backup).toHaveLength(1);
-        expect(await readFile(join(dir, backup[0]!), "utf8")).toBe(files.get(path)!);
+        expect(await readFile(backup[0]!, "utf8")).toBe(files.get(path)!);
         const current = JSON.parse(await readFile(path, "utf8"));
         expect(current.plugins).not.toHaveProperty("spec-guard");
         expect(current).not.toHaveProperty("orchestration");
@@ -474,9 +497,9 @@ for (const scope of ["global", "project"] as const) {
       expect(JSON.parse(synced).plugins.checks).toEqual({ enabled: false, mode: "enforce" });
       await captureConsoleLog(() => runSyncCommand(args));
       expect(await readFile(fixed, "utf8")).toBe(synced);
-      for (const dir of [join(root, ".vvoc"), join(configDir, "vvoc")]) {
-        expect((await readdir(dir)).filter((n) => n.includes(".vvoc-backup-"))).toHaveLength(1);
-      }
+      expect(await backupsIn(join(root, ".vvoc"))).toEqual([]);
+      expect(await backupsIn(dataHome)).toHaveLength(1);
+      expect(await backupsIn(join(configDir, "vvoc"))).toHaveLength(1);
     } finally {
       process.chdir(cwd);
       await rm(root, { recursive: true, force: true });

@@ -14,11 +14,57 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Report migration failures after a completed package install as a partial upgrade.]
+//   LAST_CHANGE: [C-V3-READINESS - Cover installed-newer and stable-over-RC comparisons and deduplicated notes.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
-import { describeHostUpgradeGuidance, runUpgradeFlow } from "./upgrade.js";
+import { describeHostUpgradeGuidance, fetchChangelog, runUpgradeFlow } from "./upgrade.js";
+
+test("newer installations never fetch notes or install either channel", async () => {
+  for (const allowPrerelease of [true, false]) {
+    const logger = createLoggerCapture();
+    const calls: string[] = [];
+    const result = await runUpgradeFlow(
+      {
+        getCurrentVersion: async () => "3.0.0-rc.2",
+        fetchLatestVersion: async () => "2.14.2",
+        fetchRcDistTagVersion: async () => "3.0.0-rc.1",
+        fetchChangelog: async () => {
+          calls.push("notes");
+          return null;
+        },
+        runSubprocess: async () => {
+          calls.push("install");
+          throw new Error("unexpected");
+        },
+        logger,
+      },
+      { allowPrerelease },
+    );
+    expect(result.status).toBe("installed-newer");
+    expect(calls).toEqual([]);
+    expect(logger.logLines.join(" ")).toContain("3.0.0-rc.2 is newer");
+    expect(logger.logLines.join(" ")).toContain(
+      allowPrerelease ? "rc (3.0.0-rc.1)" : "latest (2.14.2)",
+    );
+  }
+});
+
+test("stable release supersedes its RC and repeated changelog blocks appear once", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response(
+          "## [3.0.0]\nStable\n## 3.0.0\nDuplicate\n## Unreleased\nPending\n## 3.0.0-rc.2\nOld",
+        ),
+      { preconnect: original.preconnect },
+    );
+    expect(await fetchChangelog("3.0.0-rc.2", "3.0.0")).toBe("## [3.0.0]\nStable");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
 
 test("runUpgradeFlow - reports already-latest without install or sync", async () => {
   const logger = createLoggerCapture();
@@ -404,15 +450,15 @@ test("describeHostUpgradeGuidance - prints a single method-specific command for 
   );
   const joined = lines.join("\n");
   expect(joined).toContain("outside the supported window");
-  expect(joined).toContain("bun add -g @opencode/cli@2.2.5");
-  expect(joined).not.toContain("official OpenCode 2.2.5 binary distribution");
+  expect(joined).toContain("bun add -g @opencode/cli@2.5.1");
+  expect(joined).not.toContain("official OpenCode 2.5.1 binary distribution");
 });
 
 test("describeHostUpgradeGuidance - falls back to both documented paths when the method is unknown", () => {
   const lines = describeHostUpgradeGuidance("1.18.2", null);
   const joined = lines.join("\n");
-  expect(joined).toContain("bun add -g @opencode/cli@2.2.5");
-  expect(joined).toContain("official OpenCode 2.2.5 binary distribution");
+  expect(joined).toContain("bun add -g @opencode/cli@2.5.1");
+  expect(joined).toContain("official OpenCode 2.5.1 binary distribution");
 });
 
 test("runUpgradeFlow - guides the user and exits non-zero when the host is out of window", async () => {

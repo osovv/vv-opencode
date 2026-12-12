@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify pure host-runner helpers for both routes: environment allowlist, host version gating, owned-root cleanup, fail-closed journal/stdout/harness parsing, probe and full-matrix observation evaluation, exact built-descriptor projection comparison, cohort/wire-definition normalization, composing-wrapper generation, isolated config builders, evidence lifecycle helpers, fingerprint drift, native-matrix coverage declarations, and compatibility-evidence assembly.
-//   SCOPE: Pure helper tests with an injected synthetic built-contract context only; the live routes run via `bun scripts/check-tool-contracts-host.ts --probe` and `bun run contracts:host`.
+//   SCOPE: Check OpenCode 2.5.1 and Effect 4.1.0 pins with isolated helper fixtures. Live routes run via `bun scripts/check-tool-contracts-host.ts --probe` and `bun run contracts:host`.
 //   DEPENDS: [bun:test, scripts/check-tool-contracts-host, src/lib/vvoc-config.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -1484,8 +1484,8 @@ describe("fingerprint drift and manifest gates", () => {
       const expectations = readPinnedExpectations(base);
       expect(expectations.ok).toBe(true);
       if (!expectations.ok) return;
-      expect(expectations.pins["@opencode/plugin"]).toBe("2.2.5");
-      expect(expectations.pins["effect"]).toBe("4.0.6");
+      expect(expectations.pins["@opencode/plugin"]).toBe("2.5.1");
+      expect(expectations.pins["effect"]).toBe("4.1.0");
       expect(checkPinnedManifests(base, expectations).ok).toBe(true);
 
       // A stale installed legacy manifest is a hard failure.

@@ -1,7 +1,7 @@
 // FILE: scripts/check-docs-sync.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Unit-test the docs-sync gate against throwaway fixture repositories with known registry drift.
+//   PURPOSE: Verify registry drift, broken guide links and anchors, and historical and illustrative exclusions in disposable repositories.
 //   SCOPE: mkdtemp fixture roots with consistent package.json/hosts.json/cli.ts/index.ts/core.ts/README.md/AGENTS.md content, then per-case drift injections: a README plugin-count claim saying "eleven", a stale pinned host claim, a missing CLI-table row, a shrunk ROOT_PLUGIN_EXPORTS registry, and a missing installed-surface count literal; plus a live consistency assertion over the real repository.
 //   DEPENDS: [bun:test, node:fs, node:os, node:path, scripts/check-docs-sync]
 //   LINKS: [M-RELEASE-AUTOMATION]
@@ -120,6 +120,20 @@ function fixtureIssueCodes(mutate?: (root: string) => void): DocsSyncIssueCode[]
 // END_BLOCK_FIXTURE
 
 // START_BLOCK_TESTS
+test("guide claims and local anchors are checked, unlike illustrative and historical claims", () => {
+  const check = (body: string) => fixtureIssueCodes((root) => {
+    mkdirSync(join(root, "docs"));
+    writeFileSync(join(root, "docs", "guide.md"), body);
+  });
+  expect(check("[ok](../README.md#cli-at-a-glance)\n## Historical notes\n**GonePlugin**\n## Example\npinned 1.0.0 host")).toEqual([]);
+  expect(check("[bad](missing.md)")).toContain("DOCS_LINK");
+  expect(check("[bad](../README.md#absent)")).toContain("DOCS_LINK");
+  expect(check("pinned 1.0.0 host")).toContain("DOCS_HOST_CLAIM");
+  expect(check("**GonePlugin**")).toContain("DOCS_COUNT_CLAIM");
+  expect(check("eleven native server plugins")).toContain("DOCS_COUNT_CLAIM");
+  expect(check("`@opencode/{plugin,client}` `1.2.3`")).toContain("DOCS_PIN_CLAIM");
+});
+
 test("a self-consistent fixture repository passes the gate", () => {
   const root = writeConsistentFixture();
   try {

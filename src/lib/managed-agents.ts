@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Describe vvoc-managed OpenCode agent prompts and load them from bundled templates or scoped vvoc config roots.
 //   SCOPE: Built-in primary/subagent metadata, managed prompt names, prompt file path resolution, bundled template loading (including the complete canonical controller prompt with its stable work-policy-default section also projected by system-context-injection), and project/global prompt lookup.
-//   DEPENDS: [node:fs/promises, node:path, src/lib/vvoc-paths.ts]
+//   DEPENDS: [node:fs/promises, node:path, node:crypto, src/lib/vvoc-paths.ts, src/lib/managed-skills.ts]
 //   LINKS: M-CLI-MANAGED-AGENTS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -32,7 +32,7 @@
 //   getManagedSubagentDefinition - Returns metadata for a managed subagent.
 //   getManagedOpenCodeAgentDefinition - Returns metadata for a managed OpenCode agent.
 //   getManagedAgentPromptPath - Resolves the prompt file path inside a vvoc agents directory.
-//   loadManagedAgentPromptTemplate - Loads the bundled prompt template for a managed agent prompt.
+//   loadManagedAgentPromptTemplate - Load the bundled prompt and bind reflector verification to the shipped reader.
 //   loadManagedAgentPromptText - Loads a managed prompt from project or global vvoc config and errors if neither exists.
 // END_MODULE_MAP
 //
@@ -41,6 +41,8 @@
 // END_CHANGE_SUMMARY
 
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { loadManagedSkillScript } from "./managed-skills.js";
 import { join } from "node:path";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocAgentsDir } from "./vvoc-paths.js";
 
@@ -265,7 +267,13 @@ export async function loadManagedAgentPromptTemplate(
     `../../templates/agents/${getManagedAgentPromptFileName(name)}`,
     import.meta.url,
   );
-  return readFile(assetUrl, "utf8");
+  const prompt = await readFile(assetUrl, "utf8");
+  if (name !== "vv-reflector") return prompt;
+  const marker = "{{READER_SHA256}}";
+  if (prompt.split(marker).length !== 2)
+    throw new Error("Expected exactly one reader digest marker in the bundled reflector prompt.");
+  const reader = await loadManagedSkillScript("vvoc-project-session-history", "session-graph.py");
+  return prompt.replace(marker, createHash("sha256").update(reader).digest("hex"));
 }
 
 export async function loadManagedAgentPromptText(

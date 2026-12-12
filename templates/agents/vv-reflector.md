@@ -42,7 +42,7 @@ for root in (Path.cwd() / ".vvoc", config / "vvoc"):
     try:
         if candidate.resolve(strict=True) != candidate.absolute() or not candidate.is_file():
             continue
-        if sha256(candidate.read_bytes()).hexdigest() == "9e363de2b972d29c3e8dd609bf846a49d322fc17ac699882b8139b0d386dbef1":
+        if candidate.stat().st_nlink == 1 and sha256(candidate.read_bytes()).hexdigest() == "{{READER_SHA256}}":
             print(candidate)
             break
     except (OSError, RuntimeError):

@@ -2,8 +2,8 @@
 // FILE: scripts/check-docs-sync.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Mechanical docs-sync gate: derive live registries from repository code and assert that README.md and AGENTS.md claims still agree with them.
-//   SCOPE: Offline-only derivation over package.json exports and exact @opencode/* dependency pins, src/cli.ts top-level command registry, src/hosts.json verified hosts, scripts/e2e-v2/core.ts ROOT_PLUGIN_EXPORTS plus the standalone-subpath count literal, and src/index.ts VVOC_SERVER_PLUGINS; claim scans over README.md and AGENTS.md for plugin counts and enumerations, pinned host and checked-by-exact-version claims, dependency-pin versions, the README CLI table, and the CLI meta plugin count. Reads repository files only: no network, no host process, no build.
+//   PURPOSE: Verify live registry claims and local Markdown routes in README, AGENTS and extracted guides.
+//   SCOPE: Offline registry, CLI table, host, pin, plugin, file and anchor checks; ignore explicitly historical or illustrative guide sections.
 //   DEPENDS: [node:fs, node:path, scripts/check-package]
 //   LINKS: [M-RELEASE-AUTOMATION]
 //   ROLE: SCRIPT
@@ -47,8 +47,8 @@
 //   LAST_CHANGE: [DIRECT-FIX - Initial gate: derived plugin/host/pin/CLI registries from code and asserted README/AGENTS count, host, pin, and CLI-table claims plus cross-registry plugin agreement.]
 // END_CHANGE_SUMMARY
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { pluginExportName } from "./check-package.ts";
 
 export type DocsSyncIssueCode =
@@ -57,6 +57,7 @@ export type DocsSyncIssueCode =
   | "DOCS_COUNT_CLAIM"
   | "DOCS_HOST_CLAIM"
   | "DOCS_PIN_CLAIM"
+  | "DOCS_LINK"
   | "DOCS_CLI_TABLE";
 
 export type DocsSyncIssue = {
@@ -447,14 +448,37 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
     }
   }
 
-  // Documentation claims: README.md and AGENTS.md.
+  const guides = existsSync(join(root, "docs"))
+    ? readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md"))
+    : [];
   const docs: readonly (readonly [string, string | undefined])[] = [
     ["README.md", readDoc(root, "README.md", issues)],
     ["AGENTS.md", readDoc(root, "AGENTS.md", issues)],
+    ...guides.map((name) => [`docs/${name}`, readDoc(root, `docs/${name}`, issues)] as const),
   ];
 
-  for (const [file, text] of docs) {
-    if (text === undefined) continue;
+  for (const [file, raw] of docs) {
+    if (raw === undefined) continue;
+    const prose = raw.replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*$/gm, "");
+    for (const match of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
+      const href = match[1]!;
+      if (/^(?:[a-z]+:|\/\/)/i.test(href)) continue;
+      const [path, anchor] = href.split("#");
+      const target = resolve(root, path ? join(dirname(file), path) : file);
+      if (relative(root, target).startsWith("..") || !existsSync(target) ||
+          relative(realpathSync(root), realpathSync(target)).startsWith("..")) {
+        issues.push({ file, code: "DOCS_LINK", message: `missing or external local target: ${href}` });
+      } else if (anchor && target.endsWith(".md") && statSync(target).isFile()) {
+        const headings = readFileSync(target, "utf8").matchAll(/^#{1,6}\s+(.+)$/gm);
+        const slugs = [...headings].map((heading) =>
+          heading[1]!.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-"));
+        if (!slugs.includes(anchor))
+          issues.push({ file, code: "DOCS_LINK", message: `missing local anchor: ${href}` });
+      }
+    }
+    const text = raw.split(/(?=^#{1,6} )/m)
+      .filter((section) => !/^#{1,6} (?:historical|history|illustrative|example|known observations)\b/i.test(section))
+      .join("");
 
     for (const pattern of COUNT_CLAIM_PATTERNS) {
       pattern.lastIndex = 0;

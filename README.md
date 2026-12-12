@@ -13,9 +13,9 @@
 
 Use VVOC directly from a conversation, with a plan you supply, or alongside a workflow you manage separately. No external skill collection is required.
 
-> **Testing 3.0?** This README describes the release candidate. The stable channel still
-> ships [2.14.2](https://github.com/osovv/vv-opencode/tree/v2.14.2). See
-> [what changes when upgrading](#upgrading-from-vvoc-2x-to-30) before switching.
+> This guide describes VVOC 3.0. Check the current npm tags before installing.
+> Coming from [2.14.2](https://github.com/osovv/vv-opencode/tree/v2.14.2)?
+> Read [what changes when upgrading](#upgrading-from-vvoc-2x-to-30).
 
 ## Quick start
 
@@ -23,15 +23,15 @@ Use Bun and a supported OpenCode 2.x host. Check the host you already have with
 `opencode --version`. To install the verified host on a new machine:
 
 ```bash
-bun add -g @opencode/cli@2.2.5
+bun add -g @opencode/cli@2.5.1
 ```
 
 Choose **one** channel for a new installation:
 
 | Channel | Install |
 |---|---|
-| Test the 3.0 candidate | `bun add -g @osovv/vv-opencode@rc` |
-| Stay on stable | `bun add -g @osovv/vv-opencode@latest` |
+| Stable | `bun add -g @osovv/vv-opencode@latest` |
+| Release candidate | `bun add -g @osovv/vv-opencode@rc` |
 
 Then run:
 
@@ -47,7 +47,8 @@ Start a fresh OpenCode session to try it.
 
 ### Upgrading from VVOC 2.x to 3.0
 
-Use `vvoc upgrade --rc` to opt in. Plain `vvoc upgrade` follows `latest`. After the
+Use `vvoc upgrade --rc` to opt into `rc`. Plain `vvoc upgrade` follows `latest`.
+Neither downgrades a newer installation. After the
 global upgrade, run `vvoc sync --scope project` in each project with its own installation.
 
 - Sync backs up affected global and project profiles and removes `plugins.spec-guard`
@@ -104,6 +105,7 @@ OpenCode settings        ~/.config/opencode/opencode.json    .opencode/opencode.
 Project setup can mirror an existing global `cli.json` pin. Sync checks both scopes
 for retired settings. `vvoc sync` preserves `vvoc.json` symlinks and [migrates the
 target](docs/migration.md#linked-vvocjson) only when retired settings are present.
+Project and linked backups go under `$XDG_DATA_HOME/vvoc/backups` (default `~/.local/share/vvoc/backups`).
 
 ## Documentation
 

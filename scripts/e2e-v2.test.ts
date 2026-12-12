@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Prove installed native resources and independent skill discovery without artifact enforcement.]
+//   LAST_CHANGE: [C-V3-READINESS - Exercise startup failure evidence without exposing raw TUI output.]
 //   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
 // END_CHANGE_SUMMARY
 
@@ -655,6 +655,23 @@ describe("full installed-artifact parity runner", () => {
     expect(evidence.totals.verified).toBeGreaterThan(0);
     expect(evidence.totals.unverified).toBeGreaterThan(0);
     expect(evidence.host.binarySha256).toBe("host-hash");
+  });
+
+  test("records the TUI startup error code without leaking the exception payload", async () => {
+    const dir = await scratch();
+    const evidencePath = join(dir, "parity-evidence.json");
+    const result = await runFull(
+      { workspaceRoot: process.cwd(), hostBinary: "/tmp/host", scratchBase: dir, evidencePath },
+      {
+        hostSha256: async () => "hash",
+        runCore: async () => ({ ok: true, cases: [] }),
+        runTui: async () => { throw new Error("EACCES /private/fixture-token"); },
+      },
+    );
+    expect(result.ok).toBe(false);
+    const text = await readFile(evidencePath, "utf8");
+    expect(JSON.parse(text).tiers.tui).toEqual({ scenarios: 0, failed: 0, startupError: "EACCES" });
+    expect(text).not.toContain("fixture-token");
   });
 
   test("fails closed when the pinned host is unavailable", async () => {

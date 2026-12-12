@@ -1,7 +1,7 @@
 // FILE: src/lib/host-compat.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Single source of truth for the supported and verified native OpenCode host window.
+//   PURPOSE: Classify supported hosts and safely initialize a multi-version evidence list in newest-first order.
 //   SCOPE: Semantic-version parsing, the hard supported window (major-bounded, prereleases refused), the verified-host list read from hosts.json, and the verified/tolerated/unsupported classification used by runtime discovery, CLI inspection, and the host gates.
 //   DEPENDS: [src/hosts.json]
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
@@ -37,6 +37,9 @@ export const MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE = "3.0.0";
 /** Human-readable hard supported window. */
 export const SUPPORTED_OPENCODE_VERSION_RANGE = `>=${MIN_SUPPORTED_OPENCODE_VERSION} <${MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE}`;
 
+// Sorting more than one verified host invokes the parser at module initialization.
+const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
 /** Host versions with fresh live-host evidence, newest first. */
 export const VERIFIED_HOST_VERSIONS: readonly string[] = Object.freeze(
   [...(hosts.verified ?? [])].sort(compareVersionStrings),
@@ -47,8 +50,6 @@ export const VERIFIED_HOST_VERSION = VERIFIED_HOST_VERSIONS[0] ?? MIN_SUPPORTED_
 
 /** Support classification for one host version. */
 export type OpenCodeHostSupport = "verified" | "tolerated" | "unsupported";
-
-const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 // START_CONTRACT: parseOpenCodeVersion
 //   PURPOSE: Parse a stable semantic version into numeric components, rejecting prereleases and non-versions.

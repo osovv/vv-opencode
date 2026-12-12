@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-V3-READINESS>
     <IntentSummary>Prepare the stable release from 775ef22 on feat/v3-stable-readiness. Protect user data, verify OpenCode 2.5.1 with the matching SDK, harden release checks and provide evidence for the maintainer's release decision.</IntentSummary>
     <BaselineAssertions>

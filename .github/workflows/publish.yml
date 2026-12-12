@@ -65,6 +65,21 @@ jobs:
               ;;
           esac
 
+          # Validate direct dispatch independently of the local bump wrapper.
+          stable='^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}'
+          if [[ "$PKG_VERSION" =~ ${stable}$ ]]; then
+            expected=latest
+          elif [[ "$PKG_VERSION" =~ ${stable}-rc\.(0|[1-9][0-9]*)$ ]]; then
+            expected=rc
+          else
+            echo "Unsupported release version: $PKG_VERSION"
+            exit 1
+          fi
+          if [[ "$REQUESTED_CHANNEL" != "$expected" ]]; then
+            echo "Channel mismatch: $PKG_VERSION requires $expected"
+            exit 1
+          fi
+
           if [ "${PKG_VERSION}" != "${REQUESTED_VERSION}" ]; then
             echo "Requested version ${REQUESTED_VERSION} does not match package.json version ${PKG_VERSION}"
             exit 1

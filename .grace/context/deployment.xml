@@ -28,7 +28,7 @@
   </Exports>
   <InstallAndSync>
     <Global>vvoc install and vvoc sync may write native OpenCode config (plugins, agents, skills) under $XDG_CONFIG_HOME/opencode and vvoc config under $XDG_CONFIG_HOME/vvoc after verifying the exact supported host window.</Global>
-    <Project>Project setup writes under .opencode and .vvoc. Install, init and sync may mirror an existing managed pin in the global cli.json. Sync preflights project and global vvoc.json before it backs up and removes plugins.spec-guard and obsolete orchestration settings in both scopes. Install and confirmed or noninteractive init migrate only selected profiles carrying the guard key. Protect the original backup files as private configuration.</Project>
+    <Project>Project setup writes under .opencode and .vvoc. Install, init and sync may mirror an existing managed pin in the global cli.json. Sync preflights project and global vvoc.json before it backs up and removes plugins.spec-guard and obsolete orchestration settings in both scopes. Install and confirmed or noninteractive init migrate only selected profiles carrying the guard key. Project, linked and Git-managed migration backups use private XDG_DATA_HOME/vvoc/backups directories keyed by profile path outside working trees. Preserve existing recovery files.</Project>
     <Launch>vvoc launch preflights the supported native host window, pins OPENCODE_CONFIG and VVOC_CONFIG, conditionally pins the native OPENCODE_CONFIG_DIR discovery root, and forwards passthrough args for deterministic sandboxed OpenCode startup.</Launch>
     <HostWindow>The supported native host window is &gt;=2.0.18 &lt;3.0.0; install, init, sync, and launch fail closed outside it, in-window hosts without live-host evidence are reported as tolerated, and vvoc status/doctor report the installed version, the window, and the verified host list without mutating files.</HostWindow>
   </InstallAndSync>
@@ -42,7 +42,7 @@
     <Command>bun run release:check</Command>
   </ReleaseGates>
   <Publishing>
-    <Policy>Publishing is exact-commit and CI-gated through an explicit publish.yml workflow dispatch; normal branch and tag pushes never publish.</Policy>
+    <Policy>Publishing is exact-commit and CI-gated through an explicit publish.yml workflow dispatch; normal branch and tag pushes never publish. The wrapper and workflow separately enforce stable versions on latest and numbered rc.N candidates on rc. Other prerelease families are rejected.</Policy>
     <Workflow>.github/workflows/publish.yml checks out the requested release SHA, verifies version and existing tag/package identity, runs release consistency, typecheck, lint, format, tests, and pack checks, then publishes to npm with read-only repository contents access.</Workflow>
     <LocalBump>bun run release:bump wraps npm version, AI changelog summary generation, schema id patching, release checks, release commit creation, branch-only push, publish.yml dispatch with exact version/SHA inputs, CI waiting, bounded npm metadata retry and gitHead verification, then authenticated local annotated-tag push and GitHub Release creation.</LocalBump>
     <TrustedPublishing>The workflow uses npm provenance/trusted publishing through id-token permissions.</TrustedPublishing>

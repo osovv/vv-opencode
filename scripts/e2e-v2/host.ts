@@ -12,7 +12,7 @@
 //
 // START_MODULE_MAP
 //   PINNED_HOST_VERSION - OpenCode host version under test (VVOC_HOST_VERSION or the newest verified host).
-//   PINNED_HOST_SHA256 - SHA-256 of the pinned host binary.
+//   PINNED_HOST_SHA256 - SHA-256 of the verified OpenCode 2.5.1 binary unless explicitly overridden.
 //   PINNED_SOURCE_COMMIT - Pinned native host source commit recorded in evidence.
 //   DEFAULT_HOST_BINARY - Default pinned host binary location for local acceptance.
 //   LOOPBACK_HOSTNAMES - Hostnames accepted as loopback for provider dispatch.
@@ -79,16 +79,16 @@ import { VERIFIED_HOST_VERSION } from "../../src/lib/host-compat.ts";
 /** OpenCode host version under test: VVOC_HOST_VERSION, else the newest verified host. */
 export const PINNED_HOST_VERSION = process.env.VVOC_HOST_VERSION ?? VERIFIED_HOST_VERSION;
 /**
- * SHA-256 of the host binary under test: the published 2.2.5 CLI binary
- * (`@opencode/cli` 2.2.5, `bin/opencode.exe`), matching the newest verified
+ * SHA-256 of the host binary under test: the published 2.5.1 CLI binary
+ * (`@opencode/cli` 2.5.1, Linux x64), matching the newest verified
  * entry in src/hosts.json. Override with VVOC_E2E_V2_HOST_SHA256.
  */
 export const PINNED_HOST_SHA256 =
   process.env.VVOC_E2E_V2_HOST_SHA256 ??
-  "8d060e1d2fbb9bb44cf09ae6ed1f3f6a7cff070b5227e2f90970132b23a92050";
+  "68a16c6e3c1ee6d1872bfdc8d5f42aeedfed863cfff3fc4a69e895678d9e025b";
 /**
  * Native host source commit recorded in evidence when known; override with
- * VVOC_E2E_V2_SOURCE_COMMIT. The published 2.2.5 binary carries no verifiable
+ * VVOC_E2E_V2_SOURCE_COMMIT. The published 2.5.1 binary carries no verifiable
  * source-commit metadata, so nothing is claimed by default.
  */
 export const PINNED_SOURCE_COMMIT = process.env.VVOC_E2E_V2_SOURCE_COMMIT ?? "";

@@ -1,7 +1,7 @@
 // FILE: src/commands/init.test.ts
 // VERSION: 0.10.2
 // START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-INIT - interactive project initialization.
+//   PURPOSE: Verify interactive project initialization and private backups only after confirmation.
 //   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
 //   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
@@ -47,6 +47,9 @@ test("interactive init defers migration until overwrite is confirmed", async () 
   };
   const select = spyOn(p, "select").mockResolvedValue("project");
   const confirm = spyOn(p, "confirm").mockResolvedValue(false);
+  const data = await mkdtemp(join(tmpdir(), "vvoc-init-data-"));
+  const previous = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = data;
   try {
     await runInit({ ...options, nonInteractive: true });
     const paths = await resolvePaths(options);
@@ -63,10 +66,15 @@ test("interactive init defers migration until overwrite is confirmed", async () 
     expect(JSON.parse(await readFile(paths.vvocConfigPath, "utf8")).plugins).not.toHaveProperty(
       "spec-guard",
     );
-    const backups = (await readdir(paths.vvocBaseDir)).filter((n) => n.includes("vvoc-backup"));
+    const backups = (await readdir(data, { recursive: true })).filter((n) =>
+      n.includes("vvoc-backup"),
+    );
     expect(backups).toHaveLength(1);
-    expect(await readFile(join(paths.vvocBaseDir, backups[0]!), "utf8")).toBe(before);
+    expect(await readFile(join(data, backups[0]!), "utf8")).toBe(before);
   } finally {
+    if (previous === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previous;
+    await rm(data, { force: true, recursive: true });
     select.mockRestore();
     confirm.mockRestore();
     await rm(cwd, { force: true, recursive: true });
