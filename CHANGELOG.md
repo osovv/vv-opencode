@@ -1,3 +1,17 @@
+## 3.0.0-rc.1 (2026-12-12)
+
+### Summary
+
+VVOC 3.0.0-rc.1 is a breaking release that decouples VVOC from portable workflows and retires Spec Guard: eleven bundled skills, the vvoc lint command, and the spec-guard plugin export are removed, so existing workflow files are left untouched and users should remove plugins.spec-guard before syncing. This release also makes the retired Spec Guard setting migration automatic during sync, backing up existing profiles before removing retired keys, and drops the generated tool manual while preserving executable tool checks in the build, installed package, and live host. Users upgrading from 2.x should review the removed surfaces and rely on the provided backup locations for recovery.
+
+* fix: migrate retired Spec Guard settings and remove the generated tool manual ([d0614d7](https://github.com/osovv/vv-opencode/commit/d0614d7))
+* feat!: decouple VVOC from portable workflows and retire Spec Guard ([bb38c0e](https://github.com/osovv/vv-opencode/commit/bb38c0e))
+
+### BREAKING CHANGE
+
+* remove eleven bundled skills, vvoc lint and the spec-guard plugin export.
+Remove plugins.spec-guard manually before syncing. Existing workflow files are left untouched.
+
 ## Unreleased — VVOC 3.0 breaking changes
 
 ### Summary
