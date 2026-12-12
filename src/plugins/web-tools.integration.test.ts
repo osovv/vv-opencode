@@ -2,7 +2,7 @@
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native WebToolsPlugin per-family behavior: stable owned registration, owned vs genuine native builtin visibility selected from the bound capture, fail-closed unknown policy, execute-time policy gating before permission/network effects, and credential-safe diagnostics.
-//   SCOPE: Native-boundary tests using an injected shared-runtime seam, a recording native tool editor, recording session hooks, and a recording permission guard; deterministic fetch stubs where dispatch must be proven absent.
+//   SCOPE: Native-boundary tests with injected runtime, tool editor, session hooks and permission guard. Verify host-filtered tool sets stay request-local and use deterministic fetch stubs for dispatch checks.
 //   DEPENDS: [bun:test, @opencode/plugin/promise/tool, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/web-tools/index.ts]
 //   LINKS: M-PLUGIN-WEB-TOOLS, V-M-PLUGIN-WEB-TOOLS, M-AGENT-TOOL-CONTRACT, DF-WEB-SEARCH, DF-WEB-FETCH, M-NATIVE-RUNTIME
 //   ROLE: TEST
@@ -23,7 +23,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-005 attempt 2 - Rewrote the startup-toggle tests as per-session policy visibility tests (enabled owned contracts, disabled genuine native builtins, unknown exposes neither) plus execute-time policy gating.]
+//   LAST_CHANGE: [C-WEB-VISIBILITY T-001 - Verify that native definitions do not cross request boundaries.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -34,7 +34,7 @@ import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError } from "../lib/agent-tool-contract.js";
 import { resetVvocConfigForTests } from "../lib/config-layers.js";
 import { createDefaultVvocConfig, type VvocConfig } from "../lib/vvoc-config.js";
-import { createWebToolsPlugin } from "./web-tools/index.js";
+import { applyWebToolVisibility, createWebToolsPlugin } from "./web-tools/index.js";
 
 const ORIGINAL_ENV = {
   EXA_API_KEY: process.env.EXA_API_KEY,
@@ -208,6 +208,30 @@ describe("WebToolsPlugin registration", () => {
 });
 
 describe("WebToolsPlugin per-family visibility", () => {
+  test("disabled hooks preserve only this request's native tools across sessions", async () => {
+    const harness = await createHarness(disabledConfig());
+    const previous = { description: "other session", input: {} };
+    const current = { description: "current session", input: {} };
+    await harness.runContext({ websearch: previous, webfetch: previous });
+    for (const kind of ["generate", "compaction", "context"]) {
+      const tools: Record<string, unknown> = {
+        webfetch: current,
+        web_search: {},
+        web_fetch: {},
+        other: {},
+      };
+      await harness.sessionHooks.get(kind)!({ sessionID: "s2", tools });
+      expect(tools).toEqual({ webfetch: current, other: {} });
+      expect(tools.webfetch).toBe(current);
+    }
+    expect((await harness.runContext({})).tools).toEqual({});
+    const legacy = new Map([["websearch", previous]]);
+    const empty = {};
+    applyWebToolVisibility("disabled", empty, legacy);
+    expect(empty).toEqual({});
+    expect(legacy.get("websearch")).toBe(previous);
+  });
+
   test("an enabled capture publishes the owned contracts and hides native builtins", async () => {
     const harness = await createHarness(createDefaultVvocConfig());
     const event = await harness.runContext({

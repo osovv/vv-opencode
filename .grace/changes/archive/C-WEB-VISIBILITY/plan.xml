@@ -1,0 +1,20 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-WEB-VISIBILITY>
+    <IntentSummary>Disable by subtraction, not by reconstructing the host inventory.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/plugins/web-tools/index.ts</File><Text>const nativeDefinitions = new Map</Text></MustContain></BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-PLUGIN-WEB-TOOLS</Module></MustVerify>
+      <MustContain><File>src/plugins/web-tools/index.ts</File><Text>applyWebToolVisibility(decision, event.tools)</Text></MustContain>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/plugins/web-tools.integration.test.ts src/plugins/web-tools/contracts.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated autonomy. Keep accepting a legacy third argument without reading or retaining its definitions.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-PLUGIN-WEB-TOOLS /></GraphAnchors><VerificationAnchors><V-M-PLUGIN-WEB-TOOLS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/plugins/web-tools/index.ts</File><File>src/plugins/web-tools.integration.test.ts</File><File>docs/plugins.md</File></ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Respect request-local native web inventory</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>Remove the cache, cover all three hooks and preserve API compatibility.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/web-tools.integration.test.ts src/plugins/web-tools/contracts.test.ts</Command><Command>bun run check</Command><Command>bun run build</Command><Command>bun run pack:check</Command></Verification>
+      </T-001>
+    </ImplementationPlan>
+  </C-WEB-VISIBILITY>
+</GraceChangePlan>
