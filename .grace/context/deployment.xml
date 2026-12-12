@@ -21,6 +21,7 @@
     <Export>@osovv/vv-opencode/plugins/secrets-redaction</Export>
     <Export>@osovv/vv-opencode/plugins/web-tools</Export>
     <Export>@osovv/vv-opencode/plugins/tool-history-compaction</Export>
+    <Export>@osovv/vv-opencode/plugins/context-management</Export>
     <Export>@osovv/vv-opencode/plugins/analytics</Export>
     <Export>@osovv/vv-opencode/plugins/peak-hours</Export>
     <Export>@osovv/vv-opencode/plugins/telegram</Export>

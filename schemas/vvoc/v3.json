@@ -222,6 +222,32 @@
           "const": "spec-guard"
         }
       },
+      "properties": {
+        "context-management": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "idleCompaction": {
+                  "type": "boolean"
+                },
+                "resumeProbability": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
       "additionalProperties": {
         "anyOf": [
           {

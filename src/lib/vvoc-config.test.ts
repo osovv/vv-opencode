@@ -1,7 +1,7 @@
 // FILE: src/lib/vvoc-config.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the optional strict web section of canonical vvoc schema v3: parsing, rejection, normalization, rendering, and schema-file parity.
+//   PURPOSE: Verify strict web and context settings, parsing, rejection, normalization, rendering and schema-file parity.
 //   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
 //   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
 //   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-PLUGIN-WEB-TOOLS, V-M-CLI-CONFIG, V-M-WEB-CONFIG]
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Validate migration guidance while accepting unrelated plugin modes.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Test idle settings isolation and preservation.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered the optional telegram section: acceptance, required fields, connectivity exclusivity, rejection cases, round-trip, and file schema parity.]
 // END_CHANGE_SUMMARY
 
@@ -38,6 +38,24 @@ import {
 } from "./vvoc-config.js";
 
 const SCHEMA_PATH = join(import.meta.dir, "..", "..", "schemas", "vvoc", "v3.json");
+
+test("idle billing needs an explicit context-management option", () => {
+  const config = createDefaultVvocConfig();
+  expect(config.plugins["context-management"]).toBe(true);
+  const entry = { enabled: false, idleCompaction: true, resumeProbability: 0.6 };
+  config.plugins["context-management"] = entry;
+  expect(
+    parseVvocConfigText(renderVvocConfig(config), "test").plugins["context-management"],
+  ).toEqual(entry);
+  for (const invalid of [
+    { idleCompaction: "true" },
+    { resumeProbability: 1.1 },
+    { mode: "warn" },
+  ]) {
+    config.plugins["context-management"] = invalid;
+    expect(validateVvocConfigDocument(config).length).toBeGreaterThan(0);
+  }
+});
 
 /** Render a fully valid canonical document carrying an arbitrary web value, bypassing normalization. */
 function docWithWeb(web: unknown): string {

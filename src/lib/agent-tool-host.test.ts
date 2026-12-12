@@ -1,10 +1,10 @@
 // FILE: src/lib/agent-tool-host.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Prove shared contract primitives against small provenance-backed fixtures of the pinned OpenCode host tool boundary and its provider schema lowering.
+//   PURPOSE: Prove shared contract primitives against small provenance-backed fixtures of the pinned OpenCode host tool boundary and its provider schema lowering, including the context-management control contract.
 //   SCOPE: Derived registry/definition/execute/provider-transform fixtures only — not a vendored host implementation and not a live host run (see scripts/check-tool-contracts-host.ts and `bun run contracts:host`).
-//   DEPENDS: [bun:test, src/lib/agent-tool-contract]
-//   LINKS: [M-AGENT-TOOL-CONTRACT]
+//   DEPENDS: [bun:test, src/lib/agent-tool-contract, src/plugins/context-management/pressure-contract]
+//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
@@ -19,14 +19,14 @@
 //   isPlainRecord - Narrow a value to a non-array object record.
 //   derivedSanitizeOpenAISchema - Derived @ai-sdk/openai sanitizer (const-to-enum, dropped bounds).
 //   derivedSanitizeGemini - Derived Google/Gemini schema normalization branch.
-//   FOUR_TOOL_IDS - The four owned tool ids the published-schema fixture must cover.
-//   publishedSchemas - The four real owned-tool input schemas exercised under the lowering fixtures.
+//   PUBLISHED_TOOL_IDS - The five owned tool ids the published-schema fixture must cover.
+//   publishedSchemas - The five real owned-tool input schemas exercised under the lowering fixtures.
 //   rootProperties - Narrow a published schema to its root properties record.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Narrowed the published-schema lowering fixtures to the four surviving edit/web tool contracts.]
-//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-009 correction - Provider fixtures now exercise the actual nine published schemas through the pinned lowering helpers, keep the fixture-only OpenAI/Google distinction from the real compatible/Anthropic frames, and retain the const-to-enum, dropped-bounds, enum stringification, type-array rewriting, required filtering, array fallback, and non-object property removal assertions plus the local-only bound-enforcement proof.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management control contract to the published-schema lowering fixtures.]
+//   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Narrowed the published-schema lowering fixtures to the four surviving edit/web tool contracts. Prior: C-AGENT-TOOL-CONTRACTS T-009 correction - Provider fixtures now exercise the actual nine published schemas through the pinned lowering helpers, keep the fixture-only OpenAI/Google distinction from the real compatible/Anthropic frames, and retain the const-to-enum, dropped-bounds, enum stringification, type-array rewriting, required filtering, array fallback, and non-object property removal assertions plus the local-only bound-enforcement proof.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -45,6 +45,7 @@ import {
   strReplaceEditorContract,
 } from "../plugins/hashline-edit/schemas.js";
 import { webFetchContract, webSearchContract } from "../plugins/web-tools/schemas.js";
+import { contextManagementContract } from "../plugins/context-management/pressure-contract.js";
 
 /**
  * Provenance for derived fixtures (small extracts of behavior, not vendored code):
@@ -558,15 +559,25 @@ describe("provider schema lowering (derived transform fixtures)", () => {
 });
 
 // START_BLOCK_PUBLISHED_SCHEMAS
-const FOUR_TOOL_IDS = ["hashline_edit", "str_replace_editor", "web_search", "web_fetch"] as const;
+const PUBLISHED_TOOL_IDS = [
+  "context_management",
+  "hashline_edit",
+  "str_replace_editor",
+  "web_search",
+  "web_fetch",
+] as const;
 
 function publishedSchemas(): { toolId: string; inputJsonSchema: Record<string, unknown> }[] {
-  return [hashlineEditContract, strReplaceEditorContract, webSearchContract, webFetchContract].map(
-    (contract) => ({
-      toolId: contract.toolId,
-      inputJsonSchema: contract.inputJsonSchema,
-    }),
-  );
+  return [
+    hashlineEditContract,
+    strReplaceEditorContract,
+    webSearchContract,
+    webFetchContract,
+    contextManagementContract,
+  ].map((contract) => ({
+    toolId: contract.toolId,
+    inputJsonSchema: contract.inputJsonSchema,
+  }));
 }
 
 function rootProperties(schema: Record<string, unknown>): Record<string, Record<string, unknown>> {
@@ -574,9 +585,9 @@ function rootProperties(schema: Record<string, unknown>): Record<string, Record<
 }
 
 describe("published schemas under pinned lowering", () => {
-  test("covers all four owned tools with closed object roots", () => {
+  test("covers all five owned tools with closed object roots", () => {
     const schemas = publishedSchemas();
-    expect(schemas.map((entry) => entry.toolId).sort()).toEqual([...FOUR_TOOL_IDS].sort());
+    expect(schemas.map((entry) => entry.toolId).sort()).toEqual([...PUBLISHED_TOOL_IDS].sort());
     for (const entry of schemas) {
       expect(entry.inputJsonSchema.type).toBe("object");
       expect(entry.inputJsonSchema.additionalProperties).toBe(false);

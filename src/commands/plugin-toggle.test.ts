@@ -1,7 +1,7 @@
 // FILE: src/commands/plugin-toggle.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify plugin enable/disable CLI toggles.
+//   PURPOSE: Verify plugin enable/disable CLI toggles including context management.
 //   SCOPE: Deterministic assertions for plugin name validation and toggle value. Keep the retired guard out of the known plugin inventory.
 //   DEPENDS: [bun:test, src/commands/plugin-toggle.js]
 //   LINKS: [M-CLI-PLUGIN-TOGGLE, V-M-CLI-PLUGIN-TOGGLE]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Keep the retired guard out of the known plugin inventory.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Include the new managed toggle.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
 // END_CHANGE_SUMMARY
 
@@ -41,7 +41,8 @@ describe("plugin toggle", () => {
     expect(names.includes("telegram")).toBe(true);
     // The workflow plugin was removed; its toggle must not be a managed choice.
     expect(names.find((name) => name === "workflow")).toBeUndefined();
-    expect(names.length).toBe(12);
+    expect(names).toContain("context-management");
+    expect(names.length).toBe(13);
   });
 
   test("vvoc.json toggle write round-trips", async () => {

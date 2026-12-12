@@ -1,8 +1,8 @@
 // FILE: src/plugins/tool-history-compaction/index.ts
-// VERSION: 2.1.0
+// VERSION: 2.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Register the native tool-history-compaction plugin: acquire the shared snapshot runtime, register the native session context hook unconditionally, and rewrite only the in-memory provider-context copy the model is about to receive, gated per bound family by its immutable captured policy.
-//   SCOPE: Native Plugin.define entry, per-family policy resolution from the captured vvoc config (unknown policy compacts nothing), per-request native message-time correlation through the authenticated client's session context, and lifecycle cleanup. No V1 fake SDK, no startup-global toggle, no cross-request time cache (a running turn's stored timestamps can still change), and no mutation of stored session messages or user inputs.
+//   PURPOSE: Register the native tool-history-compaction plugin: acquire the shared snapshot runtime, register the native session context hook unconditionally, and rewrite only the in-memory provider-context copy the model is about to receive, gated per bound family by its immutable captured policy and skipped for sessions owned by an enabled context-management aggregate.
+//   SCOPE: Native Plugin.define entry, per-family policy resolution from the captured vvoc config (unknown policy compacts nothing), an optional aggregate coordination seam that suppresses the legacy moving window when context management is enabled, per-request native message-time correlation through the authenticated client's session context, and lifecycle cleanup. No V1 fake SDK, no startup-global toggle, no cross-request time cache (a running turn's stored timestamps can still change), and no mutation of stored session messages or user inputs.
 //   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/types.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/transform.ts]
 //   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
 //   ROLE: RUNTIME
@@ -12,14 +12,15 @@
 // START_MODULE_MAP
 //   ToolHistoryCompactionPolicy - Resolved per-family compaction policy.
 //   ToolHistoryCompactionDiagnostic - Bounded credential-safe diagnostic event.
-//   ToolHistoryCompactionPluginOptions - Optional injectable runtime acquisition and diagnostic sink for tests.
+//   ToolHistoryCompactionPluginOptions - Optional runtime acquisition, diagnostic sink and aggregate flag; resolve both policies from the same view.
 //   createToolHistoryCompactionPlugin - Native plugin factory; the default export acquires the real shared runtime.
 //   ToolHistoryCompactionPlugin - Default production native tool-history-compaction plugin object.
 //   default - Default export alias of ToolHistoryCompactionPlugin.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Correlation is re-read per request instead of cached, and logical grouping over the pinned split multi-call representation lives in transform.ts.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Added an optional aggregate coordination seam that suppresses the legacy moving window when context management owns the session; standalone and disabled paths keep the previous behavior.]
+//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Correlation is re-read per request instead of cached, and logical grouping over the pinned split multi-call representation lives in transform.ts.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -55,6 +56,8 @@ export interface ToolHistoryCompactionPluginOptions {
   acquireRuntime?: (ctx: NativeSnapshotContext) => Promise<NativeSnapshotRuntime>;
   /** Test-only diagnostic sink override; defaults to the console sink. */
   log?: (event: ToolHistoryCompactionDiagnostic) => void;
+  /** Only the aggregate also installs the cache-stable context manager. */
+  aggregate?: boolean;
 }
 
 // START_BLOCK_LOG
@@ -77,6 +80,7 @@ async function resolvePolicy(
   runtime: NativeSnapshotRuntime,
   sessionID: string,
   log: (event: ToolHistoryCompactionDiagnostic) => void,
+  aggregate = false,
 ): Promise<ToolHistoryCompactionPolicy | undefined> {
   let view: FamilySettingsView | undefined;
   try {
@@ -85,6 +89,7 @@ async function resolvePolicy(
     return undefined;
   }
   if (view === undefined) return undefined;
+  if (aggregate && isVvocPluginEnabled(view.vvoc, "context-management")) return { enabled: false };
   if (!isVvocPluginEnabled(view.vvoc, "tool-history-compaction")) return { enabled: false };
   try {
     const entry = parseToolHistoryCompactionEntry(view.vvoc.plugins?.["tool-history-compaction"]);
@@ -175,11 +180,11 @@ export function createToolHistoryCompactionPlugin(
 
       const registration = await ctx.session.hook("context", async (event) => {
         try {
-          const policy = await resolvePolicy(runtime, String(event.sessionID), log);
+          const sessionID = String(event.sessionID);
+          const policy = await resolvePolicy(runtime, sessionID, log, options.aggregate);
           if (policy === undefined || !policy.enabled) return;
           const messages = event.messages;
           if (!Array.isArray(messages) || messages.length === 0) return;
-          const sessionID = String(event.sessionID);
           const times = await fetchMessageTimes(runtime, sessionID);
           compactMessages(messages, policy.config, times);
         } catch (error) {

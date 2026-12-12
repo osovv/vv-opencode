@@ -1,22 +1,22 @@
 // FILE: src/lib/agent-tool-catalog.test.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the four-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, and recorded baseline provenance.
+//   PURPOSE: Verify the five-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, and recorded baseline provenance.
 //   SCOPE: Pure catalog data only; no plugin lifecycle, host process, store, or filesystem. Check validators, operation coverage and size provenance directly.
-//   DEPENDS: [bun:test, src/lib/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
+//   DEPENDS: [bun:test, src/lib/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
+//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-CONTEXT-MANAGEMENT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   EXPECTED_TOOL_IDS - The four owned tool ids the catalog must cover exactly.
+//   EXPECTED_TOOL_IDS - The five owned tool ids the catalog must cover exactly.
 //   [test scenarios] - Catalog coverage and fixture behavior is expressed through module-level tests.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check validators, operation coverage and size provenance directly.]
-//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management control tool to exact catalog coverage.]
+//   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Check validators, operation coverage and size provenance directly. Prior: C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -32,25 +32,32 @@ import {
 } from "./agent-tool-catalog.js";
 import { editToolContracts } from "../plugins/hashline-edit/schemas.js";
 import { webToolContracts } from "../plugins/web-tools/schemas.js";
+import { contextManagementContract } from "../plugins/context-management/pressure-contract.js";
 
-const EXPECTED_TOOL_IDS = ["hashline_edit", "str_replace_editor", "web_fetch", "web_search"];
+const EXPECTED_TOOL_IDS = [
+  "context_management",
+  "hashline_edit",
+  "str_replace_editor",
+  "web_fetch",
+  "web_search",
+];
 
 describe("catalog coverage", () => {
-  test("covers exactly the four owned tools", () => {
+  test("covers exactly the five owned tools", () => {
     expect(AGENT_TOOL_CATALOG_TOOL_IDS).toEqual(EXPECTED_TOOL_IDS);
     expect(agentToolCatalog.map((entry) => entry.toolId).sort()).toEqual(EXPECTED_TOOL_IDS);
   });
 
   test("every descriptor contract is represented exactly once", () => {
-    const descriptorIds = [
-      ...editToolContracts.map((contract) => contract.toolId),
-      ...webToolContracts.map((contract) => contract.toolId),
-    ].sort();
+    const descriptorContracts = [
+      ...editToolContracts,
+      ...webToolContracts,
+      contextManagementContract,
+    ];
+    const descriptorIds = descriptorContracts.map((contract) => contract.toolId).sort();
     expect(AGENT_TOOL_CATALOG_TOOL_IDS).toEqual(descriptorIds);
     for (const entry of agentToolCatalog) {
-      const descriptor = [...editToolContracts, ...webToolContracts].find(
-        (contract) => contract.toolId === entry.toolId,
-      );
+      const descriptor = descriptorContracts.find((contract) => contract.toolId === entry.toolId);
       if (!descriptor) throw new Error(`no descriptor contract for ${entry.toolId}`);
       expect(entry.contract).toBe(descriptor);
       expect(entry.contract.description.length).toBeGreaterThan(0);

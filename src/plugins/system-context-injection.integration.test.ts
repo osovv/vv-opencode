@@ -1,7 +1,7 @@
 // FILE: src/plugins/system-context-injection.integration.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify controller-only context injection, including the default system policy and legacy recorded-profile policy at the request tail.
+//   PURPOSE: Verify controller-only injection, managed warming prefix equality, auxiliary child exclusion and legacy tail policy.
 //   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched. Verify direct and review-only work without external skills.
 //   DEPENDS: [bun:test, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/lib/vvoc-config.ts, src/plugins/system-context-injection/index.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Verify direct and review-only work without external skills.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Cover warming and checkpoint guidance with management on and off.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -56,10 +56,13 @@ async function makeHarness(
   options: {
     profile?: OrchestrationProfile;
     enabled?: boolean;
+    managed?: boolean;
+    parentID?: string;
     policy?: "enabled" | "unknown";
   } = {},
 ) {
   const config: VvocConfig = createDefaultVvocConfig();
+  config.plugins["context-management"] = options.managed ?? true;
   if (options.enabled === false) {
     config.plugins = { ...config.plugins, "system-context-injection": false };
   }
@@ -87,6 +90,7 @@ async function makeHarness(
       project: { id: "proj", directory: "/tmp/project", canonical: "/tmp/project" },
     },
     session: {
+      get: async () => ({ parentID: options.parentID }),
       hook: async (name: string, callback: (event: NativeContextEvent) => Promise<void> | void) => {
         hooks.set(name, callback);
         return { dispose: async () => undefined };
@@ -113,6 +117,25 @@ async function makeHarness(
 }
 
 describe("SystemContextInjectionPlugin", () => {
+  test("a bound title child does not receive controller guidance during generation", async () => {
+    const harness = await makeHarness({ parentID: "root" });
+    const request = { sessionID: "child", agent: "vv-controller", system: [], messages: [] };
+    await harness.hooks.get("generate")!(request);
+    expect(request.system).toEqual([]);
+    await harness.cleanup();
+  });
+  test("managed warming and summary requests retain the same controller system prefix", async () => {
+    for (const managed of [true, false]) {
+      const harness = await makeHarness({ managed });
+      const primary = await harness.inject("vv-controller");
+      for (const kind of ["generate", "compaction"]) {
+        const request: NativeContextEvent = { ...primary, system: [] };
+        await harness.hooks.get(kind)!(request);
+        expect(request.system).toEqual(managed ? primary.system : []);
+      }
+      await harness.cleanup();
+    }
+  });
   test("registers the context hook even when the startup config disables the toggle", async () => {
     const disabled = await makeHarness({ enabled: false });
     expect(disabled.hooks.has("context")).toBe(true);

@@ -2,9 +2,9 @@
 // FILE: scripts/e2e-v2/core.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Run isolated packed-host cases and persist bounded evidence, including correlated cancellation outcomes for foreground and background-only subagents.
+//   PURPOSE: Run isolated packed-host cases including context continuity and persist bounded evidence for the installed aggregate and subagent cancellation.
 //   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
-//   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts]
+//   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -48,8 +48,8 @@
 //   NATIVE_FINDING_MARKER - Marker proving a plain reviewer finding reached the parent session.
 //   readWorkflowSentinelFiles - List workflow-state sentinel files under an isolated vvoc data home.
 //   runNativeDeliveryParity - Drive native subagent delivery parity: plain background review finding, retired-tool absence, untouched sentinel state, and distinct cancellation.
-//   ROOT_PLUGIN_EXPORTS - The ten native server plugin named exports the packed root aggregate must publish.
-//   OWNED_TOOL_IDS - The four vvoc-owned tool ids; the host subagent tool is never an owned registration.
+//   ROOT_PLUGIN_EXPORTS - Native server plugin named exports the packed root aggregate must publish.
+//   OWNED_TOOL_IDS - The five vvoc-owned tool ids; the host subagent tool is never an owned registration.
 //   InstalledSurfaceCheck - One installed-artifact surface check.
 //   InstalledSurfaceResult - Outcome of the installed-artifact surface checks.
 //   nativeEntryIssue - Assert a module value is a native { id, setup | effect } entry.
@@ -57,7 +57,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Match active subagent jobs and cancellation notifications on background-only hosts.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Expand the installed inventory, exercise managed and legacy replay separately, and distinguish primary dispatch from auxiliary generation by actual probe and outcome.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1053,7 +1053,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         "Same-model switch emits no native event and is not a criterion.",
         "Equal-time cross-session acceptance ordering is covered by engine/integration tests; the host case delays preparation after the real prompt hook without implementing admission.",
         "Secrets/SSE placeholder restoration product parity belongs to T-005/T-009; this run only probes hook availability.",
-        "Full-product parity (all ten plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
+        "Full-product parity (all plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
       ],
     };
     if (options.evidencePath !== undefined) {
@@ -1110,6 +1110,7 @@ export interface AggregateCheck {
 
 /** Broad-allow native config that loads the INSTALLED package directory as the root aggregate. */
 function aggregateOpencodeConfig(input: {
+  readonly checkpointFixture?: { valid: boolean };
   readonly providerPort: number;
   readonly packageDir: string;
   readonly discovery?: "native" | "external";
@@ -1119,6 +1120,10 @@ function aggregateOpencodeConfig(input: {
   return {
     model: "loopback/seam-smart",
     default_agent: "vv-controller",
+    ...(input.checkpointFixture ? {
+      warming: { interval: "1 second", duration: "3 seconds", prompt: "WARM_CONTEXT_TEST" },
+      compaction: { keep: { tokens: 0 } },
+    } : {}),
     permissions: input.permissions ?? [{ action: "*", resource: "*", effect: "allow" }],
     providers: {
       loopback: {
@@ -1131,7 +1136,11 @@ function aggregateOpencodeConfig(input: {
           ...(input.transport === undefined ? {} : { transport: input.transport }),
         },
         models: {
-          "seam-smart": { name: "Seam Smart" },
+          "seam-smart": input.checkpointFixture ? {
+            name: "Seam Smart", settings: {cache:{ttl:"8s"}},
+            limit: {context:272000,output:32000},
+            cost: {input:16,output:80,cache:{read:0.8,write:0}},
+          } : { name: "Seam Smart" },
           "seam-fast": { name: "Seam Fast" },
         },
       },
@@ -1158,6 +1167,7 @@ function aggregateOpencodeConfig(input: {
  * Returns the authenticated API plus the provider trace path and a stop handle.
  */
 export async function bootAggregateHost(input: {
+  readonly checkpointFixture?: { valid: boolean };
   readonly workspaceRoot: string;
   readonly hostBinary: string;
   readonly scratchDir: string;
@@ -1225,6 +1235,7 @@ export async function bootAggregateHost(input: {
   const providerPort = await getFreePort();
   const provider = await createLoopbackProvider({
     port: providerPort,
+    checkpointFixture: input.checkpointFixture,
     tracePath: join(traceDir, "provider.jsonl"),
     catalog: JSON.parse(
       await readFile(
@@ -1244,6 +1255,7 @@ export async function bootAggregateHost(input: {
     join(projectDir, "opencode.json"),
     JSON.stringify(
       aggregateOpencodeConfig({
+        checkpointFixture: input.checkpointFixture,
         providerPort,
         packageDir: input.packageDir,
         ...(input.discovery ? {discovery: input.discovery} : {}),
@@ -1512,18 +1524,15 @@ export async function runAggregateParity(input: {
         },
       };
     };
-  /**
-   * A PRIMARY dispatch carries injected guidance (`<repository_memory>`), which
-   * system-context-injection never adds to title/compaction/internal requests.
-   * Counting only these avoids attributing an exempt auxiliary dispatch to a
-   * primary peak-hours bypass.
-   */
-  const countPrimaryDispatches = (records: readonly ProviderRequestRecord[]): number =>
-    records.filter(
-      (record) =>
-        record.path?.endsWith("/chat/completions") &&
-        JSON.stringify(record.body ?? "").includes("<repository_memory>"),
-    ).length;
+  // Auxiliary title generation can also carry the controller prefix. The
+  // primary dispatch sends the probe itself, not a quoted title prompt.
+  const countPrimaryDispatches = (records: readonly ProviderRequestRecord[], probe: string): number =>
+    records.filter((record) => {
+      const body = record.body as { messages?: Array<{role:string;content:unknown}> } | undefined;
+      const tail = body?.messages?.at(-1);
+      return record.path?.endsWith("/chat/completions") && tail?.role === "user" &&
+        tail.content === probe;
+    }).length;
   const openSession = async (
     api: ReturnType<typeof createNativeApi>,
     projectDir: string,
@@ -1570,13 +1579,21 @@ export async function runAggregateParity(input: {
     });
     try {
       const sessionID = await openSession(host.api, host.projectDir);
-      await promptSession(host.api, sessionID, "peak binding warmup");
-      await waitForProviderRequests(host.tracePath, 1, timeoutMs);
-      const before = countPrimaryDispatches(await readProviderTrace(host.tracePath));
-      await promptSession(host.api, sessionID, `peak ${mode} probe`);
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 6_000));
-      const after = countPrimaryDispatches(await readProviderTrace(host.tracePath));
-      return Math.max(0, after - before);
+      const probe = `peak ${mode} probe`;
+      for (const [index,text] of ["peak binding warmup",probe].entries()) {
+        await promptSession(host.api, sessionID, text);
+        const terminal = await pollFor(async () => {
+          const response = await host.api(`/api/session/${sessionID}/message`);
+          const data = (response.body as {data?:Array<{type:string; outcome?:string;error?:{message?:string}}>})?.data;
+          return data?.filter(row=>row.type==="idle");
+        }, rows=>rows.length > index,timeoutMs,150);
+        const latest = terminal?.[0];
+        if (mode === "hard" ? latest?.outcome !== "failed" ||
+          !latest.error?.message?.startsWith("PEAK_HOURS_BLOCK:") : latest?.outcome !== "succeeded") {
+          throw new Error(`unexpected peak ${mode} outcome at turn ${index+1}`);
+        }
+      }
+      return countPrimaryDispatches(await readProviderTrace(host.tracePath),probe);
     } finally {
       host.stop();
     }
@@ -2022,6 +2039,8 @@ export async function runToolControlPlaneParity(input: {
   }
 
   checks.push(...(await runIndependentDiscovery(input)));
+  const { runContextParity } = await import("./context-management.ts");
+  checks.push(await runContextParity(input));
 
   // tool-history-compaction: a long tool history is compacted on the real
   // dispatched request while the protected recent window stays intact.
@@ -2042,6 +2061,7 @@ export async function runToolControlPlaneParity(input: {
       ...input,
       label,
       vvocOverrides: (config) => {
+        config.plugins["context-management"] = false;
         config.plugins["tool-history-compaction"] = {
           enabled: true,
           protectLastCalls: 1,
@@ -2653,7 +2673,7 @@ export async function runNativeDeliveryParity(input: {
 }
 // END_BLOCK_NATIVE_DELIVERY_PARITY
 // START_BLOCK_INSTALLED_SURFACE
-/** The ten native server plugin named exports the packed root aggregate must publish. */
+/** The native server plugin named exports the packed root aggregate must publish. */
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
   "HashlineEditPlugin",
@@ -2662,13 +2682,15 @@ export const ROOT_PLUGIN_EXPORTS = [
   "SecretsRedactionPlugin",
   "WebToolsPlugin",
   "ToolHistoryCompactionPlugin",
+  "ContextManagementPlugin",
   "AnalyticsPlugin",
   "PeakHoursPlugin",
   "TelegramBridgePlugin",
 ] as const;
 
-/** The four vvoc-owned tool ids; the host `subagent` tool is never an owned registration. */
+/** The vvoc-owned tool ids; the host `subagent` tool is never an owned registration. */
 export const OWNED_TOOL_IDS = [
+  "context_management",
   "hashline_edit",
   "str_replace_editor",
   "web_fetch",
@@ -2701,8 +2723,8 @@ function nativeEntryIssue(value: unknown): string | undefined {
 
 /**
  * Verify the INSTALLED packed artifact's public native surface in-process: the
- * root aggregate default plus all ten named plugins, every standalone plugin
- * subpath, and the four owned tools and their fixtures. The installed module graph
+ * root aggregate default plus all named plugins, every standalone plugin
+ * subpath, and the owned tools and their fixtures. The installed module graph
  * resolves its own declared dependencies under the isolated project.
  */
 export async function runInstalledSurface(input: {
@@ -2778,9 +2800,9 @@ export async function runInstalledSurface(input: {
   }
   record(
     "standalone-subpaths",
-    subpaths.length === 10 && subpathFailures.length === 0,
-    subpaths.length === 10 && subpathFailures.length === 0
-      ? `10 standalone plugin subpaths loaded as native entries`
+    subpaths.length === 11 && subpathFailures.length === 0,
+    subpaths.length === 11 && subpathFailures.length === 0
+      ? `11 standalone plugin subpaths loaded as native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 

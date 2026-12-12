@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.4.2
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped setup, external skill registration, content-based asset ownership under force, and config mutation.
+//   PURPOSE: Verify scoped setup, external skill registration, asset ownership and config sync including explicit context and legacy replay settings.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V3-READINESS - Check missing and untrusted readers and reject forged native ownership.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Prove sync preserves both context policies and does not opt in to idle costs.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -770,6 +770,19 @@ describe("canonical vvoc config helpers", () => {
       expectedPlugins["tool-history-compaction"] = materializeToolHistoryCompactionEntry(true);
       expectedPlugins["peak-hours"] = materializePeakHoursEntry(true);
       expect(created?.plugins).toEqual(expectedPlugins);
+      expect(created?.plugins["context-management"]).toBe(true);
+      const settings = { enabled: false, idleCompaction: false, resumeProbability: 0.3 };
+      const custom = createDefaultVvocConfig();
+      custom.plugins["context-management"] = settings;
+      custom.plugins["tool-history-compaction"] = { enabled: true, protectRecentMessages: 17 };
+      await writeFile(paths.vvocConfigPath, JSON.stringify(custom));
+      await syncVvocConfig(paths);
+      const synced = await readVvocConfig(paths);
+      expect(synced?.plugins["context-management"]).toEqual(settings);
+      expect(synced?.plugins["tool-history-compaction"]).toMatchObject({
+        protectRecentMessages: 17,
+      });
+      expect((await syncVvocConfig(paths)).action).toBe("kept");
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }

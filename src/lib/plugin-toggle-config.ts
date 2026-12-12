@@ -1,7 +1,7 @@
 // FILE: src/lib/plugin-toggle-config.ts
 // VERSION: 1.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Define canonical plugin toggle names, default-all-true values, and a pure plugin-enabled helper for loaded vvoc config snapshots.
+//   PURPOSE: Define canonical default-on plugin toggles including context management; enabling a plugin never grants idle billing.
 //   SCOPE: Plugin name constants, default config builder, default hashline edit-routing table, default tool-history-compaction entry, revision-dated default peak-hours schedules and entry, conservative plugin entry materialization, pure toggle checks, and the toggle config type. Remove the obsolete toggle and keep materialized compaction keys stable across sync.
 //   DEPENDS: [none]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, M-CLI-CONFIG, M-PEAK-HOURS-SCHEDULES]
@@ -28,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Remove the obsolete toggle and keep materialized compaction keys stable across sync.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Register context management for new families.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the telegram toggle name with no default materialization entry; the optional telegram section gates actual gateway behavior.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone provider toggle name.]
 // END_CHANGE_SUMMARY
@@ -43,6 +43,7 @@ export const PLUGIN_TOGGLE_NAMES = [
   "context",
   "web-tools",
   "tool-history-compaction",
+  "context-management",
   "analytics",
   "peak-hours",
   "systemone",

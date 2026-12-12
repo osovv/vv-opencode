@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prove the tool-contract completeness gate fails on independent mutations: a fake owned tool in a new plugin, a dynamic registration, a new schema-only or dispatcher-only action, a missing positive/negative/result fixture, an opaque known object, and a changed default; and that the real repository inputs pass.
-//   SCOPE: Pure checker functions over in-memory source maps and catalog mutations; no repository source is written and no plugin factory is executed. Use mutations of executable fixtures as the test oracle.
+//   SCOPE: Pure checker functions over in-memory source maps and catalog mutations, including context-management actions; no repository writes or plugin execution.
 //   DEPENDS: [bun:test, scripts/check-tool-contracts, src/lib/agent-tool-catalog.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Use mutations of executable fixtures as the test oracle.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Check the five-tool inventory and control actions.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial self-mutation coverage for registration census, vocabularies, dispatch branches, fixtures, defaults, opaque structures, and reference currency.]
 // END_CHANGE_SUMMARY
 
@@ -144,7 +144,7 @@ describe("registration census", () => {
     expect(census.dynamic).toEqual([]);
   });
 
-  test("the real plugin sources register exactly the four catalog tools", () => {
+  test("the real plugin sources register exactly the five catalog tools", () => {
     const census = extractToolRegistrations(realSources);
     expect(census.toolIds).toEqual([...AGENT_TOOL_CATALOG_TOOL_IDS]);
     expect(census.dynamic).toEqual([]);
@@ -407,7 +407,7 @@ describe("full runner", () => {
     const result = await runToolContractCheck({ repoRoot });
     expect(result.failures).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.summary.tools).toBe(4);
+    expect(result.summary.tools).toBe(5);
     expect(result.summary.fixtures).toBeGreaterThan(40);
     expect(result.summary.resultVariants).toBeGreaterThan(15);
   });

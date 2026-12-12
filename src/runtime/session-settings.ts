@@ -1,7 +1,7 @@
 // FILE: src/runtime/session-settings.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Own the session-owned family settings record stored in native session metadata: the narrow resolved record format, strict decode, birth from the effective configuration, family-root lineage resolution, read-modify-write metadata merging, the projected consumer view with live credentials, and the one-shot legacy-binding migration.
+//   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and migration. Do not opt old families into new context behavior.
 //   SCOPE: Pure record/projection/lineage helpers plus the file-backed legacy bindings reader and migration converter. Family settings are resolved values only (roles, optional legacy orchestration profile, plugin toggle booleans, optional preset name) and never carry credential values. A profile is decoded only when a legacy record still carries one and is never written by new or rewritten records. No host session access of its own: callers supply session reads and metadata writes, so this module never talks to the host client and never persists anything except through injected write callbacks.
 //   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
@@ -38,7 +38,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-001 - Added the session-owned family settings record, lineage resolver, RMW metadata merge, projected consumer view, and the one-shot legacy-binding migration.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Keep old families on their recorded replay policy.]
 // END_CHANGE_SUMMARY
 
 import { createHash } from "node:crypto";
@@ -250,6 +250,9 @@ export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig):
   const projected = structuredClone(live);
   projected.roles = { ...settings.roles };
   const livePlugins = isPlainRecord(projected.plugins) ? { ...projected.plugins } : {};
+  if (!Object.hasOwn(settings.plugins, "context-management")) {
+    livePlugins["context-management"] = false;
+  }
   for (const [name, enabled] of Object.entries(settings.plugins)) {
     const liveEntry = livePlugins[name];
     if (enabled === false) {
@@ -530,7 +533,12 @@ export async function migrateFamilyBindings(deps: {
         continue;
       }
       const legacyPolicy = snapshot.policy;
-      const resolvedSettings = settingsFromConfig(legacyPolicy as unknown as VvocConfig);
+      const captured = settingsFromConfig(legacyPolicy as unknown as VvocConfig);
+      // These snapshots predate context management. Birth defaults apply only to new families.
+      const resolvedSettings = {
+        ...captured,
+        plugins: { ...captured.plugins, "context-management": false },
+      };
       const recordedProfile = legacyRecordedProfile(legacyPolicy);
       await deps.writeSettings(
         family.familyId,

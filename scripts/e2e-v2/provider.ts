@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/provider.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Serve deterministic loopback-only OpenAI responses, emit child reports only on child turns and record owned host requests.
+//   PURPOSE: Serve deterministic loopback-only OpenAI responses, optionally simulate high cached usage and text summaries, and record owned requests.
 //   SCOPE: In-process 127.0.0.1 HTTP server, `/v1/models` catalog response, chat completion and streaming responses, JSONL trace of request bodies and models with all authorization material dropped, and loopback-only binding. It performs no paid or public network calls and never proxies to another origin.
 //   DEPENDS: [node:fs, node:path, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -25,7 +25,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - A child (subagent) turn is now detected by its plain assignment or review-request packet instead of the retired VVOC_WORK_ITEM_ID header, and the scripted child report carries no protocol placeholder.]
+//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Add isolated cache usage and structured checkpoint fixtures.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Streaming responses carry an OpenAI usage chunk (real analytics), a scripted tool-call plan (per-step args derived from the request, a pre-call side-effect hook, and optional activation-marker gating) makes the host execute named tools, and a loopback WebSocket transport responder records provider.websocket events and echoes a split placeholder across frames.]
 // END_CHANGE_SUMMARY
 
@@ -81,14 +81,16 @@ function wsChunk(model: string, delta: unknown, finish: string | null): Record<s
  * OpenAI `stream_options.include_usage` tail so the host records native
  * `session.step.ended` token usage (analytics) from a real loopback turn.
  */
-function streamUsageChunk(model: string): string {
+function streamUsageChunk(model: string, cached = false): string {
   return `data: ${JSON.stringify({
     id: "chatcmpl-e2e",
     object: "chat.completion.chunk",
     created: 1,
     model,
     choices: [],
-    usage: { prompt_tokens: 7, completion_tokens: 4, total_tokens: 11 },
+    usage: cached
+      ? { prompt_tokens: 200000, completion_tokens: 4, total_tokens: 200004, prompt_tokens_details: {cached_tokens: 195000} }
+      : { prompt_tokens: 7, completion_tokens: 4, total_tokens: 11 },
   })}\n\n`;
 }
 
@@ -137,6 +139,7 @@ export async function createLoopbackProvider(input: {
   readonly childReportText?: string;
   /** Hold a child turn for this many ms (keeps the child in-flight for cancellation tests). */
   readonly childHoldMs?: number;
+  readonly checkpointFixture?: { valid: boolean };
 }): Promise<LoopbackProvider> {
   assertLoopbackHttpUrl(`http://127.0.0.1:${input.port}`, "loopback provider");
   const server = Bun.serve({
@@ -196,6 +199,9 @@ export async function createLoopbackProvider(input: {
             input.childReportText !== undefined &&
             (allMessages.includes("<assignment") || allMessages.includes("<review-request"));
           let text = "e2e-ok";
+          if (input.checkpointFixture?.valid && allMessages.includes("Context checkpoint guidance")) {
+            text = "## Objective\n- Resume probe.\n## Requirements\n- Keep scope.\n## Decisions\n- Use files.\n## Work State\n### Completed\n- File written.\n### Active\n- Testing.\n### Blocked\n- None.\n## Next Move\n1. Read the file.\n## Relevant Files\n- state.md\n## Important Context\n- CHECKPOINT_FIXTURE";
+          }
           if (childReport) {
             // Hold only genuine child turns (no probe activation marker); the
             // parent's own late turns must not stall on the hold timer.
@@ -211,7 +217,7 @@ export async function createLoopbackProvider(input: {
             model,
             { content: text },
             "stop",
-          )}${streamUsageChunk(model)}data: [DONE]\n\n`;
+          )}${streamUsageChunk(model, !!input.checkpointFixture)}data: [DONE]\n\n`;
           return new Response(stream, { headers: { "content-type": "text/event-stream" } });
         }
         return Response.json({
