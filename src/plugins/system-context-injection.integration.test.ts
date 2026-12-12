@@ -1,8 +1,8 @@
 // FILE: src/plugins/system-context-injection.integration.test.ts
-// VERSION: 2.0.1
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify controller-only injection, managed warming prefix equality, auxiliary child exclusion and legacy tail policy.
-//   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched, including assigned reviewer instructions. Verify direct and review-only work without external skills.
+//   PURPOSE: Verify the controller-only legacy tail adapter leaves native system prompts untouched.
+//   SCOPE: Exact agent match, family policy selection, final user turn, idempotence, custom overrides, context-only registration and cleanup.
 //   DEPENDS: [bun:test, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/lib/vvoc-config.ts, src/plugins/system-context-injection/index.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: TEST
@@ -14,12 +14,11 @@
 //   NativeMessage - Native request message fixture carrying mutable content parts.
 //   NativeContextEvent - Native chat context event fixture.
 //   makeHarness - Builds a native plugin harness with an injected capture policy.
-//   systemText - Joins injected native system part text.
 //   tailText - Joins the injected transient tail policy text of the last request message.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-001 - Verify controller injection leaves the independent reviewer's assignment untouched.]
+//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-002 - Verify native prompt preservation and recorded policy delivery only.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -43,10 +42,6 @@ interface NativeContextEvent {
   messages: NativeMessage[];
 }
 
-function systemText(event: NativeContextEvent): string {
-  return event.system.map((part) => part.text).join("\n\n");
-}
-
 function tailText(event: NativeContextEvent): string {
   const last = event.messages[event.messages.length - 1];
   return last === undefined ? "" : last.content.map((part) => part.text).join("\n\n");
@@ -56,17 +51,13 @@ async function makeHarness(
   options: {
     profile?: OrchestrationProfile;
     enabled?: boolean;
-    managed?: boolean;
-    parentID?: string;
-    policy?: "enabled" | "unknown";
+    policy?: "enabled" | "unknown" | "unavailable";
   } = {},
 ) {
   const config: VvocConfig = createDefaultVvocConfig();
-  config.plugins["context-management"] = options.managed ?? true;
   if (options.enabled === false) {
     config.plugins = { ...config.plugins, "system-context-injection": false };
   }
-  const policy = options.policy ?? "enabled";
   const hooks = new Map<string, (event: NativeContextEvent) => Promise<void> | void>();
   let released = false;
   const settings = {
@@ -77,8 +68,12 @@ async function makeHarness(
   };
   const fakeRuntime = {
     settings: {
-      configFor: async () =>
-        policy === "unknown" ? undefined : { familyId: "fam-1", settings, vvoc: config },
+      configFor: async (sessionID: string) => {
+        if (options.policy === "unavailable") throw new Error("settings unavailable");
+        if (options.policy === "unknown") return undefined;
+        if (sessionID === "new") return { familyId: "new", settings: {}, vvoc: config };
+        return { familyId: "fam-1", settings, vvoc: config };
+      },
     },
     release: async () => {
       released = true;
@@ -90,10 +85,13 @@ async function makeHarness(
       project: { id: "proj", directory: "/tmp/project", canonical: "/tmp/project" },
     },
     session: {
-      get: async () => ({ parentID: options.parentID }),
       hook: async (name: string, callback: (event: NativeContextEvent) => Promise<void> | void) => {
         hooks.set(name, callback);
-        return { dispose: async () => undefined };
+        return {
+          dispose: async () => {
+            hooks.delete(name);
+          },
+        };
       },
     },
   };
@@ -117,35 +115,15 @@ async function makeHarness(
 }
 
 describe("SystemContextInjectionPlugin", () => {
-  test("a bound title child does not receive controller guidance during generation", async () => {
-    const harness = await makeHarness({ parentID: "root" });
-    const request = { sessionID: "child", agent: "vv-controller", system: [], messages: [] };
-    await harness.hooks.get("generate")!(request);
-    expect(request.system).toEqual([]);
-    await harness.cleanup();
-  });
-  test("managed warming and summary requests retain the same controller system prefix", async () => {
-    for (const managed of [true, false]) {
-      const harness = await makeHarness({ managed });
-      const primary = await harness.inject("vv-controller");
-      for (const kind of ["generate", "compaction"]) {
-        const request: NativeContextEvent = { ...primary, system: [] };
-        await harness.hooks.get(kind)!(request);
-        expect(request.system).toEqual(managed ? primary.system : []);
-      }
+  test("registers only context, disposes it and releases the shared runtime", async () => {
+    for (const enabled of [true, false]) {
+      const harness = await makeHarness({ enabled });
+      expect([...harness.hooks.keys()]).toEqual(["context"]);
+      expect(harness.isReleased()).toBe(false);
       await harness.cleanup();
+      expect(harness.hooks.size).toBe(0);
+      expect(harness.isReleased()).toBe(true);
     }
-  });
-  test("registers the context hook even when the startup config disables the toggle", async () => {
-    const disabled = await makeHarness({ enabled: false });
-    expect(disabled.hooks.has("context")).toBe(true);
-  });
-
-  test("cleanup releases the shared runtime", async () => {
-    const harness = await makeHarness();
-    expect(harness.isReleased()).toBe(false);
-    await harness.cleanup();
-    expect(harness.isReleased()).toBe(true);
   });
 
   test("only vv-controller receives injected context", async () => {
@@ -157,6 +135,15 @@ describe("SystemContextInjectionPlugin", () => {
       "explore",
       "custom-primary",
       "vv-controller-copy",
+      "VV-Controller",
+      "general",
+      "guardian",
+      "vv-implementer",
+      "vv-reviewer",
+      "vv-reflector",
+      "title",
+      "summary",
+      "compaction",
       undefined,
     ]) {
       const event: NativeContextEvent = {
@@ -169,131 +156,32 @@ describe("SystemContextInjectionPlugin", () => {
       await hook(event);
       expect(event).toEqual(before);
     }
-  });
-
-  test("delivers correctness obligations with scope separation and evidence wording", async () => {
-    const harness = await makeHarness();
-    const text = systemText(await harness.inject("vv-controller")).replace(/\s+/g, " ");
-
-    expect(text).toContain(
-      "For behavior changes, state the intended effect, identify the directly affected consumers",
-    );
-    expect(text).toContain("Distinguish write scope, impact scope, and verification scope.");
-    expect(text).toContain(
-      "Investigating affected consumers is part of understanding impact; it does not authorize broader edits.",
-    );
-    expect(text).toContain(
-      "challenge at least one material assumption with a diagnostic counterexample",
-    );
-    expect(text).toContain(
-      "Choose verification proportionate to the risk and at the level where it arises",
-    );
-    expect(text).toContain("Derive expectations from the request and contracts");
-    expect(text).toContain("ground mocks in the established contracts of their dependencies");
-    expect(text).toContain("absence of discovered defects alone does not establish acceptance");
-    expect(text).toContain("Name unverified material conditions and remaining uncertainty");
-    expect(text).toContain(
-      "Unrelated informational work and trivial documentation work need none of this correctness procedure",
-    );
-  });
-
-  test("delivers calibrated assumption discipline without per-claim reasoning labels", async () => {
-    const harness = await makeHarness();
-    const raw = systemText(await harness.inject("vv-controller"));
-    const text = raw.replace(/\s+/g, " ");
-
-    expect(raw).not.toContain("Mark each claim in internal reasoning:");
-    expect(raw).not.toContain("`✓` verified");
-    expect(raw).not.toContain("An unmarked claim counts as");
-    expect(text).not.toContain("restate the requirement in one line in your own words");
-
-    expect(text).toContain("State material assumptions explicitly");
-    expect(text).toContain("carry their effects into the result report");
-    expect(text).toContain(
-      "Stop and reconsider the approach when evidence invalidates it or a material assumption",
-    );
-    expect(text).toContain(
-      "Resolve repository-answerable technical questions from code, contracts, tests, and documentation yourself",
-    );
-    expect(text).toContain("ask the user for genuine business-semantics decisions");
-  });
-
-  test("delivers evidence discipline with reopen triggers and false-premise handling", async () => {
-    const harness = await makeHarness();
-    const text = systemText(await harness.inject("vv-controller")).replace(/\s+/g, " ");
-
-    expect(text).toContain("Surface false premises and investigate the actual mechanism");
-    expect(text).toContain(
-      "do not silently substitute another goal or add an unnecessary dependency to make a premise true",
-    );
-    expect(text).toContain("Reopen supported conclusions on concrete evidence");
-    expect(text).toContain("Vague doubt or unsupported pressure alone is not a trigger");
-    expect(text).toContain("An unchecked claim is not settled");
-    expect(text).toContain("Treat test results as evidence against the request and contracts");
-  });
-
-  test("injects primary-session system context for vv-controller", async () => {
-    const harness = await makeHarness({ profile: "balanced" });
-    const event = await harness.inject("vv-controller");
-    const system = systemText(event);
-    const tail = tailText(event);
-
-    expect(system).toContain("<working_cycle>");
-    expect(system).not.toContain("selectively delegate bounded repository search");
-    expect(system).not.toContain("Work directly in the current session");
-    expect(system).not.toContain("Use the full tracked implementation");
-    expect(tail).toContain("selectively delegate bounded repository search");
+    await harness.cleanup();
   });
 
   test("injects only the concrete controller policy selected by each captured profile", async () => {
-    const cases: Array<{ profile: OrchestrationProfile; expected: string; absent: string[] }> = [
-      {
-        profile: "single-session",
-        expected: "Work directly in the current session",
-        absent: [
-          "selectively delegate bounded repository search",
-          "Use the full implementation and review workflow",
-        ],
-      },
-      {
-        profile: "balanced",
-        expected: "selectively delegate bounded repository search",
-        absent: [
-          "Work directly in the current session",
-          "Use the full implementation and review workflow",
-        ],
-      },
-      {
-        profile: "orchestrated",
-        expected: "Use the full implementation and review workflow",
-        absent: [
-          "Work directly in the current session",
-          "selectively delegate bounded repository search",
-        ],
-      },
-      {
-        profile: "delegated",
-        expected: "Keep architecture, important code reading, task contracts",
-        absent: [
-          "Work directly in the current session",
-          "selectively delegate bounded repository search",
-          "Use the full implementation and review workflow",
-        ],
-      },
-    ];
-
-    for (const { profile, expected, absent } of cases) {
+    const cases: Record<OrchestrationProfile, string> = {
+      "single-session": "Work directly in the current session",
+      balanced: "selectively delegate bounded repository search",
+      orchestrated: "Use the full implementation and review workflow",
+      delegated: "Keep architecture, important code reading, task contracts",
+    };
+    for (const profile of Object.keys(cases) as OrchestrationProfile[]) {
       const harness = await makeHarness({ profile });
       const event = await harness.inject("vv-controller");
-      const system = systemText(event);
+      const once = structuredClone(event);
+      await harness.hooks.get("context")!(event);
+      expect(event).toEqual(once);
+      expect(event.system).toEqual([]);
+      expect(event.messages[0]!.content).toHaveLength(1);
       const tail = tailText(event);
-      expect(system).toContain("<working_cycle>");
-      expect(system).not.toContain(expected);
-      expect(tail).toContain(expected);
-      for (const inactive of absent) expect(tail).not.toContain(inactive);
-      for (const profileName of ["single-session", "balanced", "orchestrated", "delegated"]) {
-        expect(tail).not.toContain(profileName);
+      expect(tail).toContain("recorded work policy supersedes the normal defaults");
+      expect(tail).toContain(cases[profile]);
+      for (const [name, text] of Object.entries(cases)) {
+        if (name !== profile) expect(tail).not.toContain(text);
+        expect(tail).not.toContain(name);
       }
+      await harness.cleanup();
     }
   });
 
@@ -321,191 +209,65 @@ describe("SystemContextInjectionPlugin", () => {
     }
     expect(tail).toContain("Do not delegate working context to subagents");
     expect(tail).toContain("Independent reviewer subagents remain permitted");
-  });
-
-  test("preserves existing system text and avoids duplicate injection", async () => {
-    const harness = await makeHarness({ profile: "balanced" });
-    const handler = harness.hooks.get("context");
-    if (handler === undefined) throw new Error("no context hook registered");
-    const event: NativeContextEvent = {
-      sessionID: "session-vv-controller",
-      agent: "vv-controller",
-      system: [{ type: "text", text: "Existing system context." }],
-      messages: [{ role: "user", content: [] }],
-    };
-    await handler(event);
-    await handler(event);
-
-    const system = systemText(event);
-    expect(system).toContain("Existing system context.");
-    expect(system.match(/<working_cycle>/g)).toHaveLength(1);
-    expect(system.match(/<evidence_discipline>/g)).toHaveLength(1);
-    expect(system.match(/<repository_memory>/g)).toHaveLength(1);
-    expect(system).not.toContain("Keep architecture, critical code reading");
-
-    const tail = tailText(event);
-    expect(tail.match(/Keep architecture, critical code reading/g)).toHaveLength(1);
-  });
-
-  test("a family without a recorded profile receives the stable default and no tail policy", async () => {
-    const harness = await makeHarness();
-    const event = await harness.inject("vv-controller");
-    const system = systemText(event);
-    const tail = tailText(event);
-
-    expect(system).toContain("<work_policy_default>");
-    expect(system.replace(/\s+/g, " ")).toContain(
-      "Perform repository exploration, investigation, planning, implementation, and verification in the current session",
-    );
-    expect(tail).toBe("");
-  });
-
-  test("a legacy recorded profile keeps its tail policy and receives no stable default", async () => {
-    const harness = await makeHarness({ profile: "delegated" });
-    const event = await harness.inject("vv-controller");
-    const system = systemText(event);
-    const tail = tailText(event);
-
-    expect(system).not.toContain("<work_policy_default>");
-    expect(tail).toContain("Keep architecture, important code reading, task contracts");
-  });
-
-  test("assembled controller preserves the approved sections once for every profile", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const prompt = template.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-    expect(prompt).not.toMatch(/<\/?shared:/);
-    const tags = [
-      "task_and_scope",
-      "work_policy_default",
-      "project_context",
-      "repository_memory",
-      "evidence_discipline",
-      "working_cycle",
-      "delegation_and_workflow",
-      "communication",
-    ];
-    expect([...prompt.matchAll(/^<([a-z_]+)>$/gm)].map((match) => match[1])).toEqual(tags);
-
-    for (const profile of ["single-session", "balanced", "orchestrated", "delegated"] as const) {
-      const harness = await makeHarness({ profile });
-      const event = await harness.inject("vv-controller", prompt);
-      const once = structuredClone(event);
-      await harness.hooks.get("context")!(event);
-      // The host already supplied the complete canonical prompt: zero duplicated
-      // sections, reordered paragraphs, or extra universal wrappers may appear.
-      expect(event.system).toEqual([{ type: "text", text: prompt }]);
-      expect(event).toEqual(once);
-      for (const tag of tags) {
-        expect(systemText(event).split(`<${tag}>`).length - 1).toBe(1);
-      }
-      for (const retired of [
-        "working_state",
-        "assumption_discipline",
-        "editing_workflow",
-        "reroute_on_evidence",
-        "skill_trigger_rule",
-        "plan_artifacts",
-        "execution_source_and_authority",
-      ]) {
-        expect(systemText(event)).not.toContain(`<${retired}>`);
-      }
-      expect(event.messages[0]!.content).toHaveLength(1);
-      await harness.cleanup();
-    }
-  });
-
-  test("disabled injection leaves the complete managed controller and existing host context intact", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const harness = await makeHarness({ enabled: false });
-    const event = await harness.inject("vv-controller", template);
-    expect(event.system).toEqual([{ type: "text", text: template }]);
-    expect(systemText(event)).toContain("<repository_memory>");
-    expect(systemText(event)).toContain("<delegation_and_workflow>");
-    expect(tailText(event)).toBe("");
-  });
-
-  test("does not duplicate a host-supplied controller prompt with CRLF line endings", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-controller");
-    const prompt = template.replace(/\n/g, "\r\n");
-    const harness = await makeHarness();
-    const event = await harness.inject("vv-controller", prompt);
-    expect(event.system).toEqual([{ type: "text", text: prompt }]);
-  });
-
-  test("preserves the assigned review format without controller guidance", async () => {
-    const harness = await makeHarness({ profile: "orchestrated" });
-    const event: NativeContextEvent = {
-      sessionID: "review",
-      agent: "vv-reviewer",
-      system: [{ type: "text", text: await loadManagedAgentPromptTemplate("vv-reviewer") }],
-      messages: [
-        {
-          role: "user",
-          content: [{ type: "text", text: "Report only a JSON array of findings." }],
-        },
-      ],
-    };
-    const before = structuredClone(event);
-    await harness.hooks.get("context")!(event);
-    expect(event).toEqual(before);
     await harness.cleanup();
   });
 
-  test("skips plugin-managed and managed subagents", async () => {
-    const harness = await makeHarness();
-    for (const agent of ["general", "guardian", "vv-implementer", "vv-reviewer", "vv-reflector"]) {
-      const event = await harness.inject(agent);
-      expect(event.system).toEqual([]);
+  test("preserves native, partial and custom prompts across old and new families", async () => {
+    const harness = await makeHarness({ profile: "balanced" });
+    const hook = harness.hooks.get("context")!;
+    const template = await loadManagedAgentPromptTemplate("vv-controller");
+    for (const prompt of [template, "<ownership>Partial</ownership>", "Custom\r\noverride"]) {
+      const old = await harness.inject("vv-controller", prompt);
+      expect(old.system).toEqual([{ type: "text", text: prompt }]);
+      expect(tailText(old)).toContain("selectively delegate bounded repository search");
+      const fresh: NativeContextEvent = {
+        ...old,
+        sessionID: "new",
+        messages: [{ role: "user", content: [{ type: "text", text: "Original request" }] }],
+      };
+      const before = structuredClone(fresh);
+      await hook(fresh);
+      expect(fresh).toEqual(before);
     }
+    await harness.cleanup();
   });
 
-  test("skips internal title/summary/compaction agents", async () => {
-    const harness = await makeHarness();
-    for (const agent of ["title", "summary", "compaction"]) {
-      const event = await harness.inject(agent);
-      expect(event.system).toEqual([]);
+  test("appends only after existing content on a final user message", async () => {
+    const harness = await makeHarness({ profile: "delegated" });
+    const hook = harness.hooks.get("context")!;
+    const first: NativeMessage = { role: "user", content: [{ type: "text", text: "Earlier" }] };
+    for (const role of ["assistant", "tool", "user", undefined]) {
+      const event: NativeContextEvent = {
+        sessionID: "old",
+        agent: "vv-controller",
+        system: [],
+        messages: role ? [first, { role, content: [{ type: "text", text: "Last" }] }] : [],
+      };
+      const before = structuredClone(event);
+      await hook(event);
+      if (role === "user") {
+        expect(event.messages[0]).toEqual(before.messages[0]);
+        expect(event.messages[1]!.content).toHaveLength(2);
+        expect(event.messages[1]!.content[0]).toEqual(before.messages[1]!.content[0]);
+        expect(tailText(event)).toContain("Keep architecture, important code reading");
+      } else {
+        expect(event).toEqual(before);
+      }
     }
+    await harness.cleanup();
   });
 
   test("a disabled or unknown captured policy injects nothing", async () => {
-    const disabled = await makeHarness({ enabled: false });
-    expect((await disabled.inject("vv-controller")).system).toEqual([]);
-    const unknown = await makeHarness({ policy: "unknown" });
-    expect((await unknown.inject("vv-controller")).system).toEqual([]);
-  });
-
-  test("preserves working state, drift thresholds, local editing contracts and memory", async () => {
-    const harness = await makeHarness();
-    const text = systemText(await harness.inject("vv-controller")).replace(/\s+/g, " ");
-
-    expect(text).not.toContain("proactively use the explore subagent");
-    expect(text).not.toContain("change_with_review");
-    expect(text).toContain(
-      "maintain a compact working state: goal, current approach, constraints, relevant non-goals, assumptions, verification target, current unknowns, and reroute trigger",
-    );
-    expect(text).toContain("Every retry needs a named diagnosis of the prior failure");
-    expect(text).toContain("continue with the canonical project term");
-    expect(text).toContain("State material assumptions explicitly");
-    expect(text).toContain(
-      "two major strategy changes for the same task, two review rounds without convergence",
-    );
-    expect(text).toContain(
-      "pause and summarize what was learned, what remains unknown, and the safest next step",
-    );
-    expect(text).toContain("Prefer actual project guidance over generic vvoc defaults");
-    expect(text).toContain(
-      "Before editing, read the target file and understand its local contract, nearby tests, surrounding code, and directly affected consumers",
-    );
-    expect(text).toContain("use current references from the latest read where required");
-    expect(text).toContain(
-      "Reserve shell commands for tests, builds, version control, and other non-file-edit operations",
-    );
-    expect(text).toContain("Direct requests, supplied requirements and external plans");
-    expect(text).toContain("For review-only requests, report findings");
-    expect(text).toContain("An unavailable independent reviewer never counts as a pass");
-    expect(text).not.toMatch(/index\.xml|vv-reflect skill|native spec\/plan/);
-    expect(text).toContain(
-      "Explicit user instructions, code, tests, and repository-owned contracts remain authoritative",
-    );
+    for (const options of [
+      { enabled: false },
+      { policy: "unknown" },
+      { policy: "unavailable" },
+    ] as const) {
+      const harness = await makeHarness({ profile: "delegated", ...options });
+      const event = await harness.inject("vv-controller");
+      expect(event.system).toEqual([]);
+      expect(event.messages).toEqual([{ role: "user", content: [] }]);
+      await harness.cleanup();
+    }
   });
 });

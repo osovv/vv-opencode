@@ -1,9 +1,9 @@
 // FILE: src/lib/opencode.test.ts
-// VERSION: 1.5.0
+// VERSION: 1.6.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify scoped setup, current native agent inventory, global plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
-//   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
-//   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
+//   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete native and legacy controller delivery, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
+//   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts, src/lib/managed-agents.ts, src/lib/opencode/shared-utils.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -11,10 +11,11 @@
 //
 // START_MODULE_MAP
 //   exists - Checks whether a fixture path exists.
+//   expectControllerBody - Compares managed Markdown after frontmatter to the current controller body.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Check worker customization and the consolidated review profile.]
+//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-001 - Compare installed and refreshed controller bodies to the current template.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
@@ -28,7 +29,11 @@ import { link, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "jsonc-parser";
-import { getManagedNativeAgentFrontmatter } from "./managed-agents.js";
+import {
+  getManagedNativeAgentFrontmatter,
+  loadManagedAgentPromptTemplate,
+} from "./managed-agents.js";
+import { stripMarkdownFrontmatter } from "./opencode/shared-utils.js";
 import {
   OPENCODE_SCHEMA_URL,
   MIN_SUPPORTED_OPENCODE_VERSION,
@@ -1161,6 +1166,14 @@ describe("managed skill files", () => {
   });
 });
 
+async function expectControllerBody(markdown: string): Promise<void> {
+  const template = await loadManagedAgentPromptTemplate("vv-controller");
+  expect(markdown).toStartWith("<!-- Managed by vvoc.");
+  expect(markdown.replace(/^<!--[\s\S]*?-->\s*/, "").trim()).toBe(
+    stripMarkdownFrontmatter(template).trim(),
+  );
+}
+
 /** Returns true when the path exists and false for ENOENT. */
 async function exists(path: string): Promise<boolean> {
   try {
@@ -1832,7 +1845,9 @@ describe("managed agent user ownership", () => {
       await installManagedAgentPrompts(paths, { force: true });
       const controllerPath = join(paths.managedAgentsDirPath, "vv-controller.md");
       const guardianPath = join(paths.managedAgentsDirPath, "guardian.md");
-      expect(await readFile(controllerPath, "utf8")).toContain("mode: primary");
+      const controller = await readFile(controllerPath, "utf8");
+      expect(controller).toContain("mode: primary");
+      await expectControllerBody(stripMarkdownFrontmatter(controller));
 
       // The user then adds inline native agent overrides.
       await mkdir(dirname(paths.opencodeConfigPath), { recursive: true });
@@ -1994,11 +2009,7 @@ describe("managed agent user ownership", () => {
 
       const results = await syncManagedAgentPrompts(paths, { force: true });
       const legacy = await readFile(legacyPath, "utf8");
-      expect(legacy).toContain("Managed by vvoc");
-      expect(legacy).not.toContain("OLD BODY");
-      expect(legacy).toContain("Understand the task, complete authorized work, verify the result");
-      expect(legacy).toContain("<repository_memory>");
-      expect(legacy).toContain("<delegation_and_workflow>");
+      await expectControllerBody(legacy);
       expect(results).toContainEqual(
         expect.objectContaining({ action: "updated", path: legacyPath }),
       );

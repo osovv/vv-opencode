@@ -45,7 +45,8 @@ vvoc doctor --scope global
 
 Check the version against `npm view @osovv/vv-opencode dist-tags --json`. Look for
 `Doctor: ok` and review any warnings. Installation sets `vv-controller` as the default agent.
-Start a fresh OpenCode session to try it.
+Start a fresh OpenCode session to try it. OpenCode loads the [controller prompt](docs/agents.md)
+directly. If you supply your own prompt, VVOC no longer fills in missing sections.
 
 ### Upgrading from VVOC 2.x to 3.0
 

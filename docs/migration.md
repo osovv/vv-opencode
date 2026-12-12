@@ -121,7 +121,16 @@ Repair broken or cyclic links first. Linked setup directories, hard-linked files
 and two profiles pointing to the same file are rejected. This exception is for
 `vvoc sync` only, not `install`, `init` or managed skills.
 
-A family whose recorded `vvoc:settings` already contains a profile keeps its legacy controller policy at the request tail instead of receiving the new default. This preserves prompt guidance, not the retired tools or their runtime enforcement. Any explicit rewrite through `vvoc session set` or `/vv-settings` — including `pull-defaults` — drops the recorded profile, and a family whose root no longer resolves through lineage has ended.
+Run `vvoc sync` to update a managed controller body. If you rely on an inline or
+custom prompt, include any guidance you need there: the plugin no longer adds
+missing sections. An agent defined without a system prompt uses OpenCode's fallback.
+
+With `system-context-injection` enabled, a family whose recorded `vvoc:settings`
+already contains a profile keeps its policy at the request tail. It takes precedence
+over the normal execution defaults without replacing the native system prompt.
+This preserves guidance, not retired tools or enforcement. An explicit rewrite
+through `vvoc session set` or `/vv-settings`, including `pull-defaults`, drops the
+recorded profile.
 
 ## Removed workflow plugin (upgrade from ≤ 2.11.0)
 
