@@ -1,7 +1,7 @@
 // FILE: src/commands/sync.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped sync and migration, including refusal of linked setup roots, relative config homes and preservation of third-party settings.
+//   PURPOSE: Verify scoped sync and migration, preserving linked dotfiles and third-party settings while rejecting linked setup roots and unsafe file targets.
 //   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
@@ -71,6 +71,58 @@ test("sync command rejects invalid existing global vvoc config without rewriting
     await rm(configHome, { recursive: true, force: true });
   }
 });
+
+for (const scope of ["global", "project"]) {
+  test(`sync preserves ${scope} dotfiles links and backs up only actual migrations`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "vvoc-dotfiles-"));
+    const cwd = process.cwd();
+    const home = join(root, "config");
+    const project = join(root, "project");
+    const dir = scope === "global" ? join(home, "vvoc") : join(project, ".vvoc");
+    const dotfiles = join(root, "dotfiles");
+    const target = join(dotfiles, "vvoc.json");
+    const path = join(dir, "vvoc.json");
+    const link = scope === "project" ? "../../dotfiles/vvoc.json" : target;
+    const sync = (selected = scope) =>
+      captureConsoleLog(() => runSyncCommand({ scope: selected, "config-dir": "../config" }));
+    try {
+      for (const folder of [project, dir, dotfiles]) await mkdir(folder, { recursive: true });
+      process.chdir(project);
+      await symlink(link, path);
+      await expect(sync()).rejects.toThrow("link");
+      expect(await readdir(dotfiles)).toEqual([]);
+      await mkdir(target);
+      await expect(sync()).rejects.toThrow("non-regular");
+      await rm(target, { recursive: true });
+      await symlink(path, target);
+      await expect(sync()).rejects.toThrow("link");
+      await rm(target);
+      await writeFile(target, "{");
+      await expect(sync()).rejects.toThrow("invalid JSON");
+      const current = createDefaultVvocConfig();
+      current.plugins["secrets-redaction"] = false;
+      const compact = JSON.stringify(current);
+      await writeFile(target, compact);
+      await sync();
+      expect(await readFile(target, "utf8")).toBe(compact);
+      expect(await readdir(dotfiles)).toEqual(["vvoc.json"]);
+      const old = JSON.stringify({ ...current, orchestration: { profile: "balanced" } });
+      await writeFile(target, old);
+      await sync(scope === "global" ? "project" : "global");
+      const migrated = await readFile(target, "utf8");
+      expect(JSON.parse(migrated)).toEqual(JSON.parse(compact));
+      await sync();
+      expect(await readlink(path)).toBe(link);
+      expect(await readFile(target, "utf8")).toBe(migrated);
+      const backups = (await readdir(dotfiles)).filter((name) => name.includes(".vvoc-backup-"));
+      expect(backups).toHaveLength(1);
+      expect(await readFile(join(dotfiles, backups[0]!), "utf8")).toBe(old);
+    } finally {
+      process.chdir(cwd);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
 
 test("sync command preserves disabled current plugin toggles", async () => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-plugin-toggle-"));

@@ -102,7 +102,8 @@ OpenCode settings        ~/.config/opencode/opencode.json    .opencode/opencode.
 ```
 
 Project setup can mirror an existing global `cli.json` pin. Sync checks both scopes
-for retired settings. Use a disposable project and isolated config home when testing.
+for retired settings. `vvoc sync` preserves `vvoc.json` symlinks and [migrates the
+target](docs/migration.md#linked-vvocjson) only when retired settings are present.
 
 ## Documentation
 

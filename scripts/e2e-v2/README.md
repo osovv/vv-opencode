@@ -157,11 +157,10 @@ See `parity.json` for the expected coverage and the run's `parity-evidence.json`
   catalog on the fresh and resumed turns, a seeded unfinished
   workflow-state.json sentinel stays byte-identical with no new workflow
   directory, and the reviewed file is unchanged. Cancellation runs on a
-  separate boot: a foreground child interrupt must produce the pinned
-  `Subagent cancelled (sessionID:…)` parent shape; when the host does not
-  persist the interrupted parent's partial message, the cancellation check
-  reports honestly on what was observed instead of passing, and a cancelled
-  review is never reported as delivered.
+  separate boot. Foreground execution requires a parent tool interruption.
+  On background-only hosts, cancel the running implementer job and require
+  the parent’s `cancelled` notification for its child ID. A successful HTTP
+  response, a missing result or a completed finding cannot prove cancellation.
 
 Other limits: same-model switches emit no native event and are not a
 criterion. The `settings-stability` case exercises a same-session switch rather

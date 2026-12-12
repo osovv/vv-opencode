@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - The core tier inside a full run now records its evidence under the harness scratch base (vvoc-e2e-evidence) instead of the workspace GRACE change tree, so a full run never leaves files that turn `grace lint` red.]
+//   LAST_CHANGE: [Direct fix - Describe both foreground and background-only cancellation evidence.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Resolves rows per case/check across the core, real-PTY TUI, installed-surface, and installed-aggregate tiers so one flaky scenario no longer cascades; records installed paths, per-check observations, and native limits, and never promotes an unobserved row.]
 // END_CHANGE_SUMMARY
 
@@ -254,7 +254,7 @@ export async function runFull(
       "Cross-session equal-time first-accept ordering remains a recorded engine-test limit, not forced on the host.",
       "Rows without an installed-artifact tier remain unverified until a scenario covers them; --full never promotes them.",
       "The anthropic-compatible cohort is declared but not exercised by the installed-surface tier.",
-      "Native delivery residuals: the parent-visible subagent tool part must complete with the plain finding text for the background case and carry the pinned 'Subagent cancelled (sessionID: ...)' shape for the cancellation case; when the host does not persist an interrupted parent's partial message, the cancellation check reports honestly on what was observed instead of passing.",
+      "Native delivery requires a parent-visible finding. Cancellation requires a parent tool interruption or, on background-only hosts, a cancelled notification for the exact active child. HTTP success alone does not count.",
     ],
     generatedAt: new Date().toISOString(),
   });

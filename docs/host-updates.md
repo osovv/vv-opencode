@@ -68,11 +68,12 @@ loads, the CLI still reports, and config writes proceed best-effort.
 ## Candidate host: 2.5.1
 
 On 2026-12-12, the 3.0.0-rc.1 runtime passed 26 probe assertions and 14 tool
-contract checks with OpenCode 2.5.1. The full run did **not** pass:
+contract checks with OpenCode 2.5.1. The initial full run did **not** pass:
 
-- The parent interrupt request returned `interrupted: false` while the child was in
-  flight. There was no cancellation result on the parent. Check session ownership
-  and timing before attributing this to the plugin or changing the expected outcome.
+- Subagents now run in the background. Interrupting the idle parent did nothing,
+  and the first child could be an auxiliary session. The corrected probe cancels
+  the running implementer job and checks the parent's `cancelled` notification
+  for that job's child ID. The isolated delivery checks passed on both hosts.
 - Both TUI rows failed with zero scenarios recorded by the combined run. The same
   binary passed all 19 scenarios separately with `--tui`. Preserve the combined
   runner's startup error before changing the UI or relaxing a check.

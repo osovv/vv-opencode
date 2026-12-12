@@ -80,7 +80,20 @@ VVOC is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. 
 
 Earlier versions offered four session-wide orchestration profiles. They are no longer a CLI, config, preset, or session-settings choice: `vvoc orchestration`, `vvoc session set --profile`, and the `/vv-settings profile` action are gone, presets assign roles only, and completions and `vvoc status` never offer a profile.
 
-Use `vvoc sync` to remove legacy root and per-preset `orchestration` sections. When a file also contains `plugins.spec-guard`, setup removes both in the same migration with one backup. Install and init do not migrate orchestration-only profiles. Migration checks the proposed documents before writing; malformed JSON, duplicate keys and linked migration targets require manual resolution.
+Use `vvoc sync` to remove legacy root and per-preset `orchestration` sections. When a file also contains `plugins.spec-guard`, setup removes both in the same migration with one backup. Install and init do not migrate orchestration-only profiles. Migration checks the proposed documents before writing; malformed JSON and duplicate keys require manual resolution.
+
+### Linked vvoc.json
+
+`vvoc sync` accepts an absolute or relative link to a regular file in dotfiles.
+It checks both profiles, leaves current linked files byte-for-byte unchanged and
+never replaces the link. To remove retired settings, it backs up the original
+beside the resolved target, reports the backup path and updates the target.
+Keep `*.vvoc-backup-*` out of the dotfiles repository: backups can contain secrets.
+Check project links before syncing, even in global mode.
+
+Repair broken or cyclic links first. Linked setup directories, hard-linked files
+and two profiles pointing to the same file are rejected. This exception is for
+`vvoc sync` only, not `install`, `init` or managed skills.
 
 A family whose recorded `vvoc:settings` already contains a profile keeps its legacy controller policy at the request tail instead of receiving the new default. This preserves prompt guidance, not the retired tools or their runtime enforcement. Any explicit rewrite through `vvoc session set` or `/vv-settings` — including `pull-defaults` — drops the recorded profile, and a family whose root no longer resolves through lineage has ended.
 

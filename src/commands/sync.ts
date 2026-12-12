@@ -1,9 +1,9 @@
 // FILE: src/commands/sync.ts
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Sync the canonical vvoc.json config file, managed prompts, and keep OpenCode runtime/TUI plugin specifiers current.
+//   PURPOSE: Sync VVOC and OpenCode registrations and prompts, preserving linked vvoc.json documents outside explicit migration.
 //   SCOPE: Scope parsing, path resolution, explicit host-gated legacy-orchestration migration of project and global vvoc configs, host-gated V1 OpenCode config materialization, pinned runtime/TUI plugin sync, managed OpenCode agent sync, managed agent prompt sync, managed native skill sync, and canonical vvoc config rewrite. Manage only native skills and report shadow risks without replacing foreign assets. Migrate obsolete guard and orchestration keys together in both scopes before registration.
-//   DEPENDS: [citty, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
+//   DEPENDS: [citty, node:path, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,9 +15,10 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Migrate obsolete guard and orchestration keys together in both scopes before registration.]
+//   LAST_CHANGE: [Direct fix - Skip canonical rewriting for linked dotfiles after strict migration preflight.]
 // END_CHANGE_SUMMARY
 
+import { resolve } from "node:path";
 import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
 import { defineCommand } from "citty";
 import {
@@ -95,7 +96,7 @@ export async function runSync(
     paths,
     scope === "project" ? globalPaths.vvocBaseDir : projectPaths.vvocBaseDir,
   );
-  await migrateVvocConfig([projectPaths, globalPaths], "sync");
+  const { linked } = await migrateVvocConfig([projectPaths, globalPaths], "sync");
   await readVvocConfig(paths);
   for (const warning of await skillDiscoveryWarnings(paths)) console.warn(`Warning: ${warning}`);
   // Host-gated V1-to-V2 materialization: only runs once the host is inside the
@@ -122,7 +123,9 @@ export async function runSync(
   const managedAgents = await syncManagedAgentRegistrations(paths);
   const managedPrompts = await syncManagedAgentPrompts(paths, { force: Boolean(args.force) });
   const managedSkills = await syncManagedSkillFiles(paths, { force: Boolean(args.force) });
-  const vvocConfig = await syncVvocConfig(paths);
+  const vvocConfig = linked.has(resolve(paths.vvocConfigPath))
+    ? { action: "kept" as const, path: paths.vvocConfigPath }
+    : await syncVvocConfig(paths);
 
   console.log(`${opencode.changed ? "Updated" : "Kept"} ${opencode.path}`);
   console.log(`${cliPin.changed ? "Updated" : "Kept"} ${cliPin.path} (TUI client pin)`);
