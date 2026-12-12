@@ -2,7 +2,7 @@
 // VERSION: 0.4.14
 // START_MODULE_CONTRACT
 //   PURPOSE: Tests for M-CLI-COMPLETION - shell completion generation.
-//   SCOPE: Bash, zsh, and fish completion generation including retired-surface absence, patch-provider presets, preset names, and role flows.
+//   SCOPE: Bash, zsh, and fish completion generation including retired-surface absence, patch-provider presets, preset names, and role flows. Retire XML validation from the native integration.
 //   DEPENDS: [bun:test, src/commands/completion.ts]
 //   LINKS: [M-CLI-COMPLETION, V-M-CLI-COMPLETION]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct fix - Updated completion preset names to the shipped registry and added regression coverage that retired osovv presets are absent from every shell.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire XML validation from the native integration.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -179,5 +179,11 @@ test("completion scripts - never expose orchestration commands or profile values
     expect(output).not.toContain("orchestration");
     expect(output).not.toContain("single-session");
     expect(output).not.toContain("orchestrated");
+  }
+});
+
+test("no shell advertises retired validation", () => {
+  for (const generate of [generateBashCompletion, generateFishCompletion, generateZshCompletion]) {
+    expect(generate()).not.toMatch(/\blint\b|spec-guard/);
   }
 });

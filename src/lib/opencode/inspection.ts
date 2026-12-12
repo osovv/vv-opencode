@@ -2,8 +2,8 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Native OpenCode host compatibility diagnostics and source-aware installation inspection.
-//   SCOPE: opencode --version execution and native supported-window comparison, installation-state inspection across native OpenCode `plugins`/`agents`/`skills` and vvoc config files with modelIntent role-reference resolution, read-only managed prompt/skill/script drift, duplicate skills-root, and deprecated permission-action warnings, strict/effective layered-scope inspection with config-source attribution, and write-result formatting for CLI output.
-//   DEPENDS: [node:path, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts]
+//   SCOPE: opencode --version execution and native supported-window comparison, installation-state inspection across native OpenCode `plugins`/`agents`/`skills` and vvoc config files with modelIntent role-reference resolution, read-only managed prompt/skill/script drift, duplicate skills-root, and deprecated permission-action warnings, strict/effective layered-scope inspection with config-source attribution, and write-result formatting for CLI output. Inspect only native skills for drift and report potential shadowing without following foreign links.
+//   DEPENDS: [node:path, src/lib/managed-skills.ts, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts]
 //   LINKS: [M-CLI-CONFIG, M-ORCHESTRATION-PROFILES]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,13 +15,13 @@
 //   inspectOpenCodeRuntime - Reads the installed OpenCode version and evaluates the exact supported window.
 //   assertSupportedOpenCodeRuntime - Fails closed on an unverifiable or out-of-window host before any write.
 //   extractOpenCodeVersion - Extracts the first semantic version found in `opencode --version` output.
-//   inspectInstallation - Reads current native OpenCode/vvoc installation state for status and doctor commands.
+//   inspectInstallation - Report native state, linked paths and changed assets for manual resolution without suggesting force overwrites.
 //   inspectInstallationForScope - Reads installation state using strict/effective layered source resolution.
 //   describeWriteResult - Formats config write outcomes for CLI output.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-BUNDLE-SESSION-HISTORY-SKILL T-004 - Extended the managed-skill staleness inspection to script files with the same warning shape as references, so stale installed scripts surface in doctor output.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Inspect only native skills for drift and report potential shadowing without following foreign links.]
 // END_CHANGE_SUMMARY
 
 import { comparePluginPins } from "./cli-plugin-registration.js";
@@ -52,6 +52,8 @@ import {
 } from "../managed-agents.js";
 import {
   MANAGED_SKILL_NAMES,
+  linkedSkillPath,
+  skillDiscoveryWarnings,
   getManagedSkillFilePath,
   listManagedSkillReferenceNames,
   listManagedSkillScriptNames,
@@ -329,35 +331,40 @@ async function collectInstallationWarnings(
   }
 
   for (const skillName of MANAGED_SKILL_NAMES) {
+    if (await linkedSkillPath(paths.managedSkillsDirPath, skillName, "SKILL.md")) continue;
     const skillPath = getManagedSkillFilePath(paths.managedSkillsDirPath, skillName);
     const current = await readOptionalText(skillPath);
     if (current !== undefined) {
       const template = await loadManagedSkillTemplate(skillName);
       if (current !== template) {
         warnings.push(
-          `managed skill ${skillPath} differs from the shipped template; run vvoc sync or vvoc sync --force`,
+          `managed skill ${skillPath} differs from the shipped template; inspect manually before replacing it`,
         );
       }
     }
     for (const refName of await listManagedSkillReferenceNames(skillName)) {
+      if (await linkedSkillPath(paths.managedSkillsDirPath, skillName, "references", refName))
+        continue;
       const refPath = join(paths.managedSkillsDirPath, skillName, "references", refName);
       const refText = await readOptionalText(refPath);
       if (refText === undefined) continue;
       const refTemplate = await loadManagedSkillReference(skillName, refName);
       if (refText !== refTemplate) {
         warnings.push(
-          `managed skill reference ${refPath} differs from the shipped template; run vvoc sync or vvoc sync --force`,
+          `managed skill reference ${refPath} differs from the shipped template; inspect manually before replacing it`,
         );
       }
     }
     for (const scriptName of await listManagedSkillScriptNames(skillName)) {
+      if (await linkedSkillPath(paths.managedSkillsDirPath, skillName, "scripts", scriptName))
+        continue;
       const scriptPath = join(paths.managedSkillsDirPath, skillName, "scripts", scriptName);
       const scriptText = await readOptionalText(scriptPath);
       if (scriptText === undefined) continue;
       const scriptTemplate = await loadManagedSkillScript(skillName, scriptName);
       if (scriptText !== scriptTemplate) {
         warnings.push(
-          `managed skill script ${scriptPath} differs from the shipped template; run vvoc sync or vvoc sync --force`,
+          `managed skill script ${scriptPath} differs from the shipped template; inspect manually before replacing it`,
         );
       }
     }
@@ -397,7 +404,7 @@ export async function inspectInstallation(
   paths: ResolvedPaths,
   options: { runtime?: OpenCodeRuntimeInspection } = {},
 ): Promise<InstallationInspection> {
-  const warnings: string[] = [];
+  const warnings = await skillDiscoveryWarnings(paths);
   const problems: string[] = [];
   const runtime = options.runtime ?? {
     supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,

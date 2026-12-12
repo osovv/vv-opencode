@@ -3,7 +3,7 @@
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Define the core real-host acceptance cases and their observed, per-request-attributed assertions for the packed session-owned family-settings runtime.
-//   SCOPE: Case descriptors, the driver contract, a bounded assertion collector, and executable cases for activation and lazy settings birth, zero-dispatch rejection, native role variants with registry readback, auxiliary title with zero native title dispatch, config mutation with stable family settings, native generate/synthetic without any admission gateway, explicit selection preservation, fork/worktree lineage, resource permission guard effects, settings stability under an explicit switch race, and a hook-availability probe. Assertions are attributed to the exact current session/request via the provider payload markers and hosted session id.
+//   SCOPE: Case descriptors, the driver contract, a bounded assertion collector, and executable cases for activation and lazy settings birth, zero-dispatch rejection, native role variants with registry readback, auxiliary title with zero native title dispatch, config mutation with stable family settings, native generate/synthetic without any admission gateway, explicit selection preservation, fork/worktree lineage, resource permission guard effects, settings stability under an explicit switch race, and a hook-availability probe. Assertions are attributed to the exact current session/request via the provider payload markers and hosted session id. Check agent-selected variants on native assistant messages, not an optional session override.
 //   DEPENDS: [scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/fixtures/plugin.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -26,6 +26,7 @@
 //   attributedSessionID - Hosted session id embedded in a provider request environment block.
 //   containsMarker - True when a provider request carries an exact case marker.
 //   payloadFields - Extract the smoke variant and reasoning effort fields from a provider body.
+//   controllerVariant - Read the resolved model from the controller assistant response and reject conflicting session overrides.
 //   qualifiedSuffix - True when a variant string ends with the expected suffix.
 //   isTitleGeneration - True when a provider request is the auxiliary child's title generation.
 //   containsValue - Recursively search a parsed value for an exact string property value.
@@ -34,7 +35,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-006 - Cases now assert session-owned family settings: lazy metadata birth, config-change stability, native role variants, and no admission gateway; qualified snapshot variants are gone.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Check agent-selected variants on native assistant messages, not an optional session override.]
 //   PREVIOUS: [Direct fix - Accepted prerelease semver in the activation packed-version assertion so the core suite stays green across the rc release cycle.]
 // END_CHANGE_SUMMARY
 
@@ -200,6 +201,29 @@ function payloadFields(record: ProviderRequestRecord): {
 } {
   const body = (record.body ?? {}) as { smoke_variant?: unknown; reasoning_effort?: unknown };
   return { smoke_variant: body.smoke_variant, reasoning_effort: body.reasoning_effort };
+}
+
+// Session.model is optional on agent-only creation. Assistant.model is required
+// and records the actual resolved selection even when no session override exists.
+async function controllerVariant(
+  driver: CoreDriver,
+  id: string,
+  override: unknown,
+): Promise<string | undefined> {
+  const response = await driver.api(`/api/session/${id}/message`);
+  const messages = response.body?.data as
+    | Array<{
+        type: string;
+        agent: string;
+        model?: { variant?: string; providerID?: string; id?: string };
+      }>
+    | undefined;
+  const model = messages?.find(
+    (message) => message.type === "assistant" && message.agent === "vv-controller",
+  )?.model;
+  if (model?.providerID !== "loopback" || model.id !== "seam-smart") return undefined;
+  if (override !== undefined && override !== model.variant) return undefined;
+  return model.variant;
 }
 
 function qualifiedSuffix(variant: unknown, suffix: string): boolean {
@@ -398,7 +422,7 @@ export const coreCases: readonly CoreCase[] = [
       const base = await driver.providerCount();
       await driver.prompt(sessionID, marker);
       const info = await driver.waitIdleChange(sessionID, prevIdle);
-      const variant = info?.model?.variant as string | undefined;
+      const variant = await controllerVariant(driver, sessionID, info?.model?.variant);
       // The root resolves its explicit agent model natively; vvoc never
       // rewrites the session model afterwards.
       check.equal(
@@ -690,10 +714,15 @@ export const coreCases: readonly CoreCase[] = [
         "succeeded",
         "an explicit-agent session completes its first turn",
       );
-      check.equal(
+      const resolvedAgentVariant = await controllerVariant(
+        driver,
+        agentSession,
         agentInfo?.model?.variant,
+      );
+      check.equal(
+        resolvedAgentVariant,
         "override",
-        `the explicit-agent session kept its agent model selection (${agentInfo?.model?.variant})`,
+        `the explicit-agent session kept its agent model selection (${resolvedAgentVariant})`,
       );
 
       // Control: a fully qualified explicit model at create keeps working unchanged.
@@ -721,7 +750,7 @@ export const coreCases: readonly CoreCase[] = [
           "location-only, explicit-agent, and explicit-model sessions all completed their first turn",
         observed: {
           implicit: implicitInfo?.model?.variant,
-          agent: agentInfo?.model?.variant,
+          agent: resolvedAgentVariant,
           model: modelInfo?.model?.variant,
         },
       };

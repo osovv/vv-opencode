@@ -1,12 +1,12 @@
 // FILE: src/lib/session-graph.test.ts
 // VERSION: 0.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Exercise the bundled vv-reflect session-graph extractor against a synthetic
+//   PURPOSE: Exercise the bundled native session-graph extractor against a synthetic
 //     OpenCode 2.x schema (session_v2 + session_message): target resolution (explicit, child,
 //     default newest-top-level and newest-matched fallback), subagent-tree recursion, tool
 //     friction signals, changed-file semantics, message tails, and the depth/max-nodes
 //     truncation markers.
-//   SCOPE: Deterministic instruction-contract coverage for the shipped Python extractor, including cross-ecosystem test-run classification with build-only exclusions, archive aggregation filters, legacy part union/deduplication, post-migration session_part extraction with call-id union precedence, and JSON/Markdown output; skipped when python3 is unavailable on PATH.
+//   SCOPE: Deterministic instruction-contract coverage for the shipped Python extractor, including cross-ecosystem test-run classification with build-only exclusions, archive aggregation filters, legacy part union/deduplication, post-migration session_part extraction with call-id union precedence, and JSON/Markdown output; skipped when python3 is unavailable on PATH. Check the native session reader leaves the database unchanged.
 //   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, node:url]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -31,7 +31,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REFLECT-TEST-RUNNER-COVERAGE T-003 - Added a counted/non-counted regression test for cross-ecosystem test-run classification.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Check the native session reader leaves the database unchanged.]
 // END_CHANGE_SUMMARY
 
 import { Database } from "bun:sqlite";
@@ -42,7 +42,7 @@ import { join } from "node:path";
 import { test, expect } from "bun:test";
 
 const SCRIPT_URL = new URL(
-  "../../templates/skills/vv-reflect/references/session-graph.py",
+  "../../templates/skills/vvoc-project-session-history/scripts/session-graph.py",
   import.meta.url,
 );
 const SCRIPT_PATH = SCRIPT_URL.pathname;
@@ -265,11 +265,14 @@ function buildPostMigrationFixture(): { dir: string; dbPath: string } {
 }
 
 function runExtractorRaw(dbPath: string, projectDir: string, extra: string[]): string {
-  return execFileSync(
+  const before = readFileSync(dbPath);
+  const output = execFileSync(
     PYTHON as string,
     [SCRIPT_PATH, "--db", dbPath, "--project", projectDir, ...extra],
     { encoding: "utf8" },
   );
+  expect(readFileSync(dbPath)).toEqual(before);
+  return output;
 }
 
 function runExtractor(
@@ -496,7 +499,7 @@ pythonTest("aggregates the archive with filters and skill totals", () => {
     db.run("UPDATE session_v2 SET time_created = 1767225600000 WHERE id IN ('root','child')");
     db.run("UPDATE session_v2 SET time_created = 1577836800000 WHERE id = 'root-old'");
     insertMessage(db, "root", 3, "assistant", {
-      content: [tool("skill", "completed", { id: "vv-execute" })],
+      content: [tool("skill", "completed", { id: "fixture-skill" })],
     });
     db.close();
 
@@ -515,7 +518,7 @@ pythonTest("aggregates the archive with filters and skill totals", () => {
     expect(totals.errors).toBe(2);
     expect(totals.skill_loads).toBe(1);
     expect((payload.skills as Array<{ id: string; loads: number }>)[0]).toMatchObject({
-      id: "vv-execute",
+      id: "fixture-skill",
       loads: 1,
     });
     expect((payload.tools as Array<{ name: string }>).map((entry) => entry.name)).toContain(
@@ -535,7 +538,13 @@ pythonTest("aggregates the archive with filters and skill totals", () => {
     expect((byAgent.totals as { calls: number }).calls).toBe(1);
     expect((byAgent.totals as { errors: number }).errors).toBe(1);
 
-    const bySkill = runExtractor(dbPath, dir, ["--archive", "--skill", "vv-execute", "--top", "5"]);
+    const bySkill = runExtractor(dbPath, dir, [
+      "--archive",
+      "--skill",
+      "fixture-skill",
+      "--top",
+      "5",
+    ]);
     expect((bySkill.totals as { sessions: number; calls: number }).sessions).toBe(1);
     expect((bySkill.totals as { calls: number }).calls).toBe(6);
   } finally {

@@ -38,6 +38,7 @@ Recover recent project context from OpenCode's local SQLite history without muta
 </workflow>
 
 <rules>
+- For a recap, use only `scripts/project_history.py`. Two other read-only readers require separate requests: `scripts/session-graph.py` analyzes a selected session and its child sessions for reflection; `scripts/context_history.py` lists project-local episodes for context review. Neither is an automatic follow-up. Python is optional for setup.
 - Prefer explicit final assistant reports, verification results, commits, and the latest user decisions over stale todo statuses.
 - Distinguish completed implementation from a draft spec, draft plan, investigation, or proposed work.
 - Mention uncertainty when a session ended without a clear final report or when history conflicts with the current repository.

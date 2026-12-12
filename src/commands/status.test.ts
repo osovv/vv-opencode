@@ -2,7 +2,7 @@
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify status command source-aware TUI registration, OpenCode compatibility, role inventory, and invalid config diagnostics.
-//   SCOPE: Profile-absence reporting, OpenCode version compatibility, TUI source/parse state, role ordering, source precedence, and diagnostic-only invalid config handling.
+//   SCOPE: Profile-absence reporting, OpenCode version compatibility, TUI source/parse state, role ordering, source precedence, and diagnostic-only invalid config handling. Report formerly bundled skills without rewriting their contents.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/status.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-ORCHESTRATION-PROFILES, V-M-CLI-COMMANDS]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.1.2 - Added OpenCode host compatibility status coverage.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Report formerly bundled skills without rewriting their contents.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -45,6 +45,9 @@ test("status prints built-in role inventory after init-style seeding", async () 
     await ensurePackageInstalled(paths);
     await syncManagedAgentRegistrations(paths);
     await installVvocConfig(paths);
+    const oldSkill = join(paths.managedSkillsDirPath, "vv-spec", "SKILL.md");
+    await mkdir(dirname(oldSkill), { recursive: true });
+    await writeFile(oldSkill, "edited");
 
     process.chdir(projectDir);
     const stdout = await captureStdout(async () => {
@@ -58,6 +61,9 @@ test("status prints built-in role inventory after init-style seeding", async () 
       });
     });
 
+    expect(stdout).toContain(dirname(oldSkill));
+    expect(stdout).toContain("shadow");
+    expect(await readFile(oldSkill, "utf8")).toBe("edited");
     expect(stdout).toContain("Roles:");
     expect(stdout).toContain("OpenCode source: project");
     expect(stdout).toContain("OpenCode version:");

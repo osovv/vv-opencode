@@ -1,0 +1,57 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-VVOC-3-RC-CLEANUP>
+    <Summary>Remove the unused generated tool manual and automatically migrate the retired Spec Guard setting before merging PR #80 and releasing VVOC 3.0.0-rc.1 on the rc channel.</Summary>
+    <Problem>The PR still ships a Markdown manual with no runtime reader, and release preparation regenerates it. An ordinary 2.14.2 install writes plugins.spec-guard by default, so the proposed 3.0 upgrade installs a new CLI and then fails during sync until users edit their configuration.</Problem>
+    <Goals>
+      <Goal>Remove templates/references/tool-contracts.md and its generation, resolution and release plumbing without removing executable contracts or weakening their validation.</Goal>
+      <Goal>Make the standard upgrade and explicit sync handle existing Spec Guard entries without manual edits, with a recoverable, idempotent and visible migration.</Goal>
+      <Goal>Update and verify the existing PR, merge the checked head into main, and publish the exact release commit as 3.0.0-rc.1 via the established release workflow.</Goal>
+      <Goal>After verified publication, upgrade this machine's global VVOC installation and install the latest independent VV Skills for OpenCode. Retire only confirmed redundant local copies.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Work on pr/vvoc-3-independent-skills, initially bb38c0e. Keep the unrelated local main commit out of the PR and release. Preserve the independence of VVOC and VV Skills and leave archived GRACE records intact.</Constraint>
+      <Constraint>Preserve the host window, schema version 3, four runtime tools, their registration, argument and result contracts, fixture coverage, contract identity, size checks and isolated live-host checks. Remove only manual-specific obligations.</Constraint>
+      <Constraint>Use the existing host and filesystem safety gates. Never write through a linked migration target, overwrite an existing backup, print secret values, or silently repair unrelated invalid data. Retain the current handling of unrelated settings and independently installed skills.</Constraint>
+      <Constraint>Use disposable profiles for development and tests. Merge only the reviewed head after required CI succeeds. Follow the exact-SHA publication policy; do not bypass protections, push release tags early or publish via a local npm command.</Constraint>
+      <Constraint>Live writes are a separate post-release operation limited to global VVOC and OpenCode skill setup on this machine. Protect backups outside discovery, preserve other skills, roles, project artifacts, account settings and host version, and do not interrupt live sessions. Do not copy private skill bodies into public Git history, releases, fixtures or logs.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No restoration of the retired plugin or XML linting, new documentation generator, portable skill changes, changes to history readers, diagnostic redesign, or stable 3.0.0 publication.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>AC-01: Source, built output and packed assets no longer supply or require the generated Markdown manual. Remove contracts:generate and the generation-only option, renderer, path helpers, stale reference-specific exceptions, host fingerprints, release staging and obsolete docs. Preserve independent protection against malformed tool arguments, missing operations, incorrect results and damaged packed assets.</Criterion>
+      <Criterion>AC-02: On sync, including the upgrade subprocess, handle the project and global documents already covered by legacy orchestration migration, regardless of selected scope. Remove only the exact plugins.spec-guard property, including false, disabled objects, warn and enforce. If orchestration is also present, perform both removals with one original backup per changed file. Never regenerate the removed key. A repeat sync creates no migration backup or new diff.</Criterion>
+      <Criterion>AC-03: Install and confirmed init migrate the same key in the selected existing profile before strict setup writes. Respect cancellation, scope and noninteractive behavior. Read-only inspection and validation never migrate files; report the obsolete setting with actionable sync guidance. Strict validation still rejects the retired key in unmigrated input.</Criterion>
+      <Criterion>AC-04: Preflight the affected documents before changing them. Preserve unrelated plugin modes, roles, user presets and options. For each changed file save a non-clobbering, private, byte-identical sibling backup before replacement. Report the file, removed paths and backup location without values. Refuse unsafe or invalid migration input and surface backup or write failures with recovery guidance. Do not claim that a failed post-install sync completed the upgrade.</Criterion>
+      <Criterion>AC-05: Documentation, changelog, source contracts and current GRACE projections describe the automatic migration, residual manual handling of old skill directories, and the remaining executable tool gates. A disposable 2.14.2 upgrade rehearsal requires no manual guard edit and demonstrates byte-for-byte recovery.</Criterion>
+      <Criterion>AC-06: Verify the revised PR head and required checks, then merge PR #80 without unrelated work. From the resulting clean remote main history release 3.0.0-rc.1 through publish.yml on rc. Verify npm version, gitHead and dist-tags, annotated tag target and GitHub prerelease. Keep latest unchanged. If a release step fails, report the exact completed stage and recover via the documented process, not a second version or an unchecked publish.</Criterion>
+      <Criterion>AC-07: Only after AC-06, snapshot the original global profile and prior shipped skill contents. Install the exact RC with the existing package manager, sync global config from an isolated directory and install all portable skills from the latest verified osovv/vv-skills main revision via Skills CLI for OpenCode. Quarantine redundant old copies outside discovery only after confirming provenance and replacement. Do not overwrite or delete ambiguous entries. Verify CLI version, pins, config, native readers, independent sources and absence of duplicate skill resolution. Report any pending restart or manual resolution.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-AGENT-TOOL-CONTRACT />
+      <M-CLI-MANAGED-SKILLS />
+      <M-CLI-CONFIG />
+      <M-CLI-COMMANDS />
+      <M-CLI-CONFIG-VALIDATE />
+      <M-CLI-INIT />
+      <M-CLI-UPGRADE />
+      <M-E2E-V2-HARNESS />
+      <M-RELEASE-AUTOMATION />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>timeout 300 bun test src/lib/opencode/vvoc-orchestration-migration.test.ts src/lib/vvoc-config.test.ts src/commands/sync.test.ts src/commands/init.test.ts src/commands/upgrade.test.ts</ExpectedCommand>
+      <ExpectedCommand>timeout 300 bun test src/lib/agent-tool-contract.test.ts src/lib/agent-tool-catalog.test.ts scripts/check-tool-contracts.test.ts scripts/check-tool-contracts-host.test.ts scripts/check-package.test.ts scripts/release-bump.test.ts scripts/e2e-v2.test.ts</ExpectedCommand>
+      <ExpectedCommand>timeout 900 bun run check</ExpectedCommand>
+      <ExpectedCommand>bun run pack:check</ExpectedCommand>
+      <ExpectedCommand>bun run release:check</ExpectedCommand>
+      <ExpectedCommand>bun run contracts:host</ExpectedCommand>
+      <ExpectedCommand>bun run e2e:v2</ExpectedCommand>
+      <ExpectedEvidence>Exercise absent, disabled, mixed legacy, linked, malformed, cancelled and backup-failure profiles, both scope orders and repeated sync. Compare pre-migration bytes, backup contents and restored output. Inspect real packed files and native tool behavior without the manual. Rehearse release preparation in isolation and independently review the changes before merging.</ExpectedEvidence>
+      <ExpectedEvidence>Verify the GitHub merge, exact release SHA, successful publish run, npm registry and prerelease metadata after the development change passes final GRACE checks and is applied. External publication must not run inside test or lifecycle assertions.</ExpectedEvidence>
+      <ExpectedEvidence>Compare pre- and post-upgrade inventories and hashes, check the exact RC and pinned plugin registration, inspect global status, doctor and config validation, and verify skill discovery in a fresh host without mutating unrelated state. Record backup and rollback locations privately.</ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Tool-contracts refers to the generated Markdown manual and supporting machinery, not runtime validators. Local cleanup refers to redundant former VVOC-managed skills, not user-owned workflows, other repositories or the OpenCode binary.</Assumption>
+    </Assumptions>
+  </C-VVOC-3-RC-CLEANUP>
+</GraceChangeSpec>

@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the optional strict web section of canonical vvoc schema v3: parsing, rejection, normalization, rendering, and schema-file parity.
-//   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, and embedded schema versus schemas/vvoc/v3.json equivalence.
+//   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
 //   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
 //   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-PLUGIN-WEB-TOOLS, V-M-CLI-CONFIG, V-M-WEB-CONFIG]
 //   ROLE: TEST
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Covered deepseek web provider acceptance in parsing, normalization, and file schema parity.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Validate migration guidance while accepting unrelated plugin modes.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered the optional telegram section: acceptance, required fields, connectivity exclusivity, rejection cases, round-trip, and file schema parity.]
 // END_CHANGE_SUMMARY
 
@@ -669,21 +669,15 @@ describe("plugins union parsing and schema", () => {
     expect(validateVvocConfigDocument(absent)).toEqual([]);
   });
 
-  test("schema accepts a valid spec-guard entry and rejects malformed ones", () => {
-    const valid = JSON.parse(docWithPlugins({ "spec-guard": { enabled: true, mode: "enforce" } }));
-    expect(validateVvocConfigDocument(valid)).toEqual([]);
-
-    const warnOnly = JSON.parse(docWithPlugins({ "spec-guard": { mode: "warn" } }));
-    expect(validateVvocConfigDocument(warnOnly)).toEqual([]);
-
-    const booleanForm = JSON.parse(docWithPlugins({ "spec-guard": true }));
-    expect(validateVvocConfigDocument(booleanForm)).toEqual([]);
-
-    const badMode = JSON.parse(docWithPlugins({ "spec-guard": { mode: "strict" } }));
-    expect(validateVvocConfigDocument(badMode).length).toBeGreaterThan(0);
-
-    const unknownKey = JSON.parse(docWithPlugins({ "spec-guard": { severity: true } }));
-    expect(validateVvocConfigDocument(unknownKey).length).toBeGreaterThan(0);
+  test("rejects obsolete settings even when disabled but accepts unrelated plugin keys", () => {
+    for (const value of [false, true, null, { enabled: false }, { mode: "enforce" }]) {
+      expect(() =>
+        parseVvocConfigText(docWithPlugins({ "spec-guard": value }), "fixture.json"),
+      ).toThrow(/fixture.json: plugins.spec-guard.*vvoc sync/);
+    }
+    expect(
+      validateVvocConfigDocument(JSON.parse(docWithPlugins({ "other-plugin": false }))),
+    ).toEqual([]);
   });
 });
 

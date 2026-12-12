@@ -2,7 +2,7 @@
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Upgrade the global vvoc package by checking npm, installing the latest release with Bun, triggering a fresh sync subprocess, and reinstalling shell completions.
-//   SCOPE: npm registry query, version comparison, jsDelivr changelog fetching with version-range parsing, optional pre-release version resolution, global Bun install, post-install sync execution, best-effort method-aware host guidance when the installed host is out of window, and post-upgrade shell completion installation.
+//   SCOPE: npm registry query, version comparison, jsDelivr changelog fetching with version-range parsing, optional pre-release version resolution, global Bun install, post-install sync execution, best-effort method-aware host guidance when the installed host is out of window, and post-upgrade shell completion installation. Keep host-window guidance independent of the VVOC major version.
 //   DEPENDS: [src/lib/package.ts, src/lib/opencode.ts, citty, node:fs]
 //   LINKS: M-CLI-UPGRADE, V-M-CLI-UPGRADE
 //   ROLE: RUNTIME
@@ -25,7 +25,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V1-OPENCODE-CONFIG-MIGRATION T-003 - Added method-aware host guidance and non-zero exits when the host is unsupported or the post-install sync fails.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Keep host-window guidance independent of the VVOC major version.]
 // END_CHANGE_SUMMARY
 import { realpathSync } from "node:fs";
 import { defineCommand } from "citty";
@@ -248,7 +248,7 @@ export function describeHostUpgradeGuidance(
 ): string[] {
   const method = resolveHostInstallMethod(commandPath);
   const lines = [
-    `OpenCode ${installedVersion} is outside the supported window; vvoc 2.x supports ${SUPPORTED_OPENCODE_VERSION_RANGE}.`,
+    `OpenCode ${installedVersion} is outside the supported window; vvoc supports ${SUPPORTED_OPENCODE_VERSION_RANGE}.`,
   ];
   if (method === "bun-global" || method === "npm-global") {
     lines.push("Install the supported host, then run `vvoc sync` to materialize your config:");

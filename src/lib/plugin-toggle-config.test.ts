@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify PLUGIN_TOGGLE_NAMES, createDefaultPluginToggleConfig, and pure isPluginEnabled behavior.
-//   SCOPE: Deterministic assertions for the utility module.
+//   SCOPE: Deterministic assertions for the utility module. Prevent defaults from restoring the retired guard.
 //   DEPENDS: [bun:test, src/lib/plugin-toggle-config.js]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-TOGGLE-CONFIG]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the telegram toggle name and updated the canonical plugin count.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Prevent defaults from restoring the retired guard.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added systemone toggle coverage and updated the canonical plugin count.]
 // END_CHANGE_SUMMARY
 
@@ -29,12 +29,10 @@ import {
   materializeHashlineEditEntry,
   materializeToolHistoryCompactionEntry,
   materializePeakHoursEntry,
-  materializeSpecGuardEntry,
   DEFAULT_HASHLINE_EDIT_ROUTING,
   DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY,
   DEFAULT_PEAK_HOURS_SCHEDULES,
   DEFAULT_PEAK_HOURS_ENTRY,
-  DEFAULT_SPEC_GUARD_ENTRY,
 } from "./plugin-toggle-config.js";
 // END_BLOCK_IMPORT_HELPERS
 
@@ -54,14 +52,13 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
       "tool-history-compaction",
       "analytics",
       "peak-hours",
-      "spec-guard",
       "systemone",
       "telegram",
     ]);
   });
   test("is a readonly tuple", () => {
     // Type-level guarantee, but verify the values are as expected
-    expect(PLUGIN_TOGGLE_NAMES.length).toBe(13);
+    expect(PLUGIN_TOGGLE_NAMES.length).toBe(12);
   });
 });
 // END_BLOCK_CONSTANTS_TEST
@@ -287,40 +284,6 @@ describe("materializePeakHoursEntry", () => {
 });
 // END_BLOCK_PEAK_HOURS_MATERIALIZE_TESTS
 
-// START_BLOCK_SPEC_GUARD_MATERIALIZE_TESTS
-describe("materializeSpecGuardEntry", () => {
-  test("expands undefined and boolean entries to the default warn entry", () => {
-    expect(materializeSpecGuardEntry(undefined)).toEqual({ ...DEFAULT_SPEC_GUARD_ENTRY });
-    expect(materializeSpecGuardEntry(false)).toEqual({
-      ...DEFAULT_SPEC_GUARD_ENTRY,
-      enabled: false,
-    });
-  });
-
-  test("never overwrites a user-provided mode", () => {
-    expect(materializeSpecGuardEntry({ mode: "enforce" })).toEqual({
-      enabled: true,
-      mode: "enforce",
-    });
-    expect(materializeSpecGuardEntry({ enabled: false, mode: "warn" })).toEqual({
-      enabled: false,
-      mode: "warn",
-    });
-  });
-
-  test("fills an absent mode with the warn default", () => {
-    expect(materializeSpecGuardEntry({ enabled: true })).toEqual({
-      enabled: true,
-      mode: "warn",
-    });
-  });
-
-  test("includes spec-guard in the canonical toggle list", () => {
-    expect(PLUGIN_TOGGLE_NAMES).toContain("spec-guard");
-    expect(createDefaultPluginToggleConfig()["spec-guard"]).toBe(true);
-  });
-});
-
 describe("systemone toggle", () => {
   test("is canonical, defaults enabled, and can be disabled", () => {
     expect(PLUGIN_TOGGLE_NAMES).toContain("systemone");
@@ -332,4 +295,3 @@ describe("systemone toggle", () => {
     expect(isPluginEnabled({ plugins: {} }, "systemone")).toBe(true);
   });
 });
-// END_BLOCK_SPEC_GUARD_MATERIALIZE_TESTS

@@ -3,7 +3,7 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Orchestrate the isolated packed-package core real-host run: build, pack, install, prepare the fixture project, own the host lifecycle on an ownership-marked scratch, drive the core cases, and persist bounded machine-readable evidence.
-//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin.
+//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -26,7 +26,7 @@
 //   requireHostBinary - Resolve the pinned host binary or throw a bounded diagnostics error.
 //   AggregateCheck - One aggregate real-host parity observation.
 //   aggregateOpencodeConfig - Broad-allow native config that loads the installed package directory as the root aggregate.
-//   bootAggregateHost - Start and own an aggregate host from the installed package, returning its authenticated API, provider trace, and stop handle.
+//   bootAggregateHost - Start an installed aggregate host; discovery runs use the real prompt installer, not fixture agents.
 //   aggregatePrompt - Send one prompt through the native API and return the created session id.
 //   waitForProviderRequests - Wait until the provider trace shows at least one recorded request body.
 //   traceHasSystemText - True when any request body carries the given injected system context marker.
@@ -37,6 +37,7 @@
 //   waitForPendingPermission - Poll the native session permission list for the first pending request id.
 //   replyPermission - Reply to one native permission request.
 //   controlPrompt - Open a session with readiness retries, then prompt once.
+//   runIndependentDiscovery - Compare native and external discovery on two isolated installed hosts and observe real tool results.
 //   runToolControlPlaneParity - Drive permission-gated tool cases through the loopback provider and native permission decisions, plus the explicit subagent model preservation check.
 //   AnyRecord - Loose record shape for validating native payloads.
 //   isAnyRecord - True when a value is a non-array object.
@@ -47,7 +48,7 @@
 //   NATIVE_FINDING_MARKER - Marker proving a plain reviewer finding reached the parent session.
 //   readWorkflowSentinelFiles - List workflow-state sentinel files under an isolated vvoc data home.
 //   runNativeDeliveryParity - Drive native subagent delivery parity: plain background review finding, retired-tool absence, untouched sentinel state, and distinct cancellation.
-//   ROOT_PLUGIN_EXPORTS - The eleven native server plugin named exports the packed root aggregate must publish.
+//   ROOT_PLUGIN_EXPORTS - The ten native server plugin named exports the packed root aggregate must publish.
 //   OWNED_TOOL_IDS - The four vvoc-owned tool ids; the host subagent tool is never an owned registration.
 //   InstalledSurfaceCheck - One installed-artifact surface check.
 //   InstalledSurfaceResult - Outcome of the installed-artifact surface checks.
@@ -56,7 +57,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added the plugin.model-roles.explicit-subagent aggregate check: a scripted subagent tool call with an explicit model parameter keeps that model on the child session and dispatches the child turn on it, so role reconciliation never rewrites an explicit creation-time choice.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check the installed catalog, fixtures and package identity directly.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1052,7 +1053,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         "Same-model switch emits no native event and is not a criterion.",
         "Equal-time cross-session acceptance ordering is covered by engine/integration tests; the host case delays preparation after the real prompt hook without implementing admission.",
         "Secrets/SSE placeholder restoration product parity belongs to T-005/T-009; this run only probes hook availability.",
-        "Full-product parity (all eleven plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
+        "Full-product parity (all ten plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
       ],
     };
     if (options.evidencePath !== undefined) {
@@ -1111,6 +1112,7 @@ export interface AggregateCheck {
 function aggregateOpencodeConfig(input: {
   readonly providerPort: number;
   readonly packageDir: string;
+  readonly discovery?: "native" | "external";
   readonly transport?: "http" | "websocket";
   readonly permissions?: readonly unknown[];
 }): unknown {
@@ -1134,7 +1136,7 @@ function aggregateOpencodeConfig(input: {
         },
       },
     },
-    agents: {
+    agents: input.discovery ? {} : {
       "vv-controller": {
         description: "Aggregate controller",
         mode: "primary",
@@ -1163,6 +1165,7 @@ export async function bootAggregateHost(input: {
   readonly owned: OwnedProcesses;
   readonly transport?: "http" | "websocket";
   readonly label?: string;
+  readonly discovery?: "native" | "external";
   readonly permissions?: readonly unknown[];
   readonly toolPlan?: readonly ProviderToolStep[];
   readonly toolPlanActivationText?: string;
@@ -1195,6 +1198,30 @@ export async function bootAggregateHost(input: {
   const traceDir = join(input.scratchDir, `${label}-trace`);
   await mkdir(traceDir, { recursive: true });
 
+  if (input.discovery) {
+    const setup = (await import(
+      pathToFileURL(join(input.packageDir, "dist/lib/opencode.js")).href
+    )) as typeof import("../../src/lib/opencode.js");
+    const paths = await setup.resolvePaths({
+      scope: "project",
+      cwd: projectDir,
+      configDir: dirs.cfg,
+    });
+    if (input.discovery === "external") {
+      const external = join(projectDir, "external");
+      await mkdir(join(external, "vv-spec"), { recursive: true });
+      await writeFile(
+        join(external, "vv-spec", "SKILL.md"),
+        "---\nname: vv-spec\ndescription: Independent synthetic fixture\n---\nEXTERNAL-SKILL-MARKER\n",
+      );
+      const config = { skills: [external] };
+      await mkdir(paths.opencodeBaseDir, { recursive: true });
+      await writeFile(paths.opencodeConfigPath, JSON.stringify(config));
+    }
+    await setup.syncManagedAgentRegistrations(paths);
+    await setup.installManagedAgentPrompts(paths, { force: false });
+    await setup.syncManagedSkillFiles(paths, { force: true });
+  }
   const providerPort = await getFreePort();
   const provider = await createLoopbackProvider({
     port: providerPort,
@@ -1219,6 +1246,7 @@ export async function bootAggregateHost(input: {
       aggregateOpencodeConfig({
         providerPort,
         packageDir: input.packageDir,
+        ...(input.discovery ? {discovery: input.discovery} : {}),
         ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.permissions === undefined ? {} : { permissions: input.permissions }),
       }),
@@ -1228,20 +1256,19 @@ export async function bootAggregateHost(input: {
     "utf8",
   );
   const vvocModule = (await import(
-    pathToFileURL(join(input.workspaceRoot, "dist", "lib", "vvoc-config.js")).href
+    pathToFileURL(join(input.packageDir, "dist", "lib", "vvoc-config.js")).href
   )) as {
     createDefaultVvocConfig(): Record<string, unknown>;
     renderVvocConfig(config: Record<string, unknown>): string;
   };
-  // Mirror a real vvoc install: the managed subagents are discovered from the
-  // native agents directory as markdown, not declared in opencode.json. Copy
-  // the shipped templates (frontmatter included, read-only review permissions
-  // preserved) so scripted subagent calls resolve the managed agents.
-  const agentsDir = join(dirs.cfg, "opencode", "agents");
-  await mkdir(agentsDir, { recursive: true });
-  for (const name of ["vv-implementer", "vv-code-reviewer", "vv-spec-reviewer", "investigator", "vv-reflector"]) {
-    const template = join(input.workspaceRoot, "templates", "agents", `${name}.md`);
-    await writeFile(join(agentsDir, `${name}.md`), await readFile(template, "utf8"));
+  // Only non-discovery scenarios need the scripted aggregate agent overrides.
+  if (!input.discovery) {
+    const agentsDir = join(dirs.cfg, "opencode", "agents");
+    await mkdir(agentsDir, { recursive: true });
+    for (const name of ["vv-implementer", "vv-code-reviewer", "vv-spec-reviewer", "investigator", "vv-reflector"]) {
+      const template = join(input.packageDir, "templates", "agents", `${name}.md`);
+      await writeFile(join(agentsDir, `${name}.md`), await readFile(template, "utf8"));
+    }
   }
   const vvocConfig = vvocModule.createDefaultVvocConfig() as {
     roles: Record<string, string>;
@@ -1690,6 +1717,119 @@ export async function controlPrompt(
   }
 }
 
+/** Use separate native-only and externally registered hosts, never the developer's skill roots. */
+export async function runIndependentDiscovery(
+  input: Parameters<typeof bootAggregateHost>[0],
+): Promise<AggregateCheck[]> {
+  const checks: AggregateCheck[] = [];
+  for (const discovery of ["native", "external"] as const) {
+    const label = `discovery-${discovery}`;
+    const id = `managed.${label}`;
+    const projectDir = join(input.scratchDir, `${label}-project`);
+    const target = join(projectDir, ".vvoc", "specs", "sample", "spec.xml");
+    const invalid = "<broken>INDEPENDENT-READ-MARKER\n";
+    try {
+      await mkdir(dirname(target), { recursive: true });
+      const host = await bootAggregateHost({
+        ...input,
+        label,
+        discovery,
+        toolPlanActivationText: label,
+        toolPlan:
+          discovery === "native"
+            ? [
+                { tool: "write", args: { path: target, content: invalid } },
+                { tool: "read", args: { path: target } },
+              ]
+            : [{ tool: "skill", args: { id: "vv-spec" } }],
+      });
+      try {
+        const session = await controlPrompt(host.api, projectDir, label, 30000);
+        if (!session) throw new Error("no session for discovery");
+        const query = `?location[directory]=${encodeURIComponent(projectDir)}`;
+        const inventory = async (kind: string) => {
+          const response = await host.api(`/api/${kind}${query}`);
+          if (
+            response.status !== 200 ||
+            !isAnyRecord(response.body) ||
+            !Array.isArray(response.body.data)
+          )
+            throw new Error(`${kind} inventory unavailable: ${response.status}`);
+          return response.body.data.filter(isAnyRecord);
+        };
+        const skills = await inventory("skill");
+        const agents = await inventory("agent");
+        const names = ["vvoc-usage-analytics", "vvoc-project-session-history"];
+        const native = names.every(
+          (name) =>
+            skills.filter((item) => item.name === name && String(item.content).includes("mode=ro"))
+              .length === 1,
+        );
+        const agentNames = [
+          "vv-controller",
+          "vv-implementer",
+          "vv-spec-reviewer",
+          "vv-code-reviewer",
+          "vv-reflector",
+          "investigator",
+        ];
+        const registered =
+          agentNames.every((name) => agents.some((item) => item.name === name)) &&
+          agents.some((item) => item.name === "vv-controller" && String(item.system).includes("You are vv-controller")) &&
+          agents.some((item) => item.name === "vv-reflector" && String(item.system).includes("session-graph.py"));
+        const extra = skills.filter((item) => String(item.name).startsWith("vv-"));
+        const independent =
+          discovery === "native"
+            ? extra.length === 0
+            : extra.length === 1 &&
+              extra[0]?.name === "vv-spec" &&
+              String(extra[0].content).includes("EXTERNAL-SKILL-MARKER");
+        const parts = await pollFor(
+          async () =>
+            collectTypedParts((await host.api(`/api/session/${session}/message`)).body).filter(
+              (p) =>
+                p.type === "tool" &&
+                isAnyRecord(p.state) &&
+                ["completed", "error"].includes(String(p.state.status)),
+            ),
+          (values) => values.length >= (discovery === "native" ? 2 : 1),
+          30000,
+        );
+        const succeeded = (name: string, marker?: string) =>
+          parts?.some(
+            (p) =>
+              p.name === name &&
+              isAnyRecord(p.state) &&
+              p.state.status === "completed" &&
+              (!marker || JSON.stringify(p.state.content ?? "").includes(marker)),
+          );
+        const trace = await readProviderTrace(host.tracePath);
+        const clean = !/\[spec-guard\]/i.test(JSON.stringify([parts, trace]));
+        const successful =
+          discovery === "native"
+            ? succeeded("write") &&
+              succeeded("read", "INDEPENDENT-READ-MARKER") &&
+              (await readFile(target, "utf8")) === invalid
+            : succeeded("skill", "EXTERNAL-SKILL-MARKER");
+        checks.push({
+          id,
+          ok: Boolean(native && registered && independent && clean && successful),
+          detail: `native=${native} agents=${registered} independent=${independent} noVerdict=${clean} successful=${successful} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
+        });
+      } finally {
+        host.stop();
+      }
+    } catch (error) {
+      checks.push({
+        id,
+        ok: false,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return checks;
+}
+
 /**
  * Installed-aggregate tool control plane: script real native tool calls through
  * the loopback provider, decide the native permission via the host API, and
@@ -1881,58 +2021,7 @@ export async function runToolControlPlaneParity(input: {
     });
   }
 
-  // spec-guard: enforce mode blocks a full-content write of an active
-  // `.vvoc/specs` artifact that has ERROR findings, while the same tool writing a
-  // non-gated path is allowed (the gate is path-scoped).
-  try {
-    const label = "spec-guard";
-    const projectDir = join(input.scratchDir, `${label}-project`);
-    const gatedPath = join(projectDir, ".vvoc", "specs", "gated", "spec.xml");
-    const plainPath = join(projectDir, "plain-spec-target.txt");
-    await mkdir(dirname(gatedPath), { recursive: true });
-    const invalidSpec = `<GraceChangeSpec graceVersion="4.0" status="approved"></GraceChangeSpec>`;
-    const host = await bootAggregateHost({
-      ...input,
-      label,
-      permissions: [
-        { action: "write", resource: gatedPath, effect: "allow" },
-        { action: "write", resource: plainPath, effect: "allow" },
-        { action: "edit", resource: gatedPath, effect: "allow" },
-        { action: "edit", resource: plainPath, effect: "allow" },
-      ],
-      vvocOverrides: (config) => {
-        config.plugins["spec-guard"] = { enabled: true, mode: "enforce" };
-      },
-      toolPlanActivationText: "spec guard probe",
-      toolPlan: [
-        { tool: "write", args: { path: gatedPath, content: invalidSpec } },
-        { tool: "write", args: { path: plainPath, content: "plain\n" } },
-      ],
-    });
-    try {
-      await controlPrompt(host.api, host.projectDir, "spec guard probe", timeoutMs);
-      await controlDelay(6_000);
-      const records = await readProviderTrace(host.tracePath);
-      const gatedBlocked = !existsSync(gatedPath);
-      const plainWritten = existsSync(plainPath);
-      const specGuardDiagnostic = records.some((record) =>
-        JSON.stringify(record.body ?? "").includes("[spec-guard]"),
-      );
-      checks.push({
-        id: "plugin.spec-guard",
-        ok: gatedBlocked && plainWritten && specGuardDiagnostic,
-        detail: `gatedWriteBlocked=${gatedBlocked} plainWriteAllowed=${plainWritten} specGuardDiagnostic=${specGuardDiagnostic}`,
-      });
-    } finally {
-      host.stop();
-    }
-  } catch (error) {
-    checks.push({
-      id: "plugin.spec-guard",
-      ok: false,
-      detail: error instanceof Error ? error.message : String(error),
-    });
-  }
+  checks.push(...(await runIndependentDiscovery(input)));
 
   // tool-history-compaction: a long tool history is compacted on the real
   // dispatched request while the protected recent window stays intact.
@@ -2312,6 +2401,37 @@ export async function runNativeDeliveryParity(input: {
         detail: `backgroundChild=${deliveredChild ?? childId ?? "none"} parentDelivery=${parentDelivery !== undefined ? "finding delivered" : "missing"} rootSession=${rootSession}`,
       });
 
+      // Use only the isolated host's own synthetic history and the installed reader.
+      const reader = join(
+        input.packageDir,
+        "templates/skills/vvoc-project-session-history/scripts/session-graph.py",
+      );
+      const extracted = await runCommand(
+        "python3",
+        [
+          reader,
+          "--db",
+          join(dataDir, "opencode", "opencode.db"),
+          "--session",
+          rootSession,
+          "--format",
+          "json",
+        ],
+        {
+          cwd: projectDir,
+          env: buildHostEnv(process.env, { HOME: join(input.scratchDir, `${label}-home`) }),
+        },
+      );
+      const tree = extracted.status === 0 ? JSON.parse(extracted.stdout) : undefined;
+      checks.push({
+        id: "managed.installed-history",
+        ok:
+          childId !== undefined &&
+          tree?.target?.id === rootSession &&
+          tree.tree.children.some((node: { id: string }) => node.id === childId),
+        detail: `readerStatus=${extracted.status} children=${tree?.tree?.children?.length ?? 0}`,
+      });
+
       // 3. Retired tools are absent from the model-visible catalog on the fresh
       // turn and on the resumed turn that carries the tool result.
       const requests = (await readProviderTrace(current().tracePath)).filter(
@@ -2492,7 +2612,7 @@ export async function runNativeDeliveryParity(input: {
 }
 // END_BLOCK_NATIVE_DELIVERY_PARITY
 // START_BLOCK_INSTALLED_SURFACE
-/** The eleven native server plugin named exports the packed root aggregate must publish. */
+/** The ten native server plugin named exports the packed root aggregate must publish. */
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
   "HashlineEditPlugin",
@@ -2503,7 +2623,6 @@ export const ROOT_PLUGIN_EXPORTS = [
   "ToolHistoryCompactionPlugin",
   "AnalyticsPlugin",
   "PeakHoursPlugin",
-  "SpecGuardPlugin",
   "TelegramBridgePlugin",
 ] as const;
 
@@ -2541,8 +2660,8 @@ function nativeEntryIssue(value: unknown): string | undefined {
 
 /**
  * Verify the INSTALLED packed artifact's public native surface in-process: the
- * root aggregate default plus all twelve named plugins, every standalone plugin
- * subpath, and the nine-owned-tool catalog census. The installed module graph
+ * root aggregate default plus all ten named plugins, every standalone plugin
+ * subpath, and the four owned tools and their fixtures. The installed module graph
  * resolves its own declared dependencies under the isolated project.
  */
 export async function runInstalledSurface(input: {
@@ -2565,7 +2684,7 @@ export async function runInstalledSurface(input: {
     }).filter((issue): issue is string => issue !== undefined);
     record(
       "root-aggregate",
-      defaultIssue === undefined && namedIssues.length === 0,
+      defaultIssue === undefined && namedIssues.length === 0 && !("SpecGuardPlugin" in root),
       `default=${defaultIssue ?? "ok"} named=${namedIssues.length === 0 ? "all native" : namedIssues.join("; ")}`,
     );
   } catch (error) {
@@ -2573,12 +2692,15 @@ export async function runInstalledSurface(input: {
   }
 
   const manifest = JSON.parse(readFileSync(join(input.installedDir, "package.json"), "utf8")) as {
+    name: string;
+    version: string;
     exports?: Record<string, unknown>;
   };
   const subpaths = Object.entries(manifest.exports ?? {}).filter(([subpath]) =>
     subpath.startsWith("./plugins/"),
   );
   const subpathFailures: string[] = [];
+  if (manifest.exports?.["./plugins/spec-guard"]) subpathFailures.push("retired guard export");
   for (const [subpath, value] of subpaths) {
     const target =
       typeof value === "string"
@@ -2615,25 +2737,34 @@ export async function runInstalledSurface(input: {
   }
   record(
     "standalone-subpaths",
-    subpaths.length === 11 && subpathFailures.length === 0,
-    subpaths.length === 11 && subpathFailures.length === 0
-      ? `11 standalone plugin subpaths loaded as native entries`
+    subpaths.length === 10 && subpathFailures.length === 0,
+    subpaths.length === 10 && subpathFailures.length === 0
+      ? `10 standalone plugin subpaths loaded as native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 
   try {
     const catalog = (await import(
       pathToFileURL(join(input.installedDir, "dist", "lib", "agent-tool-catalog.js")).href
-    )) as { AGENT_TOOL_CATALOG_TOOL_IDS?: readonly string[] };
+    )) as {
+      AGENT_TOOL_CATALOG_TOOL_IDS?: readonly string[];
+      validateAgentToolCatalog(): { ok: boolean; checked: number; failures: string[] };
+    };
     const ids = [...(catalog.AGENT_TOOL_CATALOG_TOOL_IDS ?? [])].sort();
     const expected = [...OWNED_TOOL_IDS].sort();
-    const matches = JSON.stringify(ids) === JSON.stringify(expected);
+    const identity = await import(
+      pathToFileURL(join(input.installedDir, "dist/lib/agent-tool-contract.js")).href
+    );
+    const fixtures = catalog.validateAgentToolCatalog();
+    const packageMatches = identity.PACKAGE_NAME === manifest.name &&
+      identity.PACKAGE_VERSION === manifest.version;
+    const matches =
+      JSON.stringify(ids) === JSON.stringify(expected) &&
+      packageMatches && fixtures.ok && fixtures.checked > 0;
     record(
       "tool-catalog-census",
-      matches && !ids.includes("subagent"),
-      matches
-        ? "the installed catalog holds exactly the four owned tool ids and no subagent registration"
-        : `catalog ids ${JSON.stringify(ids)} do not match the four owned tools`,
+      matches,
+      `tools=${JSON.stringify(ids)} packageMatches=${packageMatches} fixtures=${fixtures.checked} failures=${fixtures.failures.length}`,
     );
   } catch (error) {
     record("tool-catalog-census", false, error instanceof Error ? error.message : String(error));
@@ -2647,32 +2778,26 @@ export async function runInstalledSurface(input: {
       BUILTIN_VVOC_PRESET_REGISTRY?: Record<string, unknown>;
     };
     const registryText = JSON.stringify(presets.BUILTIN_VVOC_PRESET_REGISTRY ?? {});
-    const modelRegistry = (await import(
-      pathToFileURL(join(input.installedDir, "dist", "runtime", "model-registry.js")).href
-    )) as {
-      isManagedThinkingModel?: (selection: unknown) => boolean;
-      managedVariantFor?: (selection: unknown) => unknown;
-    };
-    const selection = {
-      providerID: "xiaomi",
-      modelID: "mimo-v2.6-flash",
-      variant: "thinking",
-    };
-    const variant = modelRegistry.managedVariantFor?.(selection) as
-      | { body?: { thinking?: { type?: unknown } } }
-      | undefined;
-    const variantText = JSON.stringify(variant ?? {});
+    // Variant materialization belongs to provider patches, not model-registry.
+    const patches = await import(
+      pathToFileURL(join(input.installedDir, "dist/commands/patch-provider.js")).href
+    );
+    const patch = patches.resolvePatchProviderPreset("xiaomi");
+    const model = patch.value.models["mimo-v2.6-flash"];
+    const variant = model.variants.find((entry: { id: string }) => entry.id === "thinking");
+    const variantText = JSON.stringify(model);
     const noKimi =
       !(presets.BUILTIN_VVOC_PRESET_NAMES ?? []).includes("vv-kimi") &&
       !registryText.includes("vv-kimi");
     const thinkingOk = variant?.body?.thinking?.type === "enabled";
     const noPdf = !/pdf/i.test(variantText);
-    const noEffortHigh = !/"reasoningEffort"\s*:\s*"high"/.test(variantText);
-    const thinkingModel = modelRegistry.isManagedThinkingModel?.(selection) === true;
+    const noEffort = !variantText.includes("reasoningEffort");
+    const thinkingModel =
+      patch.providerID === "xiaomi" && registryText.includes("xiaomi/mimo-v2.6-flash#thinking");
     record(
       "presets-model-variants",
-      noKimi && thinkingOk && noPdf && noEffortHigh && thinkingModel,
-      `noKimi=${noKimi} thinking.type.enabled=${thinkingOk} noPdf=${noPdf} noEffortHigh=${noEffortHigh} managedThinkingModel=${thinkingModel}`,
+      noKimi && thinkingOk && noPdf && noEffort && thinkingModel,
+      `noKimi=${noKimi} thinking.type.enabled=${thinkingOk} noPdf=${noPdf} noEffort=${noEffort} managedThinkingModel=${thinkingModel}`,
     );
   } catch (error) {
     record("presets-model-variants", false, error instanceof Error ? error.message : String(error));
@@ -2696,16 +2821,18 @@ export async function runInstalledSurface(input: {
     const subagentsPresent = requiredSubagents.every((name) =>
       (agents.MANAGED_SUBAGENT_NAMES ?? []).includes(name),
     );
-    const requiredSkills = ["vv-execute", "vv-spec", "vv-plan", "vv-review"];
-    const skillsPresent = requiredSkills.every((name) =>
-      (skills.MANAGED_SKILL_NAMES ?? []).includes(name),
-    );
+    const requiredSkills = ["vvoc-usage-analytics", "vvoc-project-session-history"];
+    const skillsPresent =
+      skills.MANAGED_SKILL_NAMES?.length === 2 &&
+      requiredSkills.every((name) => (skills.MANAGED_SKILL_NAMES ?? []).includes(name));
     const subagentDefinition = agents.getManagedSubagentDefinition?.("vv-implementer");
-    const skillText = (await skills.loadManagedSkillTemplate?.("vv-execute")) ?? "";
+    const skillText = await Promise.all(
+      requiredSkills.map((name) => skills.loadManagedSkillTemplate?.(name)),
+    );
     const controllerText = (await agents.loadManagedAgentPromptTemplate?.("vv-controller")) ?? "";
     const nativeSemantics =
       subagentDefinition?.mode === "subagent" &&
-      /subagent/i.test(skillText) &&
+      skillText.every((text) => text?.includes("mode=ro")) &&
       controllerText.length > 0;
     record(
       "managed-agents-skills",
@@ -2742,6 +2869,8 @@ export async function runInstalledSurface(input: {
 
       const globalVvocPath = join(scratchDir, "cfg", "vvoc", "vvoc.json");
       const opencodePath = join(scratchDir, "cfg", "opencode", "opencode.json");
+      const help = await runCli(["--help"]);
+      const retired = await runCli(["lint"]);
       const globalInit = await runCli(["init", "--non-interactive"]);
       const projectInit = await runCli(["init", "--non-interactive", "--scope", "project"]);
       const globalValid = existsSync(globalVvocPath) ? await readFile(globalVvocPath, "utf8") : "";
@@ -2766,7 +2895,11 @@ export async function runInstalledSurface(input: {
       const completion = await runCli(["completion"]);
       record(
         "cli.config-plugin-completions",
-        configValidate.status === 0 &&
+        help.status === 0 &&
+          !/\blint\b/.test(help.stdout) &&
+          retired.status !== 0 &&
+          /Unknown command/.test(retired.stdout + retired.stderr) &&
+          configValidate.status === 0 &&
           pluginList.status === 0 &&
           pluginDisable.status === 0 &&
           pluginEnable.status === 0 &&

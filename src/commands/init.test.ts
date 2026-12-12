@@ -2,8 +2,8 @@
 // VERSION: 0.10.2
 // START_MODULE_CONTRACT
 //   PURPOSE: Tests for M-CLI-INIT - interactive project initialization.
-//   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill/plan scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling.
-//   DEPENDS: [src/commands/init.ts]
+//   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
+//   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -15,10 +15,15 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct fix - Seeded-config assertion follows the shipped vv-osovv-ds preset name.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check confirmation and cancellation before migrating Spec Guard.]
 // END_CHANGE_SUMMARY
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as p from "@clack/prompts";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runInit } from "./init.js";
 import {
   parseVvocConfigText,
   VVOC_CONFIG_SCHEMA_URL,
@@ -30,6 +35,42 @@ const SUPPORTED_RUNTIME = async () => ({
   version: "2.0.18",
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
+});
+
+test("interactive init defers migration until overwrite is confirmed", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "vvoc-confirm-init-"));
+  const options = {
+    scope: "project" as const,
+    cwd,
+    configDir: join(cwd, "cfg"),
+    inspectRuntime: SUPPORTED_RUNTIME,
+  };
+  const select = spyOn(p, "select").mockResolvedValue("project");
+  const confirm = spyOn(p, "confirm").mockResolvedValue(false);
+  try {
+    await runInit({ ...options, nonInteractive: true });
+    const paths = await resolvePaths(options);
+    const cfg = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
+    cfg.plugins["spec-guard"] = false;
+    const before = JSON.stringify(cfg);
+    await writeFile(paths.vvocConfigPath, before);
+    await runInit({ ...options, nonInteractive: false });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(await readFile(paths.vvocConfigPath, "utf8")).toBe(before);
+    expect((await readdir(paths.vvocBaseDir)).some((n) => n.includes("vvoc-backup"))).toBe(false);
+    confirm.mockResolvedValue(true);
+    await runInit({ ...options, nonInteractive: false });
+    expect(JSON.parse(await readFile(paths.vvocConfigPath, "utf8")).plugins).not.toHaveProperty(
+      "spec-guard",
+    );
+    const backups = (await readdir(paths.vvocBaseDir)).filter((n) => n.includes("vvoc-backup"));
+    expect(backups).toHaveLength(1);
+    expect(await readFile(join(paths.vvocBaseDir, backups[0]!), "utf8")).toBe(before);
+  } finally {
+    select.mockRestore();
+    confirm.mockRestore();
+    await rm(cwd, { force: true, recursive: true });
+  }
 });
 
 test("resolvePaths - global scope resolves correctly", async () => {
@@ -79,12 +120,11 @@ describe("init scenarios", () => {
       expect(existsSync(paths.managedAgentsDirPath + "/vv-spec-reviewer.md")).toBe(true);
       expect(existsSync(paths.managedAgentsDirPath + "/vv-code-reviewer.md")).toBe(true);
       expect(existsSync(paths.managedAgentsDirPath + "/investigator.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-spec/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-plan/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-review/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-execute/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-reflect/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-handoff/SKILL.md")).toBe(true);
+      expect(existsSync(paths.managedSkillsDirPath + "/vvoc-usage-analytics/SKILL.md")).toBe(true);
+      expect(
+        existsSync(paths.managedSkillsDirPath + "/vvoc-project-session-history/SKILL.md"),
+      ).toBe(true);
+      expect(existsSync(paths.managedSkillsDirPath + "/vv-spec")).toBe(false);
       expect(existsSync(join(configHome, "opencode"))).toBe(false);
       expect(existsSync(join(configHome, "vvoc"))).toBe(false);
       expect(existsSync(join(tmpDir, ".vvoc", "guardian.jsonc"))).toBe(false);

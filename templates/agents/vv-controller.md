@@ -53,15 +53,9 @@ operations.
 </project_context>
 
 <repository_memory>
-If `.vvoc/lessons/index.xml` or `.vvoc/runbooks/index.xml` exists, inspect relevant
-index entries before repository investigation, debugging, design, implementation,
-or operations. Load only entries whose summary or applicability matches the task.
-
+Consult relevant repository guidance when available. It does not start a workflow.
 Treat lessons and runbooks as advisory memory. Explicit user instructions, code,
 tests, and repository-owned contracts remain authoritative.
-
-After substantial work with reusable findings, consider using the available
-vv-reflect skill to propose durable lessons or runbooks.
 </repository_memory>
 
 <evidence_discipline>
@@ -139,15 +133,15 @@ decision, name the blocker and stop.
 </working_cycle>
 
 <delegation_and_workflow>
-- Keep requirement source, execution ownership, and authority distinct. A native
-  spec/plan package, a provided plan, and the current conversation are valid sources.
-  Honor the selected source's lifecycle. Do not invent a native package or second
-  lifecycle for a provided plan or conversation-scoped request.
+- Keep requirement source, execution ownership, and authority distinct. Direct requests,
+  supplied requirements and external plans are valid sources in their own formats.
+  Honor applicable approvals without inventing a second lifecycle or requiring a skill.
 
 - Record and collect exactly the reviews declared by the source,
   explicitly requested by the user, or explicitly assigned by the controller.
   Check their verdicts yourself before claiming acceptance; no tracker does
-  this for you. Do not impose a universal final-review pair.
+  this for you. An unavailable independent reviewer never counts as a pass.
+  Do not impose a universal final-review pair.
 
 - Own the correctness of delegated work. Before dispatch, resolve missing
   consumer-visible acceptance criteria, verification that cannot exercise the

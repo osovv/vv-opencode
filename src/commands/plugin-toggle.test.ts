@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify plugin enable/disable CLI toggles.
-//   SCOPE: Deterministic assertions for plugin name validation and toggle value.
+//   SCOPE: Deterministic assertions for plugin name validation and toggle value. Keep the retired guard out of the known plugin inventory.
 //   DEPENDS: [bun:test, src/commands/plugin-toggle.js]
 //   LINKS: [M-CLI-PLUGIN-TOGGLE, V-M-CLI-PLUGIN-TOGGLE]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN T-002 - Dropped the retired workflow toggle from the inventory expectations and pinned the surviving thirteen managed plugin names.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Keep the retired guard out of the known plugin inventory.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
 // END_CHANGE_SUMMARY
 
@@ -36,12 +36,12 @@ describe("plugin toggle", () => {
     expect(names.includes("hashline-edit")).toBe(true);
     expect(names.includes("context")).toBe(true);
     expect(names.includes(WEB_TOOLS_PLUGIN_NAME)).toBe(true);
-    expect(names.includes("spec-guard")).toBe(true);
+    expect(names.includes("spec-guard")).toBe(false);
     expect(names.includes("systemone")).toBe(true);
     expect(names.includes("telegram")).toBe(true);
     // The workflow plugin was removed; its toggle must not be a managed choice.
     expect(names.find((name) => name === "workflow")).toBeUndefined();
-    expect(names.length).toBe(13);
+    expect(names.length).toBe(12);
   });
 
   test("vvoc.json toggle write round-trips", async () => {

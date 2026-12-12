@@ -2,8 +2,8 @@
 // FILE: scripts/check-tool-contracts.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Read-only completeness gate for the four-tool agent-tool catalog: an independent AST census of owned tool registrations across src/plugins and public plugin entry points, comparison of catalog vocabularies against the actual registered schemas and dispatcher branch literals, execution of every catalog fixture through the real validators/result schemas, default and negative-coverage checks, closed-input checks, and generated-reference currency. Also generates the reference (--generate) and verifies the built package assets (--packed).
-//   SCOPE: Pure checker logic over injectable source maps, catalog entries, and reference text, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation beyond writing the generated reference in --generate mode. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration.
+//   PURPOSE: Read-only completeness gate for the four-tool agent-tool catalog: an independent AST census of owned tool registrations across src/plugins and public plugin entry points, comparison of catalog vocabularies against the actual registered schemas and dispatcher branch literals, execution of every catalog fixture through the real validators/result schemas, default and negative-coverage checks, and closed-input checks. Also verifies the built package assets (--packed).
+//   SCOPE: Pure checker logic over injectable source maps and catalog entries, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration. Check source and built contracts without generating or reading a manual.
 //   DEPENDS: [typescript, node:fs, node:path, src/lib/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -53,7 +53,6 @@
 //   validateCatalogResults - Result fixture/nested-branch coverage failures.
 //   checkCatalogDefaults - Declared-default application failures.
 //   checkClosedInputs - Open/empty/unresolved known-object failures.
-//   referenceCurrencyFailure - Generated-reference drift failure.
 //   checkOperationCoverage - Vocabulary values covered by validated positive fixtures.
 //   unwrapZod - Unwrap a Zod wrapper chain to its object shape.
 //   enumOptions - Literal enum options of a Zod schema.
@@ -67,25 +66,22 @@
 //   resolvePluginEntryPoints - Map package export values to actual source entry files.
 //   loadPluginSources - Discover plugin sources via the tree, barrels, and package exports.
 //   runToolContractCheck - Full read-only check over injectable inputs.
-//   generateReference - Write the generated reference document.
 //   runPackedChecks - Verify built package assets and identity.
 //   printResult - Print the bounded check summary and failures.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Removed the workflow tool probes, vocabulary readers, descriptor coverage, and imports; the gate now covers the four surviving edit/web tool contracts over the same independent census.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check source and built contracts without generating or reading a manual.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Replaced the over-broad `tool:{...}` census with native `editor.add` registration resolution (helper-returned definitions and local string constants), so DTO projections are no longer flagged and the nine real native registrations are found; legacy plugin factory `tool` maps remain recognized and unresolved additions still fail closed.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Added checkBranchNegatives: every validated positive operation family (vocabulary values plus structural delete/rename/open/includeClosed paths) must carry a reject fixture that retains its real discriminator and fails another condition; branch association is derived from parsed positives and raw rejected inputs, not catalog labels. Also descends array-element result unions with boolean/number literal discriminators. Prior: independent registration census, vocabulary/dispatch/default/result gate, generated-reference currency, --generate/--packed.]
 // END_CHANGE_SUMMARY
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import {
-  CONTRACT_REFERENCE_PACKAGE_PATH,
   agentToolCatalog,
   findOpaqueInputObjects,
-  renderToolContractsReference,
   resultBranchGaps,
   type AgentToolCatalogEntry,
 } from "../src/lib/agent-tool-catalog.ts";
@@ -909,20 +905,6 @@ export function checkClosedInputs(entries: readonly AgentToolCatalogEntry[]): st
   return failures;
 }
 
-/** Generated-reference drift failure. */
-export function referenceCurrencyFailure(expected: string, actual: string | undefined): string[] {
-  if (actual === undefined) {
-    return [
-      `generated reference ${CONTRACT_REFERENCE_PACKAGE_PATH} is missing; run bun run contracts:generate`,
-    ];
-  }
-  if (expected !== actual) {
-    return [
-      `generated reference ${CONTRACT_REFERENCE_PACKAGE_PATH} is stale; run bun run contracts:generate`,
-    ];
-  }
-  return [];
-}
 /**
  * Every declared vocabulary value covered by a positive operation fixture, with the
  * `covers` claim validated against the value the real validator actually parses from
@@ -1132,7 +1114,6 @@ export async function runToolContractCheck(input?: {
   readonly files?: readonly SourceFile[];
   readonly vocabularyReader?: VocabularyReader;
   readonly branchProbes?: readonly DispatchBranchProbe[];
-  readonly referenceMarkdown?: string;
   readonly repoRoot?: string;
 }): Promise<ToolContractCheckResult> {
   const repoRoot = input?.repoRoot ?? resolve(new URL("..", import.meta.url).pathname);
@@ -1140,12 +1121,6 @@ export async function runToolContractCheck(input?: {
   const files = input?.files ?? loadPluginSources(repoRoot);
   const reader = input?.vocabularyReader ?? buildRuntimeVocabularyReader();
   const probes = input?.branchProbes ?? DISPATCH_BRANCH_PROBES;
-  const referenceMarkdown =
-    input?.referenceMarkdown ??
-    (existsSync(join(repoRoot, CONTRACT_REFERENCE_PACKAGE_PATH))
-      ? readFileSync(join(repoRoot, CONTRACT_REFERENCE_PACKAGE_PATH), "utf8")
-      : undefined);
-
   const dispatch = checkDispatchBranches(entries, files, probes);
   const failures = [
     ...compareRegistrationCensus(
@@ -1166,7 +1141,6 @@ export async function runToolContractCheck(input?: {
     ...validateCatalogResults(entries),
     ...checkCatalogDefaults(entries),
     ...checkClosedInputs(entries),
-    ...referenceCurrencyFailure(renderToolContractsReference(entries), referenceMarkdown),
   ];
 
   return {
@@ -1183,17 +1157,10 @@ export async function runToolContractCheck(input?: {
   };
 }
 
-/** Write the generated reference document. */
-export function generateReference(repoRoot: string): string {
-  const target = join(repoRoot, CONTRACT_REFERENCE_PACKAGE_PATH);
-  mkdirSync(join(target, ".."), { recursive: true });
-  writeFileSync(target, renderToolContractsReference(), "utf8");
-  return target;
-}
 // END_BLOCK_RUNNER
 
 // START_BLOCK_PACKED
-/** Verify built package assets: generated reference currency and loaded identity. */
+/** Verify built package assets: fixture validation and loaded identity. */
 export async function runPackedChecks(repoRoot: string): Promise<number> {
   const { pathToFileURL } = await import("node:url");
   const failures: string[] = [];
@@ -1201,7 +1168,6 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
     const distCatalog = (await import(
       pathToFileURL(join(repoRoot, "dist/lib/agent-tool-catalog.js")).href
     )) as {
-      renderToolContractsReference: () => string;
       validateAgentToolCatalog: () => { ok: boolean; failures: string[] };
     };
     const distContract = (await import(
@@ -1224,14 +1190,6 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
       );
     }
 
-    const referencePath = join(repoRoot, CONTRACT_REFERENCE_PACKAGE_PATH);
-    const referenceMarkdown = existsSync(referencePath)
-      ? readFileSync(referencePath, "utf8")
-      : undefined;
-    failures.push(
-      ...referenceCurrencyFailure(distCatalog.renderToolContractsReference(), referenceMarkdown),
-    );
-
     const fixtureOutcome = distCatalog.validateAgentToolCatalog();
     if (!fixtureOutcome.ok) {
       failures.push(...fixtureOutcome.failures.map((failure) => `built fixture: ${failure}`));
@@ -1250,7 +1208,7 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
     }
 
     // Observed pack assertion: the actual npm dry-run manifest must bundle the
-    // generated reference and the built entry points, not merely declare them.
+    // native skills and the built entry points, not merely declare them.
     const { execFileSync } = await import("node:child_process");
     const packOutput = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
       cwd: repoRoot,
@@ -1268,10 +1226,10 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
       .map((file) => file.path)
       .filter((path): path is string => typeof path === "string");
     const requiredAssets = [
-      CONTRACT_REFERENCE_PACKAGE_PATH,
       "dist/index.js",
       "dist/cli.js",
-      "templates/skills/vv-execute/SKILL.md",
+      "templates/skills/vvoc-usage-analytics/SKILL.md",
+      "templates/skills/vvoc-project-session-history/SKILL.md",
     ];
     for (const asset of requiredAssets) {
       if (!packedPaths.some((packed) => packed === asset || packed.endsWith(`/${asset}`))) {
@@ -1296,7 +1254,7 @@ function printResult(result: ToolContractCheckResult): void {
     `tool-contracts: tools=${summary.tools} fixtures=${summary.fixtures} results=${summary.resultVariants} vocabularies=${summary.vocabularies} registered=${summary.registeredToolIds} dispatchLiterals=${summary.dispatchLiterals}`,
   );
   if (result.ok) {
-    console.log("✓ tool-contract catalog and generated reference are current.");
+    console.log("✓ tool-contract catalog matches registered tools.");
     return;
   }
   console.error(`✗ tool-contract check failed with ${result.failures.length} issue(s):`);
@@ -1306,12 +1264,11 @@ function printResult(result: ToolContractCheckResult): void {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const repoRoot = resolve(new URL("..", import.meta.url).pathname);
-  if (args.includes("--generate")) {
-    const target = generateReference(repoRoot);
-    console.log(`✓ regenerated ${toPosix(relative(repoRoot, target))}.`);
-    process.exitCode = 0;
-  } else if (args.includes("--packed")) {
+  if (args.length === 1 && args[0] === "--packed") {
     process.exitCode = await runPackedChecks(repoRoot);
+  } else if (args.length) {
+    console.error("Usage: bun scripts/check-tool-contracts.ts [--packed]");
+    process.exitCode = 1;
   } else {
     const result = await runToolContractCheck({ repoRoot });
     printResult(result);

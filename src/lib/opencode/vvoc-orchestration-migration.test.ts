@@ -1,9 +1,9 @@
 // FILE: src/lib/opencode/vvoc-orchestration-migration.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the explicit legacy orchestration migration removes only orchestration sections, backs up before writing, reports changes, and leaves invalid documents untouched.
-//   SCOPE: Root-only, preset-only, mixed, absent, invalid-JSON, backup-content, formatting preservation, and idempotent second-run cases over isolated temp directories.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/opencode/vvoc-orchestration-migration.ts]
+//   PURPOSE: Verify safe, targeted migration before VVOC configuration writes.
+//   SCOPE: Root-only, preset-only, mixed, absent, invalid-JSON, backup-content, formatting preservation, and idempotent second-run cases over isolated temp directories. Cover obsolete-key removal, backup safety, invalid inputs, preservation and idempotence.
+//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/lib/vvoc-config.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -15,14 +15,16 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-004 - Added coverage for the explicit legacy orchestration migration and its loud failure boundary.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Cover obsolete-key removal, backup safety, invalid inputs, preservation and idempotence.]
 // END_CHANGE_SUMMARY
 
-import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { expect, spyOn, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrateVvocOrchestration } from "./vvoc-orchestration-migration.js";
+import { createDefaultVvocConfig } from "../vvoc-config.js";
+import { migrateVvocConfig } from "./vvoc-orchestration-migration.js";
 
 async function withConfigDir(
   fn: (paths: { configDir: string; configPath: string }) => Promise<void>,
@@ -42,8 +44,7 @@ test("removes a root orchestration section and preserves every other key", async
     const original =
       JSON.stringify(
         {
-          version: 3,
-          roles: { default: "prov/m" },
+          ...createDefaultVvocConfig(),
           orchestration: { profile: "balanced" },
           plugins: { workflow: true },
         },
@@ -52,14 +53,13 @@ test("removes a root orchestration section and preserves every other key", async
       ) + "\n";
     await writeFile(configPath, original, "utf8");
 
-    const outcome = await migrateVvocOrchestration([{ vvocConfigPath: configPath }]);
+    const outcome = await migrateVvocConfig([{ vvocConfigPath: configPath }], "sync");
 
     expect(outcome.migrated).toHaveLength(1);
     expect(outcome.migrated[0]?.sections).toEqual(["orchestration"]);
-    expect(outcome.skippedInvalid).toHaveLength(0);
     const migrated = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
     expect(migrated).not.toHaveProperty("orchestration");
-    expect(migrated.roles).toEqual({ default: "prov/m" });
+    expect(migrated.roles).toEqual(createDefaultVvocConfig().roles);
     expect(migrated.plugins).toEqual({ workflow: true });
     expect(await readFile(outcome.migrated[0]!.backupPath, "utf8")).toBe(original);
   });
@@ -70,8 +70,7 @@ test("removes per-preset orchestration sections and keeps preset roles", async (
     const original =
       JSON.stringify(
         {
-          version: 3,
-          roles: {},
+          ...createDefaultVvocConfig(),
           presets: {
             custom: { agents: { default: "prov/m" }, orchestration: { profile: "delegated" } },
             untouched: { agents: { fast: "prov/f" } },
@@ -83,7 +82,7 @@ test("removes per-preset orchestration sections and keeps preset roles", async (
       ) + "\n";
     await writeFile(configPath, original, "utf8");
 
-    const outcome = await migrateVvocOrchestration([{ vvocConfigPath: configPath }]);
+    const outcome = await migrateVvocConfig([{ vvocConfigPath: configPath }], "sync");
 
     expect(outcome.migrated[0]?.sections).toEqual(["presets.custom.orchestration"]);
     const migrated = JSON.parse(await readFile(configPath, "utf8")) as {
@@ -96,10 +95,10 @@ test("removes per-preset orchestration sections and keeps preset roles", async (
 
 test("reports a document without orchestration as unchanged and writes no backup", async () => {
   await withConfigDir(async ({ configPath }) => {
-    const original = JSON.stringify({ version: 3, roles: {}, plugins: {} }, null, 2) + "\n";
+    const original = JSON.stringify(createDefaultVvocConfig(), null, 2) + "\n";
     await writeFile(configPath, original, "utf8");
 
-    const outcome = await migrateVvocOrchestration([{ vvocConfigPath: configPath }]);
+    const outcome = await migrateVvocConfig([{ vvocConfigPath: configPath }], "sync");
 
     expect(outcome.migrated).toHaveLength(0);
     expect(outcome.unchanged).toEqual([configPath]);
@@ -111,18 +110,19 @@ test("reports a document without orchestration as unchanged and writes no backup
 
 test("preserves untouched formatting while removing the section", async () => {
   await withConfigDir(async ({ configPath }) => {
+    const current = createDefaultVvocConfig();
     const original =
-      '{\n    "version": 3,\n    "orchestration": {\n        "profile": "balanced"\n    },\n    "roles": {\n        "default": "prov/m"\n    }\n}\n';
+      JSON.stringify({ ...current, orchestration: { profile: "balanced" } }, null, 4) + "\n";
     await writeFile(configPath, original, "utf8");
 
-    const outcome = await migrateVvocOrchestration([{ vvocConfigPath: configPath }]);
+    const outcome = await migrateVvocConfig([{ vvocConfigPath: configPath }], "sync");
 
     expect(outcome.migrated[0]?.sections).toEqual(["orchestration"]);
     const migrated = await readFile(configPath, "utf8");
     expect(migrated).not.toContain("orchestration");
     expect(migrated).toContain('    "version": 3,');
-    expect(migrated).toContain('        "default": "prov/m"');
-    expect(JSON.parse(migrated)).toEqual({ version: 3, roles: { default: "prov/m" } });
+    expect(migrated).toContain(`        "default": "${current.roles.default}"`);
+    expect(JSON.parse(migrated)).toEqual(JSON.parse(JSON.stringify(current)));
   });
 });
 
@@ -131,9 +131,9 @@ test("leaves invalid JSON untouched so strict validation fails loudly", async ()
     const original = '{ "version": 3, "orchestration": { "profile": "balanced" }, }\n';
     await writeFile(configPath, original, "utf8");
 
-    const outcome = await migrateVvocOrchestration([{ vvocConfigPath: configPath }]);
-
-    expect(outcome.skippedInvalid).toEqual([configPath]);
+    await expect(migrateVvocConfig([{ vvocConfigPath: configPath }], "sync")).rejects.toThrow(
+      "JSON",
+    );
     expect(await readFile(configPath, "utf8")).toBe(original);
   });
 });
@@ -141,19 +141,135 @@ test("leaves invalid JSON untouched so strict validation fails loudly", async ()
 test("a second pass is a no-op and deduplicates repeated paths", async () => {
   await withConfigDir(async ({ configPath }) => {
     const original =
-      JSON.stringify({ version: 3, orchestration: { profile: "balanced" }, roles: {} }, null, 2) +
-      "\n";
+      JSON.stringify(
+        { ...createDefaultVvocConfig(), orchestration: { profile: "balanced" } },
+        null,
+        2,
+      ) + "\n";
     await writeFile(configPath, original, "utf8");
 
-    const first = await migrateVvocOrchestration([
-      { vvocConfigPath: configPath },
-      { vvocConfigPath: configPath },
-    ]);
+    const first = await migrateVvocConfig(
+      [{ vvocConfigPath: configPath }, { vvocConfigPath: configPath }],
+      "sync",
+    );
     expect(first.migrated).toHaveLength(1);
     const afterFirst = await readFile(configPath, "utf8");
 
-    const second = await migrateVvocOrchestration([{ vvocConfigPath: configPath }]);
+    const second = await migrateVvocConfig([{ vvocConfigPath: configPath }], "sync");
     expect(second.migrated).toHaveLength(0);
     expect(await readFile(configPath, "utf8")).toBe(afterFirst);
+  });
+});
+
+for (const value of [false, true, { enabled: false }, { mode: "warn" }, { mode: "enforce" }]) {
+  test(`migrates plugins.spec-guard=${JSON.stringify(value)} without touching other modes`, async () => {
+    await withConfigDir(async ({ configPath }) => {
+      const current = {
+        ...createDefaultVvocConfig(),
+        plugins: { other: { enabled: false, mode: "warn" }, "spec-guard-extra": true },
+      };
+      const original =
+        JSON.stringify(
+          { ...current, plugins: { ...current.plugins, "spec-guard": value }, orchestration: {} },
+          null,
+          2,
+        ) + "\n";
+      await writeFile(configPath, original);
+      const paths = [{ vvocConfigPath: configPath }];
+      const { migrated } = await migrateVvocConfig(paths, "setup");
+      expect(migrated).toHaveLength(1);
+      const backup = migrated[0]!.backupPath;
+      expect(migrated[0]!.sections).toEqual(["plugins.spec-guard", "orchestration"]);
+      expect(await readFile(backup, "utf8")).toBe(original);
+      expect((await stat(backup)).mode & 0o077).toBe(0);
+      expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual(
+        JSON.parse(JSON.stringify(current)),
+      );
+      expect((await migrateVvocConfig(paths, "sync")).migrated).toHaveLength(0);
+      expect(await readdir(join(configPath, ".."))).toHaveLength(2);
+    });
+  });
+}
+
+test("refuses ambiguous, linked or invalid second input before a first backup", async () => {
+  await withConfigDir(async ({ configPath }) => {
+    const original = JSON.stringify({
+      ...createDefaultVvocConfig(),
+      plugins: { "spec-guard": false },
+    });
+    await writeFile(configPath, original);
+    const second = configPath + ".second";
+    const run = () =>
+      migrateVvocConfig([{ vvocConfigPath: configPath }, { vvocConfigPath: second }], "sync");
+    for (const bad of [
+      original.replace('"spec-guard":false', '"spec-guard":true,"spec-guard":false'),
+      original.slice(0, -2),
+      original.replace('"version":3', '"version":2'),
+    ]) {
+      await writeFile(second, bad);
+      await expect(run()).rejects.toThrow(second);
+      expect(await readFile(second, "utf8")).toBe(bad);
+    }
+    await rm(second);
+    await symlink(configPath, second);
+    await expect(run()).rejects.toThrow("link");
+    expect(await readFile(configPath, "utf8")).toBe(original);
+    expect(await readdir(join(configPath, ".."))).toHaveLength(2);
+  });
+});
+
+test("a concurrent edit prevents the second replacement and reports recovery paths, not values", async () => {
+  await withConfigDir(async ({ configPath }) => {
+    const text = JSON.stringify({
+      ...createDefaultVvocConfig(),
+      plugins: { "spec-guard": { mode: "warn" } },
+    });
+    const second = configPath + ".second";
+    await writeFile(configPath, text);
+    await writeFile(second, text);
+    const messages: string[] = [];
+    const failure = await migrateVvocConfig(
+      [{ vvocConfigPath: configPath }, { vvocConfigPath: second }],
+      "sync",
+      (message) => {
+        messages.push(message);
+        writeFileSync(second, "concurrent-private-edit");
+      },
+    ).then(
+      () => "",
+      (error) => String(error),
+    );
+    expect(failure).toContain("original changed");
+    expect(failure).toContain(`Changed: ${configPath}.`);
+    expect(failure).toContain(second + ".vvoc-backup-");
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("plugins.spec-guard");
+    expect(failure + messages.join("")).not.toContain("concurrent-private-edit");
+    expect(await readFile(second, "utf8")).toBe("concurrent-private-edit");
+    const files = await readdir(join(configPath, ".."));
+    expect(files.filter((n) => n.includes("vvoc-backup"))).toHaveLength(2);
+    expect(files.some((n) => n.endsWith(".tmp"))).toBe(false);
+  });
+});
+
+test("a backup collision never clobbers the backup or mutates either scope", async () => {
+  await withConfigDir(async ({ configPath }) => {
+    const text = JSON.stringify({ ...createDefaultVvocConfig(), plugins: { "spec-guard": true } });
+    const second = configPath + ".second";
+    const collision = second + ".vvoc-backup-123456";
+    await writeFile(configPath, text);
+    await writeFile(second, text);
+    await writeFile(collision, "existing");
+    const clock = spyOn(Date, "now").mockReturnValue(123456);
+    try {
+      await expect(
+        migrateVvocConfig([{ vvocConfigPath: configPath }, { vvocConfigPath: second }], "sync"),
+      ).rejects.toThrow("backup");
+    } finally {
+      clock.mockRestore();
+    }
+    expect(await readFile(collision, "utf8")).toBe("existing");
+    expect(await readFile(configPath, "utf8")).toBe(text);
+    expect(await readFile(second, "utf8")).toBe(text);
   });
 });

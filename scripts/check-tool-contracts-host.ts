@@ -3,7 +3,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full four-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist HashlineEditPlugin/WebToolsPlugin aggregate, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes.
+//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist HashlineEditPlugin/WebToolsPlugin aggregate, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes. Fingerprint executable inputs and host assets without the retired manual.
 //   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -114,7 +114,6 @@
 //   firstDifference - First structural difference path between two JSON values.
 //   compareProjection - Exact observed-vs-built projection comparison with a bounded drift path.
 //   subsetMatch - Deep subset match for owned success semantics.
-//   TOOL_CONTRACT_REFERENCE_SUFFIX - Reference asset suffix the loaded identity must resolve within the package.
 //   evaluateHostSession - Evaluate one session against built descriptors/identity; failures stop the gate.
 //   runHostSession - Run one isolated session against a loopback responder; returns its observed result.
 //   stripDescriptions - Deep-clone a JSON value with description keys removed.
@@ -122,7 +121,7 @@
 //   NATIVE_PINNED_DEV_DEPENDENCIES - Exact native TUI pins the package manifest must declare.
 //   readManifestVersion - Read an installed package manifest version; null when missing or invalid.
 //   CLOSURE_ROOTS - Built plugin/catalog/identity roots the local closure is derived from.
-//   EXTRA_FINGERPRINT_PATHS - Package/manifest, instruction/reference, and T009 fixture paths.
+//   EXTRA_FINGERPRINT_PATHS - Package/manifest, instruction, and T009 fixture paths.
 //   FingerprintEntry - Path/sha256/bytes fingerprint row.
 //   extractRelativeSpecifiers - Relative import/export/dynamic specifiers in a module.
 //   resolveLocalSpecifier - Resolve a relative import, mapping an absent `.js` to its `.ts`/`.tsx`.
@@ -151,7 +150,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Retired the workflow tool coverage from every host tier: the cohort sessions, native matrix, wrapper result validation, closure/fingerprint roots, and evidence document now cover only the four surviving edit/web tools, and child delivery uses plain assignment/report text with no protocol header.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Fingerprint executable inputs and host assets without the retired manual.]
 //   PREVIOUS: [Direct fix - A missing active change bundle directory now fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-HOST - Ported the live harness to native 2.0.18: pinned-binary SHA/version gating, native probe and composing-aggregate plugins (native tool domain + hooks), native cohorts/config/pins/provenance, current-bundle evidence, and a bounded native matrix that verifies the nine owned registrations, native projections, accept/reject diagnostics and side-effect isolation.]
@@ -2695,10 +2694,6 @@ export function subsetMatch(actual: unknown, expected: unknown): boolean {
   );
 }
 
-/** Reference asset path suffix the loaded identity must resolve within the package. */
-export const TOOL_CONTRACT_REFERENCE_SUFFIX =
-  "templates/skills/vv-execute/references/tool-contracts.md";
-
 /** Evaluate all observed evidence for one isolated session; every failure is a nonzero-stop condition. */
 export function evaluateHostSession(
   result: Omit<HostSessionResult, "passed" | "failed" | "cases">,
@@ -3508,7 +3503,7 @@ export const CLOSURE_ROOTS: readonly string[] = [
 
 /**
  * Extra material paths outside the import closure: package identity and pinned
- * manifests, packaged instruction/reference assets, and the T009 runner and
+ * manifests, packaged instruction assets, and the T009 runner and
  * provenance fixture files. Together with the derived closure this is a
  * conservative superset of the exercised implementation, not an exact runtime
  * closure claim. Subsequent edits to these files are caught by fingerprinting.
@@ -3522,7 +3517,6 @@ export const EXTRA_FINGERPRINT_PATHS: readonly string[] = [
   "node_modules/@opencode/protocol/package.json",
   "node_modules/effect/package.json",
   "node_modules/zod/package.json",
-  "templates/skills/vv-execute/references/tool-contracts.md",
   "scripts/check-tool-contracts-host.ts",
   "scripts/check-tool-contracts-host.test.ts",
   "src/lib/agent-tool-host.test.ts",

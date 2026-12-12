@@ -2,8 +2,8 @@
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Sync the canonical vvoc.json config file, managed prompts, and keep OpenCode runtime/TUI plugin specifiers current.
-//   SCOPE: Scope parsing, path resolution, explicit host-gated legacy-orchestration migration of project and global vvoc configs, host-gated V1 OpenCode config materialization, pinned runtime/TUI plugin sync, managed OpenCode agent sync, managed agent prompt sync, managed plan directory sync, and canonical vvoc config rewrite.
-//   DEPENDS: [citty, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
+//   SCOPE: Scope parsing, path resolution, explicit host-gated legacy-orchestration migration of project and global vvoc configs, host-gated V1 OpenCode config materialization, pinned runtime/TUI plugin sync, managed OpenCode agent sync, managed agent prompt sync, managed native skill sync, and canonical vvoc config rewrite. Manage only native skills and report shadow risks without replacing foreign assets. Migrate obsolete guard and orchestration keys together in both scopes before registration.
+//   DEPENDS: [citty, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -11,13 +11,14 @@
 //
 // START_MODULE_MAP
 //   default - Sync command definition for vvoc-managed config files.
-//   runSync - Testable sync flow with injectable native host verification.
+//   runSync - Verify the host and all affected setup roots before migration and sync.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-004 - Sync migrates legacy orchestration sections from project and global vvoc configs with a backup and change report before strict validation.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Migrate obsolete guard and orchestration keys together in both scopes before registration.]
 // END_CHANGE_SUMMARY
 
+import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
 import { defineCommand } from "citty";
 import {
   assertSupportedOpenCodeRuntime,
@@ -35,7 +36,7 @@ import {
   type OpenCodeRuntimeInspection,
   type Scope,
 } from "../lib/opencode.js";
-import { migrateVvocOrchestration } from "../lib/opencode/vvoc-orchestration-migration.js";
+import { migrateVvocConfig } from "../lib/opencode/vvoc-orchestration-migration.js";
 
 export default defineCommand({
   meta: {
@@ -55,7 +56,7 @@ export default defineCommand({
     },
     force: {
       type: "boolean",
-      description: "Allow rewriting unmanaged managed-prompt files.",
+      description: "Refresh managed agent prompts and native skill files, not external skills.",
     },
   },
   async run({ args }) {
@@ -79,10 +80,7 @@ export async function runSync(
   // strictly validate any existing vvoc.json, before mutating anything so the
   // command fails loudly up front instead of after a partial sync.
   await assertSupportedOpenCodeRuntime(options.inspectRuntime);
-  // Explicit legacy-orchestration migration: runs after the host gate and before
-  // the strict config read, covers project and global documents, writes a
-  // timestamped backup, and reports every removed section. Invalid JSON is left
-  // untouched so the strict read below fails loudly.
+  // Both layers may contain retired settings. Prepare both before replacing either.
   const projectPaths = await resolvePaths({
     scope: "project",
     cwd: process.cwd(),
@@ -93,18 +91,13 @@ export async function runSync(
     cwd: process.cwd(),
     configDir,
   });
-  const vvocMigration = await migrateVvocOrchestration([projectPaths, globalPaths]);
-  for (const migratedDocument of vvocMigration.migrated) {
-    console.log(
-      `Migrated legacy orchestration from ${migratedDocument.path} (removed: ${migratedDocument.sections.join(", ")}; backup: ${migratedDocument.backupPath})`,
-    );
-  }
-  for (const invalidPath of vvocMigration.skippedInvalid) {
-    console.log(
-      `Left ${invalidPath} unchanged: invalid JSON; strict vvoc validation will fail loudly.`,
-    );
-  }
+  await assertSetupRoots(
+    paths,
+    scope === "project" ? globalPaths.vvocBaseDir : projectPaths.vvocBaseDir,
+  );
+  await migrateVvocConfig([projectPaths, globalPaths], "sync");
   await readVvocConfig(paths);
+  for (const warning of await skillDiscoveryWarnings(paths)) console.warn(`Warning: ${warning}`);
   // Host-gated V1-to-V2 materialization: only runs once the host is inside the
   // supported window, before the native document is validated and rewritten.
   const migration = await migrateOpenCodeConfig(paths);

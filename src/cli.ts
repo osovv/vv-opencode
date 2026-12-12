@@ -4,8 +4,8 @@
 // VERSION: 0.3.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Assemble and run the vvoc CLI entrypoint.
-//   SCOPE: Package version lookup, top-level command registration including the lint command, and main command execution.
-//   DEPENDS: [citty, src/commands/analytics.ts, src/commands/completion.ts, src/commands/config.ts, src/commands/doctor.ts, src/commands/guardian.ts, src/commands/init.ts, src/commands/install.ts, src/commands/launch.ts, src/commands/lint.ts, src/commands/patch-provider.ts, src/commands/preset.ts, src/commands/plugin.ts, src/commands/role.ts, src/commands/session.ts, src/commands/status.ts, src/commands/sync.ts, src/commands/telegram.ts, src/commands/upgrade.ts, src/commands/version.ts, src/lib/package.ts]
+//   SCOPE: Package version lookup, top-level command registration, and main command execution. Retire XML validation from the native integration.
+//   DEPENDS: [citty, src/commands/analytics.ts, src/commands/completion.ts, src/commands/config.ts, src/commands/doctor.ts, src/commands/guardian.ts, src/commands/init.ts, src/commands/install.ts, src/commands/launch.ts, src/commands/patch-provider.ts, src/commands/preset.ts, src/commands/plugin.ts, src/commands/role.ts, src/commands/session.ts, src/commands/status.ts, src/commands/sync.ts, src/commands/telegram.ts, src/commands/upgrade.ts, src/commands/version.ts, src/lib/package.ts]
 //   LINKS: [M-CLI-COMMANDS]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Updated the CLI meta description plugin count to the twelve-plugin registry.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire XML validation from the native integration.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-003 - Registered the session command group for explicit family-settings changes.]
 // END_CHANGE_SUMMARY
 
@@ -30,7 +30,6 @@ import guardian from "./commands/guardian.js";
 import init from "./commands/init.js";
 import install from "./commands/install.js";
 import launch from "./commands/launch.js";
-import lint from "./commands/lint.js";
 import patchProvider from "./commands/patch-provider.js";
 import preset from "./commands/preset.js";
 import plugin from "./commands/plugin.js";
@@ -51,7 +50,7 @@ const main = defineCommand({
     name: "vvoc",
     version: packageVersion,
     description:
-      "Portable OpenCode toolkit — 11 plugins, managed agents & skills, a spec-to-code pipeline, security, and the vvoc CLI.",
+      "OpenCode integration — 10 plugins for the server, managed agents, two native skills, and the vvoc CLI.",
   },
   subCommands: {
     analytics,
@@ -62,7 +61,6 @@ const main = defineCommand({
     init,
     install,
     launch,
-    lint,
     "patch-provider": patchProvider,
     preset,
     plugin,

@@ -1,0 +1,65 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-VVOC-3-INDEPENDENT-SKILLS>
+    <Summary>Make VVOC 3.0 an independent OpenCode integration. Ship only OpenCode-specific skills, preserve native agents and tools, and remove spec-package validation from VVOC.</Summary>
+    <Problem>VVOC 2.x installs eleven general-purpose skills, rewrites them during sync, and couples its CLI, plugins, agents, package checks and documentation to their XML workflow. The independently distributed collection uses Markdown. Bundling either copy risks shadowing the user's chosen skills and couples unrelated releases.</Problem>
+    <Goals>
+      <Goal>Make installing, updating, testing and using VVOC independent of the existence, visibility, version, contents and installation of osovv/vv-skills.</Goal>
+      <Goal>Keep the OpenCode controller, workers, reviewers, reflection, model settings and native plugins useful with no external skills or with any user-selected methodology.</Goal>
+      <Goal>Make the product boundary explicit: validation of portable Markdown plans belongs to the standalone vv-execute skill in the other repository, not to an OpenCode hook or command.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Do not vendor, fetch, invoke an installer for, pin, generate, or register external skills. No new runtime or build dependency on GitHub, npx skills, Python for VVOC setup, or another checkout. The two products have independent releases.</Constraint>
+      <Constraint>Clean break for the retired workflow. Do not convert, delete, move, back up by copying into discovery paths, or edit user artifacts, externally installed skills or old vv-* skill trees. Do not infer ownership from a name, YAML frontmatter or directory alone, even with force.</Constraint>
+      <Constraint>Preserve unrelated configuration, existing host compatibility, project/global isolation, idempotent native setup, bounded delegation, actual independent review obligations and read-only handling of OpenCode history. No private collection contents or credentials in the public package or tests.</Constraint>
+      <Constraint>The internal GRACE lifecycle and its XML remain in force. Update current contracts, graph, verification and context for the affected surfaces; leave archived changes intact.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No XML workflow fallback, migration utility, replacement Markdown parser, alternative validation CLI, or generic skill manager in VVOC. Do not replace vvoc lint with a wrapper around the other project.</NonGoal>
+      <NonGoal>No redesign of unrelated plugins, host upgrades, new project skill generators, or weakening of evidence or permission policy. No package publication, tag, release dispatch, repository visibility change or changes to a user's live configuration.</NonGoal>
+      <NonGoal>The standalone validator, its documentation and tests ship independently in vv-skills. No cross-repository runtime tests or source changes to that repository as part of this GRACE change.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>AC-01: The packed package, catalog, loader and fresh install contain only vvoc-usage-analytics and vvoc-project-session-history as managed skills, including their required assets. No vv-* skill bodies or templates remain. Existing vv-* agent names are not skill names and remain available.</Criterion>
+      <Criterion>AC-02: Global and project install, init, sync, upgrade follow-up sync, launch, status and doctor do not require or manage external skills. Repeated sync neither restores retired skills nor rewrites external registrations. An external skill sharing a retired name remains byte-identical and discoverable without a second copy supplied by VVOC.</Criterion>
+      <Criterion>AC-03: A previous 2.x installation may contain discoverable vv-* skills without reliable ownership markers. Report conflicts in the managed discovery root with actionable paths and manual resolution, including discovery through the native symlink. Do not silently continue with a shadowing copy as if setup were clean. Leave unmarked, edited, symlinked and unrelated files untouched. Do not diagnose independently installed skills outside that root as missing or stale VVOC assets.</Criterion>
+      <Criterion>AC-04: Remove vvoc lint, spec-lint and its cache, SpecGuardPlugin and its public subpath, hook registration, config defaults, enforcement mode, toggle, help, completions and release references. No VVOC tool annotates or blocks a read or write because of spec syntax or lifecycle. Existing retired plugin settings are not silently honored or discarded: identify the obsolete setting and request its explicit removal before rewriting affected configuration. Preserve unrelated valid settings. Repository code linting remains intact.</Criterion>
+      <Criterion>AC-05: Controller and native agents handle direct tasks, external plans and reviews without assuming the presence of vv-* skills, a particular spec format or an XML memory index. Optional repository guidance is advisory, never an implicit lifecycle. An unavailable independent reviewer never counts as a pass. No prompt tells users to invoke unavailable skills or treats direct work as a request for a spec package.</Criterion>
+      <Criterion>AC-06: The native reflector can still locate and use its read-only session-tree extractor without vv-reflect. Keep native history helpers needed by existing OpenCode functions under VVOC ownership. The generated tool contract reference resolves from the installed package without vv-execute. Generation, version checks, packed checks and host probes agree on its location. Neither resource creates a fake portable skill.</Criterion>
+      <Criterion>AC-07: Documentation, setup messaging, package metadata and release checks describe an OpenCode integration, not a bundled specification workflow. Document removals, separate update responsibilities and manual action for old files/config. Do not advertise a private repository as a public prerequisite. A 3.0 release candidate can be checked locally without publishing it.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CLI-MANAGED-SKILLS />
+      <M-CLI-MANAGED-AGENTS />
+      <M-CLI-CONFIG />
+      <M-CLI-COMMANDS />
+      <M-CLI-INIT />
+      <M-CLI-UPGRADE />
+      <M-CLI-CONFIG-VALIDATE />
+      <M-CLI-COMPLETION />
+      <M-CLI-PLUGIN-LIST />
+      <M-CLI-PLUGIN-TOGGLE />
+      <M-SPEC-LINT />
+      <M-PLUGIN-SPEC-GUARD />
+      <M-PLUGIN-TOGGLE-CONFIG />
+      <M-PLUGIN-SYSTEM-CONTEXT-INJECTION />
+      <M-AGENT-TOOL-CONTRACT />
+      <M-NATIVE-RUNTIME />
+      <M-E2E-V2-HARNESS />
+      <M-RELEASE-AUTOMATION />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>timeout 300 bun test src/lib/managed-skills.test.ts src/lib/managed-agents.test.ts src/lib/opencode.test.ts</ExpectedCommand>
+      <ExpectedCommand>bun run check</ExpectedCommand>
+      <ExpectedCommand>bun run build</ExpectedCommand>
+      <ExpectedCommand>bun run pack:check</ExpectedCommand>
+      <ExpectedCommand>bun run release:check</ExpectedCommand>
+      <ExpectedCommand>bun run contracts:host</ExpectedCommand>
+      <ExpectedCommand>bun run e2e:v2</ExpectedCommand>
+      <ExpectedEvidence>Exercise isolated clean and previously populated global and project roots. Compare discovery, registration counts, file hashes, repeated sync and diagnostics with no external collection, an independently installed same-name skill, a stale link, a user-edited former skill and a retired guard entry. Prove removal of CLI, plugin and package surfaces while native agents and the two retained skills work from a packed install.</ExpectedEvidence>
+      <ExpectedEvidence>Check the native reflector against synthetic session and child-session history and the tool reference against the actual packed package. Exercise native host discovery and absence of retired enforcement on the verified OpenCode host. Report unavailable host checks as unverified. Run current, baseline, target and final GRACE checks at the appropriate lifecycle boundaries.</ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Clean break applies to the VVOC-owned workflow, not unrelated settings, other plugins, OpenCode host support or user data. Existing 2.x settings may require explicit manual cleanup. A 3.0 product release does not itself require a new OpenCode major version.</Assumption>
+    </Assumptions>
+  </C-VVOC-3-INDEPENDENT-SKILLS>
+</GraceChangeSpec>
