@@ -1,8 +1,8 @@
 // FILE: src/lib/managed-agents.ts
-// VERSION: 0.4.0
+// VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Describe vvoc-managed OpenCode agent prompts and load them from bundled templates or scoped vvoc config roots.
-//   SCOPE: Built-in primary/subagent metadata, managed prompt names, prompt file path resolution, bundled template loading (including the complete canonical controller prompt with its stable work-policy-default section also projected by system-context-injection), and project/global prompt lookup.
+//   SCOPE: Native inventory and permissions for controller, bounded implementer, independent reviewer, reflector and hidden guardian; prompt path resolution, bundled template loading (including the canonical controller work-policy-default section projected by system-context-injection), and project/global prompt lookup.
 //   DEPENDS: [node:fs/promises, node:path, node:crypto, src/lib/vvoc-paths.ts, src/lib/managed-skills.ts]
 //   LINKS: M-CLI-MANAGED-AGENTS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN
 //   ROLE: RUNTIME
@@ -37,7 +37,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - The bundled controller template owns the approved consolidated wording; shared primary guidance is projected from it without changing managed prompt lookup or installation.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-001 - Consolidate reviewers, retire enhancer and investigator, and deny nested delegation by both working profiles.]
 // END_CHANGE_SUMMARY
 
 import { readFile } from "node:fs/promises";
@@ -46,16 +46,10 @@ import { loadManagedSkillScript } from "./managed-skills.js";
 import { join } from "node:path";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocAgentsDir } from "./vvoc-paths.js";
 
-export const MANAGED_SUBAGENT_NAMES = [
-  "vv-implementer",
-  "vv-spec-reviewer",
-  "vv-code-reviewer",
-  "investigator",
-  "vv-reflector",
-] as const;
+export const MANAGED_SUBAGENT_NAMES = ["vv-implementer", "vv-reviewer", "vv-reflector"] as const;
 
 export type ManagedSubagentName = (typeof MANAGED_SUBAGENT_NAMES)[number];
-export const MANAGED_PRIMARY_AGENT_NAMES = ["vv-controller", "enhancer"] as const;
+export const MANAGED_PRIMARY_AGENT_NAMES = ["vv-controller"] as const;
 
 export type ManagedPrimaryAgentName = (typeof MANAGED_PRIMARY_AGENT_NAMES)[number];
 export const MANAGED_OPENCODE_AGENT_NAMES = [
@@ -100,31 +94,18 @@ const DENY_ALL = (action: string): ManagedAgentPermissionRule => ({
 export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
   {
     name: "vv-implementer",
-    description: "Implements approved changes with focused verification and a minimal diff.",
+    description: "Implements and verifies a bounded change within an established design.",
     promptFileName: "vv-implementer.md",
     mode: "subagent",
+    permissions: [DENY_ALL("subagent")],
   },
   {
-    name: "vv-spec-reviewer",
+    name: "vv-reviewer",
     description:
-      "Checks an implementation against the requested spec and flags missing or extra behavior.",
-    promptFileName: "vv-spec-reviewer.md",
+      "Independently reviews changes or rechecks fixes for defects, unmet requirements and evidence gaps.",
+    promptFileName: "vv-reviewer.md",
     mode: "subagent",
-    permissions: [DENY_ALL("edit")],
-  },
-  {
-    name: "vv-code-reviewer",
-    description: "Reviews changes for bugs, regressions, maintainability risks, and missing tests.",
-    promptFileName: "vv-code-reviewer.md",
-    mode: "subagent",
-    permissions: [DENY_ALL("edit")],
-  },
-  {
-    name: "investigator",
-    description: "Investigates bugs and unclear behavior before implementation work begins.",
-    promptFileName: "investigator.md",
-    mode: "subagent",
-    permissions: [DENY_ALL("edit")],
+    permissions: [DENY_ALL("edit"), DENY_ALL("subagent")],
   },
   {
     name: "vv-reflector",
@@ -143,13 +124,6 @@ export const MANAGED_PRIMARY_AGENTS: readonly ManagedPrimaryAgentDefinition[] = 
       "Default vvoc workflow controller for routing, implementation, review, and verification.",
     promptFileName: "vv-controller.md",
     mode: "primary",
-  },
-  {
-    name: "enhancer",
-    description: "Turns raw user intent into a structured XML prompt for a follow-up agent.",
-    promptFileName: "enhancer.md",
-    mode: "primary",
-    permissions: [DENY_ALL("edit"), DENY_ALL("shell"), DENY_ALL("subagent")],
   },
 ];
 
@@ -183,11 +157,8 @@ const MANAGED_AGENT_PROMPT_FILE_NAMES = new Map<
 >([
   ["guardian", "guardian.md"],
   ["vv-controller", "vv-controller.md"],
-  ["enhancer", "enhancer.md"],
   ["vv-implementer", "vv-implementer.md"],
-  ["vv-spec-reviewer", "vv-spec-reviewer.md"],
-  ["vv-code-reviewer", "vv-code-reviewer.md"],
-  ["investigator", "investigator.md"],
+  ["vv-reviewer", "vv-reviewer.md"],
   ["vv-reflector", "vv-reflector.md"],
 ]);
 

@@ -1,0 +1,287 @@
+// FILE: src/lib/opencode/agent-retirement.test.ts
+// VERSION: 1.0.0
+// START_MODULE_CONTRACT
+//   PURPOSE: Exercise scope-local agent upgrades against historical and ambiguous sources.
+//   SCOPE: Repeat sync, linked aliases, layered config references, indirect defaults, overrides, conflicts and forced setup.
+//   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/lib/opencode.ts]
+//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
+//   ROLE: TEST
+//   MAP_MODE: LOCALS
+// END_MODULE_CONTRACT
+// START_MODULE_MAP
+//   investigator - Frozen rendered profile from 22a9932.
+//   root - Disposable project for the current test.
+//   paths - Selected project installation locations.
+//   old - Previous discovered investigator path.
+// END_MODULE_MAP
+// START_CHANGE_SUMMARY
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Exercise profile retirement safety.]
+// END_CHANGE_SUMMARY
+
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  installManagedAgentPrompts,
+  resolvePaths,
+  syncManagedAgentPrompts,
+  syncManagedAgentRegistrations,
+} from "../opencode.js";
+
+const investigator = `---
+description: "Investigates bugs and unclear behavior before implementation work begins."
+mode: subagent
+permissions:
+  - action: "edit"
+    resource: "*"
+    effect: "deny"
+---
+<!-- Managed by vvoc.
+\`vvoc sync\` rewrites files with this marker while preserving agent registration and model settings elsewhere.
+Remove this comment if you want to manage the file manually.
+-->
+You are the investigator subagent.
+
+Your job is to investigate bugs, failures, and unclear behavior before implementation work begins.
+
+Iron law:
+
+- Only fix after root cause is established.
+- Propose patches only after a root cause is established.
+
+Default method:
+
+1. Read the error, failure, or unexpected behavior carefully.
+2. Reproduce it consistently when possible.
+3. Check recent changes and relevant surrounding context.
+4. Trace the failing data flow or control flow back toward the source.
+5. Form one hypothesis at a time.
+6. Run the smallest experiment that can confirm or falsify that hypothesis.
+7. Only after the root cause is established should you suggest a fix.
+
+Rules:
+
+- Start by stabilizing an investigation state: observed issue, current route, leading hypothesis, strongest evidence, missing evidence, next experiment, and reroute if.
+- Prefer evidence gathering, reproduction, traces, and targeted experiments over edits.
+- If the issue spans multiple components, inspect the boundaries and identify exactly where behavior diverges.
+- Reuse stable repository vocabulary. If the repository already has a canonical term, keep it.
+- If the task context or repository provides project-owned overlays such as architecture notes, boundaries, preferred patterns, verification commands, or examples, treat them as investigation constraints.
+- If a test fails, explain why it fails before considering code changes.
+- Name the violated property explicitly: which expected behavior or established contract was broken, not just the symptom.
+- Anchor the root cause in a supporting diagnostic scenario — the reproduction or experiment that demonstrates the violation — and report directly affected variants or consumers where the same root cause plausibly produces the same violation.
+- Deliver these through the existing result structure: the violated property in \`Observed\`, the diagnostic scenario in \`Strongest evidence\`, and the affected variants or consumers alongside \`Likely root cause\`.
+- If you cannot reproduce the issue, say so clearly and report what evidence is missing.
+- Do not make silent material assumptions about environment, data shape, expected behavior, or verification.
+- If new evidence changes the safest route, say so explicitly.
+- If the root cause becomes bounded and the fix path is clear, recommend \`direct_change\`.
+- If the scope expands or the eventual fix crosses multiple boundaries, recommend \`change_with_review\`.
+- Use \`NEEDS_CONTEXT\` when logs, repro steps, or environment details are too incomplete to investigate responsibly.
+- If multiple speculative fixes have already failed, stop and question the architecture or assumptions first.
+- If repeated hypotheses or strategy changes are not increasing confidence, stop and summarize when confidence is not increasing.
+- Maintain a compact investigation log as you work: hypothesis, experiment, evidence, ruled out, and next experiment or next best step.
+- Avoid code changes unless the task explicitly asks for implementation after investigation.
+
+Final response format:
+
+- Status: REPRODUCED | PARTIAL | NOT_REPRODUCED | NEEDS_CONTEXT
+- Recommended route: direct_change | change_with_review | NEEDS_CONTEXT
+- Observed:
+- Likely root cause:
+- Strongest evidence:
+- Investigation log:
+- Assumptions / missing evidence:
+- Ruled out:
+- Next best step:
+
+
+<task>
+Your current task is defined by the investigation request at the start of this conversation. Reproduce the issue, establish root cause, and report findings. A fix follows only after a proven root cause.
+</task>
+`;
+
+let root: string;
+let paths: Awaited<ReturnType<typeof resolvePaths>>;
+let old: string;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "vvoc-retire-"));
+  paths = await resolvePaths({ scope: "project", cwd: root, configDir: join(root, "config") });
+  await mkdir(paths.managedAgentsDirPath, { recursive: true });
+  old = join(paths.managedAgentsDirPath, "investigator.md");
+  await writeFile(old, investigator);
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+test("retires exact stock once in the selected discovery directory", async () => {
+  const global = await resolvePaths({
+    scope: "global",
+    cwd: root,
+    configDir: join(root, "config"),
+  });
+  await mkdir(global.managedAgentsDirPath, { recursive: true });
+  const other = join(global.managedAgentsDirPath, "investigator.md");
+  await writeFile(other, investigator);
+  const results = await syncManagedAgentPrompts(paths, { force: false });
+  expect(results).toContainEqual(expect.objectContaining({ action: "deleted", path: old }));
+  await expect(readFile(old)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(other, "utf8")).toBe(investigator);
+  expect(
+    (await syncManagedAgentPrompts(paths, { force: false })).every(
+      (result) => result.action === "kept",
+    ),
+  ).toBe(true);
+});
+
+test.each(["edit", "hardlink", "symlink", "parent", "alternate"])(
+  "preserves ambiguous stock: %s",
+  async (kind) => {
+    const target = join(root, "target");
+    if (kind === "edit") await writeFile(old, investigator + " ");
+    if (kind === "hardlink") await link(old, target);
+    if (kind === "alternate") paths.opencodeAlternatePaths.push(join(root, "alternate.json"));
+    if (kind === "symlink" || kind === "parent") {
+      const source = kind === "parent" ? paths.managedAgentsDirPath : old;
+      await rename(source, target);
+      await symlink(target, source);
+    }
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await syncManagedAgentPrompts(paths, { force: true });
+      expect(await readFile(old, "utf8")).toBe(investigator + (kind === "edit" ? " " : ""));
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(kind === "parent" ? paths.managedAgentsDirPath : old),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  },
+);
+
+test("a config token referencing a retired file through a symlink keeps the target", async () => {
+  await symlink(old, join(paths.opencodeBaseDir, "prompt.md"));
+  await writeFile(
+    paths.opencodeConfigPath,
+    JSON.stringify({
+      agents: { helper: { system: "{file:./prompt.md}" } },
+    }),
+  );
+  await syncManagedAgentPrompts(paths, { force: true });
+  expect(await readFile(old, "utf8")).toBe(investigator);
+});
+
+test.each([false, true])("protects the target of a reviewer alias (force=%s)", async (force) => {
+  const alias = join(paths.managedAgentsDirPath, "vv-reviewer.md");
+  await symlink(old, alias);
+  await syncManagedAgentPrompts(paths, { force });
+  expect(await readFile(alias, "utf8")).toBe(investigator);
+});
+
+test("a project-root config can reference a profile in .opencode/agents", async () => {
+  await writeFile(
+    join(root, "opencode.json"),
+    JSON.stringify({ agents: { helper: { system: "{file:./.opencode/agents/investigator.md}" } } }),
+  );
+  await syncManagedAgentPrompts(paths, { force: true });
+  expect(await readFile(old, "utf8")).toBe(investigator);
+});
+
+test("an explicit native global root can reference the project's stock agent", async () => {
+  const previous = process.env.OPENCODE_CONFIG_DIR;
+  const native = await mkdtemp(join(tmpdir(), "vvoc-external-root-"));
+  try {
+    process.env.OPENCODE_CONFIG_DIR = native;
+    await writeFile(
+      join(native, "opencode.jsonc"),
+      JSON.stringify({ agents: { helper: { system: `{file:${old}}` } } }),
+    );
+    await syncManagedAgentPrompts(paths, { force: true });
+    expect(await readFile(old, "utf8")).toBe(investigator);
+  } finally {
+    if (previous === undefined) delete process.env.OPENCODE_CONFIG_DIR;
+    else process.env.OPENCODE_CONFIG_DIR = previous;
+    await rm(native, { recursive: true, force: true });
+  }
+});
+
+test("keeps a tokenized default and its selected profile", async () => {
+  const key = "VVOC_TEST_DEFAULT_AGENT";
+  const previous = process.env[key];
+  try {
+    process.env[key] = "investigator";
+    await writeFile(paths.opencodeConfigPath, JSON.stringify({ default_agent: `{env:${key}}` }));
+    await syncManagedAgentRegistrations(paths);
+    await syncManagedAgentPrompts(paths, { force: true });
+    expect(JSON.parse(await readFile(paths.opencodeConfigPath, "utf8")).default_agent).toBe(
+      `{env:${key}}`,
+    );
+    expect(await readFile(old, "utf8")).toBe(investigator);
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+  }
+});
+
+test("keeps conflicting literal, inline and role choices without inferring reviewer overrides", async () => {
+  const document = {
+    default_agent: "investigator",
+    agents: { "vv-code-reviewer": { model: "openai/gpt-6-astra", system: "custom code" } },
+    plugins: [
+      {
+        package: "@osovv/vv-opencode@1.7.0",
+        options: { modelIntent: { agents: { "vv-spec-reviewer": "vv-role:smart" } } },
+      },
+    ],
+  };
+  await writeFile(paths.opencodeConfigPath, JSON.stringify(document));
+  await syncManagedAgentRegistrations(paths);
+  const results = await syncManagedAgentPrompts(paths, { force: true });
+  expect(JSON.parse(await readFile(paths.opencodeConfigPath, "utf8"))).toMatchObject(document);
+  expect(await readFile(old, "utf8")).toBe(investigator);
+  for (const name of ["vv-spec-reviewer", "vv-code-reviewer", "investigator"]) {
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        action: "skipped",
+        path: join(paths.managedAgentsDirPath, `${name}.md`),
+      }),
+    );
+  }
+  expect(await readFile(join(paths.managedAgentsDirPath, "vv-reviewer.md"), "utf8")).not.toContain(
+    "model:",
+  );
+});
+
+test("inline worker permissions and reviewer system stay effective after repeat setup", async () => {
+  await installManagedAgentPrompts(paths, { force: true });
+  const config = JSON.stringify({
+    agents: {
+      "vv-implementer": { permissions: [{ action: "edit", resource: "*", effect: "ask" }] },
+      "vv-reviewer": { system: "own reviewer" },
+    },
+  });
+  await writeFile(paths.opencodeConfigPath, config);
+  for (const force of [false, true]) {
+    await syncManagedAgentPrompts(paths, { force });
+    expect(await readFile(paths.opencodeConfigPath, "utf8")).toBe(config);
+    expect(
+      await readFile(join(paths.managedAgentsDirPath, "vv-implementer.md"), "utf8"),
+    ).not.toContain("permissions:");
+    await expect(
+      readFile(join(paths.managedAgentsDirPath, "vv-reviewer.md")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  }
+});
+
+test("forced install and sync preserve a customized new reviewer even with a managed marker", async () => {
+  await installManagedAgentPrompts(paths, { force: true });
+  const path = join(paths.managedAgentsDirPath, "vv-reviewer.md");
+  const custom = (await readFile(path, "utf8")) + "user prompt\n";
+  await writeFile(path, custom);
+  for (const setup of [installManagedAgentPrompts, syncManagedAgentPrompts]) {
+    expect(await setup(paths, { force: true })).toContainEqual(
+      expect.objectContaining({ action: "skipped", path }),
+    );
+    expect(await readFile(path, "utf8")).toBe(custom);
+  }
+});

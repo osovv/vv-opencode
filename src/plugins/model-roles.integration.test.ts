@@ -2,7 +2,7 @@
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native and never overwrites an explicitly chosen creation-time model, config watching, auxiliary title children, and the one-shot legacy migration.
-//   SCOPE: Deterministic fake-native-host assertions with an isolated data home and foreign-location session views; no real host, network, or V1 client.
+//   SCOPE: Deterministic fake-native-host assertions with an isolated data home, family-specific worker routing, explicit agent choices and foreign-location session views; no real host, network, or V1 client.
 //   DEPENDS: [bun:test, node:fs/promises, node:crypto, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/lib/vvoc-config.js, src/plugins/model-roles/index.js, src/runtime/context.js, src/runtime/session-settings.js, src/runtime/types.js]
 //   LINKS: [M-PLUGIN-MODEL-ROLES, M-NATIVE-RUNTIME, V-M-PLUGIN-MODEL-ROLES]
 //   ROLE: TEST
@@ -27,7 +27,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Check inherited, native and explicit worker and reviewer model choices.]
+//   PREVIOUS: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
 //   PREVIOUS: [Direct fix - Added foreign-location and family-root coverage: roots keep their native model, foreign creation events and hooks never switch, birth, or generate aux work, and a fresh session model suppresses duplicate reconciliation.]
 // END_CHANGE_SUMMARY
 
@@ -510,12 +511,14 @@ describe("ModelRolesPlugin native delegation", () => {
     const project = await createProject({ default: "prov/m1", smart: "prov/m2" });
     const context = new FakeNativeContext(project);
     context.addAgent("vv-controller");
+    context.addAgent("vv-implementer");
 
     const registration = await registerModelRoles(context, {
       enabled: false,
       runtimeDeps: new FakeRuntimeHost(context).createDeps(),
     });
     expect(context.agents.get("vv-controller")?.model).toBeUndefined();
+    expect(context.agents.get("vv-implementer")?.model).toBeUndefined();
     await registration.dispose();
   });
 
@@ -790,6 +793,104 @@ describe("creation reconciliation", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
 
+    expect(context.switchCalls).toEqual([]);
+    await runtime.release();
+  });
+
+  for (const customLive of [false, true]) {
+    test(`worker resolves the recorded family ${customLive ? "default" : "implementer"} over the opposite live binding`, async () => {
+      await isolateDataHome();
+      const project = await createProject(
+        customLive ? { default: "prov/A#high" } : { default: "prov/other", implementer: "prov/B" },
+      );
+      const context = new FakeNativeContext(project);
+      makeSession(context, "root");
+      const runtime = await acquireRuntime(context);
+      await context.invoke("context", { sessionID: "root" });
+      await writeVvoc(
+        project,
+        customLive ? { default: "prov/other", implementer: "prov/C" } : { default: "prov/A#high" },
+      );
+      context.events.push({ type: "config.updated" });
+      await waitFor(
+        () => runtime.effectiveConfig().roles.implementer === (customLive ? "prov/C" : undefined),
+      );
+      const worker = context.addAgent("vv-implementer");
+      const literal = { providerID: "user", modelID: "literal" };
+      context.addAgent("vv-reviewer", literal);
+      await runtime.refresh();
+      makeSession(context, "review", { parentID: "root", agent: "vv-reviewer", model: literal });
+      context.events.push({ type: "session.created", data: { sessionID: "review" } });
+      const fallback = { providerID: "prov", modelID: "A", variant: "high" };
+      const live = customLive ? { providerID: "prov", modelID: "C" } : fallback;
+      expect(worker.model).toEqual({
+        providerID: Provider.ID.make("prov"),
+        id: Model.ID.make(live.modelID),
+        ...(customLive ? {} : { variant: Model.VariantID.make("high") }),
+      });
+      for (const [id, model] of [
+        ["explicit", { providerID: "user", modelID: "choice" }],
+        ["inherited", live],
+      ] as const) {
+        makeSession(context, id, { parentID: "root", agent: "vv-implementer", model });
+        context.events.push({ type: "session.created", data: { sessionID: id } });
+      }
+      await waitFor(() => context.switchCalls.length > 0);
+      expect(context.switchCalls).toEqual([
+        {
+          sessionID: "inherited",
+          model: customLive ? fallback : { providerID: "prov", modelID: "B" },
+        },
+      ]);
+      await runtime.release();
+    });
+  }
+
+  test("configured native and modelIntent choices survive child creation", async () => {
+    await isolateDataHome();
+    const project = await createProject({
+      implementer: "prov/B",
+      smart: "prov/smart",
+      reviewer: "prov/review",
+    });
+    await mkdir(join(project, ".opencode"));
+    await writeFile(
+      join(project, ".opencode", "opencode.json"),
+      JSON.stringify({
+        agents: { "vv-reviewer": { model: "user/native" } },
+        plugins: [
+          {
+            package: "@osovv/vv-opencode",
+            options: { modelIntent: { agents: { "vv-implementer": "vv-role:smart" } } },
+          },
+        ],
+      }),
+    );
+    const context = new FakeNativeContext(project);
+    const worker = context.addAgent("vv-implementer");
+    const reviewer = context.addAgent("vv-reviewer");
+    makeSession(context, "root");
+    const runtime = await acquireRuntime(context);
+    await context.invoke("context", { sessionID: "root" });
+    expect(worker.model).toEqual({
+      providerID: Provider.ID.make("prov"),
+      id: Model.ID.make("smart"),
+    });
+    expect(reviewer.model).toEqual({
+      providerID: Provider.ID.make("user"),
+      id: Model.ID.make("native"),
+    });
+    for (const [agent, model] of [
+      ["vv-implementer", { providerID: "prov", modelID: "smart" }],
+      ["vv-reviewer", { providerID: "user", modelID: "native" }],
+    ] as const) {
+      makeSession(context, agent, { parentID: "root", agent, model });
+      context.events.push({ type: "session.created", data: { sessionID: agent } });
+    }
+    await writeVvoc(project, { default: "prov/barrier" });
+    context.events.push({ type: "config.updated" });
+    await waitFor(() => runtime.effectiveConfig().roles.default === "prov/barrier");
+    expect(runtime.effectiveConfig().roles.default).toBe("prov/barrier");
     expect(context.switchCalls).toEqual([]);
     await runtime.release();
   });

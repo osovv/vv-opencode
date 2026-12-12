@@ -7,6 +7,7 @@
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
+//   INVARIANT: Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -37,6 +38,7 @@
 //   waitForPendingPermission - Poll the native session permission list for the first pending request id.
 //   replyPermission - Reply to one native permission request.
 //   controlPrompt - Open a session with readiness retries, then prompt once.
+//   hasNativeAgentInventory - Check fresh host profiles and native permission rules.
 //   runIndependentDiscovery - Compare native and external discovery on two isolated installed hosts and observe real tool results.
 //   runToolControlPlaneParity - Drive permission-gated tool cases through the loopback provider and native permission decisions, plus the explicit subagent model preservation check.
 //   AnyRecord - Loose record shape for validating native payloads.
@@ -57,7 +59,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-005 - Allow short loopback schedules without setting provider retention.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Verify fresh profiles, worker restrictions and vv-reviewer delivery.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1280,7 +1282,7 @@ export async function bootAggregateHost(input: {
   if (!input.discovery) {
     const agentsDir = join(dirs.cfg, "opencode", "agents");
     await mkdir(agentsDir, { recursive: true });
-    for (const name of ["vv-implementer", "vv-code-reviewer", "vv-spec-reviewer", "investigator", "vv-reflector"]) {
+    for (const name of ["vv-implementer", "vv-reviewer", "vv-reflector"]) {
       const template = join(input.packageDir, "templates", "agents", `${name}.md`);
       await writeFile(join(agentsDir, `${name}.md`), await readFile(template, "utf8"));
     }
@@ -1737,6 +1739,29 @@ export async function controlPrompt(
   }
 }
 
+/** Inspect resolved host rules, not just the frontmatter written by setup. */
+export function hasNativeAgentInventory(agents: readonly AnyRecord[]): boolean {
+  const retired = ["enhancer", "investigator", "vv-spec-reviewer", "vv-code-reviewer"];
+  if (agents.some((item) => retired.includes(String(item.name)))) return false;
+  const agent = (name: string) => agents.find((item) => item.name === name);
+  const denies = (name: string, action: string) => {
+    const profile = agent(name);
+    if (profile?.mode !== "subagent" || !Array.isArray(profile.permissions)) return false;
+    const rule = profile.permissions.filter(isAnyRecord).reverse().find(
+      (entry) => entry.action === action || entry.action === "*",
+    );
+    return rule?.resource === "*" && rule.effect === "deny";
+  };
+  return (
+    String(agent("vv-controller")?.system).includes("You are vv-controller") &&
+    String(agent("vv-reflector")?.system).includes("session-graph.py") &&
+    agent("guardian")?.hidden === true &&
+    denies("vv-implementer", "subagent") &&
+    denies("vv-reviewer", "subagent") &&
+    denies("vv-reviewer", "edit")
+  );
+}
+
 /** Use separate native-only and externally registered hosts, never the developer's skill roots. */
 export async function runIndependentDiscovery(
   input: Parameters<typeof bootAggregateHost>[0],
@@ -1785,18 +1810,7 @@ export async function runIndependentDiscovery(
             skills.filter((item) => item.name === name && String(item.content).includes("mode=ro"))
               .length === 1,
         );
-        const agentNames = [
-          "vv-controller",
-          "vv-implementer",
-          "vv-spec-reviewer",
-          "vv-code-reviewer",
-          "vv-reflector",
-          "investigator",
-        ];
-        const registered =
-          agentNames.every((name) => agents.some((item) => item.name === name)) &&
-          agents.some((item) => item.name === "vv-controller" && String(item.system).includes("You are vv-controller")) &&
-          agents.some((item) => item.name === "vv-reflector" && String(item.system).includes("session-graph.py"));
+        const registered = hasNativeAgentInventory(agents);
         const extra = skills.filter((item) => String(item.name).startsWith("vv-"));
         const independent =
           discovery === "native"
@@ -2281,7 +2295,7 @@ export async function readWorkflowSentinelFiles(dataDir: string): Promise<string
 
 /**
  * Drive native subagent delivery on the installed aggregate with the retired
- * tracker absent: a background vv-code-reviewer with a plain assignment (no
+ * tracker absent: a background vv-reviewer with a plain assignment (no
  * work-item header) returns a plain finding that reaches the parent session,
  * the retired tools are absent from the model-visible tool catalog in fresh and
  * resumed turns, a seeded unfinished workflow-state sentinel is untouched, and
@@ -2320,7 +2334,7 @@ export async function runNativeDeliveryParity(input: {
   const backgroundReviewStep = {
     tool: "subagent",
     argsFromRequest: (body: unknown) => ({
-      agent: "vv-code-reviewer",
+      agent: "vv-reviewer",
       description: "Background review",
       prompt: `<review-request>Review src/reviewed.ts and report findings as a plain report.</review-request>`,
       ...subagentArgs(body, true),
@@ -2392,7 +2406,7 @@ export async function runNativeDeliveryParity(input: {
       const child = await pollFor(
         async () => {
           const list = await listSessions();
-          return list === undefined ? undefined : childrenOf(list, rootSession)[0];
+          return childrenOf(list, rootSession).find((entry) => entry.agent === "vv-reviewer");
         },
         () => true,
         45_000,
@@ -2428,7 +2442,8 @@ export async function runNativeDeliveryParity(input: {
           : undefined;
       checks.push({
         id: "native.review.background-delivery",
-        ok: childId !== undefined && parentDelivery !== undefined,
+        ok: childId !== undefined && parentDelivery !== undefined &&
+          (deliveredChild === undefined || deliveredChild === childId),
         detail: `backgroundChild=${deliveredChild ?? childId ?? "none"} parentDelivery=${parentDelivery !== undefined ? "finding delivered" : "missing"} rootSession=${rootSession}`,
       });
 
@@ -2884,21 +2899,20 @@ export async function runInstalledSurface(input: {
       MANAGED_SKILL_NAMES?: readonly string[];
       loadManagedSkillTemplate?: (name: string) => Promise<string>;
     };
-    const requiredSubagents = ["vv-implementer", "vv-spec-reviewer", "vv-code-reviewer"];
-    const subagentsPresent = requiredSubagents.every((name) =>
-      (agents.MANAGED_SUBAGENT_NAMES ?? []).includes(name),
-    );
+    const requiredSubagents = ["vv-implementer", "vv-reviewer", "vv-reflector"];
+    const subagentsPresent =
+      agents.MANAGED_SUBAGENT_NAMES?.length === requiredSubagents.length &&
+      requiredSubagents.every((name) => agents.MANAGED_SUBAGENT_NAMES?.includes(name));
     const requiredSkills = ["vvoc-usage-analytics", "vvoc-project-session-history"];
     const skillsPresent =
       skills.MANAGED_SKILL_NAMES?.length === 2 &&
       requiredSkills.every((name) => (skills.MANAGED_SKILL_NAMES ?? []).includes(name));
-    const subagentDefinition = agents.getManagedSubagentDefinition?.("vv-implementer");
     const skillText = await Promise.all(
       requiredSkills.map((name) => skills.loadManagedSkillTemplate?.(name)),
     );
     const controllerText = (await agents.loadManagedAgentPromptTemplate?.("vv-controller")) ?? "";
     const nativeSemantics =
-      subagentDefinition?.mode === "subagent" &&
+      requiredSubagents.every((name) => agents.getManagedSubagentDefinition?.(name)?.mode === "subagent") &&
       skillText.every((text) => text?.includes("mode=ro")) &&
       controllerText.length > 0;
     record(

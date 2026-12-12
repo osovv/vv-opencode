@@ -201,7 +201,7 @@
       "surface": "Native discovery without portable skills",
       "phase": "T-005",
       "status": "implemented-full",
-      "acceptance": "Both native skills and reviewers are discovered; write and read complete on malformed former XML, with exact bytes and no verdict.",
+      "acceptance": "Both native skills and the five current profiles are discovered without retired agents. Host permissions deny nested delegation by vv-implementer and vv-reviewer and edits by vv-reviewer. Controller write and read complete on malformed former XML, with exact bytes and no verdict.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
@@ -337,7 +337,7 @@
       "surface": "Native subagent delivery without the retired tracker",
       "phase": "C-REMOVE-WORKFLOW-PLUGIN",
       "status": "implemented-full",
-      "acceptance": "The installed root aggregate on the pinned host INDEPENDENTLY verifies: a background vv-code-reviewer launched with a plain assignment (no work-item header) returns a plain finding that reaches the parent session's subagent tool part; the five retired tools (work_item_open/list/close/decide, work_checkpoint) are absent from the model-visible tool catalog on the fresh and resumed turns while the four surviving tools are present; a seeded unfinished workflow-state sentinel stays byte-identical with no new workflow directory in the data home; the reviewed file is unchanged.",
+      "acceptance": "The installed root aggregate on the pinned host INDEPENDENTLY verifies: a background vv-reviewer launched with a plain assignment (no work-item header) returns a plain finding that reaches the parent session's subagent tool part; the five retired tools (work_item_open/list/close/decide, work_checkpoint) are absent from the model-visible tool catalog on the fresh and resumed turns while the four surviving tools are present; a seeded unfinished workflow-state sentinel stays byte-identical with no new workflow directory in the data home; the reviewed file is unchanged.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {

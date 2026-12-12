@@ -83,13 +83,13 @@
       <Name>NativeSubagentDelivery</Name>
       <Action>Controller requests implementation help or independent review.</Action>
       <Goal>Deliver bounded implementation packets and review requests through plain native subagent calls with no protocol header, registration, or close step.</Goal>
-      <Acceptance>vv-implementer receives one bounded packet (contract, acceptance criteria, verification, material dependencies, declared write scope) and reports DONE/DONE_WITH_CONCERNS/NEEDS_CONTEXT/BLOCKED plainly; reviewers are read-only, return PASS/FAIL/NEEDS_CONTEXT as a plain verdict, findings reach the parent session, a missing or cancelled review is never reported as passed, and NEEDS_CONTEXT/BLOCKED always return control to the controller or user.</Acceptance>
+      <Acceptance>vv-implementer receives an agreed design, contract, criteria, checks, dependencies and write scope. It reports DONE/DONE_WITH_CONCERNS/NEEDS_CONTEXT/BLOCKED plainly and returns material decisions to the controller. vv-reviewer follows the assigned scope and format, distinguishes evidence gaps from defects and reports incomplete checks. Neither working profile delegates by default. Missing or cancelled reviews never count as passes.</Acceptance>
       <RelatedFlow>DF-NATIVE-DELIVERY</RelatedFlow>
     </UC-009>
     <UC-012>
       <Name>ReviewOnlyWorkflow</Name>
       <Action>User asks for review findings rather than fixes.</Action>
-      <Goal>Run spec and/or code reviewers as read-only native subagents and stop after reporting findings.</Goal>
+      <Goal>Use vv-reviewer for independent code and requirements review and stop after reporting findings.</Goal>
       <Acceptance>Reviewer FAIL is a completed finding result, findings are the final output, fixes happen only on explicit user confirmation, and a reviewer that is cancelled or fails to deliver is reported as not completed.</Acceptance>
       <RelatedFlow>DF-NATIVE-DELIVERY</RelatedFlow>
     </UC-012>
@@ -199,7 +199,7 @@
     <Constraint>Declared review obligations are enforced by controller discipline, not by a mechanical tracker; no universal final-review pair is installed, and a completion without independent review is reported as controller-accepted rather than independently reviewed.</Constraint>
     <Constraint>Explicitly authorized autonomous completion stays finite and bounded; reserved stops and host permissions remain outside any grant, and a retry is never acceptance or a passing review.</Constraint>
     <Constraint>NEEDS_CONTEXT and BLOCKED are hard stops that return control to the main session or user.</Constraint>
-    <Constraint>Managed worker and reviewer subagents keep the vv-* names: vv-implementer, vv-spec-reviewer, and vv-code-reviewer; reviewers stay read-only.</Constraint>
+    <Constraint>vv-implementer uses the session family's optional implementer role or default. vv-reviewer uses reviewer and stays read-only. Preserve explicit model choices. Retire only verified, unreferenced stock profiles in the selected scope.</Constraint>
     <Constraint>VVOC does not install, update, migrate, validate or enforce external workflow artifacts. Retired skill names are diagnostic information only, not ownership evidence.</Constraint>
     <Constraint>Hashline-backed editing must fail safely on stale or malformed edit references instead of applying ambiguous line-based changes.</Constraint>
     <Constraint>Package exports are public API and must remain valid unless an explicit breaking change is approved.</Constraint>

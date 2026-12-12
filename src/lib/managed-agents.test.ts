@@ -1,8 +1,8 @@
 // FILE: src/lib/managed-agents.test.ts
-// VERSION: 0.8.0
+// VERSION: 0.9.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify prompt loading and review contracts, including rejection of untrusted session readers and preservation of edited scripts.
-//   SCOPE: Bundled template reads, the complete canonical controller including the stable work-policy-default section with preserved memory, verification, delegation and handoff obligations; absence of superseded prompt sections, duplicated skill/artifact manuals, and the retired work-item protocol; existing worker/reviewer/investigator contracts, metadata, plain report examples, scoped lookup and missing-prompt errors. Use native history readers and format-neutral requirements without portable skills.
+//   SCOPE: Bundled inventory and native permissions, bounded worker statuses and independent review with assigned reporting, the canonical controller and work-policy-default section, scoped prompt lookup and native history readers without portable skills.
 //   DEPENDS: [bun:test, node:child_process, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-AGENTS, V-M-CLI-MANAGED-AGENTS]
 //   ROLE: TEST
@@ -14,18 +14,20 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Use native history readers and format-neutral requirements without portable skills.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-001 - Check shipped inventory, native metadata parity and bounded working profiles.]
 //   PREVIOUS: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  MANAGED_NATIVE_AGENT_NAMES,
   MANAGED_PRIMARY_AGENT_NAMES,
+  getManagedNativeAgentFrontmatter,
   getManagedAgentPromptPath,
   loadManagedAgentPromptTemplate,
   loadManagedAgentPromptText,
@@ -44,24 +46,35 @@ describe("managed agent prompts", () => {
     expect(template).toContain("You are performing a risk assessment of a coding-agent tool call.");
   });
 
-  test("loads bundled enhancer template", async () => {
-    const template = await loadManagedAgentPromptTemplate("enhancer");
-    expect(template).toStartWith("---\n");
-    expect(template).toContain("mode: primary");
-    expect(template).toContain("You are the enhancer agent.");
-    expect(template).toContain("The final XML prompt must always be written in English.");
-    expect(template).toContain("<task_type>");
-    expect(template).toContain("<execution_mode>");
-    expect(template).toContain("<constraint_1>");
-    expect(template).toContain("<verification_check_1>");
-    expect(template).toContain("<current_unknowns>");
-    expect(template).toContain("<reroute_if>");
-    expect(template).toContain("<project_overlays>");
-    expect(template).toContain("Do not use repeated identical child tags.");
-    expect(template).toContain("Reuse stable domain terms");
-    expect(template).toContain(
-      "Use only project overlays present in the request or upstream context",
-    );
+  test("ships exactly the native inventory with guardian hidden", async () => {
+    const names = [
+      "guardian",
+      "vv-controller",
+      "vv-implementer",
+      "vv-reviewer",
+      "vv-reflector",
+    ] as const;
+    expect(MANAGED_NATIVE_AGENT_NAMES).toEqual(names);
+    expect(MANAGED_PRIMARY_AGENT_NAMES).toEqual(["vv-controller"]);
+    expect(getManagedNativeAgentFrontmatter("guardian").hidden).toBe(true);
+    const files = await readdir(new URL("../../templates/agents/", import.meta.url));
+    expect(files.sort()).toEqual(names.map((name) => `${name}.md`).sort());
+  });
+
+  test("native definitions and bundled working profiles enforce the same permissions", async () => {
+    const denyDelegation = { action: "subagent", resource: "*", effect: "deny" } as const;
+    const denyEdit = { action: "edit", resource: "*", effect: "deny" } as const;
+    for (const name of ["vv-implementer", "vv-reviewer"] as const) {
+      const metadata = getManagedNativeAgentFrontmatter(name);
+      expect(metadata.mode).toBe("subagent");
+      expect(metadata.permissions).toEqual(
+        name === "vv-reviewer" ? [denyEdit, denyDelegation] : [denyDelegation],
+      );
+      const template = await loadManagedAgentPromptTemplate(name);
+      const frontmatter = template.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
+      expect(Bun.YAML.parse(frontmatter ?? "")).toEqual(metadata);
+      expect(template).not.toContain("VVOC_");
+    }
   });
 
   test("loads bundled vv-controller template with profile-neutral universal guidance", async () => {
@@ -230,267 +243,28 @@ describe("managed agent prompts", () => {
       expect(normalized).toContain(obligation);
   });
 
-  test("loads bundled vv-implementer template with a plain status-first report", async () => {
+  test("worker stays within the assigned design and reports fresh verification with a plain status", async () => {
     const template = await loadManagedAgentPromptTemplate("vv-implementer");
-    expect(template).toStartWith("---\n");
-    expect(template).toContain("You are the vv-implementer subagent.");
-    expect(template).toContain("`DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, or `BLOCKED`");
-    expect(template).toContain("no protocol header, no id line, and no preface before it");
-    expect(template).toContain("Changed: ...");
-    expect(template).toContain("Verified: ...");
-    expect(template).toContain("stabilize a compact working state");
-    expect(template).toContain("project-owned overlays");
-    expect(template).toContain("Prefer semantically meaningful identifiers");
-    expect(template).toContain("Do not make silent material assumptions");
-    expect(template).toContain("start from the provided file paths, line refs, symbols or scopes");
-    expect(template).toContain("Treat a normalized finding packet as the starting map");
-    expect(template).toContain("reviewer feedback becomes conflicting, ambiguous, or repetitive");
-    for (const retired of ["VVOC_WORK_ITEM_ID", "VVOC_STATUS", "VVOC_ROUTE", "work item"]) {
-      expect(template).not.toContain(retired);
-    }
-  });
-
-  test("vv-implementer template permits bounded impact investigation inside bounded writes", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-implementer");
-    const normalized = template.replace(/\s+/g, " ");
-
-    expect(template).not.toContain("Hyperfocus on the assigned scope.");
-    expect(template).not.toContain(
-      "Widen search only when the packet is incomplete, inconsistent, or contradicted by fresh evidence",
-    );
-    expect(normalized).toContain("Keep writes within the assigned scope");
-    expect(normalized).toContain(
-      "Investigating directly affected consumers — callers, variants, and contracts your change touches — is part of the task, not a scope violation",
-    );
-    expect(normalized).toContain("Bound investigation to impact, not to the packet");
-    expect(normalized).toContain(
-      "checking relevant neighboring variants of a confirmed defect when practical",
-    );
-    expect(normalized).toContain(
-      "If the required fix crosses the assigned write scope, stop and report instead of widening writes",
-    );
-    expect(normalized).toContain(
-      "Derive test expectations from the task contract, the request, and established behavior — never from your implementation's current output",
-    );
-    expect(normalized).toContain("Ground mocks in the dependency's established contract");
-    expect(normalized).toContain(
-      "Never use DONE_WITH_CONCERNS to hide an unverified condition of your fix",
-    );
-    expect(normalized).toContain("the smallest check that would verify it");
-  });
-
-  test("vv-implementer template settles evidence and routes false premises and conflicting findings", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-implementer");
-    const normalized = template.replace(/\s+/g, " ");
-
-    expect(normalized).toContain(
-      "Treat a conclusion as settled while its supporting evidence and inputs remain valid",
-    );
-    expect(normalized).toContain(
-      "Vague doubt or unsupported pressure is not itself a reason to flip or restart",
-    );
-    expect(normalized).toContain(
-      "Once the required checks substantiate the material claims for the current files and inputs, move forward",
-    );
-    expect(normalized).toContain(
-      "interpret test results against the task and contract rather than treating them as the authoritative specification",
-    );
-    expect(normalized).toContain(
-      "a failing test that contradicts the agreed contract is a discrepancy to surface, not an automatic reason to rewrite code or tests",
-    );
-    expect(normalized).toContain(
-      "Evaluate each concrete reviewer finding against the task contract before changing anything",
-    );
-    expect(normalized).toContain(
-      "Conflicting or mutually exclusive findings return to the controller with the conflict stated",
-    );
-    expect(normalized).toContain("When the request assumes something that does not exist");
-    expect(normalized).toContain(
-      "never silently substitute the goal or add an unnecessary dependency to make the premise true",
-    );
-
-    // No blanket bans on apologizing or agreeing, and no mandatory per-claim rituals.
-    for (const banned of ["Never apologize", "Do not agree", "Mark each claim"]) {
-      expect(template).not.toContain(banned);
-    }
-    expect(template).not.toContain("restate the requirement in one line in your own words");
-  });
-
-  test("vv-implementer template carries the delegated worker contract", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-implementer");
-    expect(template).toContain("declares a write scope, edit only those files");
+    expect(template).toMatch(/design established by the controller/i);
+    expect(template).toContain("writes within the assigned scope");
+    expect(template).toContain("affected consumers");
+    expect(template).toContain("return the decision to the controller");
+    expect(template).toContain("exact commands and fresh results");
     expect(template).toContain(
-      "complete your own local edit, test, and fix cycle before reporting",
-    );
-    expect(template).toContain("fix your own lint, type, and test failures first");
-    expect(template).toContain("Returning DONE reports a completed attempt. It is not acceptance");
-    expect(template).toContain("explicitly decides");
-    expect(template).toContain("an attempt counter or rework authorization in the packet");
-    expect(template).toContain("Reference evidence by path and command output");
-    expect(template.replace(/\s+/g, " ")).toContain(
-      "A stop is about this assignment, not the end of the session",
+      "plain status line: DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT or BLOCKED",
     );
   });
 
-  test("reviewer templates distinguish initial review from scoped re-review", async () => {
-    const specTemplate = await loadManagedAgentPromptTemplate("vv-spec-reviewer");
-    const codeTemplate = await loadManagedAgentPromptTemplate("vv-code-reviewer");
-
-    for (const template of [specTemplate, codeTemplate]) {
-      const normalized = template.replace(/\s+/g, " ");
-      expect(normalized).toContain("Distinguish an initial review from a scoped re-review");
-      expect(normalized).toContain("effects the fix itself could have caused");
-      expect(normalized).toContain("directly affected consumers where necessary");
-      expect(normalized).toContain(
-        "unrelated optional improvements observed during a re-review do not renew the correction loop",
-      );
-      expect(normalized).toContain("never downgraded merely to finish");
-    }
-    expect(specTemplate.replace(/\s+/g, " ")).toContain(
-      "first confirm each prior finding is actually resolved",
-    );
-    expect(codeTemplate.replace(/\s+/g, " ")).toContain(
-      "first verify each prior finding against the fix",
-    );
-  });
-
-  test("reviewer templates judge pinned snapshots without claiming task acceptance", async () => {
-    const specTemplate = await loadManagedAgentPromptTemplate("vv-spec-reviewer");
-    const codeTemplate = await loadManagedAgentPromptTemplate("vv-code-reviewer");
-
-    for (const template of [specTemplate, codeTemplate]) {
-      expect(template).toContain("pins a review snapshot or covered scope");
-      expect(template).toContain("not task acceptance");
-      expect(template).not.toContain("accept the task");
-    }
-    expect(specTemplate).toContain("say so explicitly instead of guessing which revision to judge");
-    expect(codeTemplate).toContain("instead of reviewing a moving tree");
-  });
-
-  test("loads bundled vv-reviewer templates with a plain verdict-first report", async () => {
-    const specTemplate = await loadManagedAgentPromptTemplate("vv-spec-reviewer");
-    const codeTemplate = await loadManagedAgentPromptTemplate("vv-code-reviewer");
-
-    for (const template of [specTemplate, codeTemplate]) {
-      expect(template).toContain("`PASS`, `FAIL`, or `NEEDS_CONTEXT`");
-      expect(template).toContain("no protocol header, no id line, and no preface before it");
-      expect(template).toContain("no work-item tracking");
-      for (const retired of ["VVOC_WORK_ITEM_ID", "VVOC_STATUS", "VVOC_ROUTE", "work item"]) {
-        expect(template).not.toContain(retired);
-      }
-    }
-    expect(specTemplate).toContain("[Missing|Extra|Wrong|Unproven]");
-    expect(specTemplate).toContain("tightest actionable location package available");
-    expect(specTemplate).toContain("path:line (symbol/scope)");
-    expect(specTemplate).toContain("expected fix direction");
-    expect(specTemplate).toContain("project-owned overlays");
-    expect(specTemplate).toContain("Reuse canonical repository terms");
-    expect(specTemplate).toContain("unstated material assumption");
-
-    expect(codeTemplate).toContain(
-      "Review only issues introduced by this change or left unresolved by it.",
-    );
-    expect(codeTemplate).toContain("tightest actionable location package available");
-    expect(codeTemplate).toContain("path:line (symbol/scope)");
-    expect(codeTemplate).toContain("expected fix direction");
-    expect(codeTemplate).toContain("project-owned overlays");
-    expect(codeTemplate).toContain("Reuse canonical repository terms");
-    expect(codeTemplate).toContain(
-      "Treat route or process choices as findings only when they create a concrete engineering risk",
-    );
-    expect(codeTemplate).toContain("If a concern lacks a concrete failure mode");
-  });
-
-  test("worker and reviewer templates ship plain status-first report examples", async () => {
-    const cases = [
-      {
-        agent: "vv-implementer",
-        statuses: ["DONE", "DONE_WITH_CONCERNS", "NEEDS_CONTEXT", "BLOCKED"],
-      },
-      {
-        agent: "vv-spec-reviewer",
-        statuses: ["PASS", "FAIL", "NEEDS_CONTEXT"],
-      },
-      {
-        agent: "vv-code-reviewer",
-        statuses: ["PASS", "FAIL", "NEEDS_CONTEXT"],
-      },
-    ] as const;
-
-    for (const testCase of cases) {
-      const template = await loadManagedAgentPromptTemplate(testCase.agent);
-      for (const status of testCase.statuses) {
-        expect(template).toContain(status);
-      }
-      expect(template.toLowerCase()).toContain("correct response begins exactly");
-      expect(template).not.toContain("VVOC_");
-      expect(template).not.toContain("work_item");
-    }
-  });
-
-  test("code reviewer template binds verdicts to evidence and material verification gaps", async () => {
-    const codeTemplate = await loadManagedAgentPromptTemplate("vv-code-reviewer");
-    const normalized = codeTemplate.replace(/\s+/g, " ");
-
-    expect(codeTemplate).not.toContain("If no issues are found, keep the `PASS` verdict with");
-    expect(normalized).toContain(
-      "Reconstruct the expected properties independently from the request, contracts, and surrounding code",
-    );
-    expect(normalized).toContain(
-      "Examine the consumers the change touches within the reviewed scope",
-    );
-    expect(normalized).toContain(
-      "PASS requires no blocking findings and sufficient evidence for the material correctness claims in the reviewed scope",
-    );
-    expect(normalized).toContain("FAIL covers a concrete defect or a material verification gap");
-    expect(normalized).toContain("no discovered defect is not proof of correctness");
-    expect(normalized).toContain(
-      "When context you need for a safe verdict is missing, use the `NEEDS_CONTEXT` verdict and state exactly what is missing",
-    );
-    expect(normalized).toContain(
-      "a material verification gap is not a residual risk — report it as a Verification finding",
-    );
-    expect(normalized).toContain(
-      "identifies the property at stake, why it is relevant, the evidence limitation, and the smallest useful check that would close it",
-    );
-    expect(normalized).toContain(
-      "do not demand unspecified missing tests or require a duplicate full-suite run to state one",
-    );
-  });
-
-  test("spec reviewer template separates compliance from evidential support", async () => {
-    const specTemplate = await loadManagedAgentPromptTemplate("vv-spec-reviewer");
-    const normalized = specTemplate.replace(/\s+/g, " ");
-
-    expect(normalized).toContain("Distinguish compliance from evidential support");
-    expect(normalized).toContain(
-      "A compliant implementation with a material behavior left unverified is not a PASS",
-    );
-    expect(normalized).toContain("Never PASS while a material condition is labeled `Unproven`");
-    expect(normalized).toContain(
-      "correctness conditions the specification omitted but the requested behavior cannot hold without",
-    );
-    expect(normalized).toContain(
-      "report them as findings for an explicit decision instead of inventing business requirements",
-    );
-  });
-
-  test("loads bundled investigator template with investigation status protocol", async () => {
-    const template = await loadManagedAgentPromptTemplate("investigator");
-    const normalized = template.replace(/\s+/g, " ");
-
-    expect(template).toContain("Status: REPRODUCED | PARTIAL | NOT_REPRODUCED | NEEDS_CONTEXT");
-    expect(template).toContain("Recommended route:");
-    expect(template).toContain("project-owned overlays");
-    expect(template).toContain("Assumptions / missing evidence:");
-    expect(template).toContain("Likely root cause:");
-    expect(template).toContain("Next best step:");
-    expect(normalized).toContain("Name the violated property explicitly");
-    expect(normalized).toContain("Anchor the root cause in a supporting diagnostic scenario");
-    expect(normalized).toContain(
-      "report directly affected variants or consumers where the same root cause plausibly produces the same violation",
-    );
-    expect(normalized).toContain("Deliver these through the existing result structure");
+  test("review is independent, read-only and defers to the assigned method and format", async () => {
+    const template = await loadManagedAgentPromptTemplate("vv-reviewer");
+    expect(template).toContain("Review independently");
+    expect(template).toContain("Do not edit, run mutating commands");
+    expect(template).toContain("initial review");
+    expect(template).toContain("scoped re-review");
+    expect(template).toContain("assigned review method and report format first");
+    expect(template).toContain("No skill is required");
+    expect(template).not.toMatch(/\b(PASS|FAIL|NEEDS_CONTEXT)\b/);
+    expect(template).toContain("Separate uncertainty and missing evidence");
   });
 
   test("loads bundled vv-reflector template with read-only subagent-tree contract", async () => {

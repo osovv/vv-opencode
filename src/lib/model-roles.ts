@@ -2,7 +2,7 @@
 // VERSION: 0.2.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Define built-in role IDs, role-reference parsing, concrete model-selection parsing, and deterministic built-in role bindings.
-//   SCOPE: Role ID validation, vv-role reference detection/resolution, provider/model parsing, and hard-coded built-in role binding lookup.
+//   SCOPE: Role ID validation, vv-role reference detection/resolution, provider/model parsing, and bundled bindings with an optional implementer role.
 //   DEPENDS: [none]
 //   LINKS: M-MODEL-ROLES
 //   ROLE: RUNTIME
@@ -18,7 +18,7 @@
 //   parseModelSelection - Parses provider/model into normalized parts.
 //   parseModelSelectionWithVariant - Parses canonical provider/model#variant into normalized parts.
 //   resolveRoleReference - Resolves vv-role references through a canonical role map.
-//   getBuiltInRoleBindings - Returns hard-coded role bindings for OpenCode defaults and bundled agents.
+//   getBuiltInRoleBindings - Returns OpenCode and bundled bindings for the supplied role set.
 //   BuiltInRoleName - Union type for built-in role IDs.
 //   ModelRolesErrorCode - Error code string literals.
 //   ModelRolesError - Custom error class for role errors.
@@ -29,7 +29,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-002 - Added canonical provider/model#variant parsing for native snapshot captures.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Bind one reviewer and select the optional implementer role without seeding a model.]
 // END_CHANGE_SUMMARY
 
 export const BUILTIN_ROLE_NAMES = ["default", "smart", "fast", "reviewer"] as const;
@@ -88,11 +88,8 @@ export type BuiltInRoleBindings = {
   managedAgents: {
     guardian: BuiltInRoleName;
     "vv-controller": BuiltInRoleName;
-    enhancer: BuiltInRoleName;
-    "vv-implementer": BuiltInRoleName;
-    "vv-spec-reviewer": BuiltInRoleName;
-    "vv-code-reviewer": BuiltInRoleName;
-    investigator: BuiltInRoleName;
+    "vv-implementer": "default" | "implementer";
+    "vv-reviewer": "reviewer";
     "vv-reflector": "reflector";
   };
 };
@@ -114,11 +111,8 @@ const BUILTIN_ROLE_BINDINGS: BuiltInRoleBindings = {
   managedAgents: {
     guardian: "fast",
     "vv-controller": "smart",
-    enhancer: "smart",
     "vv-implementer": "default",
-    "vv-spec-reviewer": "reviewer",
-    "vv-code-reviewer": "reviewer",
-    investigator: "smart",
+    "vv-reviewer": "reviewer",
     "vv-reflector": "reflector",
   },
 };
@@ -234,16 +228,21 @@ export function resolveRoleReference(
 
 // START_CONTRACT: getBuiltInRoleBindings
 //   PURPOSE: Return deterministic built-in role bindings used by OpenCode defaults and bundled agents.
-//   INPUTS: {}
-//   OUTPUTS: { BuiltInRoleBindings - Immutable hard-coded role bindings. }
+//   INPUTS: { roles: optional role map - Only the worker may select the custom implementer role. }
+//   OUTPUTS: { BuiltInRoleBindings - Fresh bindings with default worker fallback. }
 //   SIDE_EFFECTS: none
 //   LINKS: [fn-getBuiltInRoleBindings, const-BUILTIN_ROLE_NAMES]
 // END_CONTRACT: getBuiltInRoleBindings
-export function getBuiltInRoleBindings(): BuiltInRoleBindings {
+export function getBuiltInRoleBindings(
+  roles: Readonly<Record<string, unknown>> = {},
+): BuiltInRoleBindings {
   return {
     opencodeDefaults: { ...BUILTIN_ROLE_BINDINGS.opencodeDefaults },
     opencodeAgents: { ...BUILTIN_ROLE_BINDINGS.opencodeAgents },
-    managedAgents: { ...BUILTIN_ROLE_BINDINGS.managedAgents },
+    managedAgents: {
+      ...BUILTIN_ROLE_BINDINGS.managedAgents,
+      ...(Object.hasOwn(roles, "implementer") ? { "vv-implementer": "implementer" } : {}),
+    },
   };
 }
 

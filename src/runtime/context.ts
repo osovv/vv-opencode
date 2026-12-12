@@ -1,7 +1,7 @@
 // FILE: src/runtime/context.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location.
+//   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location. Select the worker role from that family and preserve explicit worker and reviewer models.
 //   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
 //   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
@@ -23,7 +23,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
+//   PREVIOUS: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
 //   PREVIOUS: [C-INPROCESS-PERMISSIONS T-003 - The managed runtime now selects its permission service between the context's in-process permission domain and the authenticated client, so permission work never requires client acquisition on hosts that expose the domain.]
 //   PREVIOUS: [Direct fix - Session mutation, settings birth, and auxiliary work are now limited to sessions whose location matches this runtime; family roots stay native, and creation reconciliation compares the freshly read session model.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Replaced the family-binding snapshot service and dispatch guard with session-owned settings: lazy root birth, lineage resolution, RMW metadata writes, one-shot creation reconciliation, and the legacy-binding migration.]
@@ -544,6 +545,7 @@ function resolveRawIntent(
 function captureAgentBindings(
   editor: AgentEditorLike,
   config: EffectiveRuntimeConfig,
+  previous: readonly AgentPolicyBinding[],
 ): AgentPolicyBinding[] {
   const roleModels = parseRoleSelections(config.roles);
   const rawAgents = config.rawIntent?.agents ?? {};
@@ -565,6 +567,15 @@ function captureAgentBindings(
     const agentID = String(agent.id);
     const role = config.agentRoles[agentID];
     const literal = toSelection(agent.model);
+    if (literal && (agentID === "vv-implementer" || agentID === "vv-reviewer")) {
+      // Repeated transforms can see our own earlier selection. A native
+      // literal not supplied by that policy is not an inherited role.
+      const prior = previous.find((binding) => binding.agentID === agentID);
+      if (!prior?.role || !sameModelSelection(literal, prior.selection)) {
+        record(agentID, undefined, literal);
+        continue;
+      }
+    }
     const selection = literal ?? (role === undefined ? undefined : roleModels[role]);
     record(agentID, role, selection);
   }
@@ -993,10 +1004,20 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         const auxiliary = decodeAuxiliaryMetadata(view.metadata);
         if (auxiliary !== undefined) return;
         if (view.agent !== undefined && INTERNAL_PRIMARY_AGENTS.has(view.agent)) return;
-        const role = view.agent === undefined ? undefined : state.config.agentRoles[view.agent];
-        if (role === undefined) return;
+        if (view.agent === undefined) return;
+        const liveRole = state.config.agentRoles[view.agent];
+        if (liveRole === undefined) return;
+        if (view.agent === "vv-implementer" || view.agent === "vv-reviewer") {
+          if (state.config.rawIntent?.agents[view.agent] !== undefined) return;
+          const native = state.agentBindings.find((binding) => binding.agentID === view.agent);
+          if (native?.selection && native.role === undefined) return;
+        }
         const settings = await resolveSettings(created.sessionID);
         if (settings === undefined) return;
+        const role =
+          view.agent === "vv-implementer"
+            ? getBuiltInRoleBindings(settings.roleModels).managedAgents["vv-implementer"]
+            : liveRole;
         const expected = settings.roleModels[role];
         if (expected === undefined) return;
         // Compare against the freshly read session, not the creation event:
@@ -1032,7 +1053,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       // The agent transform applies role policies to agent definitions, so
       // newly created sessions resolve their role model natively at creation.
       const agentTransform = (editor: AgentEditorLike): void => {
-        state.agentBindings = captureAgentBindings(editor, state.config);
+        state.agentBindings = captureAgentBindings(editor, state.config, state.agentBindings);
         if (state.roleOverride) {
           applyAgentPolicies(editor, state.agentBindings);
         }

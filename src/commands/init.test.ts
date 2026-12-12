@@ -1,7 +1,7 @@
 // FILE: src/commands/init.test.ts
 // VERSION: 0.10.2
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify interactive project initialization and private backups only after confirmation.
+//   PURPOSE: Verify project initialization, exact native agent inventory and private backups only after confirmation.
 //   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
 //   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check confirmation and cancellation before migrating Spec Guard.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Assert the exact new native profile inventory.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, spyOn, test } from "bun:test";
@@ -121,13 +121,13 @@ describe("init scenarios", () => {
       expect(existsSync(paths.opencodeConfigPath)).toBe(true);
       expect(existsSync(paths.vvocConfigPath)).toBe(true);
       expect(existsSync(join(tmpDir, ".opencode", "tui.json"))).toBe(false);
-      expect(existsSync(paths.managedAgentsDirPath + "/guardian.md")).toBe(true);
-      expect(existsSync(paths.managedAgentsDirPath + "/vv-controller.md")).toBe(true);
-      expect(existsSync(paths.managedAgentsDirPath + "/enhancer.md")).toBe(true);
-      expect(existsSync(paths.managedAgentsDirPath + "/vv-implementer.md")).toBe(true);
-      expect(existsSync(paths.managedAgentsDirPath + "/vv-spec-reviewer.md")).toBe(true);
-      expect(existsSync(paths.managedAgentsDirPath + "/vv-code-reviewer.md")).toBe(true);
-      expect(existsSync(paths.managedAgentsDirPath + "/investigator.md")).toBe(true);
+      expect((await readdir(paths.managedAgentsDirPath)).sort()).toEqual([
+        "guardian.md",
+        "vv-controller.md",
+        "vv-implementer.md",
+        "vv-reflector.md",
+        "vv-reviewer.md",
+      ]);
       expect(existsSync(paths.managedSkillsDirPath + "/vvoc-usage-analytics/SKILL.md")).toBe(true);
       expect(
         existsSync(paths.managedSkillsDirPath + "/vvoc-project-session-history/SKILL.md"),

@@ -7,17 +7,19 @@ All prompt files are scaffolded by `vvoc install` / `vvoc sync`:
 | Agent | When it helps |
 |---|---|
 | `vv-controller` | Primary agent that applies the stable controller default, or the legacy recorded policy for a family that kept one |
-| `enhancer` | Improves rough requests before execution when a clearer prompt would help |
-| `vv-implementer` | Applies a focused approved change and verifies it before reporting completion |
-| `vv-spec-reviewer` | Checks whether implementation matches the requested spec and acceptance criteria |
-| `vv-code-reviewer` | Looks for bugs, regressions, maintainability risks, and missing tests |
-| `investigator` | Finds the root cause first when behavior is unclear or a failure needs diagnosis |
+| `vv-implementer` | Implements and verifies a bounded task within the agreed design |
+| `vv-reviewer` | Independently checks code, requirements or a correction against the assigned scope |
 | `vv-reflector` | Reflects on a session and its subagent tree to propose environment improvements, lessons, and runbooks; read-only, and runs the bundled `session-graph` extractor |
 | `guardian` | Supports GuardianPlugin by reviewing permission requests and auto-approving only routine low-risk ones |
 
-Managed prompts carry explicit correctness obligations. For behavior changes, agents derive the material properties that must be preserved from the request and established contracts, separate write scope from impact and verification scope, investigate directly affected consumers, challenge a material assumption with a diagnostic counterexample, and choose verification at the level the risk arises. Controllers tie completion claims to observed evidence rather than status markers; reviewers distinguish no discovered defect from sufficient support for a material claim and can fail a change for a material verification gap. Agents also keep evidence-supported conclusions settled until a concrete trigger — contradictory evidence, a specific counterexample, a changed requirement, or changed inputs — reopens them; they surface false premises instead of silently satisfying them, distinguish unsupported pressure from concrete evidence, and interpret test results as evidence against the request and contracts rather than as the specification. These obligations are prompt-level guidance only: `vvoc install` / `vvoc sync` deliver the current wording, changes take effect after an OpenCode restart like all vvoc config changes, and the bundled contract tests check instruction delivery and wording — they do not evaluate or guarantee how a real model behaves.
+The controller keeps design and acceptance in the main conversation. The worker chooses
+local implementation details, checks affected consumers and returns decisions about a change
+of scope, behavior or design. Both working profiles deny nested subagent calls by default.
+The reviewer also denies `edit` and is instructed not to run mutating commands. This is
+not a filesystem sandbox. [Model roles](model-roles.md) can select a different model for
+each job.
 
-The controller template is `templates/agents/vv-controller.md`. The plugin reads it at startup and adds only sections missing from the host-supplied `vv-controller` prompt. For a session family without a recorded profile it includes `work_policy_default` in the system prompt; for a family with a legacy profile it appends the recorded policy to the last user message instead. `build`, `enhancer`, `explore`, and custom agents keep their own instructions. This does not disable those agents or change model selection, delegation, or native skill discovery. Run `vvoc sync` and restart OpenCode to update an existing managed controller prompt together with the plugin.
+The controller template is `templates/agents/vv-controller.md`. The plugin reads it at startup and adds only sections missing from the host-supplied `vv-controller` prompt. For a session family without a recorded profile it includes `work_policy_default` in the system prompt; for a family with a legacy profile it appends the recorded policy to the last user message instead. `build`, `explore` and custom agents keep their own instructions.
 
 ## Managed skills
 
@@ -42,9 +44,16 @@ The default stays in the cached system prefix. New families receive no session-w
 
 ## Independent review without a tracker
 
-Reviews are plain native subagent calls. The controller routes a request to `vv-spec-reviewer` and/or `vv-code-reviewer`, collects their ordinary reports, and presents the findings without making fixes. A reviewer `FAIL` is a completed finding result — it never routes to `vv-implementer` unless you explicitly request fixes, and a missing, cancelled, or failed review is never reported as passed. There is no registration, header, or close step: the reviewers' ordinary reports are the results.
+The controller gives `vv-reviewer` the revision, scope, requirements and desired report
+format. One reviewer can cover both code and requirements. For corrections, supply the
+previous findings and revision. The reviewer follows the assigned method; `vv-review`
+is optional. It distinguishes confirmed defects from missing evidence. A review-only
+request ends with the findings. Missing, cancelled or incomplete reviews never count as passes.
 
-Implementation delegation is also a plain native subagent call: a bounded `vv-implementer` packet carries the task contract, acceptance criteria, verification commands, material dependencies, and the declared write scope. A `DONE` report is a completed attempt, not acceptance — the controller inspects the changed code and evidence before treating the task as done, and `NEEDS_CONTEXT`/`BLOCKED` stop the task for an explicit user decision.
+The worker receives the contract, acceptance criteria, checks, dependencies and write
+scope. `DONE` and `DONE_WITH_CONCERNS` report an attempt, not acceptance. The controller
+checks the actual change and evidence. `NEEDS_CONTEXT` and `BLOCKED` return the decision
+to the controller, which respects any stops required by the chosen workflow.
 
 ### Public tool contracts and strict input
 

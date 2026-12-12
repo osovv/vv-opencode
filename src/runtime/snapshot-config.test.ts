@@ -1,7 +1,7 @@
 // FILE: src/runtime/snapshot-config.test.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify effective-config extraction, role/agent binding parsing, canonical selection normalization, and native event decoding.
+//   PURPOSE: Verify effective-config extraction, optional worker fallback, role/agent binding parsing, canonical selection normalization, and native event decoding.
 //   SCOPE: vvoc snapshot policy derivation, invalid-binding failure, canonical variant handling, and session-creation location/model-selection/config-update decoding; no native host.
 //   DEPENDS: [bun:test, src/lib/config-layers.js, src/lib/vvoc-config.js, src/runtime/snapshot-config.js, src/runtime/types.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
@@ -14,7 +14,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Session-creation decoding coverage now asserts the envelope/data location directory used for ownership checks.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Verify optional worker role resolution without a second stored default.]
+//   PREVIOUS: [Direct fix - Session-creation decoding coverage now asserts the envelope/data location directory used for ownership checks.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Coverage narrowed to the surviving extraction, parsing, and event-decoding helpers.]
 // END_CHANGE_SUMMARY
 
@@ -52,6 +53,20 @@ describe("effectiveRuntimeConfig", () => {
     expect(effective.agentRoles["vv-controller"]).toBe("smart");
     expect(effective.vvoc?.plugins).toBeDefined();
     expect(effective.sourcePath).toBe("/p/.vvoc/vvoc.json");
+  });
+
+  test("uses the snapshot's worker role without seeding a second default", () => {
+    const fallback = effectiveRuntimeConfig(makeSnapshot({ default: "prov/A#high" }));
+    expect(fallback.roles).not.toHaveProperty("implementer");
+    expect(agentPolicyBindings(fallback)).toContainEqual({
+      agentID: "vv-implementer",
+      role: "default",
+      selection: { providerID: "prov", modelID: "A", variant: "high" },
+    });
+    const custom = effectiveRuntimeConfig(makeSnapshot({ implementer: "prov/B" }));
+    expect(custom.agentRoles["vv-implementer"]).toBe("implementer");
+    expect(custom.agentRoles["vv-reviewer"]).toBe("reviewer");
+    expect(custom.agentRoles.general).toBe("default");
   });
 
   test("parses role selections and fails loudly on an invalid binding", () => {

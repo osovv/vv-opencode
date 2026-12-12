@@ -7,6 +7,7 @@
 //   DEPENDS: [node:fs, node:path, node:child_process, node:os, scripts/copy-dist-assets]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
+//   INVARIANT: Only the five current native agent templates may ship.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -32,7 +33,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Allow only native agent and skill assets under templates.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Require the consolidated native agent inventory.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-009 - Added the telegram subpath export-name alias so the pack gate verifies the TelegramBridgePlugin entry.]
 // END_CHANGE_SUMMARY
 
@@ -194,14 +195,11 @@ export function manifestIssues(manifest: PackageManifest): string[] {
 
 const nativeTemplates = [
   ...[
-    "enhancer",
     "guardian",
-    "investigator",
-    "vv-code-reviewer",
     "vv-controller",
     "vv-implementer",
     "vv-reflector",
-    "vv-spec-reviewer",
+    "vv-reviewer",
   ].map((name) => `agents/${name}.md`),
   "skills/vvoc-usage-analytics/SKILL.md",
   "skills/vvoc-usage-analytics/references/opencode-db-queries.md",

@@ -64,7 +64,7 @@ global upgrade, run `vvoc sync --scope project` in each project with its own ins
 
 ## Why vv-opencode?
 
-- **Accountable delegation** — workers and reviewers report to the controller through native subagent calls. A missing review is not a pass.
+- **Accountable delegation** — `vv-implementer` carries out an agreed design and `vv-reviewer` checks requirements and code independently. Neither delegates further by default. The controller owns acceptance. [Migrating older agent profiles](docs/migration.md#working-agents)
 - **Portable model choices** — agents reference roles like `vv-role:smart` and `vv-role:fast`; you map roles to concrete models per machine or project and switch stacks with one preset command.
 - **Per-model editing** — each model edits through the tool it knows best: DeepSeek gets its `str_replace_editor` contract, GLM/Qwen/Kimi use the host built-in `edit`, GPT keeps the host `apply_patch` path, and unmatched models get the plugin's `hashline_edit`. Routing is resolved dynamically per session and exposes exactly one edit tool to each model.
 - **Provider-neutral web tools** — agents get one canonical `web_search` and `web_fetch` contract backed by Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, instead of provider-specific search and reader schemas leaking into your prompts.

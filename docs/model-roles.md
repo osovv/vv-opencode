@@ -10,6 +10,8 @@ vvoc role set default deepseek/deepseek-flash#max
 vvoc role set smart zai-coding-plan/glm-5.3#max
 vvoc role set fast openai/gpt-6-luna#low
 vvoc role set reviewer zai-coding-plan/glm-5.3#max --scope project
+# Optional: choose a different implementation model without changing general.
+vvoc role set implementer openai/gpt-6.3-astra#medium
 
 # Switch provider presets
 vvoc preset vv-codex
@@ -34,6 +36,13 @@ vvoc patch-provider all         # every patch above in one run
 ```
 
 Built-in role IDs: `default`, `smart`, `fast`, `reviewer`, plus any custom lowercase-hyphenated IDs. Presets are partial — applying one only changes the roles it defines. Managed built-in presets (`vv-*`) are refreshed from the shipped registry as part of the other work `vvoc install` and `vvoc sync` already do; neither command activates a preset or writes the active roles on its own — that only happens when you run `vvoc preset <name>`.
+
+`vv-reviewer` uses `reviewer`. `vv-implementer` uses the optional custom role
+`implementer` if present, otherwise the session family's `default` (including its variant).
+`general` still uses `default`. An existing `implementer` assignment now affects the worker.
+Use `vvoc role unset implementer` to return to the fallback for new families.
+An explicit agent model or role override takes priority. The fallback does not make
+an unconfigured `vv-role:implementer` reference valid.
 
 Every shipped preset declares an explicit role matrix:
 
