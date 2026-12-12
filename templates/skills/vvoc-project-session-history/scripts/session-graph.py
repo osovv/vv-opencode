@@ -19,10 +19,10 @@ or the repository.
 
 Invocation examples:
 
-    python3 "$HOME/.config/opencode/skills/vvoc/vv-reflect/references/session-graph.py" \
+    python3 "$HOME/.config/opencode/skills/vvoc/vvoc-project-session-history/scripts/session-graph.py" \
         --project "$PWD" --format json
 
-    python3 "$HOME/.config/opencode/skills/vvoc/vv-reflect/references/session-graph.py" \
+    python3 "$HOME/.config/opencode/skills/vvoc/vvoc-project-session-history/scripts/session-graph.py" \
         --archive --since 2026-02-01 --out /tmp/opencode/archive
 """
 

@@ -197,11 +197,27 @@
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
-      "id": "plugin.spec-guard",
-      "surface": "Spec guard scoped gating",
+      "id": "managed.discovery-native",
+      "surface": "Native discovery without portable skills",
       "phase": "T-005",
       "status": "implemented-full",
-      "acceptance": "Scoped spec gating remains effective under native lifecycle events.",
+      "acceptance": "Both native skills and reviewers are discovered; write and read complete on malformed former XML, with exact bytes and no verdict.",
+      "command": "bun scripts/e2e-v2.ts --aggregate"
+    },
+    {
+      "id": "managed.discovery-external",
+      "surface": "Independent skill discovery",
+      "phase": "T-005",
+      "status": "implemented-full",
+      "acceptance": "An external synthetic vv-spec appears exactly once and loads successfully alongside both native skills.",
+      "command": "bun scripts/e2e-v2.ts --aggregate"
+    },
+    {
+      "id": "managed.installed-history",
+      "surface": "Installed session extractor",
+      "phase": "T-005",
+      "status": "implemented-full",
+      "acceptance": "The installed read-only reader selects the synthetic native review session and its actual child.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
@@ -297,7 +313,7 @@
       "surface": "Strict public tool contracts",
       "phase": "T-009",
       "status": "implemented-full",
-      "acceptance": "Tool-contract census and generated reference updated for native V2 names including subagent.",
+      "acceptance": "The installed four-tool catalog matches the installed generated reference.",
       "command": "bun scripts/e2e-v2.ts --installed"
     },
     {

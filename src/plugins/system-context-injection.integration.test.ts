@@ -2,7 +2,7 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify controller-only context injection, including the default system policy and legacy recorded-profile policy at the request tail.
-//   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched.
+//   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched. Verify direct and review-only work without external skills.
 //   DEPENDS: [bun:test, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/lib/vvoc-config.ts, src/plugins/system-context-injection/index.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: TEST
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Require an exact controller identity and preserve non-controller requests.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Verify direct and review-only work without external skills.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -467,10 +467,10 @@ describe("SystemContextInjectionPlugin", () => {
     expect(text).toContain(
       "Reserve shell commands for tests, builds, version control, and other non-file-edit operations",
     );
-    expect(text).toContain(
-      "inspect relevant index entries before repository investigation, debugging, design, implementation, or operations",
-    );
-    expect(text).toContain("Load only entries whose summary or applicability matches the task");
+    expect(text).toContain("Direct requests, supplied requirements and external plans");
+    expect(text).toContain("For review-only requests, report findings");
+    expect(text).toContain("An unavailable independent reviewer never counts as a pass");
+    expect(text).not.toMatch(/index\.xml|vv-reflect skill|native spec\/plan/);
     expect(text).toContain(
       "Explicit user instructions, code, tests, and repository-owned contracts remain authoritative",
     );

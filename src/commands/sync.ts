@@ -2,8 +2,8 @@
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Sync the canonical vvoc.json config file, managed prompts, and keep OpenCode runtime/TUI plugin specifiers current.
-//   SCOPE: Scope parsing, path resolution, explicit host-gated legacy-orchestration migration of project and global vvoc configs, host-gated V1 OpenCode config materialization, pinned runtime/TUI plugin sync, managed OpenCode agent sync, managed agent prompt sync, managed plan directory sync, and canonical vvoc config rewrite.
-//   DEPENDS: [citty, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
+//   SCOPE: Scope parsing, path resolution, explicit host-gated legacy-orchestration migration of project and global vvoc configs, host-gated V1 OpenCode config materialization, pinned runtime/TUI plugin sync, managed OpenCode agent sync, managed agent prompt sync, managed native skill sync, and canonical vvoc config rewrite. Manage only native skills and report shadow risks without replacing foreign assets.
+//   DEPENDS: [citty, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -11,13 +11,14 @@
 //
 // START_MODULE_MAP
 //   default - Sync command definition for vvoc-managed config files.
-//   runSync - Testable sync flow with injectable native host verification.
+//   runSync - Verify the host and all affected setup roots before migration and sync.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-004 - Sync migrates legacy orchestration sections from project and global vvoc configs with a backup and change report before strict validation.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
 // END_CHANGE_SUMMARY
 
+import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
 import { defineCommand } from "citty";
 import {
   assertSupportedOpenCodeRuntime,
@@ -55,7 +56,7 @@ export default defineCommand({
     },
     force: {
       type: "boolean",
-      description: "Allow rewriting unmanaged managed-prompt files.",
+      description: "Refresh managed agent prompts and native skill files, not external skills.",
     },
   },
   async run({ args }) {
@@ -93,6 +94,10 @@ export async function runSync(
     cwd: process.cwd(),
     configDir,
   });
+  await assertSetupRoots(
+    paths,
+    scope === "project" ? globalPaths.vvocBaseDir : projectPaths.vvocBaseDir,
+  );
   const vvocMigration = await migrateVvocOrchestration([projectPaths, globalPaths]);
   for (const migratedDocument of vvocMigration.migrated) {
     console.log(
@@ -105,6 +110,7 @@ export async function runSync(
     );
   }
   await readVvocConfig(paths);
+  for (const warning of await skillDiscoveryWarnings(paths)) console.warn(`Warning: ${warning}`);
   // Host-gated V1-to-V2 materialization: only runs once the host is inside the
   // supported window, before the native document is validated and rewritten.
   const migration = await migrateOpenCodeConfig(paths);

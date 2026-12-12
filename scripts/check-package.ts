@@ -3,7 +3,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Manifest-driven package-surface gate: verify every declared export loads a native entry and that the actual packed tarball contains every required public artifact.
-//   SCOPE: Pure manifest/entry/tarball/asset assertions over injectable import, pack, list, and directory-walk functions, plus a disk-backed CLI that builds nothing, packs with script suppression, imports each dist export, and requires every non-TS src asset to exist in dist at the mirrored path. It asserts native {id, setup|effect} shape for the root aggregate, the TUI default, and every standalone plugin subpath, requires the V1 SDK to be absent, and includes ToolHistoryCompaction in the required plugin set.
+//   SCOPE: Pure manifest/entry/tarball/asset assertions over injectable import, pack, list, and directory-walk functions, plus a disk-backed CLI that builds nothing, packs with script suppression, imports each dist export, and requires every non-TS src asset to exist in dist at the mirrored path. It asserts native {id, setup|effect} shape for the root aggregate, the TUI default, and every standalone plugin subpath, requires the V1 SDK to be absent, and includes ToolHistoryCompaction in the required plugin set. Prove installed native resources and independent skill discovery without artifact enforcement.
 //   DEPENDS: [node:fs, node:path, node:child_process, node:os, scripts/copy-dist-assets]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -22,8 +22,9 @@
 //   exportTarget - Human-readable target string of one exported value.
 //   verifyPackageExports - Import every declared export and report shape failures.
 //   manifestIssues - Package manifest identity/dependency failures.
+//   nativeTemplates - Exact package-relative allowlist of agent, reference and skill files.
 //   expectedTarballEntries - Required packed entries derived from the manifest exports.
-//   verifyTarballEntries - Report missing required packed entries.
+//   verifyTarballEntries - Report missing required entries, unexpected templates and retired runtime modules.
 //   distMirrorPath - Map one repo-root-relative src asset path to its mirrored dist path.
 //   verifyAssetMirror - Report src non-TS assets missing from the mirrored dist tree.
 //   readManifest - Read and parse the repository package.json manifest.
@@ -31,7 +32,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Added the src-to-dist asset-mirror gate so a non-TS src asset missing from dist fails the package check naming the file, and injected asset listings into PackDependencies.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Prove installed native resources and independent skill discovery without artifact enforcement.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-009 - Added the telegram subpath export-name alias so the pack gate verifies the TelegramBridgePlugin entry.]
 // END_CHANGE_SUMMARY
 
@@ -158,6 +159,7 @@ export async function verifyPackageExports(
     const issue = nativeEntryIssue(`${requirement.subpath} default`, module["default"]);
     if (issue !== undefined) failures.push(issue);
     if (requirement.kind === "aggregate") {
+      if ("SpecGuardPlugin" in module) failures.push("obsolete SpecGuardPlugin export");
       for (const key of Object.keys(module)) {
         if (key === "default" || key === "VVOC_SERVER_PLUGINS") continue;
         if (!key.endsWith("Plugin")) continue;
@@ -174,6 +176,8 @@ export async function verifyPackageExports(
 /** Package manifest identity/dependency failures. */
 export function manifestIssues(manifest: PackageManifest): string[] {
   const failures: string[] = [];
+  if (manifest.exports?.["./plugins/spec-guard"] !== undefined)
+    failures.push("obsolete spec-guard subpath");
   const declared = { ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) };
   for (const name of Object.keys(declared)) {
     if (name.startsWith("@opencode-ai/")) {
@@ -188,9 +192,35 @@ export function manifestIssues(manifest: PackageManifest): string[] {
   return failures;
 }
 
+const nativeTemplates = [
+  ...[
+    "enhancer",
+    "guardian",
+    "investigator",
+    "vv-code-reviewer",
+    "vv-controller",
+    "vv-implementer",
+    "vv-reflector",
+    "vv-spec-reviewer",
+  ].map((name) => `agents/${name}.md`),
+  "references/tool-contracts.md",
+  "skills/vvoc-usage-analytics/SKILL.md",
+  "skills/vvoc-usage-analytics/references/opencode-db-queries.md",
+  "skills/vvoc-project-session-history/SKILL.md",
+  "skills/vvoc-project-session-history/scripts/project_history.py",
+  "skills/vvoc-project-session-history/scripts/session-graph.py",
+  "skills/vvoc-project-session-history/scripts/context_history.py",
+].map((path) => `package/templates/${path}`);
+
 /** Required packed entries derived from the manifest exports. */
 export function expectedTarballEntries(manifest: PackageManifest): string[] {
-  const required = ["package/package.json", "package/server.js", "package/tui.js"];
+  const required = [
+    "package/package.json",
+    "package/server.js",
+    "package/tui.js",
+    "package/dist/cli.js",
+    ...nativeTemplates,
+  ];
   for (const requirement of packageExportRequirements(manifest)) {
     const target = exportTarget(manifest.exports?.[requirement.subpath]);
     if (target !== undefined) required.push(`package/${target.replace(/^\.\//, "")}`);
@@ -199,13 +229,21 @@ export function expectedTarballEntries(manifest: PackageManifest): string[] {
   return [...new Set(required)].sort();
 }
 
-/** Report missing required packed entries. */
+/** Report missing required entries, unexpected templates and retired runtime modules. */
 export function verifyTarballEntries(
   entries: readonly string[],
   manifest: PackageManifest,
 ): string[] {
   const present = new Set(entries);
-  return expectedTarballEntries(manifest).filter((entry) => !present.has(entry));
+  const issues = expectedTarballEntries(manifest).filter((entry) => !present.has(entry));
+  for (const entry of entries) {
+    if (
+      (entry.includes("/templates/") && !nativeTemplates.includes(entry)) ||
+      /\/(?:spec-lint|spec-guard|commands\/lint)(?:[.\/-]|$)/.test(entry)
+    )
+      issues.push(`unexpected packed file: ${entry}`);
+  }
+  return issues;
 }
 // END_BLOCK_MANIFEST
 

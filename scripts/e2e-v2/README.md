@@ -23,6 +23,16 @@ permission behavior.
    the control plane.
 5. Writes machine-readable evidence and tears everything down by exact PID only.
 
+The aggregate probes list native skills and agents on two separate hosts. One
+has only VVOC's two managed skills; it writes and reads deliberately malformed
+XML in scratch and checks tool completion, returned content, persisted bytes
+and absence of a guard verdict. The other loads one independently registered
+synthetic `vv-spec`. The installed Python session reader must resolve the
+actual synthetic review parent and child. Python 3 is needed for this proof,
+not for VVOC setup. Agent-only model selection is observed on the native
+assistant message (a session override is optional); MiMo's thinking variant
+comes from the installed Xiaomi provider patch.
+
 ## Pinned inputs
 
 | Input | Value |

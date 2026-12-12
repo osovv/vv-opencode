@@ -1,0 +1,252 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-VVOC-3-INDEPENDENT-SKILLS>
+    <IntentSummary>Detach VVOC from portable workflows in the 3.0 line without breaking OpenCode's native agent, tool and history capabilities. Move the native assets out of retired directories before dropping the eleven skills. Remove the XML product surfaces, guard old profiles against unintended writes, and prove the resulting package stands alone.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>package.json</File><Text>"version": "2.14.2"</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"./plugins/spec-guard":</Text></MustContain>
+      <MustContain><File>src/index.ts</File><Text>export { SpecGuardPlugin } from "./plugins/spec-guard/index.js";</Text></MustContain>
+      <MustContain><File>src/cli.ts</File><Text>import lint from "./commands/lint.js";</Text></MustContain>
+      <MustContain><File>src/lib/plugin-toggle-config.ts</File><Text>export const DEFAULT_SPEC_GUARD_ENTRY</Text></MustContain>
+      <MustContain><File>src/lib/opencode/vvoc-config-io.ts</File><Text>nextConfig.plugins["spec-guard"] = materializeSpecGuardEntry</Text></MustContain>
+      <MustContain><File>src/commands/sync.ts</File><Text>await migrateVvocOrchestration([projectPaths, globalPaths])</Text></MustContain>
+      <MustContain><File>src/lib/managed-skills.ts</File><Text>"vv-execute",</Text></MustContain>
+      <MustContain><File>src/lib/managed-skills.ts</File><Text>"vvoc-project-session-history",</Text></MustContain>
+      <MustContain><File>src/lib/opencode/agent-registrations.ts</File><Text>!options.force &amp;&amp; !hasYamlFrontmatter(currentText)</Text></MustContain>
+      <MustContain><File>templates/agents/vv-controller.md</File><Text>.vvoc/lessons/index.xml</Text></MustContain>
+      <MustContain><File>templates/agents/vv-reflector.md</File><Text>.vvoc/skills/vv-reflect/references/session-graph.py</Text></MustContain>
+      <MustContain><File>templates/skills/vv-reflect/references/session-graph.py</File><Text>TEST_COMMAND_RE</Text></MustContain>
+      <MustContain><File>templates/skills/vv-improve-context/scripts/context_history.py</File><Text>List project-local OpenCode V2 episodes</Text></MustContain>
+      <MustContain><File>src/lib/agent-tool-contract.ts</File><Text>templates/skills/vv-execute/references/tool-contracts.md</Text></MustContain>
+      <MustContain><File>scripts/e2e-v2/core.ts</File><Text>const requiredSkills = ["vv-execute", "vv-spec", "vv-plan", "vv-review"];</Text></MustContain>
+      <MustContain><File>.grace/graph/index.xml</File><Text>&lt;M-PLUGIN-SPEC-GUARD /&gt;</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustNotExist>
+        <Value>src/commands/lint.ts</Value><Value>src/commands/lint.test.ts</Value>
+        <Value>src/lib/spec-lint.ts</Value><Value>src/lib/spec-lint.test.ts</Value>
+        <Value>src/lib/spec-lint-cache.ts</Value><Value>src/lib/spec-lint-cache.test.ts</Value>
+        <Value>src/lib/spec-lint/parser.ts</Value><Value>src/lib/spec-lint/lint.ts</Value>
+        <Value>src/lib/spec-lint/spec-rules.ts</Value><Value>src/lib/spec-lint/plan-rules.ts</Value>
+        <Value>src/lib/spec-lint/cross-file-rules.ts</Value>
+        <Value>src/plugins/spec-guard/index.ts</Value><Value>src/plugins/spec-guard/index.test.ts</Value>
+        <Value>templates/skills/vv-spec/SKILL.md</Value><Value>templates/skills/vv-plan/SKILL.md</Value>
+        <Value>templates/skills/vv-execute/SKILL.md</Value><Value>templates/skills/vv-review/SKILL.md</Value>
+        <Value>templates/skills/vv-reflect/SKILL.md</Value><Value>templates/skills/vv-handoff/SKILL.md</Value>
+        <Value>templates/skills/vv-improve-context/SKILL.md</Value><Value>templates/skills/vv-verification/SKILL.md</Value>
+        <Value>templates/skills/vv-write-for-humans/SKILL.md</Value><Value>templates/skills/vv-write-for-agents/SKILL.md</Value>
+        <Value>templates/skills/vv-ui-design-principles/SKILL.md</Value>
+      </MustNotExist>
+      <MustExist>
+        <Value>templates/skills/vvoc-usage-analytics/SKILL.md</Value>
+        <Value>templates/skills/vvoc-usage-analytics/references/opencode-db-queries.md</Value>
+        <Value>templates/skills/vvoc-project-session-history/SKILL.md</Value>
+        <Value>templates/skills/vvoc-project-session-history/scripts/project_history.py</Value>
+        <Value>templates/skills/vvoc-project-session-history/scripts/session-graph.py</Value>
+        <Value>templates/skills/vvoc-project-session-history/scripts/context_history.py</Value>
+      </MustExist>
+      <MustContain><File>templates/agents/vv-reflector.md</File><Text>vvoc-project-session-history/scripts/session-graph.py</Text></MustContain>
+      <MustContain><File>templates/references/tool-contracts.md</File><Text>templates/references/tool-contracts.md</Text></MustContain>
+      <MustContain><File>src/lib/agent-tool-contract.ts</File><Text>templates/references/tool-contracts.md</Text></MustContain>
+      <MustContain><File>src/lib/managed-skills.ts</File><Text>"vvoc-usage-analytics"</Text></MustContain>
+      <MustContain><File>src/lib/managed-skills.ts</File><Text>"vvoc-project-session-history"</Text></MustContain>
+      <MustNotContain><File>src/cli.ts</File><Text>./commands/lint.js</Text></MustNotContain>
+      <MustNotContain><File>src/index.ts</File><Text>SpecGuardPlugin</Text></MustNotContain>
+      <MustNotContain><File>package.json</File><Text>./plugins/spec-guard</Text></MustNotContain>
+      <MustNotContain><File>src/lib/plugin-toggle-config.ts</File><Text>materializeSpecGuardEntry</Text></MustNotContain>
+      <MustNotContain><File>templates/agents/vv-controller.md</File><Text>.vvoc/lessons/index.xml</Text></MustNotContain>
+      <MustNotContain><File>src/lib/orchestration.ts</File><Text>.vvoc/specs/</Text></MustNotContain>
+      <MustNotContain><File>.grace/graph/index.xml</File><Text>&lt;M-SPEC-LINT /&gt;</Text></MustNotContain>
+      <MustNotContain><File>.grace/graph/index.xml</File><Text>&lt;M-PLUGIN-SPEC-GUARD /&gt;</Text></MustNotContain>
+      <MustNotContain><File>.grace/verification/index.xml</File><Text>&lt;V-M-SPEC-LINT /&gt;</Text></MustNotContain>
+      <MustNotContain><File>.grace/verification/index.xml</File><Text>&lt;V-M-PLUGIN-SPEC-GUARD /&gt;</Text></MustNotContain>
+      <MustVerify><Module>M-CLI-MANAGED-SKILLS</Module></MustVerify>
+      <MustVerify><Module>M-CLI-MANAGED-AGENTS</Module></MustVerify>
+      <MustVerify><Module>M-AGENT-TOOL-CONTRACT</Module></MustVerify>
+      <MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="310">timeout 300 bun test src/lib/managed-skills.test.ts src/lib/managed-agents.test.ts src/lib/opencode.test.ts</Command>
+        <Command budgetSeconds="310">timeout 300 bun test src/lib/plugin-toggle-config.test.ts src/lib/vvoc-config.test.ts src/lib/session-graph.test.ts src/lib/context-history.test.ts</Command>
+        <Command budgetSeconds="30">bun run contracts:check</Command>
+        <Command budgetSeconds="15">bun run docs:check</Command>
+        <Command budgetSeconds="15">bun run release:check</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Base d290e45, version 2.14.2. Preserve the existing local commit and its mandatory outer test timeouts. Never push, publish, dispatch workflows, tag or run release:bump. Use a disposable checkout for the release-candidate rehearsal, not a version bump on the development branch.</Note>
+      <Note>Reference timings before source edits on this checkout: the two bounded test groups passed 131 and 97 tests in 1.35 s and 1.36 s; contracts, docs and release checks took 1.15 s, 0.03 s and 0.02 s. Assertion budgets leave startup headroom and allow the shell timeout to fire first. Keep full-suite, build, packed and live-host acceptance outside the leaf gates.</Note>
+      <Note>Task dependencies describe required outputs. Independent tasks may run concurrently only with disjoint files. The controller owns shared fixtures, integration, approval decisions and all durable GRACE writes. Update MODULE_CONTRACT, maps and change summaries before behavior or tests. Do not edit dist, prior releases or archived XML. Keep all probes in disposable roots, with no writes to the user's live settings or databases.</Note>
+      <Note>Diagnostics are not backward compatibility. Retired skill names may exist only as detection or negative-test data, never as managed items. A shadowing risk is an actionable warning, not proof of ownership. A retired plugin setting is instead a blocking configuration error. Validate raw values before migration or normalization, including false and disabled settings.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors>
+        <M-CLI-MANAGED-SKILLS /><M-CLI-MANAGED-AGENTS /><M-CLI-CONFIG /><M-CLI-COMMANDS />
+        <M-CLI-INIT /><M-CLI-UPGRADE /><M-CLI-CONFIG-VALIDATE /><M-CLI-COMPLETION />
+        <M-CLI-PLUGIN-LIST /><M-CLI-PLUGIN-TOGGLE /><M-PLUGIN-TOGGLE-CONFIG />
+        <M-SPEC-LINT /><M-PLUGIN-SPEC-GUARD /><M-PLUGIN-SYSTEM-CONTEXT-INJECTION />
+        <M-ORCHESTRATION-PROFILES /><M-CONFIG-LAYERS /><M-NATIVE-RUNTIME />
+        <M-AGENT-TOOL-CONTRACT /><M-E2E-V2-HARNESS /><M-RELEASE-AUTOMATION />
+        <DF-PLUGIN-INSTALL /><DF-CONFIG-SYNC /><DF-LAYERED-CONFIG /><DF-VVOC-LAUNCH />
+        <DF-SYSTEM-CONTEXT /><DF-NATIVE-DELIVERY /><DF-PLUGIN-LIST /><DF-CONFIG-VALIDATE />
+        <DF-PLUGIN-TOGGLE /><DF-PLUGIN-TOGGLE-CHECK /><DF-COMPLETION /><DF-INIT /><DF-UPGRADE />
+        <DF-RELEASE /><DF-ORCHESTRATION-PROFILE />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-CLI-MANAGED-SKILLS /><V-M-CLI-MANAGED-AGENTS /><V-M-CLI-CONFIG /><V-M-CLI-COMMANDS />
+        <V-M-CLI-INIT /><V-M-CLI-UPGRADE /><V-M-CLI-CONFIG-VALIDATE /><V-M-CLI-COMPLETION />
+        <V-M-CLI-PLUGIN-LIST /><V-M-CLI-PLUGIN-TOGGLE /><V-M-PLUGIN-TOGGLE-CONFIG />
+        <V-M-SPEC-LINT /><V-M-PLUGIN-SPEC-GUARD /><V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION />
+        <V-M-ORCHESTRATION-PROFILES /><V-M-CONFIG-LAYERS /><V-M-NATIVE-RUNTIME />
+        <V-M-AGENT-TOOL-CONTRACT /><V-M-E2E-V2-HARNESS /><V-M-RELEASE-AUTOMATION />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact><ContextArtifact>principles.xml</ContextArtifact>
+      <ContextArtifact>technology.xml</ContextArtifact><ContextArtifact>deployment.xml</ContextArtifact>
+      <ContextArtifact>ux-guidelines.xml</ContextArtifact>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-VVOC-3-INDEPENDENT-SKILLS/spec.xml</File>
+      <File>.grace/changes/active/C-VVOC-3-INDEPENDENT-SKILLS/plan.xml</File>
+      <File>.grace/context/requirements.xml</File><File>.grace/context/principles.xml</File>
+      <File>.grace/context/technology.xml</File><File>.grace/context/deployment.xml</File>
+      <File>.grace/context/ux-guidelines.xml</File>
+      <File>.grace/graph/index.xml</File><File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File><File>.grace/verification/main.xml</File>
+      <File>README.md</File><File>CHANGELOG.md</File><File>package.json</File>
+      <File>schemas/vvoc/v3.json</File><File>src/index.ts</File><File>src/cli.ts</File>
+      <Glob>templates/skills/vv-*/**</Glob>
+      <File>templates/skills/vvoc-project-session-history/SKILL.md</File>
+      <File>templates/skills/vvoc-project-session-history/scripts/session-graph.py</File>
+      <File>templates/skills/vvoc-project-session-history/scripts/context_history.py</File>
+      <File>templates/references/tool-contracts.md</File>
+      <File>templates/agents/vv-controller.md</File><File>templates/agents/vv-reflector.md</File>
+      <File>templates/agents/vv-implementer.md</File><File>templates/agents/vv-spec-reviewer.md</File>
+      <File>templates/agents/vv-code-reviewer.md</File>
+      <Glob>src/lib/agent-tool-*.ts</Glob><Glob>src/lib/managed-skills*.ts</Glob>
+      <Glob>src/lib/managed-agents*.ts</Glob><Glob>src/lib/orchestration*.ts</Glob>
+      <File>src/lib/context-history.test.ts</File><File>src/lib/session-graph.test.ts</File>
+      <Glob>src/lib/spec-lint*.ts</Glob><Glob>src/lib/spec-lint/*.ts</Glob>
+      <Glob>src/plugins/spec-guard/*.ts</Glob><Glob>src/commands/lint*.ts</Glob>
+      <Glob>src/lib/plugin-toggle-config*.ts</Glob><Glob>src/lib/vvoc-config*.ts</Glob>
+      <Glob>src/lib/config-layers*.ts</Glob><Glob>src/lib/opencode*.ts</Glob>
+      <File>src/lib/opencode/agent-registrations.ts</File><File>src/lib/opencode/inspection.ts</File>
+      <File>src/lib/opencode/vvoc-config-io.ts</File><File>src/lib/opencode/shared-utils.ts</File>
+      <Glob>src/lib/opencode/vvoc-orchestration-migration*.ts</Glob>
+      <Glob>src/commands/install*.ts</Glob><Glob>src/commands/sync*.ts</Glob>
+      <Glob>src/commands/init*.ts</Glob><Glob>src/commands/launch*.ts</Glob>
+      <Glob>src/commands/doctor*.ts</Glob><Glob>src/commands/status*.ts</Glob>
+      <Glob>src/commands/upgrade*.ts</Glob><Glob>src/commands/config-validate*.ts</Glob>
+      <Glob>src/commands/plugin-*.ts</Glob><Glob>src/commands/completion*.ts</Glob>
+      <File>src/plugins/system-context-injection/index.ts</File>
+      <File>src/plugins/system-context-injection.integration.test.ts</File>
+      <Glob>scripts/check-tool-contracts*.ts</Glob><Glob>scripts/check-package*.ts</Glob>
+      <Glob>scripts/check-docs-sync*.ts</Glob><Glob>scripts/release-bump*.ts</Glob>
+      <File>scripts/e2e-v2.ts</File><File>scripts/e2e-v2.test.ts</File>
+      <Glob>scripts/e2e-v2/*.ts</Glob><File>scripts/e2e-v2/parity.json</File>
+      <File>scripts/e2e-v2/README.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Move the four-tool contract reference into the package, independent of skill discovery.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-06: use templates/references/tool-contracts.md in catalog generation, package identity resolution, native host probes and the release file list. Regenerate through the project generator. Keep the four tools, schemas, fixtures, role routing and package-relative resolution intact.</Criterion>
+          <Criterion>Make packed checks require the generated reference and actual runtime assets, not vv-execute. An absent, stale or version-mismatched reference fails. No lookup may succeed by reading an old skill path or another checkout.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/lib/agent-tool-catalog.test.ts src/lib/agent-tool-contract.test.ts src/lib/agent-tool-host.test.ts scripts/check-tool-contracts.test.ts scripts/check-tool-contracts-host.test.ts scripts/release-bump.test.ts</Command>
+          <Command>bun run contracts:check</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>Keep OpenCode-native session readers available and remove mandatory workflow assumptions.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-05, AC-06: relocate session-graph.py and context_history.py to the scripts directory of vvoc-project-session-history, preserving project_history.py and its existing recap contract. Use the existing script delivery path. Explicitly document distinct, read-only uses without making deeper analysis automatic. The reflector resolves the installed script for project, global and linked roots, not an external vv-reflect or a source checkout.</Criterion>
+          <Criterion>Use synthetic history including child sessions, current and legacy storage and project isolation. Assert selected session and deduplicated coverage, stable test-command classification, no database mutation, and explicit failure when the reader is unavailable. Python remains optional for setup.</Criterion>
+          <Criterion>Keep named agents and their role settings. Remove hardcoded memory indexes, unconditional external skill calls and native spec-package requirements from the controller, reflector and recorded policies. Verify generated prompts for direct work, supplied requirements and review-only work. Preserve scope, approval, read-only reviewers, delegation and missing-review behavior.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/lib/session-graph.test.ts src/lib/context-history.test.ts src/lib/managed-agents.test.ts src/lib/orchestration.test.ts src/plugins/system-context-injection.integration.test.ts</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>Remove spec lint and guard from the runtime, public API and CLI.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-04: remove the command, parser, rules, cache, plugin and their retired tests. Remove the guard subpath, public symbol, registration and CLI routing. Replace affected positive expectations with CLI, completion and export absence tests. Keep repo oxlint and htmlparser2, which web-tools still uses.</Criterion>
+          <Criterion>Built CLI help excludes lint and invoking the retired command fails. Root, server, TUI and all ten retained server plugin subpaths resolve. Update the manifest count fixture in scripts/check-package.test.ts and distinguish a genuinely missing guard export from a broken package import.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/commands/completion.test.ts scripts/check-package.test.ts</Command>
+          <Command>bun run build</Command>
+          <Command>bun dist/cli.js --help</Command>
+        </Verification>
+      </T-003>
+      <T-004>
+        <Title>Remove the managed toggle and stop before rewriting a profile with retired settings.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-04: retire the guard default, materializer, enforcement fields, toggle choices and schema entry in source and the published schema. Keep config version 3 and the generic plugin policy. Reject the obsolete key specifically, including boolean false, without treating unrelated plugin keys as obsolete.</Criterion>
+          <Criterion>Check raw settings in every document a command could rewrite before normalization, prior migrations or pin writes. Report the affected path, plugins.spec-guard and manual removal. Exercise both scopes, force, noninteractive init, sync touching both scopes, a file with both legacy orchestration and guard, and upgrade's partial-failure report. Compare inputs byte-for-byte, including unrelated config and pins, on refusal. Confirm a manually corrected profile and fresh defaults work on repeated sync.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/lib/plugin-toggle-config.test.ts src/lib/vvoc-config.test.ts src/lib/config-layers.test.ts src/lib/opencode/vvoc-orchestration-migration.test.ts src/commands/config-validate.test.ts src/commands/plugin-list.test.ts src/commands/plugin-toggle.test.ts src/commands/sync.test.ts src/commands/upgrade.test.ts</Command>
+        </Verification>
+      </T-004>
+      <T-005>
+        <Title>Limit delivery to two native skills and diagnose previously installed copies without modifying them.</Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-01: remove all eleven portable template trees and their managed catalog entries. Test exact set equality, retained references, scripts, grammar, file counts and global/project lookup. Preserve the user's explicit skill roots, native discovery and existing managed-agent registrations. No fetch, external installer, version coupling or recovery of retired assets.</Criterion>
+          <Criterion>AC-03: detect former names in the managed discovery root separately from the active registry. Check paths without trusting or writing through symlinks. When a conflict is present, emit an actionable warning naming the location, risk of shadowing and manual resolution. Surface it during setup, sync and read-only inspection; deduplicate aliases. Do not flag similarly named external installations, unrelated names or managed agents. Do not replace foreign links or their targets.</Criterion>
+          <Criterion>AC-02: use isolated fixtures for empty, project, global and reused roots, real and stale links, customized files with and without frontmatter, and a separately registered same-name skill. Compare hashes, link targets and config entries before and after install, init, sync twice, force, status, doctor, launch and simulated upgrade follow-up. Prove an external skill continues to load and no old tree is created or overwritten.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/lib/managed-skills.test.ts src/lib/managed-skills.grammar.test.ts src/lib/opencode.test.ts src/commands/init.test.ts src/commands/sync.test.ts src/commands/launch.test.ts src/commands/status.test.ts src/commands/doctor.test.ts src/commands/upgrade.test.ts</Command>
+        </Verification>
+      </T-005>
+      <T-006>
+        <Title>Prove installed-package independence and native host behavior.</Title>
+        <DependsOn>T-003, T-004, T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-01 through AC-06: check the tarball contains exactly the two skill trees and native resources, no retired modules or hidden templates. Replace old skill and guard parity scenarios rather than merely deleting coverage. Keep the verified host selection, isolated loopback harness, provider journal and negative controls.</Criterion>
+          <Criterion>With no portable collection installed, prove the native agents and both skills are available to the host and the session extractor works from installed assets. Exercise a synthetic external skill in a separate run. Read and write a harmless invalid former artifact in an isolated project, observe actual tool success, persisted bytes and no spec-guard verdict. Do not infer this from plugin counts alone. An unavailable host is an explicit evidence gap, not a pass.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test scripts/check-package.test.ts scripts/check-tool-contracts-host.test.ts scripts/e2e-v2.test.ts</Command>
+          <Command>bun run pack:check</Command>
+          <Command>bun run contracts:host</Command>
+          <Command>bun run e2e:v2</Command>
+        </Verification>
+      </T-006>
+      <T-007>
+        <Title>Describe the independent product, breaking changes and manual upgrade steps.</Title>
+        <DependsOn>T-003, T-004, T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-07: align README, current package description and keywords, CLI help and changelog with the remaining native surface. Distinguish VVOC upgrades from separately managed workflows, describe the two retained skills, manual remediation, removed exports and no conversion of archived work. Do not claim a private dependency or publish any portable content. Keep previous changelog entries and the unrelated host and schema versions intact.</Criterion>
+          <Criterion>Check actual help, registry counts, current setup and absence of stale commands. Integration-only removal notes may name retired surfaces; do not advertise them as working. Keep the release consistency and docs guards effective.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test scripts/check-docs-sync.test.ts scripts/release-check.test.ts scripts/release-bump.test.ts</Command>
+          <Command>bun run docs:check</Command>
+          <Command>bun run release:check</Command>
+        </Verification>
+      </T-007>
+      <T-008>
+        <Title>Reconcile GRACE, exercise the candidate locally and independently review the integrated result.</Title>
+        <DependsOn>T-006, T-007</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-01 through AC-07: consolidate the task evidence. Retire only M-SPEC-LINT and M-PLUGIN-SPEC-GUARD and their verification entries and routes. Align surviving modules, current context, data flows, package checks and host assertions with observed behavior. Keep the internal GRACE workflow distinct from the removed product XML workflow.</Criterion>
+          <Criterion>Rehearse 3.0.0-rc.1 only in a disposable copy using consistent package version, schema URL, generated reference and changelog, then run release and packed checks there. Do not run the publishing or release-bump flow. Confirm the working repository remains untouched by the rehearsal.</Criterion>
+          <Criterion>Run full checks on integrated sources. Require independent read-only review of the diff for AC coverage, write safety, installed discovery and release regressions. Validate findings personally, correct confirmed defects and rerun affected checks. Missing review or material evidence remains incomplete. Apply selected target and final lifecycle gates externally.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bun run check</Command>
+          <Command>bun run build</Command>
+          <Command>bun run pack:check</Command>
+          <Command>bun run release:check</Command>
+        </Verification>
+      </T-008>
+    </ImplementationPlan>
+  </C-VVOC-3-INDEPENDENT-SKILLS>
+</GraceChangePlan>

@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Own the pure four-tool agent-tool catalog: one entry per vvoc-owned registered tool aggregating its descriptor contract, model-facing vocabularies, checked positive/negative operation fixtures, execute-time defaults, state/host prerequisites, conditional requirements, path kinds, result variants, representative errors, a deterministic generated reference renderer, a fixture runner over the actual exported validators/result schemas, and the recorded contract-size baseline.
-//   SCOPE: Catalog aggregation and reference generation only. Imports descriptor modules (edit schemas, web schemas) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance.
+//   SCOPE: Catalog aggregation and reference generation only. Imports descriptor modules (edit schemas, web schemas) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance. Resolve the generated reference independently of skills.
 //   DEPENDS: [src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, zod (types)]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-HASHLINE-EDIT, M-PLUGIN-WEB-TOOLS]
 //   ROLE: RUNTIME
@@ -35,7 +35,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Removed the five retired workflow tool entries and their descriptor imports; the catalog now covers the four surviving edit/web tools and the reference renders from them alone.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
 //   PREVIOUS: [direct change - Added the deepseek provider result fixtures for web_search and web_fetch alongside the existing provider families. Prior: C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Array-element traversal with finite-primitive (boolean/number) literal discriminators so batch item and nested provider families are coverage-checked; added the batch-failure fixture and the per-operation/branch negative fixtures for review_only, generic open paths, request_changes/rework, verify/review/bind/amend/record_approval/revoke_authority, delete/rename/replace/prepend, and every freshness/format branch.]
 // END_CHANGE_SUMMARY
 
@@ -942,8 +942,7 @@ const webEntries: AgentToolCatalogEntry[] = [
 
 // START_BLOCK_CATALOG
 /** Package-relative path of the generated reference document. */
-export const CONTRACT_REFERENCE_PACKAGE_PATH =
-  "templates/skills/vv-execute/references/tool-contracts.md";
+export const CONTRACT_REFERENCE_PACKAGE_PATH = "templates/references/tool-contracts.md";
 
 /**
  * Recorded pre-change contract-size baseline with provenance.

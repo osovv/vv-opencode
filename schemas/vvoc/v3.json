@@ -217,12 +217,32 @@
     "plugins": {
       "type": "object",
       "propertyNames": {
-        "minLength": 1
+        "minLength": 1,
+        "not": {
+          "const": "spec-guard"
+        }
       },
       "additionalProperties": {
         "anyOf": [
           {
             "type": "boolean"
+          },
+          {
+            "type": "object",
+            "description": "Preserve generic plugin mode settings without activating any VVOC feature.",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "warn",
+                  "enforce"
+                ]
+              }
+            },
+            "additionalProperties": false
           },
           {
             "type": "object",
@@ -388,23 +408,6 @@
                   ],
                   "additionalProperties": false
                 }
-              }
-            },
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "description": "spec-guard plugin entry: enabled plus lint enforcement mode warn or enforce.",
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "mode": {
-                "type": "string",
-                "enum": [
-                  "warn",
-                  "enforce"
-                ]
               }
             },
             "additionalProperties": false

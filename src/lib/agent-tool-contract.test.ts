@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify shared agent-tool contract primitives: strict unknown-key rejection, bounded/escaped diagnostics, non-coercion, typed output inference, identity, fail-closed definition/pre-execute adapters, and native Tool.Result envelope mapping.
-//   SCOPE: Pure unit tests over src/lib/agent-tool-contract.ts with synthetic descriptors only.
+//   SCOPE: Pure unit tests over src/lib/agent-tool-contract.ts with synthetic descriptors only. Resolve the generated reference independently of skills.
 //   DEPENDS: [bun:test, zod, @opencode/plugin/promise/tool, @opencode/schema/tool, src/lib/agent-tool-contract]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Replaced the V1 tool()/ToolContext fixture with a native promise Tool.Info fixture that maps the owned envelope to a native Tool.Result file content part.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -124,7 +124,7 @@ describe("agent-tool-contract identity", () => {
 
   test("resolves a package-relative reference path under templates", () => {
     const path = resolveToolContractReferencePath();
-    expect(path).toContain("templates/skills/vv-execute/references/tool-contracts.md");
+    expect(path).toContain("templates/references/tool-contracts.md");
     expect(path.endsWith("tool-contracts.md")).toBe(true);
   });
 });

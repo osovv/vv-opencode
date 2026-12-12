@@ -2,8 +2,8 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Remove legacy root and per-preset orchestration sections from existing vvoc.json documents with a timestamped backup and a change report before strict schema validation.
-//   SCOPE: Explicit project and global document discovery, formatting-preserving key removal through jsonc-parser edits, timestamped sibling backups, per-file removed-section reporting, and left-untouched invalid JSON. It never creates, renders, or validates a config document; strict validation remains the caller's job so unlisted errors still fail loudly.
-//   DEPENDS: [jsonc-parser, node:fs/promises, src/lib/opencode/paths.ts]
+//   SCOPE: Explicit project and global document discovery, formatting-preserving key removal through jsonc-parser edits, timestamped sibling backups, per-file removed-section reporting, and left-untouched invalid JSON. Check all raw documents for obsolete plugin settings before the first backup or write. Full schema validation remains the caller's job.
+//   DEPENDS: [jsonc-parser, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -16,9 +16,10 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-004 - Added the explicit host-gated legacy orchestration migration with backup and change reporting.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
 // END_CHANGE_SUMMARY
 
+import { retiredPluginError } from "../vvoc-config.js";
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -66,6 +67,7 @@ export async function migrateVvocOrchestration(
   const unchanged: string[] = [];
   const skippedInvalid: string[] = [];
   const seen = new Set<string>();
+  const pending: Array<{ filePath: string; text: string; edited: string; sections: string[] }> = [];
 
   for (const entry of paths) {
     const filePath = entry.vvocConfigPath;
@@ -85,6 +87,8 @@ export async function migrateVvocOrchestration(
       continue;
     }
 
+    const retired = retiredPluginError(document);
+    if (retired) throw new Error(`${filePath}: ${retired}`);
     let edited = text;
     const sections: string[] = [];
     if (Object.hasOwn(document, "orchestration")) {
@@ -107,6 +111,11 @@ export async function migrateVvocOrchestration(
       continue;
     }
 
+    pending.push({ filePath, text, edited, sections });
+  }
+
+  // No backup or mutation until every affected scope passes the raw check.
+  for (const { filePath, text, edited, sections } of pending) {
     const backupPath = `${filePath}.vvoc-backup-${Date.now()}`;
     await writeFile(backupPath, text, "utf8");
     await writeFile(filePath, edited, "utf8");

@@ -3,7 +3,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full four-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist HashlineEditPlugin/WebToolsPlugin aggregate, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes.
+//   SCOPE: Isolated disposable harnesses under session scratch, allowlisted child environment, a composing wrapper importing the built dist HashlineEditPlugin/WebToolsPlugin aggregate, loopback OpenAI/Anthropic/Exa/web-fetch responders, outbound definition capture, scripted accept/reject calls with side-effect journaling, fail-closed evidence parsing, and observed compatibility-evidence.json generation on full pass only. No real provider traffic, no host patching, no recursive parent deletes. Resolve the generated reference independently of skills.
 //   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -151,7 +151,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Retired the workflow tool coverage from every host tier: the cohort sessions, native matrix, wrapper result validation, closure/fingerprint roots, and evidence document now cover only the four surviving edit/web tools, and child delivery uses plain assignment/report text with no protocol header.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
 //   PREVIOUS: [Direct fix - A missing active change bundle directory now fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-HOST - Ported the live harness to native 2.0.18: pinned-binary SHA/version gating, native probe and composing-aggregate plugins (native tool domain + hooks), native cohorts/config/pins/provenance, current-bundle evidence, and a bounded native matrix that verifies the nine owned registrations, native projections, accept/reject diagnostics and side-effect isolation.]
@@ -2697,7 +2697,7 @@ export function subsetMatch(actual: unknown, expected: unknown): boolean {
 
 /** Reference asset path suffix the loaded identity must resolve within the package. */
 export const TOOL_CONTRACT_REFERENCE_SUFFIX =
-  "templates/skills/vv-execute/references/tool-contracts.md";
+  "templates/references/tool-contracts.md";
 
 /** Evaluate all observed evidence for one isolated session; every failure is a nonzero-stop condition. */
 export function evaluateHostSession(
@@ -3522,7 +3522,7 @@ export const EXTRA_FINGERPRINT_PATHS: readonly string[] = [
   "node_modules/@opencode/protocol/package.json",
   "node_modules/effect/package.json",
   "node_modules/zod/package.json",
-  "templates/skills/vv-execute/references/tool-contracts.md",
+  "templates/references/tool-contracts.md",
   "scripts/check-tool-contracts-host.ts",
   "scripts/check-tool-contracts-host.test.ts",
   "src/lib/agent-tool-host.test.ts",

@@ -4,7 +4,7 @@ Generated from the pure tool catalog. Do not edit by hand; run `bun run contract
 
 - Package: `@osovv/vv-opencode@2.14.2`
 - Tool contract revision: `1`
-- Reference path: `templates/skills/vv-execute/references/tool-contracts.md`
+- Reference path: `templates/references/tool-contracts.md`
 - Current model-facing size: descriptions 8137 bytes, published input schemas 3914 bytes
 - Baseline (commit f4319f8, SDK @opencode-ai/plugin@1.18.2, source-extraction): descriptions 8796 bytes, projected input schemas 6815 bytes
 

@@ -3,7 +3,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Read-only completeness gate for the four-tool agent-tool catalog: an independent AST census of owned tool registrations across src/plugins and public plugin entry points, comparison of catalog vocabularies against the actual registered schemas and dispatcher branch literals, execution of every catalog fixture through the real validators/result schemas, default and negative-coverage checks, closed-input checks, and generated-reference currency. Also generates the reference (--generate) and verifies the built package assets (--packed).
-//   SCOPE: Pure checker logic over injectable source maps, catalog entries, and reference text, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation beyond writing the generated reference in --generate mode. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration.
+//   SCOPE: Pure checker logic over injectable source maps, catalog entries, and reference text, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation beyond writing the generated reference in --generate mode. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration. Resolve the generated reference independently of skills.
 //   DEPENDS: [typescript, node:fs, node:path, src/lib/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -73,7 +73,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Removed the workflow tool probes, vocabulary readers, descriptor coverage, and imports; the gate now covers the four surviving edit/web tool contracts over the same independent census.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Replaced the over-broad `tool:{...}` census with native `editor.add` registration resolution (helper-returned definitions and local string constants), so DTO projections are no longer flagged and the nine real native registrations are found; legacy plugin factory `tool` maps remain recognized and unresolved additions still fail closed.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Added checkBranchNegatives: every validated positive operation family (vocabulary values plus structural delete/rename/open/includeClosed paths) must carry a reject fixture that retains its real discriminator and fails another condition; branch association is derived from parsed positives and raw rejected inputs, not catalog labels. Also descends array-element result unions with boolean/number literal discriminators. Prior: independent registration census, vocabulary/dispatch/default/result gate, generated-reference currency, --generate/--packed.]
 // END_CHANGE_SUMMARY
@@ -1271,7 +1271,8 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
       CONTRACT_REFERENCE_PACKAGE_PATH,
       "dist/index.js",
       "dist/cli.js",
-      "templates/skills/vv-execute/SKILL.md",
+      "templates/skills/vvoc-usage-analytics/SKILL.md",
+      "templates/skills/vvoc-project-session-history/SKILL.md",
     ];
     for (const asset of requiredAssets) {
       if (!packedPaths.some((packed) => packed === asset || packed.endsWith(`/${asset}`))) {

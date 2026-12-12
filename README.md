@@ -1,6 +1,6 @@
 # @osovv/vv-opencode
 
-**An opinionated agentic development layer for OpenCode** — spec-first when it matters, review-driven execution, portable model roles, safer tools, and long-run safety. Under the hood it ships as a set of OpenCode plugins, managed agents, skills, and the `vvoc` CLI.
+**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up ten server plugins, a TUI extension and two OpenCode-specific skills.
 
 <p>
   <a href="https://www.npmjs.com/package/@osovv/vv-opencode"><img src="https://img.shields.io/npm/v/%40osovv%2Fvv-opencode?style=flat&label=npm&color=blue" alt="npm"></a>
@@ -11,35 +11,22 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/osovv/vv-opencode?style=flat&color=green" alt="MIT"></a>
 </p>
 
-OpenCode owns the mechanics: streaming, model invocation, sandboxing, permissions. The development *process* — when to clarify, when to plan, when to review, how to survive long runs — it leaves up to you.
-
-vv-opencode adds that process layer. It is a hand-picked workflow crystallized from a year and a half of daily agentic development: you run `vvoc install`, learn three skills (`vv-spec`, `vv-plan`, `vv-execute`), and get a disciplined spec-to-code pipeline with review gates, portable model roles, and long-run safety — without needing to know how any of it works inside.
-
-You can keep your own spec tooling and still use per-model editing, permission review, and [credential redaction](#secrets-redaction). When work includes independent review, OpenCode delivers the reviewer's report and the controller checks it before accepting the result.
-
----
+Use VVOC directly from a conversation, with a plan you supply, or alongside a workflow you manage separately. No external skill collection is required.
 
 ## Why vv-opencode?
 
-OpenCode is a strong, flexible base, but it intentionally leaves the development process up to you. Left to itself, agentic work tends to drift: requirements get skipped, one agent silently implements and "reviews" itself, multi-agent loops churn through "one more final review", long runs stall on permission prompts, and model choices are hardcoded everywhere.
-
-vv-opencode addresses each of these:
-
-- **Formalized trajectories** — small changes stay direct, unclear bugs start with investigation, large changes go through spec and plan, risky implementation uses review loops.
-- **Spec-first when you opt in** — the native skills turn a request into an approved spec and plan, saved as grep-able XML.
-- **Review-driven execution** — implementation, spec review, and code review are separate steps with bounded retries, not one agent silently doing everything.
 - **Accountable delegation** — workers and reviewers report to the controller through native subagent calls. A missing review is not a pass.
 - **Portable model choices** — agents reference roles like `vv-role:smart` and `vv-role:fast`; you map roles to concrete models per machine or project and switch stacks with one preset command.
 - **Per-model editing** — each model edits through the tool it knows best: DeepSeek gets its `str_replace_editor` contract, GLM/Qwen/Kimi use the host built-in `edit`, GPT keeps the host `apply_patch` path, and unmatched models get the plugin's `hashline_edit`. Routing is resolved dynamically per session and exposes exactly one edit tool to each model.
 - **Provider-neutral web tools** — agents get one canonical `web_search` and `web_fetch` contract backed by Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, instead of provider-specific search and reader schemas leaking into your prompts.
 - **Long-run safety** — Guardian can auto-approve routine low-risk permissions. Redaction masks configured credential patterns, not every possible secret.
-- **Reproducible setup** — `vvoc install` / `vvoc sync` recreate the same workflow on any machine or project.
+- **Reproducible setup** — `vvoc install` / `vvoc sync` refresh the native integration on any machine or project.
 
 ---
 
 ## You just talk to OpenCode normally
 
-Ask for the outcome you want. `vv-controller` can recommend a workflow; the size of a request does not by itself select the native spec package:
+Ask for the outcome you want. `vv-controller` follows the applicable approvals and boundaries without requiring a particular plan format:
 
 ```text
 > Rename this field and update its tests.
@@ -48,12 +35,12 @@ Ask for the outcome you want. `vv-controller` can recommend a workflow; the size
 > Why does auth occasionally return 401 after a token refresh?
 → root-cause investigation first → targeted fix → verification
 
-> Use vv-spec to design organizations with role-based access.
-→ vv-spec → approval → vv-plan → approval → vv-execute
-                               └─ implement, verify, collect required reviews
-```
+> Apply the approved plan in docs/access.md. Have a separate reviewer check the result.
+→ follow the supplied plan, verify the changes and collect the review
 
-Every managed skill can also be invoked explicitly when you want to drive the process yourself.
+> Review this diff for regressions. Do not edit anything.
+→ report findings only
+```
 
 ---
 
@@ -85,63 +72,17 @@ vv-opencode supports the OpenCode 2.x line from `>=2.0.18 <3.0.0`. Inside that w
 
 Project setup writes under `./.opencode/` and `./.vvoc/`. There are two upgrade exceptions: install, init and sync mirror an **existing managed vvoc pin** in the global OpenCode `cli.json` (they do not create one); sync also backs up and removes legacy `orchestration` sections from existing project **and global** `vvoc.json` documents. `vvoc launch --scope project` pins `OPENCODE_CONFIG` and `VVOC_CONFIG` to the project files and sets `OPENCODE_CONFIG_DIR` when needed for sibling agent and skill discovery. This selects configs; it is not a filesystem sandbox.
 
-> **Already installed?** Run `vvoc sync` anytime to refresh plugins, prompts, skills, and presets.
+### Upgrading from VVOC 2.x to 3.0
+
+**Before syncing**, remove `plugins.spec-guard` from each affected `vvoc.json`, even if it is `false` or disabled. Check both `.vvoc/vvoc.json` and `$XDG_CONFIG_HOME/vvoc/vvoc.json` (`~/.config/vvoc/vvoc.json` by default). Sync checks both scopes before migrating legacy orchestration or updating pins. If `vvoc upgrade` installed the package but reported a partial upgrade, correct the indicated file and rerun `vvoc sync`.
+
+Run `vvoc status` or `vvoc doctor` for each installed scope. Old `vv-*` skills under `.vvoc/skills/` or `$XDG_CONFIG_HOME/vvoc/skills/` may shadow another copy, including through `$XDG_CONFIG_HOME/opencode/skills/vvoc`. Inspect the reported paths and link targets. Keep the copy you intend to use and manually move unwanted copies outside all discovery roots. VVOC neither removes nor refreshes those trees, even with `--force`. Update separately installed skills with their own distribution mechanism. Restart OpenCode after syncing.
+
+The eleven portable skills, `vvoc lint`, the lint cache implementation, `SpecGuardPlugin` and its `./plugins/spec-guard` export are gone. VVOC does not validate plan syntax, annotate reads or block writes based on a workflow lifecycle. If you use a portable Markdown workflow, its standalone execution skill owns validation. Old XML files and archived work are not converted or removed. Native agents such as `vv-spec-reviewer` remain available.
 
 ### Upgrading from vvoc 1.x with a V1 OpenCode host
 
-`vvoc 2.x` is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. On a machine still running a V1 OpenCode host, `vvoc upgrade` installs `vvoc 2.x`, detects the unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself. After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a timestamped `*.vvoc-backup-<timestamp>` sibling before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
-
----
-
-## How it works: spec → plan → execute
-
-vvoc keeps larger agentic work from jumping straight into edits. A request first becomes explicit artifacts; only the approved plan gets executed, with bounded implementation and review loops. This trajectory is opt-in per request: small changes never go through it, and if you already run your own spec workflow, you can keep it — nothing else in vv-opencode depends on these skills.
-
-```
-Request / idea
-   ↓
-vv-spec
-   asks clarifying questions
-   writes .vvoc/specs/YYYY-MM-DD-<slug>/spec.xml
-   waits for spec approval
-   ↓
-vv-plan
-   reads the approved spec
-   writes .vvoc/specs/YYYY-MM-DD-<slug>/plan.xml
-   defines tasks, contracts, dependencies, and acceptance criteria
-   waits for plan approval
-   ↓
-vv-execute
-   applies the approved plan task by task
-   collects any reviews required for the task
-   verifies before moving on
-   ↓
-Verified result
-```
-
-The controller normally implements tasks directly. If you request delegated implementation, `vv-implementer` receives a bounded task and returns its changes and verification results. In either case the controller checks the result against the plan and collects every required independent review. There is no work-item tracker or automatic spec-and-code reviewer pair. A blocked task stops for diagnosis; an incomplete review cannot count as passed.
-
-All artifacts for one feature live together:
-
-```text
-.vvoc/specs/YYYY-MM-DD-<slug>/
-  spec.xml            # what should be built and why
-  design-context.xml  # optional design memory
-  plan.xml            # how to implement and verify it
-```
-
-Package ids are date-prefixed (`YYYY-MM-DD-<slug>`, for example `2026-06-24-cache-store`) so active packages sort by creation date; the prefix is date-only, never a full timestamp. Spec and plan lifecycle runs through a top-level status: `draft` while being written, `approved` after explicit user approval, `applied` after successful execution. `vv-execute` archives applied packages by moving the whole directory to `.vvoc/specs/archive/YYYY-MM-DD-<slug>-<timestamp>/`.
-
-Specs and plans are XML, so requirements, tasks, acceptance criteria, and dependencies stay grep-able. Identity lives in unique element names — tasks and waves as `<TASK-T-001>…</TASK-T-001>` and `<WAVE-1>…</WAVE-1>`, spec and plan components as `<COMPONENT-CACHE-STORE>…</COMPONENT-CACHE-STORE>` — so grep/sed extraction stays exact without a separate query language. Field names use snake_case; component references are bare slugs; plan architecture components always reuse the exact identities declared in spec.xml, so a plan component without a spec component is a lint error, not a convention breach:
-
-```bash
-grep '<TASK-T-' .vvoc/specs/*/plan.xml      # task ids
-grep '<criterion>' .vvoc/specs/*/plan.xml   # acceptance criteria
-grep '<task_id>' .vvoc/specs/*/plan.xml     # dependency graph
-grep '<COMPONENT-' .vvoc/specs/*/*.xml      # component map across spec and plan
-```
-
-OpenCode routes managed skills through their descriptions and explicit user invocation: `vv-spec`, `vv-plan`, and `vv-review` cover specification, planning, and review; `vv-execute`, `vv-reflect`, and `vv-handoff` cover plan execution, environment reflection and durable repository memory, and end-of-session handoff notes. Native spec-package paths and lifecycle instructions live in the SDD skills.
+VVOC is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. On a machine still running a V1 OpenCode host, `vvoc upgrade` updates VVOC, detects the unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself. After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a timestamped `*.vvoc-backup-<timestamp>` sibling before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
 
 ---
 
@@ -162,7 +103,6 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | **ToolHistoryCompactionPlugin** | Shrinks the context replayed to the model by compacting old tool outputs non-destructively, without touching on-disk history. |
 | **AnalyticsPlugin** | Local-only token and cache telemetry per model step, a live `cache NN%` indicator in the TUI, and `vvoc analytics cache-hit-rate` for retrospective comparison. |
 | **PeakHoursPlugin** | Warns or blocks models whose provider is in peak-priced hours right now, suggests connected off-peak providers, and shows a persistent orange banner in the TUI. |
-| **SpecGuardPlugin** | Deterministic host-side verification of spec-package artifacts: annotates reads with lint verdicts and validates writes; in enforce mode refuses writes that would break the format. |
 | **TelegramBridgePlugin** | Runs a single-owner Telegram bot inside the OpenCode server process: one private-chat DM topic per active session with a live status emoji in the topic title, a General control topic, manual permission and question buttons, and durable state that survives `opencode service restart`. |
 | **ContextTuiPlugin** | The `/context` inspector: an honest, scrollable TUI dialog showing context-window usage by category, tool, and MCP server. |
 
@@ -187,25 +127,18 @@ The controller template is `templates/agents/vv-controller.md`. The plugin reads
 
 ### Managed skills
 
-Two families: `vv-*` skills guide the work protocol and its craft companions — design and writing guidance — while `vvoc-*` skills operate and observe the vvoc/OpenCode tooling itself.
+OpenCode discovers the two bundled skills by description or explicit invocation. Neither is required to implement or review a change.
 
 | Skill | When to use it | What it gives you |
 |---|---|---|
-| `vv-spec` | You have a feature or creative request and no agreed contract yet | A guided interview, recommended options, and a saved spec in `.vvoc/specs/YYYY-MM-DD-<slug>/spec.xml` |
-| `vv-plan` | A spec is approved and ready to implement | A task-level implementation plan with file targets, contracts, dependencies, and acceptance criteria |
-| `vv-execute` | A plan is approved and you want it applied step by step | Ordered execution, directly or with requested native delegation, followed by verification, required reviews, and archival |
-| `vv-review` | You want a code change or its spec compliance reviewed — findings, not fixes | A review-only workflow that reports spec/code issues and stops before implementation |
-| `vv-verification` | You need to prove a change works, choose tests or oracles, or apply evidence-based or formal verification | One language-agnostic decision workflow plus six on-demand references: strategy, oracles, evidence, formal methods, maintenance, and a project bootstrap that generates `VERIFICATION.md`, a thin verification CLI, and the project-local `verify` and `maintain-verification` skills. Additive: it supplies the verification vocabulary without changing workflow gates |
-| `vv-reflect` | A long development, debugging, ops, or investigation session exposed environment friction or produced reusable knowledge | Dispatches the read-only `vv-reflector` subagent over the session and its subagent tree — or the streaming `--archive` aggregate when the question spans sessions/projects — then applies environment improvements (documents, steering, guardrails, skills, tooling) or lessons/runbooks only after per-entry approval |
-| `vv-improve-context` | You want a recurring maintenance review of the instructions and docs in a working repository | Uses separate guides for `AGENTS.md` (scoped rules and pointers) and repository docs (reader, task and currency). Cross-checks Git and optional read-only OpenCode V2 history, reports every finding, then applies and verifies your decisions. History defaults to seven UTC calendar days; name the original checkout when reviewing from another worktree. |
-| `vv-handoff` | You are ending a session and want the visible context preserved | A redacted XML note at `.vvoc/handoff/YYYY-MM-DD-<session-slug>/handoff.xml`, written from already-visible context only |
-| `vv-ui-design-principles` | You are building, redesigning, or reviewing web or app UI and want craft, not generic output | A token-plan-first process, a measurable quality floor, a subtractive AI-slop audit, and a project `DESIGN.md` design-system anchor — with catalogs loaded on demand from three references. Additive: it coexists with any personal design skill |
-| `vv-write-for-humans` | You are writing or editing prose a person will read — README/docs, PR descriptions, design notes, commit messages, reports, error messages — or a draft reads vague, inflated, or hedged beyond the evidence | A fidelity-first editorial contract: meaning invariants and protected content, four edit modes with copyedit as the default, genre sufficiency criteria, reader-behavior deletion/addition tests, and bilingual EN/RU pattern catalogs. Good text may be left unchanged |
-| `vv-write-for-agents` | You are writing or revising text an agent executes — delegation prompts, AGENTS.md, skill bodies, spec and plan prose, runtime prompts | Compilation of raw intent into minimal sufficient task specifications, structure and addressability, session update semantics, pointer craft, and a lint-and-eval validation reference, bounded in volume and free of internal jargon |
 | `vvoc-usage-analytics` | You ask about token usage, cache hit rate, costs, or caching regressions | Read-only analysis across `vvoc analytics`, the analytics JSONL, and historical `opencode.db` data |
 | `vvoc-project-session-history` | You ask what was recently done in this project, where the work stopped, or want a recap before continuing | A read-only Python extractor over `opencode.db` (V2 `session_v2`/`session_message`/`session_part` with a legacy V1 fallback) listing recent sessions with deduplicated text messages — reasoning and tool transcripts excluded by design — plus a synthesis contract that reconciles them against fresh Git state |
 
-Skills are discovered by OpenCode through the native `skills` string array in `opencode.json(c)` — `vvoc install`/`sync` write the path reference and maintain the OpenCode skills-directory symlink. OpenCode supplies the available descriptions and loading instructions; the full skill is loaded when selected or explicitly invoked. The controller prompt does not repeat that catalog or its loading protocol. Pre-bundle standalone copies of `project-session-history` under `~/.config/opencode/skills/` are user-owned: vvoc never removes or migrates them, so delete them manually after the first sync that delivers the bundled `vvoc-project-session-history` skill.
+Setup adds the managed path to OpenCode's `skills` array and, for global installs, creates the native discovery symlink if absent. Existing external registrations and foreign links are preserved.
+
+`vvoc sync` installs missing native assets and can refresh a recognized, unmodified copy. It skips edited or unrecognized skill files, scripts and references even with `--force`. Inspect skipped files and move any custom copies you want to keep outside the managed directory before syncing again. A linked VVOC or OpenCode setup root stops setup before writes; use a real directory at that path.
+
+Setup does not require Python. For a recap, `vvoc-project-session-history` uses `scripts/project_history.py`. For separate requests, `vv-reflector` uses `scripts/session-graph.py` to analyze a session tree, and `scripts/context_history.py` lists project episodes for context review. All three are read-only Python 3 readers under the installed history skill. If the reader or database is unavailable, the reflector reports that limitation rather than guessing.
 
 ---
 
@@ -219,7 +152,6 @@ Skills are discovered by OpenCode through the native `skills` string array in `o
 | `vvoc launch` | Launch OpenCode with deterministic runtime and vvoc config sources after a host-window preflight |
 | `vvoc status` | Show current installation state, including the installed OpenCode version against the supported window and combined-package registration |
 | `vvoc doctor` | Diagnose OpenCode version/window/runtime/vvoc setup problems and warn about stale managed prompts/skills, duplicate skills roots, and deprecated permission actions (exits non-zero on problems) |
-| `vvoc lint` | Lint `.vvoc` spec-package XML artifacts (spec, plan, design-context) with lifecycle-aware severity; exits non-zero on errors |
 | `vvoc config validate` | Validate canonical `vvoc.json` |
 | `vvoc role list\|set\|unset` | Manage model role assignments |
 | `vvoc preset list\|show\|<name>` | Inspect or apply named presets |
@@ -258,9 +190,6 @@ OpenCode config          → ./.opencode/opencode.json(c)
 vvoc config              → ./.vvoc/vvoc.json
 Managed agent prompts    → ./.opencode/agents/*.md
 Managed skills           → ./.vvoc/skills/*/SKILL.md
-Spec package directory   → ./.vvoc/specs/YYYY-MM-DD-<slug>/
-Handoff notes            → ./.vvoc/handoff/YYYY-MM-DD-<session-slug>/handoff.xml
-Repository memory        → ./.vvoc/lessons/*.xml, ./.vvoc/runbooks/*.xml
 ```
 
 Legacy root-level `./opencode.json` and `./opencode.jsonc` are not vvoc project layers. vvoc writes no `tui.json(c)`. The terminal UI reads its preferences from `cli.json` and can load vvoc through the server plugin inventory. The only `cli.json` setting vvoc updates is an existing managed package pin, as described below.
@@ -352,7 +281,7 @@ An explicit `--channel latest|rc` argument may only confirm the derived channel;
 
 ### Stability and compatibility
 
-Since 1.0, vv-opencode treats the daily-driver surface as stable. The compatibility surfaces are: `vvoc install` / `vvoc sync` / `vvoc launch`, the supported host window (`>=2.0.18 <3.0.0`), the managed skill names (`vv-spec`, `vv-plan`, `vv-execute`, `vv-review`, `vv-reflect`, `vv-handoff`; `vv-write-for-humans`, `vv-write-for-agents`, `vv-ui-design-principles`, `vv-verification`, `vv-improve-context`, `vvoc-usage-analytics`, and `vvoc-project-session-history` are additive), the published package exports, canonical vvoc schema v3, and the date-prefixed `.vvoc/specs/YYYY-MM-DD-<slug>/` artifact layout. Breaking workflow or config changes are documented in release notes. The project still prefers conservative, explicit changes over hidden migration magic: user-owned config is never silently clobbered, and invalid current config fails loudly.
+The 3.0 skill and validation changes do not change the supported OpenCode host window or the canonical `vvoc.json` schema version (3). See [the upgrade instructions](#upgrading-from-vvoc-2x-to-30) for the manual steps.
 
 ### Deterministic local launch
 
@@ -429,7 +358,7 @@ Provider patches bind real model ids with `#variant` suffixes instead of alias m
 
 The controller prompt carries one short stable default: repository exploration, investigation, planning, implementation, and verification happen in the current session unless you explicitly request delegation or a selected plan calls for it. Bounded search assistance does not select an execution mode. An independent reviewer is used when you explicitly request review or when a materially risky completed change benefits from it — one review round by default, findings validated personally, confirmed fixes applied by the controller, and fresh verification. Review-only requests report findings and stop before fixes unless you confirm them.
 
-The default lives in the stable managed controller prompt, so it stays inside the cached system prefix. Detailed execution and review guidance remains on demand through `vv-execute`, `vv-review`, and their references; new families receive no session-wide profile policy at the request tail. `vv-execute` runs an approved plan's tasks directly in the execution session, or delegates implementation to native `vv-implementer` subagents when you explicitly request it; independent reviewers are plain subagent calls, and no work items are opened because no work-item tracker exists anymore.
+The default stays in the cached system prefix. New families receive no session-wide profile policy at the request tail. Optional repository lessons and runbooks are advisory, not a workflow trigger.
 
 ### Legacy orchestration migration
 
@@ -445,14 +374,13 @@ vv-opencode no longer ships the WorkflowPlugin. The root `WorkflowPlugin` export
 
 What you lose and how to upgrade:
 
-- **Tracked execution modes are gone.** A plan whose `<execution>` section declares `classic` or `delegated`, or that declares `<review_checkpoints>`, stops at execution with guidance instead of running. Finish such plans on a prior release (2.11.0 or earlier) or amend the plan (with your approval) to drop the tracked mode and rely on ordinary per-task verification. Ordinary plans — no `<execution>` section or `<mode>inline</mode>` — run unchanged.
 - **Unfinished runs and saved state.** Existing `workflow-state.json` files under `$XDG_DATA_HOME/vvoc/workflow/` are neither read, migrated, resumed, nor deleted by this or future versions; they are inert history. Remove the directory manually if you no longer want it.
 - **Old config stays valid.** An existing `vvoc.json` with `"workflow": true` (or `false`) in `plugins` remains valid: the key is inert, is not offered by `vvoc plugin enable/disable`, completion, or settings, and survives `vvoc sync` untouched. Delete it manually if you want a tidy file.
 - **Custom prompts and agents.** A user-owned prompt override that still teaches the old protocol keeps working as text, but nothing enforces it and the retired tools do not exist; `vvoc doctor` flags stale managed prompts and gives manual instructions instead of overwriting your files.
 
 ### Independent review without a tracker
 
-Reviews are plain native subagent calls. `vv-review` routes a request to `vv-spec-reviewer` and/or `vv-code-reviewer`, collects their ordinary reports, and presents the findings without making fixes. A reviewer `FAIL` is a completed finding result — it never routes to `vv-implementer` unless you explicitly request fixes, and a missing, cancelled, or failed review is never reported as passed. There is no registration, header, or close step: the reviewers' ordinary reports are the results.
+Reviews are plain native subagent calls. The controller routes a request to `vv-spec-reviewer` and/or `vv-code-reviewer`, collects their ordinary reports, and presents the findings without making fixes. A reviewer `FAIL` is a completed finding result — it never routes to `vv-implementer` unless you explicitly request fixes, and a missing, cancelled, or failed review is never reported as passed. There is no registration, header, or close step: the reviewers' ordinary reports are the results.
 
 Implementation delegation is also a plain native subagent call: a bounded `vv-implementer` packet carries the task contract, acceptance criteria, verification commands, material dependencies, and the declared write scope. A `DONE` report is a completed attempt, not acceptance — the controller inspects the changed code and evidence before treating the task as done, and `NEEDS_CONTEXT`/`BLOCKED` stop the task for an explicit user decision.
 
@@ -462,7 +390,7 @@ The four vvoc-owned tools are `hashline_edit`, `str_replace_editor`, `web_search
 
 The edit tools keep their existing human-readable `text`/`Error` result surface plus apply warnings rather than a JSON envelope, and the web tools keep their `ToolResult` text/metadata/attachment delivery. Web structural validation throws the bounded `ContractInputError`; provider failures keep the existing `WebProviderError` behavior (a provider-named code and message with no universal bounded-payload or JSON-shape promise). The host is not promised to expose an output schema for any tool and edit/web output is not forced into JSON. Owned structural diagnostics never echo a full payload and never parse free-form message prose to recover a lost field path; edit text and web document or binary content stay opaque.
 
-The full four-tool contract lives in `templates/skills/vv-execute/references/tool-contracts.md`. It is generated from the pure catalog (`bun run contracts:generate`), shipped with the skill, and kept honest by a coverage gate; it is loaded on demand from the shipped file, not generated when you read it. It is deliberately on-demand documentation rather than a manual injected on every turn, so load the section you need. A declared write scope in a delegated packet is an edit boundary, not a universal filesystem sandbox, and nothing here claims that free-form evidence strings mechanically prove a claim or that stricter schemas reduce model errors.
+The full four-tool contract lives in `templates/references/tool-contracts.md`. It is generated from the pure catalog (`bun run contracts:generate`), shipped with the package independently of skill discovery, and kept honest by a coverage gate; it is loaded on demand from the shipped file, not generated when you read it. It is deliberately on-demand documentation rather than a manual injected on every turn, so load the section you need. A declared write scope in a delegated packet is an edit boundary, not a universal filesystem sandbox, and nothing here claims that free-form evidence strings mechanically prove a claim or that stricter schemas reduce model errors.
 
 ### Edit format routing
 
@@ -618,34 +546,6 @@ Config lives in `vvoc.json` under `plugins["peak-hours"]` and is conservatively 
 ```
 
 Windows use `HH:MM` in an explicit timezone (default UTC), may cross midnight (`"start": "22:00", "end": "02:00"`), and accept an optional `days` restriction (0=Sunday … 6=Saturday, default all days). A provider entry may override the global mode with `"mode": "hard"`. Set the top-level `"mode": "hard"` to enforce blocking everywhere, or `"enabled": false` to disable the plugin entirely. Changes require an OpenCode restart, like other runtime plugin settings.
-
-### Spec lint and spec-guard
-
-The spec-package format is verified by deterministic host-side tooling, not by model discipline: models keep grep/sed as their query layer, and `vvoc lint` plus `SpecGuardPlugin` enforce the invariants in code.
-
-```bash
-vvoc lint                                    # lint .vvoc/specs (active packages only)
-vvoc lint .vvoc/specs/2026-08-24-cache/      # one package directory
-vvoc lint .vvoc/specs/2026-08-24-cache/plan.xml   # one file (its sibling spec joins for cross-file rules)
-vvoc lint --archive                          # include archived packages for migration audits
-vvoc lint --strict                           # exit 1 on warnings, not only errors
-vvoc lint --format json --no-cache           # one JSON verdict object; bypass the cache
-```
-
-The engine checks well-formedness, the attribute ban, the template contract per artifact type, `COMPONENT-UPPER-SLUG` / `TASK-T-NNN` / `WAVE-N` identity patterns and uniqueness, reference integrity (component slugs, task ids), the **plan-components-subset-of-spec-components** rule, lifecycle vocabulary, and package layout. A `draft` may have empty required sections; malformed XML, invalid identities and dangling references can still be errors. `approved`/`applied` documents must also be complete. Exit codes are stable for scripts: `0` without errors, `1` with errors, `--strict` escalates warnings. Results are cached content-addressed under `$XDG_CACHE_HOME/vvoc/lint/` — a verdict is recomputed whenever any input byte or the lint rule version changes.
-
-`SpecGuardPlugin` brings the same verdicts into the session:
-
-- **reads**: reading an active `spec.xml` / `plan.xml` / `design-context.xml` appends a bounded `[spec-guard]` verdict to the tool result, so agents see drift before trusting the file; archived files are never annotated;
-- **writes**: `warn` (default) appends the verdict after a write; `enforce` can refuse a write with ERROR-severity findings, including structural errors in a draft. Incomplete draft sections alone do not block the write.
-
-```json
-"plugins": {
-  "spec-guard": { "enabled": true, "mode": "warn" }
-}
-```
-
-Conservatively materialized by `vvoc sync`/`init`; `enforce` blocks only ERROR states; internal failures degrade to a warning log and never break a tool call. Changes require an OpenCode restart, like other runtime plugin settings.
 
 ### Telegram bridge
 

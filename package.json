@@ -1,7 +1,7 @@
 {
   "name": "@osovv/vv-opencode",
   "version": "2.14.2",
-  "description": "An opinionated agentic development layer for OpenCode — spec-first when it matters, review-driven execution, portable model roles, safer tools, and long-run safety.",
+  "description": "OpenCode integration with native agents, independent review, portable model roles, guarded tools, usage analytics, session history, and the vvoc CLI.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -13,12 +13,11 @@
     "opencode",
     "opencode-plugin",
     "plugins",
-    "workflow",
-    "agent-workflow",
+    "opencode-agents",
     "ai-agent",
     "agent-framework",
     "llm",
-    "spec-to-code",
+    "usage-analytics",
     "bun",
     "cli",
     "typescript",
@@ -87,10 +86,6 @@
     "./plugins/peak-hours": {
       "types": "./dist/plugins/peak-hours/index.d.ts",
       "import": "./dist/plugins/peak-hours/index.js"
-    },
-    "./plugins/spec-guard": {
-      "types": "./dist/plugins/spec-guard/index.d.ts",
-      "import": "./dist/plugins/spec-guard/index.js"
     },
     "./plugins/telegram": {
       "types": "./dist/plugins/telegram/index.d.ts",

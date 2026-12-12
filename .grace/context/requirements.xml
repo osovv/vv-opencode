@@ -1,15 +1,15 @@
 <GraceRequirements graceVersion="4.0">
   <ProjectName>@osovv/vv-opencode</ProjectName>
-  <Annotation>Curated, opinionated OpenCode process layer for spec-first, review-driven, safer agentic development with managed agents, managed skills, semantic model roles, native subagent review and delivery, safety plugins, native TUI context inspection, and the vvoc CLI.</Annotation>
+  <Annotation>OpenCode integration with managed agents, native usage and session-history skills, semantic model roles, independent review, safety plugins, native TUI context inspection, and the vvoc CLI. No external workflow is required.</Annotation>
   <Keywords>opencode, plugins, tui, context-usage, model-roles, hashline-edit, web-search, web-fetch, controller, managed-agents, managed-skills, peak-hours, bun, typescript</Keywords>
   <Users>
-    <User>Engineer who wants a repeatable OpenCode workflow with spec-first planning, review gates, safer edits, portable model choices, and long-run safety.</User>
+    <User>Engineer who wants independent review, safer edits, portable model choices and long-run safety in OpenCode, with or without a separate planning workflow.</User>
     <User>Team or maintainer who wants the same agent workflow to be reproducible across machines, repositories, and model providers.</User>
     <User>Repository maintainer who needs deterministic CLI, plugin, package, config, release, and verification behavior.</User>
   </Users>
   <Goals>
     <Goal>Provide a curated process layer on top of OpenCode so agentic development follows explicit trajectories instead of ad-hoc prompt discipline.</Goal>
-    <Goal>Support spec-first and plan-first work through managed skills that produce durable XML artifacts before large implementation waves.</Goal>
+    <Goal>Support direct requests and independently managed plans without prescribing a specification format, validating project artifacts or installing a methodology.</Goal>
     <Goal>Make implementation review-driven by separating focused implementation, spec review, code review, verification, and bounded retry loops.</Goal>
     <Goal>Keep shared agents and skills portable by using semantic model roles such as vv-role:smart and resolving them per machine or project.</Goal>
     <Goal>Make multi-agent work explicit through native subagent delivery: plain reviewer and worker subagent calls, collected findings and reports, hard stops, and honest review verdicts without a work-item tracker.</Goal>
@@ -19,7 +19,7 @@
     <Goal>Expose an honest OpenCode-native /context view that combines provider-reported usage with clearly labeled approximate category accounting.</Goal>
     <Goal>Provide provider-neutral web_search and web_fetch tools with stable runtime defaults, permission checks, bounded transport, and normalized outputs.</Goal>
     <Goal>Make provider peak-hour pricing visible and optionally gate new peak-priced work through warnings, blocking with dynamic off-peak suggestions, and grace for work already in flight.</Goal>
-    <Goal>Maintain the 1.0 daily-driver baseline as a practical, curated OpenCode workflow whose setup commands, managed skill trajectory, public package exports, schema v3, and spec artifact layout remain stable compatibility surfaces unless a release explicitly documents a breaking change.</Goal>
+    <Goal>Keep setup commands, native skill names, public package exports and schema v3 stable unless a release explicitly documents a breaking change.</Goal>
   </Goals>
   <UseCases>
     <UC-001>
@@ -33,7 +33,7 @@
       <Name>ManagedWorkflowSync</Name>
       <Action>User runs vvoc sync after package updates, config drift, or moving to another machine.</Action>
       <Goal>Refresh vvoc-owned config, prompts, skills, presets, and native OpenCode plugins/agents/skills registrations without clobbering user-owned state.</Goal>
-      <Acceptance>After any explicit legacy orchestration migration, sync validates the selected vvoc config before continuing. Valid config is rewritten canonically while role assignments, user presets, plugin toggles, unrelated native entries and their options are preserved.</Acceptance>
+      <Acceptance>Before legacy orchestration migration, sync rejects plugins.spec-guard in either affected document with its path and manual removal guidance, even if disabled. Sync then validates the selected vvoc config and preserves valid role assignments, user presets, plugin toggles, unrelated native entries and their options.</Acceptance>
       <RelatedFlow>DF-CONFIG-SYNC</RelatedFlow>
     </UC-002>
     <UC-003>
@@ -72,10 +72,10 @@
       <RelatedFlow>DF-PRESET-SWITCH</RelatedFlow>
     </UC-007>
     <UC-008>
-      <Name>SpecToCodeSkills</Name>
-      <Action>User asks for feature design, implementation planning, plan execution, review-only findings, durable reflection, or an end-of-session handoff.</Action>
-      <Goal>Route larger or higher-risk work through managed skills such as vv-spec, vv-plan, vv-execute, vv-review, vv-reflect, and vv-handoff.</Goal>
-      <Acceptance>Spec and plan artifacts are created before large implementation waves, review-only requests return findings before fixes, long sessions can preserve reusable lessons or runbooks when approved, and session handoffs can be written to .vvoc/handoff/YYYY-MM-DD-&lt;session-slug&gt;/handoff.xml from already-visible context.</Acceptance>
+      <Name>IndependentSkillDiscovery</Name>
+      <Action>User sets up native skills alongside a separately installed workflow or without one.</Action>
+      <Goal>Manage only vvoc-usage-analytics and vvoc-project-session-history. Leave external skills to OpenCode discovery and their own distribution mechanism.</Goal>
+      <Acceptance>Setup preserves external registrations and former skill trees, even under force. Setup and inspection report possible shadowing in managed discovery paths with manual resolution guidance. Native agents, review and read-only session analysis remain available without a portable collection.</Acceptance>
       <RelatedFlow>DF-CONFIG-SYNC</RelatedFlow>
     </UC-008>
     <UC-009>
@@ -199,11 +199,11 @@
     <Constraint>Explicitly authorized autonomous completion stays finite and bounded; reserved stops and host permissions remain outside any grant, and a retry is never acceptance or a passing review.</Constraint>
     <Constraint>NEEDS_CONTEXT and BLOCKED are hard stops that return control to the main session or user.</Constraint>
     <Constraint>Managed worker and reviewer subagents keep the vv-* names: vv-implementer, vv-spec-reviewer, and vv-code-reviewer; reviewers stay read-only.</Constraint>
-    <Constraint>Project-owned specs and plans produced by vvoc skills live under date-prefixed package directories .vvoc/specs/YYYY-MM-DD-&lt;slug&gt;/.</Constraint>
+    <Constraint>VVOC does not install, update, migrate, validate or enforce external workflow artifacts. Retired skill names are diagnostic information only, not ownership evidence.</Constraint>
     <Constraint>Hashline-backed editing must fail safely on stale or malformed edit references instead of applying ambiguous line-based changes.</Constraint>
     <Constraint>Package exports are public API and must remain valid unless an explicit breaking change is approved.</Constraint>
     <Constraint>Release automation must verify the exact release commit in CI before npm publication, and it must not create or push the release tag until publication succeeds.</Constraint>
-    <Constraint>After the 1.0 stabilization point, user-facing setup flow, managed skill names, canonical vvoc schema v3, public package exports, and spec package layout changes must be release-noted as compatibility-relevant changes.</Constraint>
+    <Constraint>Changes to setup, managed skill names, canonical vvoc schema v3 and public package exports must be release-noted as compatibility-relevant changes.</Constraint>
     <Constraint>Web provider selection and credentials resolve from the startup config snapshot; changing them requires an OpenCode restart.</Constraint>
   </Constraints>
   <Risks>
@@ -223,6 +223,5 @@
   <OpenQuestions>
     <Question>Should future versions validate role assignments against provider-declared capabilities such as vision?</Question>
     <Question>Should diagnostics discover literal provider/model strings still present in OpenCode config fields?</Question>
-    <Question>Should GRACE project context eventually reference vvoc spec packages directly, or should .vvoc/specs remain a separate workflow artifact surface?</Question>
   </OpenQuestions>
 </GraceRequirements>

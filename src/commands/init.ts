@@ -1,9 +1,9 @@
 // FILE: src/commands/init.ts
 // VERSION: 0.7.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Interactive project initialization: registers @osovv/vv-opencode runtime/TUI entries and scaffolds the canonical vvoc.json config plus managed prompts/plans. Uses @clack/prompts for TTY prompts. Interactive mode is the default; --non-interactive flag enables batch mode.
-//   SCOPE: Scope selection, runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and plan directory scaffolding, canonical config scaffolding, and idempotent re-run handling.
-//   DEPENDS: [citty, @clack/prompts, src/lib/opencode.js]
+//   PURPOSE: Interactive project initialization: registers @osovv/vv-opencode runtime/TUI entries and scaffolds the canonical vvoc.json config plus managed prompts/skills. Uses @clack/prompts for TTY prompts. Interactive mode is the default; --non-interactive flag enables batch mode.
+//   SCOPE: Scope selection, runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and native skill scaffolding, canonical config scaffolding, and idempotent re-run handling. Require manual removal of retired settings and preserve external skills during native setup.
+//   DEPENDS: [citty, @clack/prompts, src/lib/managed-skills.ts, src/lib/opencode.ts]
 //   LINKS: M-CLI-INIT, M-CLI-CONFIG
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -11,15 +11,16 @@
 //
 // START_MODULE_MAP
 //   default - Init command definition for vvoc.
-//   runInit - Run the initialization flow.
+//   runInit - Validate setup roots before interactive or batch initialization.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CLI-JSON-PIN-SYNC-R1 T-001 - Kept the native cli.json TUI client pin in sync beside the opencode.json server pin.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Require manual removal of retired settings and preserve external skills during native setup.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import * as p from "@clack/prompts";
+import { assertSetupRoots } from "../lib/managed-skills.js";
 import {
   assertSupportedOpenCodeRuntime,
   ensureManagedSkillSymlink,
@@ -27,6 +28,7 @@ import {
   ensurePackageInstalled,
   installManagedAgentPrompts,
   installVvocConfig,
+  readVvocConfig,
   installManagedSkillFiles,
   inspectInstallation,
   resolvePaths,
@@ -121,7 +123,10 @@ export async function runInit(options: {
   selectedScope = scopeAnswer as Scope;
 
   const reloadedPaths = await resolvePaths({ scope: selectedScope, cwd, configDir });
+  await assertSetupRoots(reloadedPaths);
+  await readVvocConfig(reloadedPaths);
   const inspection = await inspectInstallation(reloadedPaths);
+  for (const warning of inspection.warnings) console.warn(`Warning: ${warning}`);
 
   if (inspection.opencode.pluginConfigured && inspection.vvoc.exists) {
     const overwrite = await p.confirm({
@@ -138,7 +143,7 @@ export async function runInit(options: {
     }
   }
 
-  const finalPaths = await resolvePaths({ scope: selectedScope, cwd, configDir });
+  const finalPaths = reloadedPaths;
 
   p.log.step("Registering plugin in OpenCode config...");
   const pkgResult = await ensurePackageInstalled(finalPaths);
@@ -188,7 +193,10 @@ async function runInitNonInteractive(options: {
   const { scope, cwd, configDir } = options;
   const paths = await resolvePaths({ scope, cwd, configDir });
 
+  await assertSetupRoots(paths);
+  await readVvocConfig(paths);
   const inspection = await inspectInstallation(paths);
+  for (const warning of inspection.warnings) console.warn(`Warning: ${warning}`);
   if (inspection.opencode.pluginConfigured && inspection.vvoc.exists) {
     console.log("Already configured. Run `vvoc sync` to update configs.");
     return;
@@ -198,7 +206,9 @@ async function runInitNonInteractive(options: {
   await ensureCliPackageInstalled(paths);
   await syncManagedAgentRegistrations(paths);
   await installManagedAgentPrompts(paths, { force: true });
-  await installManagedSkillFiles(paths, { force: true });
+  for (const result of await installManagedSkillFiles(paths, { force: true })) {
+    if (result.action === "skipped") console.warn(`Skipped ${result.path}: ${result.reason}`);
+  }
   await installVvocConfig(paths);
   if (paths.scope === "global") {
     await ensureManagedSkillSymlink(configDir);

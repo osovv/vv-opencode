@@ -2,7 +2,7 @@
 // VERSION: 0.5.3
 // START_MODULE_CONTRACT
 //   PURPOSE: Describe vvoc-managed OpenCode skills and load them from bundled templates (skill documents, references, and script files) or scoped vvoc config roots.
-//   SCOPE: Managed skill names (including paired context review), skill file path resolution, bundled template loading, reference and script file discovery, and project/global skill lookup.
+//   SCOPE: Native skill catalog and asset loading, read-only shadow diagnostics and setup preflight from the selected project/config home. Refuse linked installation roots before registration or writes.
 //   DEPENDS: [node:fs/promises, node:path, node:url, src/lib/vvoc-paths.ts]
 //   LINKS: M-CLI-MANAGED-SKILLS
 //   ROLE: RUNTIME
@@ -10,7 +10,10 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   MANAGED_SKILL_NAMES - Canonical vvoc-managed skill names: vv-* work-protocol and guidance skills plus vvoc-* tooling skills.
+//   MANAGED_SKILL_NAMES - Canonical vvoc-managed skill names: native analytics and history only.
+//   skillDiscoveryWarnings - Inspect managed and native discovery paths for potential shadowing.
+//   linkedSkillPath - Identify linked components before reading or writing managed assets.
+//   assertSetupRoots - Reject redirection of a write via a linked native or VVOC base directory.
 //   ManagedSkillName - Type for vvoc-managed skill names.
 //   getManagedSkillFilePath - Resolves the skill file path inside a vvoc skills directory.
 //   loadManagedSkillTemplate - Loads the bundled skill template for a managed skill.
@@ -22,14 +25,15 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Deliver the paired review skill with its local history reader and optional eval guide.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
 // END_CHANGE_SUMMARY
 
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readlink, readdir, readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocSkillsDir } from "./vvoc-paths.js";
 
-export const MANAGED_SKILL_NAMES = [
+// Detection only: names cannot establish ownership, even with --force.
+const formerSkillNames = [
   "vv-spec",
   "vv-plan",
   "vv-review",
@@ -41,13 +45,112 @@ export const MANAGED_SKILL_NAMES = [
   "vv-write-for-humans",
   "vv-write-for-agents",
   "vv-ui-design-principles",
+];
+
+export const MANAGED_SKILL_NAMES = [
   "vvoc-usage-analytics",
   "vvoc-project-session-history",
 ] as const;
 
+// START_BLOCK_DISCOVERY_SAFETY
+async function statEntry(path: string) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+export async function linkedSkillPath(
+  root: string,
+  ...parts: string[]
+): Promise<string | undefined> {
+  const base = dirname(root);
+  if ((await statEntry(base))?.isSymbolicLink()) return base;
+  let path = root;
+  for (const part of ["", ...parts]) {
+    path = join(path, part);
+    if ((await statEntry(path))?.isSymbolicLink()) return path;
+  }
+  return undefined;
+}
+
+// Paths below the selected project or config home can redirect all setup writes.
+export async function assertSetupRoots(
+  paths: {
+    vvocBaseDir: string;
+    opencodeBaseDir: string;
+    cliConfigPath: string;
+  },
+  otherVvocRoot?: string,
+): Promise<void> {
+  for (const dir of new Set([
+    paths.vvocBaseDir,
+    paths.opencodeBaseDir,
+    dirname(paths.cliConfigPath),
+    otherVvocRoot,
+  ])) {
+    if (dir && (await statEntry(dir))?.isSymbolicLink()) {
+      throw new Error(
+        `${dir}: setup root is a symbolic link; inspect and resolve it manually before continuing.`,
+      );
+    }
+  }
+}
+
+export async function skillDiscoveryWarnings(paths: {
+  managedSkillsDirPath: string;
+  opencodeSkillsDirPath: string;
+}): Promise<string[]> {
+  const warnings: string[] = [];
+  const managed = paths.managedSkillsDirPath;
+  const native = join(paths.opencodeSkillsDirPath, "vvoc");
+  const warn = (path: string) =>
+    warnings.push(
+      `${path} may shadow independently installed skills. Inspect and resolve manually; VVOC will not remove it.`,
+    );
+  const roots = [managed];
+  const nativeLink = await linkedSkillPath(paths.opencodeSkillsDirPath);
+  if (nativeLink) warn(nativeLink);
+  else {
+    const link = await statEntry(native);
+    if (link?.isSymbolicLink()) {
+      const target = resolve(dirname(native), await readlink(native));
+      if (target !== resolve(managed)) warn(`${native} -> ${target}`);
+    } else if (link?.isDirectory()) roots.push(native);
+    else if (link) warn(native);
+  }
+  for (const root of roots) {
+    const linked = await linkedSkillPath(root);
+    if (linked) {
+      warn(linked);
+      continue;
+    }
+    const entry = await statEntry(root);
+    if (!entry) continue;
+    if (!entry.isDirectory()) {
+      warn(root);
+      continue;
+    }
+    for (const name of formerSkillNames) {
+      const path = join(root, name);
+      const child = await statEntry(path);
+      if (
+        child?.isSymbolicLink() ||
+        (child?.isDirectory() && (await statEntry(join(path, "SKILL.md"))))
+      )
+        warn(path);
+    }
+  }
+  return warnings;
+}
+// END_BLOCK_DISCOVERY_SAFETY
+
 export type ManagedSkillName = (typeof MANAGED_SKILL_NAMES)[number];
 
 export function getManagedSkillFilePath(skillsDirPath: string, name: ManagedSkillName): string {
+  if (!MANAGED_SKILL_NAMES.includes(name)) throw new Error(`Not a managed skill: ${name}`);
   return join(skillsDirPath, name, "SKILL.md");
 }
 

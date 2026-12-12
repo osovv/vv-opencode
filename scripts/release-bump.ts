@@ -3,7 +3,7 @@
 // VERSION: 1.4.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prepare and push an exact-SHA release commit, wait for CI-gated npm publication, then create the annotated tag and GitHub Release with the authenticated local user.
-//   SCOPE: Validates clean worktree, accepts npm version args (patch/minor/major/prerelease/explicit semver), generates changelog entry from git history via conventional-changelog, collects commit metadata plus full per-commit diffs, generates a mandatory AI release changelog summary with OpenCode v2 run --standalone and retry/validation, updates package.json and schema $id, regenerates the versioned tool-contracts reference, runs release:check, commits, pushes the current branch, dispatches publish.yml with the release version and commit SHA, waits for CI success, retries npm metadata and verifies gitHead, then creates and pushes the annotated tag plus GitHub Release locally.
+//   SCOPE: Validates clean worktree, accepts npm version args (patch/minor/major/prerelease/explicit semver), generates changelog entry from git history via conventional-changelog, collects commit metadata plus full per-commit diffs, generates a mandatory AI release changelog summary with OpenCode v2 run --standalone and retry/validation, updates package.json and schema $id, regenerates the versioned tool-contracts reference, runs release:check, commits, pushes the current branch, dispatches publish.yml with the release version and commit SHA, waits for CI success, retries npm metadata and verifies gitHead, then creates and pushes the annotated tag plus GitHub Release locally. Resolve the generated reference independently of skills.
 //   DEPENDS: [node:fs, node:child_process, gh CLI, scripts/release-summary.ts]
 //   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
 //   ROLE: SCRIPT
@@ -57,7 +57,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Extend the bounded npm metadata retry window so delayed registry propagation no longer forces a manual tag/GitHub Release finalization.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
 // END_CHANGE_SUMMARY
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -83,10 +83,10 @@ const ALLOWED_RELEASE_FILES = new Set([
   "package.json",
   "schemas/vvoc/v3.json",
   "CHANGELOG.md",
-  "templates/skills/vv-execute/references/tool-contracts.md",
+  "templates/references/tool-contracts.md",
 ]);
 /** Regenerated during the bump because the generated reference embeds PACKAGE_VERSION. */
-const TOOL_CONTRACTS_REFERENCE_PATH = "templates/skills/vv-execute/references/tool-contracts.md";
+const TOOL_CONTRACTS_REFERENCE_PATH = "templates/references/tool-contracts.md";
 const CAPTURE_MAX_BUFFER = 128 * 1024 * 1024;
 /** Bounded polling for the dispatched publish run (gh prints nothing on success). */
 const PUBLISH_RUN_RESOLUTION_ATTEMPTS = 12;

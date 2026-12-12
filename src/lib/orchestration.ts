@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Define the legacy orchestration profile vocabulary, strict recorded-value parsing, and the frozen vv-controller work policies used only by families that already recorded a profile.
-//   SCOPE: Legacy profile names and types, strict recorded-value validation, and pure recorded-profile policy resolution. No CLI, config, preset, or absent-section default remains.
+//   SCOPE: Legacy profile names and types, strict recorded-value validation, and pure recorded-profile policy resolution. No CLI, config, preset, or absent-section default remains. Use supplied requirements without requiring a native package.
 //   DEPENDS: [none]
 //   LINKS: [M-ORCHESTRATION-PROFILES, V-M-ORCHESTRATION-PROFILES]
 //   ROLE: RUNTIME
@@ -18,7 +18,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Stripped the tracker-specific policy tails from the recorded orchestrated and delegated profiles: no work items, work_checkpoint registration, recovery grants, or checkpoint-gated review remain; plain native delegation language replaces them.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Use supplied requirements without requiring a native package.]
 //   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed config construction, absent-section defaults, and config-driven policy resolution; only recorded-profile decoding and frozen legacy policies remain.]
 // END_CHANGE_SUMMARY
 
@@ -77,9 +77,8 @@ You may author specifications, plans, and explicitly requested planning artifact
 existing approval lifecycle, and you may execute verification commands, including commands that
 produce ordinary generated verification or build outputs. Do not write complete implementation
 bodies inside task packets and do not bypass the delegation policy by rewriting source through
-shell commands. Requirements may come from the supported approved native spec/plan package under
-.vvoc/specs/, a provided plan reference, or the current conversation: each source keeps its own
-lifecycle and is never converted into another one.
+shell commands. Use the supplied requirements, a provided plan reference, or the current
+conversation: each source keeps its own lifecycle and is never converted into another one.
 
 Send each worker one bounded task packet as a plain subagent assignment and let it complete its
 local edit, test, and fix cycle before reporting a concise result with evidence references. One

@@ -2,8 +2,8 @@
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Install vv-opencode into OpenCode runtime/TUI config and bootstrap the canonical vvoc.json config plus managed prompts.
-//   SCOPE: Scope parsing, path resolution, pinned runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and plan directory scaffolding, and canonical vvoc config creation.
-//   DEPENDS: [citty, src/lib/opencode.ts]
+//   SCOPE: Scope parsing, path resolution, pinned runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and native skill scaffolding, and canonical vvoc config creation. Manage only native skills and report shadow risks without replacing foreign assets.
+//   DEPENDS: [citty, src/lib/managed-skills.ts, src/lib/opencode.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -11,13 +11,14 @@
 //
 // START_MODULE_MAP
 //   default - Install command definition for plugin registration and vvoc config bootstrap.
-//   runInstall - Testable install flow with injectable native host verification.
+//   runInstall - Verify the host and setup roots before installing into the selected scope.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CLI-JSON-PIN-SYNC-R1 T-001 - Kept the native cli.json TUI client pin in sync beside the opencode.json server pin.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
 // END_CHANGE_SUMMARY
 
+import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
 import { defineCommand } from "citty";
 import {
   assertSupportedOpenCodeRuntime,
@@ -53,7 +54,7 @@ export default defineCommand({
     },
     force: {
       type: "boolean",
-      description: "Allow overwriting managed prompt files when needed.",
+      description: "Refresh managed agent prompts and native skill files, not external skills.",
     },
   },
   async run({ args }) {
@@ -77,7 +78,9 @@ export async function runInstall(
   // strictly validate any existing vvoc.json, before mutating anything so the
   // command fails loudly up front instead of after a partial install.
   await assertSupportedOpenCodeRuntime(options.inspectRuntime);
+  await assertSetupRoots(paths);
   await readVvocConfig(paths);
+  for (const warning of await skillDiscoveryWarnings(paths)) console.warn(`Warning: ${warning}`);
   const opencode = await ensurePackageInstalled(paths);
   const cliPin = await ensureCliPackageInstalled(paths);
   const managedAgents = await syncManagedAgentRegistrations(paths);

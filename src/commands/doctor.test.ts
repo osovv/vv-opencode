@@ -2,7 +2,7 @@
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify doctor command TUI-aware, OpenCode-compatible, role-aware diagnostics, invalid config reporting, and failure signaling.
-//   SCOPE: OpenCode version compatibility, TUI source/registration reporting, canonical role inventory output, unresolved role-reference problem reporting, invalid config diagnostics, and non-zero exit behavior.
+//   SCOPE: OpenCode version compatibility, TUI source/registration reporting, canonical role inventory output, unresolved role-reference problem reporting, invalid config diagnostics, and non-zero exit behavior. Manage only native skills and report shadow risks without replacing foreign assets.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/doctor.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
 //   ROLE: TEST
@@ -14,11 +14,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-PROMPT-SYNC-DOCTOR-ARCHIVE T-003 - Added warning coverage for stale managed prompts and skills, duplicate skills roots, deprecated permission actions, and missing {file:} problem behavior.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
-import { readFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import doctorCommand, { runDoctor } from "./doctor.js";
@@ -164,7 +164,10 @@ test("doctor reports prompt, skill, duplicate-root, and permission drift as warn
 
     const controllerPath = join(paths.managedAgentsDirPath, "vv-controller.md");
     await writeFile(controllerPath, `${await readFile(controllerPath, "utf8")}\nSTALE\n`, "utf8");
-    const skillPath = join(paths.managedSkillsDirPath, "vv-execute", "SKILL.md");
+    const oldDir = join(paths.managedSkillsDirPath, "vv-spec");
+    await mkdir(oldDir);
+    await writeFile(join(oldDir, "SKILL.md"), "edited");
+    const skillPath = join(paths.managedSkillsDirPath, "vvoc-usage-analytics", "SKILL.md");
     await writeFile(skillPath, `${await readFile(skillPath, "utf8")}\nSTALE\n`, "utf8");
 
     const config = JSON.parse(await readFile(paths.opencodeConfigPath, "utf8")) as {
@@ -195,6 +198,9 @@ test("doctor reports prompt, skill, duplicate-root, and permission drift as warn
     expect(stdout).toContain("Warnings:");
     expect(stdout).toContain(controllerPath);
     expect(stdout).toContain(skillPath);
+    expect(stdout).toContain(oldDir);
+    expect(stdout).toContain("shadow");
+    expect(await readFile(join(oldDir, "SKILL.md"), "utf8")).toBe("edited");
     expect(stdout).toContain("duplicate skills root");
     expect(stdout).toContain('permission action "apply_patch"');
     expect(process.exitCode ?? 0).toBe(0);

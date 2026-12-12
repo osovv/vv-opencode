@@ -2,7 +2,7 @@
 // VERSION: 0.10.2
 // START_MODULE_CONTRACT
 //   PURPOSE: Tests for M-CLI-INIT - interactive project initialization.
-//   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill/plan scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling.
+//   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets.
 //   DEPENDS: [src/commands/init.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
 //   ROLE: TEST
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct fix - Seeded-config assertion follows the shipped vv-osovv-ds preset name.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -79,12 +79,11 @@ describe("init scenarios", () => {
       expect(existsSync(paths.managedAgentsDirPath + "/vv-spec-reviewer.md")).toBe(true);
       expect(existsSync(paths.managedAgentsDirPath + "/vv-code-reviewer.md")).toBe(true);
       expect(existsSync(paths.managedAgentsDirPath + "/investigator.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-spec/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-plan/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-review/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-execute/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-reflect/SKILL.md")).toBe(true);
-      expect(existsSync(paths.managedSkillsDirPath + "/vv-handoff/SKILL.md")).toBe(true);
+      expect(existsSync(paths.managedSkillsDirPath + "/vvoc-usage-analytics/SKILL.md")).toBe(true);
+      expect(
+        existsSync(paths.managedSkillsDirPath + "/vvoc-project-session-history/SKILL.md"),
+      ).toBe(true);
+      expect(existsSync(paths.managedSkillsDirPath + "/vv-spec")).toBe(false);
       expect(existsSync(join(configHome, "opencode"))).toBe(false);
       expect(existsSync(join(configHome, "vvoc"))).toBe(false);
       expect(existsSync(join(tmpDir, ".vvoc", "guardian.jsonc"))).toBe(false);

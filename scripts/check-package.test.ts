@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prove the manifest-driven package gate accepts the real native surface and fails on independent mutations: a non-native entry, a missing plugin export (including ToolHistoryCompaction), a removed V1 dependency check, a missing declared dependency, an omitted packed forwarder, a tarball missing a required dist target, and a src asset missing from the mirrored dist tree.
-//   SCOPE: Pure assertions over in-memory manifests and injected import/pack/list/asset dependencies; no repository file is written.
+//   SCOPE: Pure assertions over in-memory manifests and injected import/pack/list/asset dependencies; no repository file is written. Reject retired exports, unexpected templates and missing native assets.
 //   DEPENDS: [bun:test, scripts/check-package]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Added asset-mirror coverage: the gate fails closed naming a src asset that is missing from dist.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Reject retired exports, unexpected templates and missing native assets.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for the manifest-driven export/entry/tarball package gate.]
 // END_CHANGE_SUMMARY
 
@@ -66,7 +66,8 @@ describe("export requirements", () => {
     expect(subpaths).toContain("./server");
     expect(subpaths).toContain("./tui");
     const plugins = subpaths.filter((subpath) => subpath.startsWith("./plugins/"));
-    expect(plugins).toHaveLength(11);
+    expect(plugins).toHaveLength(10);
+    expect(plugins).not.toContain("./plugins/spec-guard");
     expect(plugins).toContain("./plugins/tool-history-compaction");
     expect(plugins).toContain("./plugins/telegram");
   });
@@ -147,6 +148,33 @@ describe("manifest and tarball gates", () => {
     expect(missing).toContain("package/dist/tui.js");
     expect(missing).toContain("package/tui.js");
     expect(verifyTarballEntries(required, realManifest)).toEqual([]);
+  });
+
+  test("rejects extra templates, retired runtime and absent native readers", () => {
+    const required = expectedTarballEntries(realManifest);
+    for (const entry of [
+      "templates/skills/vv-spec/SKILL.md",
+      "templates/.hidden/file",
+      "dist/plugins/spec-guard/index.js",
+      "dist/lib/spec-lint-cache.js",
+      "dist/commands/lint.js",
+    ]) {
+      expect(verifyTarballEntries([...required, `package/${entry}`], realManifest)).toHaveLength(1);
+    }
+    for (const name of [
+      "session-graph.py",
+      "context_history.py",
+      "project_history.py",
+      "opencode-db-queries.md",
+      "tool-contracts.md",
+    ]) {
+      expect(
+        verifyTarballEntries(
+          required.filter((path) => !path.endsWith(name)),
+          realManifest,
+        ),
+      ).toHaveLength(1);
+    }
   });
 
   test("runPackageCheck fails closed on a tarball missing a required entry", async () => {

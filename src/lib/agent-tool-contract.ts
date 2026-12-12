@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Provide reusable cross-plugin agent-tool contract primitives: registered raw argument maps, strict full-object runtime schemas with output inference, bounded diagnostics, fail-closed definition/pre-execute/direct-execute guards, host-neutral result-envelope helpers, and loaded contract identity.
-//   SCOPE: Generic owned-tool contract descriptors and host-boundary adapters only. No catalog aggregation, no workflow/plugin runtime imports, no permission or state-eligibility decisions. Uses the direct zod instance for schemas and structural result/attachment DTOs; no V1 SDK types. Result-envelope validation is producer/test-only and never wraps post-side-effect execution.
+//   SCOPE: Generic owned-tool contract descriptors and host-boundary adapters only. No catalog aggregation, no workflow/plugin runtime imports, no permission or state-eligibility decisions. Uses the direct zod instance for schemas and structural result/attachment DTOs; no V1 SDK types. Result-envelope validation is producer/test-only and never wraps post-side-effect execution. Resolve the generated reference independently of skills.
 //   DEPENDS: [zod (direct runtime schemas; pinned direct dependency is T-009 package assembly), src/lib/package.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: RUNTIME
@@ -46,7 +46,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-004 - Replaced V1 SDK tool.schema/ToolResult/ToolAttachment with the direct zod instance and host-neutral result/attachment DTOs; adapters keep structural signatures for unported plugin consumers.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
 // END_CHANGE_SUMMARY
 
 import { z } from "zod";
@@ -61,8 +61,7 @@ export { PACKAGE_NAME, PACKAGE_VERSION };
 /** Public tool-contract revision; independent of persistence and workflow contract versions. */
 export const AGENT_TOOL_CONTRACT_REVISION = "1";
 
-const TOOL_CONTRACT_REFERENCE_PACKAGE_PATH =
-  "templates/skills/vv-execute/references/tool-contracts.md";
+const TOOL_CONTRACT_REFERENCE_PACKAGE_PATH = "templates/references/tool-contracts.md";
 
 /**
  * Resolve the package-relative path to the shipped tool-contracts reference document.

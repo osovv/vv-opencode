@@ -25,28 +25,42 @@ The assignment names the target session, directly or through a child subagent se
 <pre_pass>
 Run the bundled extractor first; do not hand-roll database queries.
 
-Locate it:
+Use the project installation or the trusted global config home (`XDG_CONFIG_HOME` for a custom
+installation). A native discovery alias is not a separate source of trust: use its expected
+global target directly. Do not follow links or run a modified reader.
 
 ```bash
-SCRIPT=""
-for candidate in \
-  "$PWD/.vvoc/skills/vv-reflect/references/session-graph.py" \
-  "${XDG_CONFIG_HOME:-$HOME/.config}/vvoc/skills/vv-reflect/references/session-graph.py" \
-  "$HOME/.config/opencode/skills/vvoc/vv-reflect/references/session-graph.py"; do
-  [ -f "$candidate" ] && SCRIPT="$candidate" && break
-done
+SCRIPT=$(python3 -I -S - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import os
+
+asset = Path("skills/vvoc-project-session-history/scripts/session-graph.py")
+config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+for root in (Path.cwd() / ".vvoc", config / "vvoc"):
+    candidate = root / asset
+    try:
+        if candidate.resolve(strict=True) != candidate.absolute() or not candidate.is_file():
+            continue
+        if sha256(candidate.read_bytes()).hexdigest() == "9e363de2b972d29c3e8dd609bf846a49d322fc17ac699882b8139b0d386dbef1":
+            print(candidate)
+            break
+    except (OSError, RuntimeError):
+        continue
+PY
+)
 [ -n "$SCRIPT" ] || { echo "session-graph.py not found"; exit 1; }
 ```
 
 Then:
 
 ```bash
-python3 "$SCRIPT" --project "$PWD" --format json
+python3 -I "$SCRIPT" --project "$PWD" --format json
 # or, when the assignment disambiguates the target:
-python3 "$SCRIPT" --session <id> --format json
-python3 "$SCRIPT" --child <child-id> --format json
+python3 -I "$SCRIPT" --session <id> --format json
+python3 -I "$SCRIPT" --child <child-id> --format json
 # for a cross-session question about this project:
-python3 "$SCRIPT" --archive --project "$PWD" --format md
+python3 -I "$SCRIPT" --archive --project "$PWD" --format md
 ```
 
 `--archive` streams a machine-wide aggregate (`totals`, `tools`, `skills`, `agents`, `projects`,
@@ -56,7 +70,7 @@ legacy `part` table with `session_message` instead of summing them. Use `--agent
 
 The script is read-only (`mode=ro` plus `PRAGMA query_only`). It returns the session tree with per-node friction signals: tool-call counts, errors, repeated call shapes, test-command runs, duration, cost, changed files, and a short message tail per node. Read it; do not re-dump raw transcripts. If the script is missing, the database or schema is unsupported, or the target session cannot be resolved, report exactly that in your result and stop. Do not fall back to a raw `opencode session export` or analyze the transcript inline; the main session stops when the extractor is unavailable.
 
-Only after reading the signals, open the specific repository files the signals point to — `AGENTS.md`, `README.md`, the repo's own check command (`package.json` scripts, `lefthook`, CI), module contracts, `.grace` graph/verification entries, skill and agent templates, and `.vvoc/lessons` / `.vvoc/runbooks` indexes. Do not read the whole repository.
+Only after reading the signals, open the specific repository files the signals point to — `AGENTS.md`, `README.md`, the repo's own check command (`package.json` scripts, `lefthook`, CI), module contracts, `.grace` graph/verification entries, skill and agent templates, and applicable project guidance if present. Do not read the whole repository.
 </pre_pass>
 
 <signals>
@@ -99,7 +113,7 @@ Per proposal:
 - **Severity**: critical | important | nice-to-have.
 - **Finding**: the friction, with its evidence (ids, counts, file:line).
 - **Proposed change**: the smallest concrete change, or the lesson/runbook content.
-- **Destination**: a repository path or document, a guardrail location, a skill/agent template, or `.vvoc/lessons` / `.vvoc/runbooks`.
+- **Destination**: a repository path or document, a guardrail location, a skill/agent template, or an existing project knowledge base.
 - **Why**: what it prevents next time.
 
 Coverage note: which sessions and subagents you inspected, what was unavailable, any uncertainty, and any truncation reported by the extractor (`dropped_children` or `truncated_nodes`). If nothing durable remains, say so plainly.

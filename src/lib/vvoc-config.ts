@@ -1,8 +1,8 @@
 // FILE: src/lib/vvoc-config.ts
 // VERSION: 3.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Define the canonical vvoc.json document shape, schema versions, and validation helpers.
-//   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step.
+//   PURPOSE: Define the canonical vvoc.json schema and validation helpers. Reject the obsolete guard key without narrowing other plugin settings.
+//   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Retire the guard toggle and require manual removal before configuration writes.
 //   DEPENDS: [ajv/dist/2020, src/lib/agent-models.ts, src/lib/package.ts, src/lib/vvoc-preset-registry.ts]
 //   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-ORCHESTRATION-PROFILES, M-CLI-CONFIG-VALIDATE, M-CLI-PRESET, M-PLUGIN-GUARDIAN, M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: RUNTIME
@@ -40,6 +40,7 @@
 //   parseVersionedVvocConfigText - Strictly parses vvoc.json and returns source version plus config.
 //   parseVvocConfigText - Strictly parses the canonical vvoc config document.
 //   renderVvocConfig - Renders canonical vvoc.json.
+//   retiredPluginError - Diagnose obsolete raw plugin settings before migrations.
 //   validateVvocConfigDocument - Validates parsed vvoc config against JSON Schema.
 //   VvocWebRegion - Explicit Z.AI Tool API endpoint region.
 //   VvocWebSearchConfig - Optional web search provider section type.
@@ -52,7 +53,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - The default secrets-redaction builtin list became credentials-first (openai_key, anthropic_key, github_token, aws_access_key, stripe_key, syn_key, bearer_auth, jwt) while every legacy builtin stays a valid opt-in and persisted lists keep their stored behavior verbatim; keyword rules gained optional caseSensitive (schema, type, and normalizer kept in sync).]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
 //   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed orchestration from the canonical document, presets, schema, seeding, normalization, and rendering; legacy documents with the section fail strict v3 validation and migrate only through vvoc sync.]
 //   PREVIOUS: [direct change - Added deepseek to the canonical web provider vocabularies and types without a region requirement.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the optional strict top-level telegram section with ${VAR} token convention, single-owner allowlist, activity window, mutually exclusive connectivity modes, and delivery settings defaults. Prior: C-SYSTEMONE-DECISION-BACKEND T-002 - Added the optional strict systemone connection section and the guardian decisionBackend and systemone policy fields.]
@@ -510,10 +511,20 @@ export const VVOC_CONFIG_SCHEMA = {
     },
     plugins: {
       type: "object",
-      propertyNames: { minLength: 1 },
+      propertyNames: { minLength: 1, not: { const: "spec-guard" } },
       additionalProperties: {
         anyOf: [
           { type: "boolean" },
+          {
+            type: "object",
+            description:
+              "Preserve generic plugin mode settings without activating any VVOC feature.",
+            properties: {
+              enabled: { type: "boolean" },
+              mode: { type: "string", enum: ["warn", "enforce"] },
+            },
+            additionalProperties: false,
+          },
           {
             type: "object",
             properties: {
@@ -613,16 +624,6 @@ export const VVOC_CONFIG_SCHEMA = {
                   additionalProperties: false,
                 },
               },
-            },
-            additionalProperties: false,
-          },
-          {
-            type: "object",
-            description:
-              "spec-guard plugin entry: enabled plus lint enforcement mode warn or enforce.",
-            properties: {
-              enabled: { type: "boolean" },
-              mode: { type: "string", enum: ["warn", "enforce"] },
             },
             additionalProperties: false,
           },
@@ -966,7 +967,20 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
 // END_BLOCK_CANONICAL_CONFIG_PARSE_RENDER
 
 // START_BLOCK_SCHEMA_VALIDATION
+export function retiredPluginError(document: unknown): string | undefined {
+  if (
+    isPlainObject(document) &&
+    isPlainObject(document.plugins) &&
+    Object.hasOwn(document.plugins, "spec-guard")
+  ) {
+    return "plugins.spec-guard is obsolete; remove it manually before continuing.";
+  }
+  return undefined;
+}
+
 export function validateVvocConfigDocument(document: unknown): string[] {
+  const retired = retiredPluginError(document);
+  if (retired) return [retired];
   if (!validateWithSchema(document)) {
     return (validateWithSchema.errors ?? []).map(formatSchemaError);
   }

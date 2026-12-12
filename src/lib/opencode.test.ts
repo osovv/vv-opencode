@@ -1,8 +1,8 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.4.2
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify OpenCode runtime/TUI config mutation, installed skill documents, readers and references, and canonical vvoc config path/helpers.
-//   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/plan scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior.
+//   PURPOSE: Verify scoped setup, external skill registration, content-based asset ownership under force, and config mutation.
+//   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Require manual removal of retired settings and preserve external skills during native setup.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VV-IMPROVE-CONTEXT - Verify project installation includes both review guides, the local reader and the optional eval guide.]
+//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Require manual removal of retired settings and preserve external skills during native setup.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -23,7 +23,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { Config as NativeConfig } from "@opencode/schema/config";
 import { ConfigAgent as NativeConfigAgent } from "@opencode/schema/config/agent";
 import { ConfigPlugin as NativeConfigPlugin } from "@opencode/schema/config/plugin";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "jsonc-parser";
@@ -67,7 +67,6 @@ import {
   materializeHashlineEditEntry,
   materializeToolHistoryCompactionEntry,
   materializePeakHoursEntry,
-  materializeSpecGuardEntry,
 } from "./plugin-toggle-config.js";
 import {
   createDefaultVvocConfig,
@@ -343,6 +342,30 @@ describe("managed native agent registration", () => {
       expect(ensureManagedAgentRegistrationsConfigText(output, paths)).toBe(output);
     } finally {
       await rm(configHome, { recursive: true, force: true });
+    }
+  });
+
+  test("a linked managed root never claims a user's external registration", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "vvoc-linked-skills-"));
+    try {
+      const paths = await resolvePaths({ scope: "project", cwd });
+      const external = join(cwd, "third-party");
+      await mkdir(external);
+      await mkdir(paths.vvocBaseDir);
+      await symlink(external, paths.managedSkillsDirPath);
+      for (const skills of [[external, ".vvoc/skills"], [".vvoc/skills", external], [external]]) {
+        const next = ensureManagedAgentRegistrationsConfigText(JSON.stringify({ skills }), paths);
+        expect(JSON.parse(next).skills).toEqual(skills);
+        expect(ensureManagedAgentRegistrationsConfigText(next, paths)).toBe(next);
+      }
+      await rm(paths.managedSkillsDirPath);
+      const fixed = ensureManagedAgentRegistrationsConfigText(
+        JSON.stringify({ skills: [external] }),
+        paths,
+      );
+      expect(JSON.parse(fixed).skills).toEqual([external, ".vvoc/skills"]);
+    } finally {
+      await rm(cwd, { force: true, recursive: true });
     }
   });
 
@@ -746,7 +769,6 @@ describe("canonical vvoc config helpers", () => {
       expectedPlugins["hashline-edit"] = materializeHashlineEditEntry(true);
       expectedPlugins["tool-history-compaction"] = materializeToolHistoryCompactionEntry(true);
       expectedPlugins["peak-hours"] = materializePeakHoursEntry(true);
-      expectedPlugins["spec-guard"] = materializeSpecGuardEntry(true);
       expect(created?.plugins).toEqual(expectedPlugins);
     } finally {
       await rm(configHome, { recursive: true, force: true });
@@ -872,50 +894,16 @@ describe("managed skill files", () => {
       const results = await installManagedSkillFiles(paths, { force: true });
       expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(results.every((r) => r.action === "created")).toBe(true);
-      for (const asset of [
-        "SKILL.md",
-        "scripts/context_history.py",
-        "references/agents-md.md",
-        "references/repository-docs.md",
-        "references/eval.md",
-      ]) {
-        expect(await exists(join(paths.managedSkillsDirPath, "vv-improve-context", asset))).toBe(
-          true,
-        );
-      }
-      expect(results.some((r) => r.path.endsWith(join("vv-verification", "SKILL.md")))).toBe(true);
       expect(
-        results.some((r) => r.path.endsWith(join("vv-verification", "references", "strategy.md"))),
-      ).toBe(true);
-      for (const r of results) {
-        const isSkill = r.path.endsWith("SKILL.md");
-        const isReference = r.path.includes(join("references", ""));
-        const isScript = r.path.includes(join("scripts", ""));
-        expect(isSkill || isReference || isScript).toBe(true);
-      }
-      expect(results.some((r) => r.path.endsWith(join("vv-reflect", "SKILL.md")))).toBe(true);
-      expect(results.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
-      expect(
-        results.some((r) => r.path.endsWith(join("vv-ui-design-principles", "SKILL.md"))),
-      ).toBe(true);
-      expect(
-        results.some((r) =>
-          r.path.endsWith(join("vvoc-project-session-history", "scripts", "project_history.py")),
-        ),
-      ).toBe(true);
-      expect(
-        results.some((r) =>
-          r.path.endsWith(join("vv-ui-design-principles", "references", "slop-tells.md")),
-        ),
-      ).toBe(true);
-      expect(
-        results.some((r) =>
-          r.path.endsWith(join("vv-spec", "references", "design-context-template.xml")),
-        ),
-      ).toBe(true);
-      expect(
-        results.some((r) => r.path.endsWith(join("vv-execute", "references", "tool-contracts.md"))),
-      ).toBe(true);
+        results.map((r) => r.path.slice(paths.managedSkillsDirPath.length + 1)).sort(),
+      ).toEqual([
+        "vvoc-project-session-history/SKILL.md",
+        "vvoc-project-session-history/scripts/context_history.py",
+        "vvoc-project-session-history/scripts/project_history.py",
+        "vvoc-project-session-history/scripts/session-graph.py",
+        "vvoc-usage-analytics/SKILL.md",
+        "vvoc-usage-analytics/references/opencode-db-queries.md",
+      ]);
       expect(await exists(join(projectDir, ".vvoc", "lessons"))).toBe(false);
       expect(await exists(join(projectDir, ".vvoc", "runbooks"))).toBe(false);
     } finally {
@@ -927,33 +915,69 @@ describe("managed skill files", () => {
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-managed-skills-skip-"));
     try {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
-      const saveDir = join(paths.managedSkillsDirPath, "vv-spec");
+      const saveDir = join(paths.managedSkillsDirPath, "vvoc-usage-analytics");
       await mkdir(saveDir, { recursive: true });
       await writeFile(join(saveDir, "SKILL.md"), "# My custom skill\n", "utf8");
 
       const results = await installManagedSkillFiles(paths, { force: false });
       expect(results).toHaveLength(
-        await expectedManagedSkillResultCount({ skippedSkill: "vv-spec" }),
-      ); // vv-spec yields a skipped SKILL.md entry; its references are not synced
-      const vvSpec = results.find((r) => r.path.includes("vv-spec"));
-      expect(vvSpec?.action).toBe("skipped");
-      expect(vvSpec?.reason).toContain("has no YAML frontmatter");
+        await expectedManagedSkillResultCount({ skippedSkill: "vvoc-usage-analytics" }),
+      ); // vvoc-usage-analytics yields a skipped SKILL.md entry; its references are not synced
+      const analytics = results.find((r) => r.path.includes("vvoc-usage-analytics"));
+      expect(analytics?.action).toBe("skipped");
+      expect(analytics?.reason).toContain("inspect manually");
     } finally {
       await rm(projectDir, { recursive: true, force: true });
     }
   });
 
-  test("installManagedSkillFiles overwrites with force", async () => {
+  test("sync upgrades the exact previous history skill, not an edited copy", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "vvoc-history-refresh-"));
+    try {
+      const paths = await resolvePaths({ scope: "project", cwd });
+      const dir = join(paths.managedSkillsDirPath, "vvoc-project-session-history");
+      const file = join(dir, "SKILL.md");
+      const shipped = await readFile(
+        new URL("../../templates/skills/vvoc-project-session-history/SKILL.md", import.meta.url),
+        "utf8",
+      );
+      const prior = shipped.replace(/^- For a recap, use only .*?\n/m, "");
+      expect(prior).not.toBe(shipped);
+      await mkdir(dir, { recursive: true });
+      await writeFile(file, prior + "User notes\n");
+      await syncManagedSkillFiles(paths, { force: true });
+      expect(await readFile(file, "utf8")).toBe(prior + "User notes\n");
+      expect(await exists(join(dir, "scripts"))).toBe(false);
+      await writeFile(file, prior);
+      await syncManagedSkillFiles(paths, { force: false });
+      expect(await readFile(file, "utf8")).toBe(shipped);
+      expect(await exists(join(dir, "scripts", "session-graph.py"))).toBe(true);
+    } finally {
+      await rm(cwd, { force: true, recursive: true });
+    }
+  });
+
+  test("force and YAML do not authorize a native skill overwrite", async () => {
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-managed-skills-force-"));
     try {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
-      const saveDir = join(paths.managedSkillsDirPath, "vv-spec");
+      const saveDir = join(paths.managedSkillsDirPath, "vvoc-usage-analytics");
       await mkdir(saveDir, { recursive: true });
-      await writeFile(join(saveDir, "SKILL.md"), "# My custom skill\n", "utf8");
-
-      const results = await installManagedSkillFiles(paths, { force: true });
-      const vvSpec = results.find((r) => r.path.includes("vv-spec"));
-      expect(vvSpec?.action).toBe("updated");
+      const path = join(saveDir, "SKILL.md");
+      for (const body of [
+        "",
+        "# My custom skill\n",
+        "---\nname: vvoc-usage-analytics\n---\nCustom\n",
+        "<!-- Managed by vvoc -->\nCustom\n",
+      ]) {
+        await writeFile(path, body);
+        for (const run of [installManagedSkillFiles, syncManagedSkillFiles]) {
+          const results = await run(paths, { force: true });
+          expect(results.find((r) => r.path === path)?.action).toBe("skipped");
+          expect(await readFile(path, "utf8")).toBe(body);
+          expect(await exists(join(saveDir, "references"))).toBe(false);
+        }
+      }
     } finally {
       await rm(projectDir, { recursive: true, force: true });
     }
@@ -966,28 +990,16 @@ describe("managed skill files", () => {
       const results = await syncManagedSkillFiles(paths, { force: false });
       expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
       expect(results.every((r) => r.action === "created")).toBe(true);
-      expect(results.some((r) => r.path.endsWith(join("vv-verification", "SKILL.md")))).toBe(true);
       expect(
-        results.some((r) => r.path.endsWith(join("vv-verification", "references", "formal.md"))),
-      ).toBe(true);
-      expect(results.some((r) => r.path.endsWith(join("vv-reflect", "SKILL.md")))).toBe(true);
-      expect(results.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
-      expect(
-        results.some((r) => r.path.endsWith(join("vv-ui-design-principles", "SKILL.md"))),
-      ).toBe(true);
-      expect(
-        results.some((r) =>
-          r.path.endsWith(join("vv-ui-design-principles", "references", "slop-tells.md")),
-        ),
-      ).toBe(true);
-      expect(
-        results.some((r) =>
-          r.path.endsWith(join("vv-spec", "references", "design-context-template.xml")),
-        ),
-      ).toBe(true);
-      expect(
-        results.some((r) => r.path.endsWith(join("vv-execute", "references", "tool-contracts.md"))),
-      ).toBe(true);
+        results.map((r) => r.path.slice(paths.managedSkillsDirPath.length + 1)).sort(),
+      ).toEqual([
+        "vvoc-project-session-history/SKILL.md",
+        "vvoc-project-session-history/scripts/context_history.py",
+        "vvoc-project-session-history/scripts/project_history.py",
+        "vvoc-project-session-history/scripts/session-graph.py",
+        "vvoc-usage-analytics/SKILL.md",
+        "vvoc-usage-analytics/references/opencode-db-queries.md",
+      ]);
       expect(await exists(join(projectDir, ".vvoc", "lessons"))).toBe(false);
       expect(await exists(join(projectDir, ".vvoc", "runbooks"))).toBe(false);
     } finally {
@@ -999,14 +1011,14 @@ describe("managed skill files", () => {
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-managed-skills-sync-skip-"));
     try {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
-      const saveDir = join(paths.managedSkillsDirPath, "vv-plan");
+      const saveDir = join(paths.managedSkillsDirPath, "vvoc-project-session-history");
       await mkdir(saveDir, { recursive: true });
-      await writeFile(join(saveDir, "SKILL.md"), "# Custom plan\n", "utf8");
+      await writeFile(join(saveDir, "SKILL.md"), "# Custom history\n", "utf8");
 
       const results = await syncManagedSkillFiles(paths, { force: false });
-      const vvPlan = results.find((r) => r.path.includes("vv-plan"));
-      expect(vvPlan?.action).toBe("skipped");
-      expect(vvPlan?.reason).toContain("no YAML frontmatter");
+      const history = results.find((r) => r.path.includes("vvoc-project-session-history"));
+      expect(history?.action).toBe("skipped");
+      expect(history?.reason).toContain("inspect manually");
     } finally {
       await rm(projectDir, { recursive: true, force: true });
     }
@@ -1016,30 +1028,38 @@ describe("managed skill files", () => {
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-skills-skip-ref-"));
     try {
       const paths = await resolvePaths({ scope: "project", cwd: projectDir });
-      // Create custom vv-spec SKILL.md (no YAML frontmatter)
-      const specDir = join(paths.managedSkillsDirPath, "vv-spec");
+      // Create custom vvoc-usage-analytics SKILL.md (no YAML frontmatter)
+      const specDir = join(paths.managedSkillsDirPath, "vvoc-usage-analytics");
       await mkdir(specDir, { recursive: true });
-      await writeFile(join(specDir, "SKILL.md"), "# My custom vv-spec skill\n", "utf8");
+      await writeFile(
+        join(specDir, "SKILL.md"),
+        "# My custom vvoc-usage-analytics skill\n",
+        "utf8",
+      );
 
       // Create custom reference file with content different from template
       const refDir = join(specDir, "references");
       await mkdir(refDir, { recursive: true });
       const customRefContent = "<custom>user-owned reference</custom>\n";
-      await writeFile(join(refDir, "design-context-template.xml"), customRefContent, "utf8");
+      await writeFile(join(refDir, "opencode-db-queries.md"), customRefContent, "utf8");
 
       const results = await syncManagedSkillFiles(paths, { force: false });
 
-      // vv-spec skill should be skipped
-      const vvSpec = results.find((r) => r.path.endsWith(join("vv-spec", "SKILL.md")));
-      expect(vvSpec?.action).toBe("skipped");
-      expect(vvSpec?.reason).toContain("no YAML frontmatter");
+      // vvoc-usage-analytics skill should be skipped
+      const analytics = results.find((r) =>
+        r.path.endsWith(join("vvoc-usage-analytics", "SKILL.md")),
+      );
+      expect(analytics?.action).toBe("skipped");
+      expect(analytics?.reason).toContain("inspect manually");
 
-      // No vv-spec reference file should appear in results (references not synced)
-      const specRefResults = results.filter((r) => r.path.includes(join("vv-spec", "references")));
+      // No vvoc-usage-analytics reference file should appear in results (references not synced)
+      const specRefResults = results.filter((r) =>
+        r.path.includes(join("vvoc-usage-analytics", "references")),
+      );
       expect(specRefResults).toHaveLength(0);
 
       // Custom reference file content on disk must be unchanged
-      const actualRefContent = await readFile(join(refDir, "design-context-template.xml"), "utf8");
+      const actualRefContent = await readFile(join(refDir, "opencode-db-queries.md"), "utf8");
       expect(actualRefContent).toBe(customRefContent);
     } finally {
       await rm(projectDir, { recursive: true, force: true });
@@ -1054,9 +1074,13 @@ describe("managed skill files", () => {
       const results = await syncManagedSkillFiles(paths, { force: false });
       const kept = results.filter((r) => r.action === "kept");
       expect(kept).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
-      expect(kept.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
       expect(
-        kept.some((r) => r.path.endsWith(join("vv-execute", "references", "tool-contracts.md"))),
+        kept.some((r) => r.path.endsWith(join("vvoc-project-session-history", "SKILL.md"))),
+      ).toBe(true);
+      expect(
+        kept.some((r) =>
+          r.path.endsWith(join("vvoc-usage-analytics", "references", "opencode-db-queries.md")),
+        ),
       ).toBe(true);
     } finally {
       await rm(projectDir, { recursive: true, force: true });
@@ -1070,78 +1094,12 @@ describe("managed skill files", () => {
       await installManagedSkillFiles(paths, { force: true });
       const results = await syncManagedSkillFiles(paths, { force: true });
       expect(results).toHaveLength(await expectedManagedSkillResultCount()); // one SKILL.md plus its references per managed skill
-      expect(results.some((r) => r.path.endsWith(join("vv-handoff", "SKILL.md")))).toBe(true);
-      expect(
-        results.some((r) => r.path.endsWith(join("vv-ui-design-principles", "SKILL.md"))),
-      ).toBe(true);
-      expect(
-        results.some((r) =>
-          r.path.endsWith(join("vv-ui-design-principles", "references", "slop-tells.md")),
-        ),
-      ).toBe(true);
       for (const r of results) {
         expect(["kept", "updated"]).toContain(r.action);
       }
     } finally {
       await rm(projectDir, { recursive: true, force: true });
     }
-  });
-
-  test("vv-reflect SKILL.md template contains required behavioral contracts", async () => {
-    const skillText = await readFile(
-      new URL("../../templates/skills/vv-reflect/SKILL.md", import.meta.url),
-      "utf8",
-    );
-    expect(skillText).toContain("name: vv-reflect");
-    expect(skillText).toContain("Do not use or create .vvoc/reflect.jsonc");
-    expect(skillText).toContain("Use only the current visible chat context");
-    expect(skillText).toContain("generalized knowledge");
-    expect(skillText).toContain(
-      "A lesson is not a transcript, changelog item, bug report, or solved-task summary",
-    );
-    expect(skillText).toContain("similar-but-not-identical future task");
-    expect(skillText).toContain("durable user-provided knowledge");
-    expect(skillText).toContain("business context, domain semantics, product intent");
-    expect(skillText).toContain("Treat explicit user explanations as first-class evidence");
-    expect(skillText).toContain("If proposed content reads like a current-session recap");
-    expect(skillText).toContain("wait for explicit per-entry");
-    expect(skillText).toContain(
-      "Treat silence or general agreement without clear approval as not yet approved",
-    );
-    expect(skillText).toContain(
-      "Prefer existing repository-owned documentation only when the match is high-confidence",
-    );
-    expect(skillText).toContain("Create fallback directories and indexes lazily");
-    expect(skillText).toContain("Use one durable entry per file");
-    expect(skillText).toContain("update the corresponding index");
-    expect(skillText).toContain("Never silently overwrite");
-    expect(skillText).toContain(
-      "Do not add a CLI command, hook behavior, or automatic writer behavior",
-    );
-  });
-
-  test("vv-handoff SKILL.md template contains required behavioral contracts", async () => {
-    const skillText = await readFile(
-      new URL("../../templates/skills/vv-handoff/SKILL.md", import.meta.url),
-      "utf8",
-    );
-    expect(skillText).toContain("name: vv-handoff");
-    expect(skillText).toContain(".vvoc/handoff/YYYY-MM-DD-&lt;session-slug&gt;/handoff.xml");
-    expect(skillText).toContain(
-      "Do not run shell commands, tests, lint, build, git status, git diff, web searches",
-    );
-    expect(skillText).toContain("not collected in current session");
-    expect(skillText).toContain("-2, then -3, and later integers");
-    expect(skillText).toContain("[REDACTED]");
-    expect(skillText).toContain("<original_request>");
-    expect(skillText).toContain("<completed_work>");
-    expect(skillText).toContain("<current_state_and_decisions>");
-    expect(skillText).toContain("<important_or_changed_files>");
-    expect(skillText).toContain("<known_commands_and_results>");
-    expect(skillText).toContain("<blockers_risks_unknowns>");
-    expect(skillText).toContain("<next_safe_step>");
-    expect(skillText).toContain("Do not create a CLI command, plugin, runtime hook");
-    expect(skillText).toContain("must not be schema-validated");
   });
 });
 
@@ -1531,7 +1489,7 @@ describe("inspectInstallation", () => {
       await writeFile(scriptPath, "# drifted script\n", "utf8");
       const drifted = await inspectInstallation(paths);
       expect(drifted.warnings).toContain(
-        `managed skill script ${scriptPath} differs from the shipped template; run vvoc sync or vvoc sync --force`,
+        `managed skill script ${scriptPath} differs from the shipped template; inspect manually before replacing it`,
       );
     } finally {
       await rm(configHome, { recursive: true, force: true });
