@@ -1,3 +1,11 @@
+## 3.0.0-rc.5 (2026-12-12)
+
+### Summary
+
+With context management enabled, vvoc now automatically schedules cache warming based on your provider and model, including supported proxy configurations. It also evaluates idle checkpoints near estimated cache expiry and proceeds only when expected savings justify the cost. Both features can incur charges, respect existing opt-outs and manual settings, and leave provider retention unchanged. You can customize scheduling or exclude individual providers and models using cacheTtl.
+
+* feat(context): automate cache warming and idle checkpoint timing ([fd4ab78](https://github.com/osovv/vv-opencode/commit/fd4ab78))
+
 ## 3.0.0-rc.4 (2026-12-12)
 
 ### Summary
