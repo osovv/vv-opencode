@@ -1,0 +1,34 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-AGENT-SIMPLIFICATION>
+    <Summary>Ship one independent reviewer and a bounded implementation worker as native profiles, preserving the controller's design and acceptance authority.</Summary>
+    <Problem>Two reviewer templates prescribe competing methodologies and report formats. The implementation template repeats orchestration rules. Removing templates alone leaves old discovered Markdown active and can lose user intent on upgrade.</Problem>
+    <Goals>
+      <Goal>Replace vv-spec-reviewer and vv-code-reviewer with vv-reviewer. Retire enhancer and investigator. Keep vv-controller, vv-reflector and guardian.</Goal>
+      <Goal>Use concise descriptions and prompts, separate role choices and native permission rules rather than duplicating portable workflow procedures.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Work standalone with no portable skills installed. Respect the assigned review method and format, with vv-review as optional guidance when applicable. Do not require a fixed external report schema or initiate acceptance from a child.</Constraint>
+      <Constraint>Keep changes in the selected setup scope. Preserve custom prompts, frontmatter, permissions, explicit model choices and external references. Do not infer ownership by filename or marker alone for retiring profiles.</Constraint>
+      <Constraint>Keep the supported host window, native delivery, snapshot semantics, unrelated roles, existing project configuration and package exports intact.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>No controller rewrite, context plugin changes, orchestration profiles, external skills installation, live profile changes, release or unrelated cleanup.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Fresh global and project setup and the packed package expose only vv-controller, vv-implementer, vv-reviewer, vv-reflector and the hidden guardian among VVOC native templates. No legacy agent names remain in default routing or fresh discovery.</Criterion>
+      <Criterion>Both working profiles deny nested subagent calls. The reviewer denies edits, avoids mutating commands, checks assigned material independently and reports findings, missing evidence and incomplete passes without fixing or accepting. A scoped re-review does not become a fresh audit.</Criterion>
+      <Criterion>The worker chooses local implementation details inside the assigned design and write scope, checks affected consumers, completes local fixes and verification, and reports DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT or BLOCKED with evidence. Return material design, behavior and scope changes to the controller. No automatic orchestration or skill checklist.</Criterion>
+      <Criterion>Use reviewer for vv-reviewer. Use an optional implementer role for vv-implementer when configured, otherwise use the current default. Do not pin a duplicate default, change general, relax unknown role validation or override explicit model choices.</Criterion>
+      <Criterion>Repeat setup safely. Retire only provably unchanged, unreferenced shipped profiles from active discovery; preserve and report ambiguous files, links, overrides and conflicts for manual resolution. Never silently choose between old reviewer customizations. Refresh stock worker metadata without replacing user-owned settings. Document migration and rollback.</Criterion>
+      <Criterion>Cover actual packaged agent names, permissions and native review delivery. Retain tests of behavior and public contracts instead of paragraph-level assertions about retired procedures.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CLI-MANAGED-AGENTS /><M-CLI-CONFIG /><M-CLI-INIT /><M-MODEL-ROLES /><M-NATIVE-RUNTIME />
+      <M-PLUGIN-MODEL-ROLES /><M-PLUGIN-SYSTEM-CONTEXT-INJECTION /><M-E2E-V2-HARNESS /><M-RELEASE-AUTOMATION />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>timeout 300 bun test src/lib/managed-agents.test.ts src/lib/model-roles.test.ts src/runtime/snapshot-config.test.ts src/lib/opencode.test.ts src/commands/init.test.ts</ExpectedCommand>
+      <ExpectedEvidence>Test fresh and repeated setup, previous canonical files versus altered or linked copies, conflicting overrides and role fallback. Run project checks, build, pack, release consistency and isolated installed-host E2E. Require independent review and a green PR gate before merge.</ExpectedEvidence>
+    </VerificationIntent>
+  </C-AGENT-SIMPLIFICATION>
+</GraceChangeSpec>

@@ -1,9 +1,9 @@
 // FILE: src/lib/opencode/agent-registrations.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Conservative vvoc-managed native OpenCode agent markdown, managed skills registration including script files, and managed agent model IO.
+//   PURPOSE: Conservative native profile upgrades, verified stock retirement, managed skills registration including script files, and managed agent model IO.
 //   SCOPE: Native default agent and skill registration, agent markdown and model overrides, legacy inline prompt reconciliation and discovery alias. Deduplicate only the unlinked managed root. Create missing native assets and refresh only known shipped content; force never claims customized, linked or unrecognized skills, scripts or references.
-//   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, src/lib/managed-agents.ts, src/lib/managed-skills.ts, src/lib/model-roles.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts]
+//   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, src/lib/managed-agents.ts, src/lib/managed-skills.ts, src/lib/model-roles.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts, src/lib/opencode/agent-retirement.ts]
 //   LINKS: [M-CLI-CONFIG, M-CLI-MANAGED-AGENTS, M-CLI-MANAGED-SKILLS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -27,11 +27,20 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V3-READINESS - Use trusted per-file history and record verified native delivery outside discovery.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Reconcile selected-scope native profile upgrades.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, format, modify } from "jsonc-parser";
 import { deliverNativeAssets } from "./native-assets.js";
+import {
+  inspectAgentFile,
+  isPreviousWorker,
+  preserveAgentSelection,
+  referencedAgentPaths,
+  retireAgents,
+  skipAgent,
+  unsafeAgentDirectory,
+} from "./agent-retirement.js";
 import { lstatSync } from "node:fs";
 import { lstat, mkdir, readlink, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -119,7 +128,10 @@ export function ensureManagedAgentRegistrationsConfigText(
     );
   }
 
-  if (document.default_agent !== MANAGED_DEFAULT_AGENT) {
+  if (
+    document.default_agent !== MANAGED_DEFAULT_AGENT &&
+    !preserveAgentSelection(document.default_agent)
+  ) {
     nextText = applyEdits(
       nextText,
       modify(nextText, ["default_agent"], MANAGED_DEFAULT_AGENT, {
@@ -282,25 +294,22 @@ function assetValidationContext(
 }
 
 /** Fail closed on a malformed existing config before any asset write. */
-async function assertOpencodeConfigForAssets(
+async function readConfigForAssets(
   paths: Pick<ResolvedPaths, "opencodeConfigPath">,
-): Promise<void> {
-  if (typeof paths.opencodeConfigPath !== "string" || !paths.opencodeConfigPath) return;
+): Promise<JsonObject> {
+  if (typeof paths.opencodeConfigPath !== "string" || !paths.opencodeConfigPath) return {};
   const text = await readOptionalText(paths.opencodeConfigPath);
-  if (!text) return;
+  if (!text) return {};
   const document = parseObjectDocument(text, paths.opencodeConfigPath);
   assertNativeOpenCodeDocument(document, paths.opencodeConfigPath, assetValidationContext(paths));
+  return document;
 }
 
-async function readInlineManagedAgentOverrides(
+function readInlineManagedAgentOverrides(
   paths: Pick<ResolvedPaths, "opencodeConfigPath">,
-): Promise<Map<ManagedAgentPromptName, InlineAgentOverride>> {
+  document: JsonObject,
+): Map<ManagedAgentPromptName, InlineAgentOverride> {
   const overrides = new Map<ManagedAgentPromptName, InlineAgentOverride>();
-  if (typeof paths.opencodeConfigPath !== "string" || !paths.opencodeConfigPath) return overrides;
-  const text = await readOptionalText(paths.opencodeConfigPath);
-  if (!text) return overrides;
-  const document = parseObjectDocument(text, paths.opencodeConfigPath);
-  assertNativeOpenCodeDocument(document, paths.opencodeConfigPath, assetValidationContext(paths));
   const agents = readNativeAgents(document, paths.opencodeConfigPath);
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
     const entry = agents[agentName];
@@ -331,6 +340,7 @@ async function resolveInlineSystemActions(
   const actions = new Map<string, InlineSystemAction>();
   for (const [agentName, override] of inlineOverrides) {
     if (!override.definesSystem) continue;
+    if (agentName === "vv-reviewer" || agentName === "vv-implementer") continue;
     const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
     const text = await readOptionalText(agentPath);
     if (!text || !isManagedFile(text)) {
@@ -423,71 +433,39 @@ export async function installManagedAgentPrompts(
   paths: ResolvedPaths,
   options: { force: boolean },
 ): Promise<WriteResult[]> {
-  await assertOpencodeConfigForAssets(paths);
-  const results: WriteResult[] = [];
-  const inlineOverrides = await readInlineManagedAgentOverrides(paths);
-  const inlineSystem = await resolveInlineSystemActions(paths, inlineOverrides);
-
-  for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
-    const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
-    const override = inlineOverrides.get(agentName);
-    const legacyResult = await syncLegacyInlineManagedPrompt(paths, agentName, override);
-    if (legacyResult) results.push(legacyResult);
-    const systemAction = inlineSystem.get(agentName);
-    if (systemAction !== undefined) {
-      const source =
-        resolveInlineSystemFile(override?.system, dirname(paths.opencodeConfigPath)) ??
-        override?.system;
-      results.push(...(await applyInlineSystemAction(agentPath, systemAction, source)));
-      continue;
-    }
-    const currentText = await readOptionalText(agentPath);
-    if (!currentText) {
-      await writeText(
-        agentPath,
-        await renderNativeAgentMarkdownForName(agentName, {
-          omitKeys: override?.managedKeys,
-        }),
-      );
-      results.push({ action: "created", path: agentPath });
-      continue;
-    }
-
-    if (!options.force) {
-      if (!isManagedFile(currentText)) {
-        results.push({
-          action: "skipped",
-          path: agentPath,
-          reason: "existing file is not managed by vvoc",
-        });
-      } else {
-        results.push({ action: "kept", path: agentPath });
-      }
-      continue;
-    }
-
-    results.push(await syncManagedPrompt(paths, agentName, options, override));
-  }
-
-  results.push(
-    ...(await syncGuardianPromptBody(paths, { force: options.force, installOnly: true })),
-  );
-
-  return results;
+  return deliverAgentPrompts(paths, { ...options, installOnly: true });
 }
 
 export async function syncManagedAgentPrompts(
   paths: ResolvedPaths,
   options: { force: boolean },
 ): Promise<WriteResult[]> {
-  await assertOpencodeConfigForAssets(paths);
-  const results: WriteResult[] = [];
-  const inlineOverrides = await readInlineManagedAgentOverrides(paths);
+  return deliverAgentPrompts(paths, { ...options, installOnly: false });
+}
+
+async function deliverAgentPrompts(
+  paths: ResolvedPaths,
+  options: { force: boolean; installOnly: boolean },
+): Promise<WriteResult[]> {
+  const document = await readConfigForAssets(paths);
+  const inlineOverrides = readInlineManagedAgentOverrides(paths, document);
+  const unsafe = await unsafeAgentDirectory(paths.managedAgentsDirPath);
+  if (unsafe) return [skipAgent(unsafe, "linked or inaccessible agent directory")];
   const inlineSystem = await resolveInlineSystemActions(paths, inlineOverrides);
+  const references = await referencedAgentPaths(document, dirname(paths.opencodeConfigPath));
+  const results = await retireAgents(paths, document, references);
 
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
     const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
     const override = inlineOverrides.get(agentName);
+    if (agentName === "vv-reviewer" || agentName === "vv-implementer") {
+      if (references.has(resolve(agentPath))) {
+        results.push(skipAgent(agentPath, "referenced by native config"));
+      } else {
+        results.push(...(await upgradeWorkingProfile(paths, agentName, override)));
+      }
+      continue;
+    }
     const legacyResult = await syncLegacyInlineManagedPrompt(paths, agentName, override);
     if (legacyResult) results.push(legacyResult);
     const systemAction = inlineSystem.get(agentName);
@@ -501,11 +479,39 @@ export async function syncManagedAgentPrompts(
     results.push(await syncManagedPrompt(paths, agentName, options, override));
   }
 
-  results.push(
-    ...(await syncGuardianPromptBody(paths, { force: options.force, installOnly: false })),
-  );
+  results.push(...(await syncGuardianPromptBody(paths, options)));
 
   return results;
+}
+
+// Unlike legacy managed prompts, neither a marker nor force proves ownership of a
+// newly claimed name or authorizes replacing a customized worker or external system.
+async function upgradeWorkingProfile(
+  paths: ResolvedPaths,
+  name: "vv-reviewer" | "vv-implementer",
+  override: InlineAgentOverride | undefined,
+): Promise<WriteResult[]> {
+  const path = getManagedAgentPromptPath(paths.managedAgentsDirPath, name);
+  const current = await inspectAgentFile(path);
+  if (current === "unsafe") return [skipAgent(path, "linked or unsafe agent")];
+  const template = await loadManagedAgentPromptTemplate(name);
+  const next = renderNativeAgentMarkdown(name, template, { omitKeys: override?.managedKeys });
+  const unchanged = current?.equals(Buffer.from(next));
+  if (
+    current &&
+    !unchanged &&
+    !(name === "vv-implementer" && isPreviousWorker(current)) &&
+    !current.equals(Buffer.from(renderNativeAgentMarkdown(name, template)))
+  ) {
+    return [skipAgent(path, "customized agent")];
+  }
+  if (override?.definesSystem) {
+    const source = resolveInlineSystemFile(override.system, dirname(paths.opencodeConfigPath));
+    return applyInlineSystemAction(path, current ? "delete" : "skip", source ?? override.system);
+  }
+  if (unchanged) return [{ action: "kept", path }];
+  await writeText(path, next);
+  return [{ action: current ? "updated" : "created", path }];
 }
 
 async function renderNativeAgentMarkdownForName(
@@ -525,7 +531,7 @@ async function renderNativeAgentMarkdownForName(
 async function syncManagedPrompt(
   paths: ResolvedPaths,
   agentName: ManagedAgentPromptName,
-  options: { force: boolean },
+  options: { force: boolean; installOnly: boolean },
   inlineOverride?: InlineAgentOverride | undefined,
 ): Promise<WriteResult> {
   const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
@@ -548,6 +554,8 @@ async function syncManagedPrompt(
       reason: "existing file is not managed by vvoc",
     };
   }
+
+  if (options.installOnly && !options.force) return { action: "kept", path: agentPath };
 
   // Preserve user-owned frontmatter while refreshing the managed body.
   const preservedFrontmatter = isManagedFile(currentText)
@@ -615,7 +623,7 @@ export async function installManagedSkillFiles(
   paths: ResolvedPaths,
   _options: { force: boolean },
 ): Promise<WriteResult[]> {
-  await assertOpencodeConfigForAssets(paths);
+  await readConfigForAssets(paths);
   return deliverNativeAssets(paths.managedSkillsDirPath);
 }
 

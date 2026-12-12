@@ -23,7 +23,10 @@ permission behavior.
    the control plane.
 5. Writes machine-readable evidence and tears everything down by exact PID only.
 
-The aggregate probes list native skills and agents on two separate hosts. One
+The aggregate probes list native skills and agents on two separate hosts.
+Both require the controller, reflector, hidden guardian and two working profiles
+without retired agents. The host must report a delegation denial for both
+`vv-implementer` and `vv-reviewer`, plus an edit denial for `vv-reviewer`. One
 has only VVOC's two managed skills; it writes and reads deliberately malformed
 XML in scratch and checks tool completion, returned content, persisted bytes
 and absence of a guard verdict. The other loads one independently registered
@@ -151,7 +154,7 @@ See `parity.json` for the expected coverage and the run's `parity-evidence.json`
   framing is proven at unit (`stream.test.ts`), HTTP-composition, and MID levels.
 - **native-delivery**: the aggregate boots the installed root aggregate with the
   retired tracker absent and verifies native delivery on real records: a
-  background vv-code-reviewer launched with a plain assignment (no work-item
+  background vv-reviewer launched with a plain assignment (no work-item
   header) returns a plain finding that reaches the parent session's subagent
   tool part, the five retired tools are absent from the model-visible tool
   catalog on the fresh and resumed turns, a seeded unfinished

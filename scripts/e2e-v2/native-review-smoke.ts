@@ -7,6 +7,7 @@
 //   DEPENDS: [node:fs, node:path, scripts/e2e-v2/core.ts, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
+//   INVARIANT: Dispatch background review to vv-reviewer without a model override.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -23,7 +24,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN T-004 - Added the standalone native-review smoke that proves plain background-review delivery, reviewed-file immutability, retired-tool absence, and no new workflow state on an exact requested host version.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Exercise the independent vv-reviewer profile.]
 // END_CHANGE_SUMMARY
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -187,7 +188,7 @@ export async function runNativeReviewSmoke(input: {
         {
           tool: "subagent",
           args: {
-            agent: "vv-code-reviewer",
+            agent: "vv-reviewer",
             description: "Background review",
             prompt: "<review-request>Review src/reviewed.ts and report findings as a plain report.</review-request>",
             background: true,

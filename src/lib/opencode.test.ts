@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped setup, global native plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
+//   PURPOSE: Verify scoped setup, current native agent inventory, global plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-RUNTIME-CLEANUP T-001 - Verify native selectors, opt-ins and global inspection.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Check worker customization and the consolidated review profile.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
@@ -432,10 +432,7 @@ describe("managed native agent registration", () => {
       });
       await installManagedAgentPrompts(paths, { force: true });
 
-      const reviewer = await readFile(
-        join(paths.managedAgentsDirPath, "vv-spec-reviewer.md"),
-        "utf8",
-      );
+      const reviewer = await readFile(join(paths.managedAgentsDirPath, "vv-reviewer.md"), "utf8");
       expect(reviewer).toContain("mode: subagent");
       expect(reviewer).toContain("permissions:");
       expect(reviewer).toContain('action: "edit"');
@@ -910,7 +907,7 @@ describe("managed prompt install", () => {
       });
 
       const promptResults = await installManagedAgentPrompts(paths, { force: true });
-      expect(promptResults.length).toBeGreaterThanOrEqual(7);
+      expect(promptResults).toHaveLength(6);
 
       const openCode = ensureManagedAgentRegistrationsConfigText(undefined, paths);
       const parsed = parse(openCode) as {
@@ -1812,7 +1809,7 @@ describe("managed agent user ownership", () => {
       expect(synced).toContain('model: "openai/gpt-5.6-sol#xhigh"');
       expect(synced).toContain("hidden: true");
       expect(synced).toContain("Managed by vvoc");
-      expect(synced).toContain("vv-implementer subagent");
+      expect(synced).toBe(customized);
       // The opening frontmatter fence must survive a re-sync or native
       // discovery would treat the whole file as the system body.
       expect(synced.startsWith("---\n")).toBe(true);
@@ -2137,11 +2134,8 @@ describe("native schema verification", () => {
     for (const name of [
       "guardian",
       "vv-controller",
-      "enhancer",
       "vv-implementer",
-      "vv-spec-reviewer",
-      "vv-code-reviewer",
-      "investigator",
+      "vv-reviewer",
       "vv-reflector",
     ] as const) {
       const frontmatter = getManagedNativeAgentFrontmatter(name);
@@ -2496,7 +2490,7 @@ describe("native model struct readers", () => {
             plugins: [
               {
                 package: "@osovv/vv-opencode@1.7.0",
-                options: { modelIntent: { agents: { enhancer: "vv-role:smart" } } },
+                options: { modelIntent: { agents: { "vv-reviewer": "vv-role:smart" } } },
               },
             ],
           },
@@ -2511,7 +2505,7 @@ describe("native model struct readers", () => {
       const managed = await readManagedAgentModels(paths);
       expect(managed["vv-controller"]).toBe("openai/gpt-5.6-sol#xhigh");
       // Envelope role intent still surfaces for a managed agent without a literal.
-      expect(managed["enhancer"]).toBe("vv-role:smart");
+      expect(managed["vv-reviewer"]).toBe("vv-role:smart");
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }

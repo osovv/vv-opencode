@@ -1,7 +1,7 @@
 // FILE: src/runtime/snapshot-config.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Extract the effective runtime policy (roles, agent bindings, full vvoc document) from a loaded vvoc configuration and decode the native session-creation events the runtime consumes for location-owned creation reconciliation.
+//   PURPOSE: Extract the effective runtime policy (roles, snapshot-specific worker and other agent bindings, full vvoc document) from a loaded vvoc configuration and decode the native session-creation events the runtime consumes for location-owned creation reconciliation.
 //   SCOPE: Effective role/agent-binding extraction, strict role-selection parsing, native event decoding for session creation and model selection, config-update event identification, and canonical selection normalization. No persistence, no admission, no dispatch validation, no location reload, and no credential handling.
 //   DEPENDS: [src/lib/config-layers.ts, src/lib/model-roles.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
@@ -10,7 +10,7 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   effectiveRuntimeConfig - Extract effective roles, agent bindings and full vvoc document from a loaded snapshot.
+//   effectiveRuntimeConfig - Extract roles, snapshot-specific worker and other agent bindings, and full vvoc document.
 //   parseRoleSelections - Parse a role map into concrete selections, failing loudly on invalid bindings.
 //   agentBindingsFrom - Derive built-in agent bindings from role assignments and resolved selections.
 //   agentPolicyBindings - Derive built-in agent bindings from an effective runtime config.
@@ -23,7 +23,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Session creation decoding now carries the event/session location instead of a creation-time model, so reconciliation can enforce location ownership.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Select the worker binding from the snapshot's role inventory.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Dropped the behaviour projection/hash, initial-selection provenance classification, accepted-input decoding, and config-watch plumbing; role parsing now fails with plain errors because no admission layer remains.]
 // END_CHANGE_SUMMARY
 
@@ -46,7 +46,7 @@ export function deepCloneConfig(config: VvocConfig): CapturedVvocConfig {
 
 /** Extract the effective runtime policy (roles, agent bindings, full vvoc) from a loaded vvoc snapshot. */
 export function effectiveRuntimeConfig(snapshot: VvocConfigSnapshot): EffectiveRuntimeConfig {
-  const builtIn = getBuiltInRoleBindings();
+  const builtIn = getBuiltInRoleBindings(snapshot.config.roles);
   const agentRoles: Record<string, string> = {
     ...builtIn.opencodeAgents,
     ...builtIn.managedAgents,

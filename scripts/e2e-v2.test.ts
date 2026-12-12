@@ -6,6 +6,7 @@
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: TEST
+//   INVARIANT: Fresh inventory checks reject retired agents and missing worker restrictions.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -19,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-005 - Require the installed automatic scheduling row.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Exercise the fresh host agent inventory gate.]
 //   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
 // END_CHANGE_SUMMARY
 
@@ -28,7 +29,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, runCli } from "./e2e-v2.js";
-import { defaultEvidencePath } from "./e2e-v2/core.js";
+import { defaultEvidencePath, hasNativeAgentInventory } from "./e2e-v2/core.js";
 import { PACKED_SEMVER_PATTERN } from "./e2e-v2/cases.js";
 import { createHarnessPlugin } from "./e2e-v2/fixtures/plugin.js";
 import {
@@ -412,6 +413,34 @@ describe("isolation guards", () => {
 });
 
 describe("parity inventory", () => {
+  test("fresh discovery requires worker restrictions and excludes retired profiles", () => {
+    const deny = (action: string) => ({ action, resource: "*", effect: "deny" });
+    const worker = { name: "vv-implementer", mode: "subagent", permissions: [deny("subagent")] };
+    const reviewer = { name: "vv-reviewer", mode: "subagent", permissions: [deny("subagent"), deny("edit")] };
+    const agents = [
+      { name: "general" },
+      { name: "guardian", hidden: true },
+      { name: "vv-controller", system: "You are vv-controller" },
+      { name: "vv-reflector", system: "session-graph.py" },
+      worker,
+      reviewer,
+    ];
+    expect(hasNativeAgentInventory(agents)).toBe(true);
+    for (const name of ["enhancer", "investigator", "vv-code-reviewer", "vv-spec-reviewer"]) {
+      expect(hasNativeAgentInventory([...agents, { name }])).toBe(false);
+    }
+    for (const profile of [worker, reviewer]) {
+      const rest = agents.filter((item) => item !== profile);
+      expect(hasNativeAgentInventory(rest)).toBe(false);
+      for (const rule of profile.permissions) {
+        const permissions = profile.permissions.filter((item) => item !== rule);
+        expect(hasNativeAgentInventory([...rest, { ...profile, permissions }])).toBe(false);
+      }
+    }
+    reviewer.permissions.push({ ...deny("edit"), effect: "allow" });
+    expect(hasNativeAgentInventory(agents)).toBe(false);
+  });
+
   test("every row is complete and statuses separate core from pending", async () => {
     const parsed = JSON.parse(
       await readFile(join(process.cwd(), "scripts", "e2e-v2", "parity.json"), "utf8"),

@@ -6,6 +6,7 @@
 //   DEPENDS: [bun:test, scripts/check-package]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
+//   INVARIANT: Reject retired agent templates and missing current profiles.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -15,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-006 - Require the standalone context management export.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Check the five native profiles independently.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for the manifest-driven export/entry/tarball package gate.]
 // END_CHANGE_SUMMARY
 
@@ -151,10 +152,24 @@ describe("manifest and tarball gates", () => {
     expect(verifyTarballEntries(required, realManifest)).toEqual([]);
   });
 
+  test("requires exactly the current native agent templates", () => {
+    const required = expectedTarballEntries(realManifest);
+    const agents = ["guardian", "vv-controller", "vv-implementer", "vv-reflector", "vv-reviewer"]
+      .map((name) => `package/templates/agents/${name}.md`);
+    expect(required.filter((entry) => entry.startsWith("package/templates/agents/"))).toEqual(agents);
+    for (const agent of agents) {
+      expect(verifyTarballEntries(required.filter((entry) => entry !== agent), realManifest)).toEqual([agent]);
+    }
+  });
+
   test("rejects extra templates, retired runtime and absent native readers", () => {
     const required = expectedTarballEntries(realManifest);
     for (const entry of [
       "templates/skills/vv-spec/SKILL.md",
+      "templates/agents/enhancer.md",
+      "templates/agents/investigator.md",
+      "templates/agents/vv-spec-reviewer.md",
+      "templates/agents/vv-code-reviewer.md",
       "templates/.hidden/file",
       "templates/references/tool-contracts.md",
       "dist/plugins/spec-guard/index.js",

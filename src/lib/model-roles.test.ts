@@ -2,7 +2,7 @@
 // VERSION: 0.2.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify role ID/reference parsing, concrete model-selection parsing (including canonical variant), built-in bindings, and role-resolution failures.
-//   SCOPE: Deterministic built-in role exposure, vv-role round-trips, model selection normalization, variant parsing, and explicit error-code coverage.
+//   SCOPE: Deterministic built-in roles, reviewer and optional worker bindings, vv-role round-trips, model selection normalization, variant parsing, and explicit error-code coverage.
 //   DEPENDS: [bun:test, src/lib/model-roles.ts]
 //   LINKS: [M-MODEL-ROLES, V-M-MODEL-ROLES]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-002 - Added canonical provider/model#variant parsing coverage.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Verify the simplified bindings and optional worker role.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -45,14 +45,14 @@ describe("built-in roles", () => {
       managedAgents: {
         guardian: "fast",
         "vv-controller": "smart",
-        enhancer: "smart",
         "vv-implementer": "default",
-        "vv-spec-reviewer": "reviewer",
-        "vv-code-reviewer": "reviewer",
-        investigator: "smart",
+        "vv-reviewer": "reviewer",
         "vv-reflector": "reflector",
       },
     });
+    const customized = getBuiltInRoleBindings({ implementer: "prov/worker" });
+    expect(customized.managedAgents["vv-implementer"]).toBe("implementer");
+    expect(customized.opencodeAgents.general).toBe("default");
   });
 });
 

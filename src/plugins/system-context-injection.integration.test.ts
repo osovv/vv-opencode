@@ -1,8 +1,8 @@
 // FILE: src/plugins/system-context-injection.integration.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.0.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify controller-only injection, managed warming prefix equality, auxiliary child exclusion and legacy tail policy.
-//   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched. Verify direct and review-only work without external skills.
+//   SCOPE: Controller content, repeated-hook idempotence and profile selection; every other or absent agent identity leaves system and message context untouched, including assigned reviewer instructions. Verify direct and review-only work without external skills.
 //   DEPENDS: [bun:test, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/lib/vvoc-config.ts, src/plugins/system-context-injection/index.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: TEST
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Cover warming and checkpoint guidance with management on and off.]
+//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-001 - Verify controller injection leaves the independent reviewer's assignment untouched.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -154,7 +154,6 @@ describe("SystemContextInjectionPlugin", () => {
     for (const agent of [
       "build",
       "plan",
-      "enhancer",
       "explore",
       "custom-primary",
       "vv-controller-copy",
@@ -433,17 +432,28 @@ describe("SystemContextInjectionPlugin", () => {
     expect(event.system).toEqual([{ type: "text", text: prompt }]);
   });
 
+  test("preserves the assigned review format without controller guidance", async () => {
+    const harness = await makeHarness({ profile: "orchestrated" });
+    const event: NativeContextEvent = {
+      sessionID: "review",
+      agent: "vv-reviewer",
+      system: [{ type: "text", text: await loadManagedAgentPromptTemplate("vv-reviewer") }],
+      messages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "Report only a JSON array of findings." }],
+        },
+      ],
+    };
+    const before = structuredClone(event);
+    await harness.hooks.get("context")!(event);
+    expect(event).toEqual(before);
+    await harness.cleanup();
+  });
+
   test("skips plugin-managed and managed subagents", async () => {
     const harness = await makeHarness();
-    for (const agent of [
-      "general",
-      "guardian",
-      "vv-implementer",
-      "vv-spec-reviewer",
-      "vv-code-reviewer",
-      "investigator",
-      "vv-reflector",
-    ]) {
+    for (const agent of ["general", "guardian", "vv-implementer", "vv-reviewer", "vv-reflector"]) {
       const event = await harness.inject(agent);
       expect(event.system).toEqual([]);
     }
