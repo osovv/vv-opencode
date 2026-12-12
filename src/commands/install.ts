@@ -2,8 +2,8 @@
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Install vv-opencode into OpenCode runtime/TUI config and bootstrap the canonical vvoc.json config plus managed prompts.
-//   SCOPE: Scope parsing, path resolution, pinned runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and native skill scaffolding, and canonical vvoc config creation. Manage only native skills and report shadow risks without replacing foreign assets.
-//   DEPENDS: [citty, src/lib/managed-skills.ts, src/lib/opencode.ts]
+//   SCOPE: Scope parsing, path resolution, pinned runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and native skill scaffolding, and canonical vvoc config creation. Manage only native skills and report shadow risks without replacing foreign assets. Migrate an existing selected Spec Guard setting before setup writes.
+//   DEPENDS: [citty, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,10 +15,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Migrate an existing selected Spec Guard setting before setup writes.]
 // END_CHANGE_SUMMARY
 
 import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
+import { migrateVvocConfig } from "../lib/opencode/vvoc-orchestration-migration.js";
 import { defineCommand } from "citty";
 import {
   assertSupportedOpenCodeRuntime,
@@ -79,6 +80,7 @@ export async function runInstall(
   // command fails loudly up front instead of after a partial install.
   await assertSupportedOpenCodeRuntime(options.inspectRuntime);
   await assertSetupRoots(paths);
+  await migrateVvocConfig([paths], "setup");
   await readVvocConfig(paths);
   for (const warning of await skillDiscoveryWarnings(paths)) console.warn(`Warning: ${warning}`);
   const opencode = await ensurePackageInstalled(paths);

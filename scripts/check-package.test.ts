@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prove the manifest-driven package gate accepts the real native surface and fails on independent mutations: a non-native entry, a missing plugin export (including ToolHistoryCompaction), a removed V1 dependency check, a missing declared dependency, an omitted packed forwarder, a tarball missing a required dist target, and a src asset missing from the mirrored dist tree.
-//   SCOPE: Pure assertions over in-memory manifests and injected import/pack/list/asset dependencies; no repository file is written. Reject retired exports, unexpected templates and missing native assets.
+//   SCOPE: Pure assertions over in-memory manifests and injected import/pack/list/asset dependencies; no repository file is written. Reject retired exports, unexpected templates and missing native assets. Reject unexpected documentation assets and missing native readers.
 //   DEPENDS: [bun:test, scripts/check-package]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Reject retired exports, unexpected templates and missing native assets.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Reject unexpected documentation assets and missing native readers.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for the manifest-driven export/entry/tarball package gate.]
 // END_CHANGE_SUMMARY
 
@@ -155,6 +155,7 @@ describe("manifest and tarball gates", () => {
     for (const entry of [
       "templates/skills/vv-spec/SKILL.md",
       "templates/.hidden/file",
+      "templates/references/tool-contracts.md",
       "dist/plugins/spec-guard/index.js",
       "dist/lib/spec-lint-cache.js",
       "dist/commands/lint.js",
@@ -166,7 +167,6 @@ describe("manifest and tarball gates", () => {
       "context_history.py",
       "project_history.py",
       "opencode-db-queries.md",
-      "tool-contracts.md",
     ]) {
       expect(
         verifyTarballEntries(

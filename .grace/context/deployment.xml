@@ -28,7 +28,7 @@
   </Exports>
   <InstallAndSync>
     <Global>vvoc install and vvoc sync may write native OpenCode config (plugins, agents, skills) under $XDG_CONFIG_HOME/opencode and vvoc config under $XDG_CONFIG_HOME/vvoc after verifying the exact supported host window.</Global>
-    <Project>Project setup writes under .opencode and .vvoc. Install, init and sync may mirror an existing managed pin in the global cli.json; sync also backs up and removes legacy orchestration sections from existing project and global vvoc.json files regardless of the selected scope. Remove plugins.spec-guard manually before syncing: both files are checked before migration or pin changes.</Project>
+    <Project>Project setup writes under .opencode and .vvoc. Install, init and sync may mirror an existing managed pin in the global cli.json. Sync preflights project and global vvoc.json before it backs up and removes plugins.spec-guard and obsolete orchestration settings in both scopes. Install and confirmed or noninteractive init migrate only selected profiles carrying the guard key. Protect the original backup files as private configuration.</Project>
     <Launch>vvoc launch preflights the supported native host window, pins OPENCODE_CONFIG and VVOC_CONFIG, conditionally pins the native OPENCODE_CONFIG_DIR discovery root, and forwards passthrough args for deterministic sandboxed OpenCode startup.</Launch>
     <HostWindow>The supported native host window is &gt;=2.0.18 &lt;3.0.0; install, init, sync, and launch fail closed outside it, in-window hosts without live-host evidence are reported as tolerated, and vvoc status/doctor report the installed version, the window, and the verified host list without mutating files.</HostWindow>
   </InstallAndSync>

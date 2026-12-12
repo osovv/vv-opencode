@@ -3,7 +3,7 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Orchestrate the isolated packed-package core real-host run: build, pack, install, prepare the fixture project, own the host lifecycle on an ownership-marked scratch, drive the core cases, and persist bounded machine-readable evidence.
-//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch.
+//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, per-request provider attribution using retained repository_memory guidance for primary dispatch, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -57,7 +57,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Exercise the packed prompt installer and native discovery without synthetic agents or artifact enforcement; read MiMo variants from the installed provider patch.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check the installed catalog, fixtures and package identity directly.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -2660,8 +2660,8 @@ function nativeEntryIssue(value: unknown): string | undefined {
 
 /**
  * Verify the INSTALLED packed artifact's public native surface in-process: the
- * root aggregate default plus all twelve named plugins, every standalone plugin
- * subpath, and the nine-owned-tool catalog census. The installed module graph
+ * root aggregate default plus all ten named plugins, every standalone plugin
+ * subpath, and the four owned tools and their fixtures. The installed module graph
  * resolves its own declared dependencies under the isolated project.
  */
 export async function runInstalledSurface(input: {
@@ -2692,6 +2692,8 @@ export async function runInstalledSurface(input: {
   }
 
   const manifest = JSON.parse(readFileSync(join(input.installedDir, "package.json"), "utf8")) as {
+    name: string;
+    version: string;
     exports?: Record<string, unknown>;
   };
   const subpaths = Object.entries(manifest.exports ?? {}).filter(([subpath]) =>
@@ -2746,24 +2748,23 @@ export async function runInstalledSurface(input: {
       pathToFileURL(join(input.installedDir, "dist", "lib", "agent-tool-catalog.js")).href
     )) as {
       AGENT_TOOL_CATALOG_TOOL_IDS?: readonly string[];
-      renderToolContractsReference(): string;
+      validateAgentToolCatalog(): { ok: boolean; checked: number; failures: string[] };
     };
     const ids = [...(catalog.AGENT_TOOL_CATALOG_TOOL_IDS ?? [])].sort();
     const expected = [...OWNED_TOOL_IDS].sort();
     const identity = await import(
       pathToFileURL(join(input.installedDir, "dist/lib/agent-tool-contract.js")).href
     );
-    const reference = identity.resolveToolContractReferencePath();
+    const fixtures = catalog.validateAgentToolCatalog();
+    const packageMatches = identity.PACKAGE_NAME === manifest.name &&
+      identity.PACKAGE_VERSION === manifest.version;
     const matches =
       JSON.stringify(ids) === JSON.stringify(expected) &&
-      reference === join(input.installedDir, "templates/references/tool-contracts.md") &&
-      (await readFile(reference, "utf8")) === catalog.renderToolContractsReference();
+      packageMatches && fixtures.ok && fixtures.checked > 0;
     record(
       "tool-catalog-census",
-      matches && !ids.includes("subagent"),
-      matches
-        ? "the installed catalog holds exactly the four owned tool ids and no subagent registration"
-        : `catalog ids ${JSON.stringify(ids)} do not match the four owned tools`,
+      matches,
+      `tools=${JSON.stringify(ids)} packageMatches=${packageMatches} fixtures=${fixtures.checked} failures=${fixtures.failures.length}`,
     );
   } catch (error) {
     record("tool-catalog-census", false, error instanceof Error ? error.message : String(error));

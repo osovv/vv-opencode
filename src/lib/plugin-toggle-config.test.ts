@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify PLUGIN_TOGGLE_NAMES, createDefaultPluginToggleConfig, and pure isPluginEnabled behavior.
-//   SCOPE: Deterministic assertions for the utility module. Retire the guard toggle and require manual removal before configuration writes.
+//   SCOPE: Deterministic assertions for the utility module. Prevent defaults from restoring the retired guard.
 //   DEPENDS: [bun:test, src/lib/plugin-toggle-config.js]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-TOGGLE-CONFIG]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Prevent defaults from restoring the retired guard.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added systemone toggle coverage and updated the canonical plugin count.]
 // END_CHANGE_SUMMARY
 

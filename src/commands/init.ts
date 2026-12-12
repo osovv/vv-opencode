@@ -2,8 +2,8 @@
 // VERSION: 0.7.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Interactive project initialization: registers @osovv/vv-opencode runtime/TUI entries and scaffolds the canonical vvoc.json config plus managed prompts/skills. Uses @clack/prompts for TTY prompts. Interactive mode is the default; --non-interactive flag enables batch mode.
-//   SCOPE: Scope selection, runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and native skill scaffolding, canonical config scaffolding, and idempotent re-run handling. Require manual removal of retired settings and preserve external skills during native setup.
-//   DEPENDS: [citty, @clack/prompts, src/lib/managed-skills.ts, src/lib/opencode.ts]
+//   SCOPE: Scope selection, runtime/TUI plugin registration, managed OpenCode agent registration, managed agent prompt and native skill scaffolding, canonical config scaffolding, and idempotent re-run handling. Run selected-profile migration only after user confirmation or in noninteractive mode.
+//   DEPENDS: [citty, @clack/prompts, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: M-CLI-INIT, M-CLI-CONFIG
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,12 +15,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Require manual removal of retired settings and preserve external skills during native setup.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Run selected-profile migration only after user confirmation or in noninteractive mode.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import * as p from "@clack/prompts";
 import { assertSetupRoots } from "../lib/managed-skills.js";
+import { migrateVvocConfig } from "../lib/opencode/vvoc-orchestration-migration.js";
 import {
   assertSupportedOpenCodeRuntime,
   ensureManagedSkillSymlink,
@@ -124,7 +125,6 @@ export async function runInit(options: {
 
   const reloadedPaths = await resolvePaths({ scope: selectedScope, cwd, configDir });
   await assertSetupRoots(reloadedPaths);
-  await readVvocConfig(reloadedPaths);
   const inspection = await inspectInstallation(reloadedPaths);
   for (const warning of inspection.warnings) console.warn(`Warning: ${warning}`);
 
@@ -144,6 +144,8 @@ export async function runInit(options: {
   }
 
   const finalPaths = reloadedPaths;
+  await migrateVvocConfig([finalPaths], "setup");
+  await readVvocConfig(finalPaths);
 
   p.log.step("Registering plugin in OpenCode config...");
   const pkgResult = await ensurePackageInstalled(finalPaths);
@@ -194,6 +196,7 @@ async function runInitNonInteractive(options: {
   const paths = await resolvePaths({ scope, cwd, configDir });
 
   await assertSetupRoots(paths);
+  await migrateVvocConfig([paths], "setup");
   await readVvocConfig(paths);
   const inspection = await inspectInstallation(paths);
   for (const warning of inspection.warnings) console.warn(`Warning: ${warning}`);

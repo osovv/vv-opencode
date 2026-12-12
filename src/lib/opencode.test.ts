@@ -2,7 +2,7 @@
 // VERSION: 1.4.2
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify scoped setup, external skill registration, content-based asset ownership under force, and config mutation.
-//   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Require manual removal of retired settings and preserve external skills during native setup.
+//   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Require manual removal of retired settings and preserve external skills during native setup.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Preserve external skills and native setup boundaries.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";

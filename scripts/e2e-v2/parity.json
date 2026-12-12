@@ -305,7 +305,7 @@
       "surface": "Managed agents and skills content",
       "phase": "T-007",
       "status": "implemented-full",
-      "acceptance": "Managed content and tool references use native subagent semantics.",
+      "acceptance": "Both native skills ship alongside managed agents using native subagent semantics.",
       "command": "bun scripts/e2e-v2.ts --installed"
     },
     {
@@ -313,7 +313,7 @@
       "surface": "Strict public tool contracts",
       "phase": "T-009",
       "status": "implemented-full",
-      "acceptance": "The installed four-tool catalog matches the installed generated reference.",
+      "acceptance": "The installed catalog covers the four owned tools, passes its runtime fixtures and identifies the installed package.",
       "command": "bun scripts/e2e-v2.ts --installed"
     },
     {

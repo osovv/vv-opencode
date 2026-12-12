@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify scoped sync and migration, including refusal of linked setup roots, relative config homes and preservation of third-party settings.
-//   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Require manual removal of retired settings and preserve external skills during native setup.
+//   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Require manual removal of retired settings and preserve external skills during native setup.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Exercise migration through setup, repeated sync and upgrade, including failure without writes.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -319,7 +319,50 @@ async function captureConsoleLog(fn: () => Promise<void>): Promise<void> {
 }
 
 for (const scope of ["global", "project"] as const) {
-  test(`retired ${scope} setting blocks forced setup, init and both sync migrations before pins or backups`, async () => {
+  for (const command of ["install", "init"]) {
+    test(`${command} migrates only the selected ${scope} profile`, async () => {
+      const root = await mkdtemp(join(tmpdir(), "vvoc-guard-setup-"));
+      const cwd = process.cwd();
+      const configDir = join(root, "cfg");
+      try {
+        process.chdir(root);
+        const selected = await resolvePaths({ scope, cwd: root, configDir });
+        const other = await resolvePaths({
+          scope: scope === "project" ? "global" : "project",
+          cwd: root,
+          configDir,
+        });
+        const original = JSON.stringify({
+          ...createDefaultVvocConfig(),
+          plugins: { "spec-guard": { enabled: false, mode: "enforce" }, other: false },
+        });
+        for (const target of [selected, other]) {
+          await mkdir(target.vvocBaseDir, { recursive: true });
+          await writeFile(target.vvocConfigPath, original);
+        }
+        const inspectRuntime = async () => SUPPORTED_RUNTIME;
+        const run = () =>
+          command === "init"
+            ? runInit({ scope, cwd: root, configDir, nonInteractive: true, inspectRuntime })
+            : runInstall({ scope, "config-dir": configDir }, { inspectRuntime });
+        await captureConsoleLog(run);
+        const parsed = JSON.parse(await readFile(selected.vvocConfigPath, "utf8"));
+        expect(parsed.plugins).not.toHaveProperty("spec-guard");
+        expect(parsed.plugins.other).toBe(false);
+        await captureConsoleLog(run);
+        expect(
+          (await readdir(selected.vvocBaseDir)).filter((n) => n.includes("vvoc-backup")),
+        ).toHaveLength(1);
+        expect(await readdir(other.vvocBaseDir)).toEqual(["vvoc.json"]);
+        expect(await readFile(other.vvocConfigPath, "utf8")).toBe(original);
+      } finally {
+        process.chdir(cwd);
+        await rm(root, { force: true, recursive: true });
+      }
+    });
+  }
+
+  test(`${scope} sync backs up both legacy profiles once and preserves unrelated plugin modes`, async () => {
     const root = await mkdtemp(join(tmpdir(), "vvoc-retired-"));
     const cwd = process.cwd();
     const configDir = join(root, "config");
@@ -342,7 +385,7 @@ for (const scope of ["global", "project"] as const) {
               other: false,
               reports: { enabled: true, mode: "warn" },
               checks: { enabled: false, mode: "enforce" },
-              ...(scope === layer ? { "spec-guard": false } : {}),
+              "spec-guard": scope === layer ? false : { enabled: true, mode: "warn" },
             },
           }),
         );
@@ -353,31 +396,35 @@ for (const scope of ["global", "project"] as const) {
       );
       for (const [path, text] of files) await writeFile(path, text);
       const args = { scope, force: true, "config-dir": configDir };
-      for (const run of [
-        () => runInstall(args, { inspectRuntime }),
-        () => runInit({ cwd: root, scope, configDir, nonInteractive: true, inspectRuntime }),
-        () => runSyncCommand(args),
-        () => runSyncCommand({ ...args, scope: scope === "global" ? "project" : "global" }),
-      ]) {
-        await expect(run()).rejects.toThrow(/vvoc.json: plugins.spec-guard.*remove it manually/);
-        for (const [path, text] of files) expect(await readFile(path, "utf8")).toBe(text);
-        expect(await readdir(join(root, ".vvoc"))).toEqual(["vvoc.json"]);
-        expect(await readdir(join(configDir, "vvoc"))).toEqual(["vvoc.json"]);
+      const before = await inspectInstallation(
+        await resolvePaths({ scope, cwd: root, configDir }),
+        { runtime: await inspectRuntime() },
+      );
+      expect(before.vvoc.parseError).toContain("vvoc sync");
+      for (const [path, text] of files) expect(await readFile(path, "utf8")).toBe(text);
+      await captureConsoleLog(() => runSyncCommand(args));
+      for (const dir of [join(root, ".vvoc"), join(configDir, "vvoc")]) {
+        const path = join(dir, "vvoc.json");
+        const backup = (await readdir(dir)).filter((n) => n.includes(".vvoc-backup-"));
+        expect(backup).toHaveLength(1);
+        expect(await readFile(join(dir, backup[0]!), "utf8")).toBe(files.get(path)!);
+        const current = JSON.parse(await readFile(path, "utf8"));
+        expect(current.plugins).not.toHaveProperty("spec-guard");
+        expect(current).not.toHaveProperty("orchestration");
       }
       const fixed = join(
         scope === "project" ? join(root, ".vvoc") : join(configDir, "vvoc"),
         "vvoc.json",
       );
-      const doc = JSON.parse(files.get(fixed)!);
-      delete doc.plugins["spec-guard"];
-      await writeFile(fixed, JSON.stringify(doc));
-      await captureConsoleLog(() => runSyncCommand(args));
       const synced = await readFile(fixed, "utf8");
       expect(JSON.parse(synced).plugins.other).toBe(false);
       expect(JSON.parse(synced).plugins.reports).toEqual({ enabled: true, mode: "warn" });
       expect(JSON.parse(synced).plugins.checks).toEqual({ enabled: false, mode: "enforce" });
       await captureConsoleLog(() => runSyncCommand(args));
       expect(await readFile(fixed, "utf8")).toBe(synced);
+      for (const dir of [join(root, ".vvoc"), join(configDir, "vvoc")]) {
+        expect((await readdir(dir)).filter((n) => n.includes(".vvoc-backup-"))).toHaveLength(1);
+      }
     } finally {
       process.chdir(cwd);
       await rm(root, { recursive: true, force: true });
@@ -495,6 +542,10 @@ for (const scope of ["project", "global"] as const) {
         expect(logs.join(" ")).toContain("manually");
       }
       if (scope === "global") {
+        const config = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
+        config.plugins["spec-guard"] = { enabled: true, mode: "warn" };
+        const preUpgrade = JSON.stringify(config);
+        await writeFile(paths.vvocConfigPath, preUpgrade);
         await captureConsoleLog(async () => {
           const result = await runUpgradeFlow({
             getCurrentVersion: async () => "2.14.2",
@@ -508,6 +559,14 @@ for (const scope of ["project", "global"] as const) {
           });
           expect(result.status).toBe("upgraded");
         });
+        expect(JSON.parse(await readFile(paths.vvocConfigPath, "utf8")).plugins).not.toHaveProperty(
+          "spec-guard",
+        );
+        const backups = (await readdir(paths.vvocBaseDir)).filter((n) =>
+          n.includes(".vvoc-backup-"),
+        );
+        expect(backups).toHaveLength(1);
+        expect(await readFile(join(paths.vvocBaseDir, backups[0]!), "utf8")).toBe(preUpgrade);
       }
       if (scope === "global") {
         await rm(native);

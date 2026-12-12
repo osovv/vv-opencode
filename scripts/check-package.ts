@@ -3,7 +3,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Manifest-driven package-surface gate: verify every declared export loads a native entry and that the actual packed tarball contains every required public artifact.
-//   SCOPE: Pure manifest/entry/tarball/asset assertions over injectable import, pack, list, and directory-walk functions, plus a disk-backed CLI that builds nothing, packs with script suppression, imports each dist export, and requires every non-TS src asset to exist in dist at the mirrored path. It asserts native {id, setup|effect} shape for the root aggregate, the TUI default, and every standalone plugin subpath, requires the V1 SDK to be absent, and includes ToolHistoryCompaction in the required plugin set. Prove installed native resources and independent skill discovery without artifact enforcement.
+//   SCOPE: Pure manifest/entry/tarball/asset assertions over injectable import, pack, list, and directory-walk functions, plus a disk-backed CLI that builds nothing, packs with script suppression, imports each dist export, and requires every non-TS src asset to exist in dist at the mirrored path. It asserts native {id, setup|effect} shape for the root aggregate, the TUI default, and every standalone plugin subpath, requires the V1 SDK to be absent, and includes ToolHistoryCompaction in the required plugin set. Prove installed native resources and independent skill discovery without artifact enforcement. Allow only native agent and skill assets under templates.
 //   DEPENDS: [node:fs, node:path, node:child_process, node:os, scripts/copy-dist-assets]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -22,7 +22,7 @@
 //   exportTarget - Human-readable target string of one exported value.
 //   verifyPackageExports - Import every declared export and report shape failures.
 //   manifestIssues - Package manifest identity/dependency failures.
-//   nativeTemplates - Exact package-relative allowlist of agent, reference and skill files.
+//   nativeTemplates - Exact package-relative allowlist of native agent and skill assets.
 //   expectedTarballEntries - Required packed entries derived from the manifest exports.
 //   verifyTarballEntries - Report missing required entries, unexpected templates and retired runtime modules.
 //   distMirrorPath - Map one repo-root-relative src asset path to its mirrored dist path.
@@ -32,7 +32,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Prove installed native resources and independent skill discovery without artifact enforcement.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Allow only native agent and skill assets under templates.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-009 - Added the telegram subpath export-name alias so the pack gate verifies the TelegramBridgePlugin entry.]
 // END_CHANGE_SUMMARY
 
@@ -203,7 +203,6 @@ const nativeTemplates = [
     "vv-reflector",
     "vv-spec-reviewer",
   ].map((name) => `agents/${name}.md`),
-  "references/tool-contracts.md",
   "skills/vvoc-usage-analytics/SKILL.md",
   "skills/vvoc-usage-analytics/references/opencode-db-queries.md",
   "skills/vvoc-project-session-history/SKILL.md",

@@ -1,0 +1,156 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-VVOC-3-RC-CLEANUP>
+    <IntentSummary>Finish PR #80 on pr/vvoc-3-independent-skills: retire the generated manual, keep executable tool checks, and make the 2.x configuration transition automatic and recoverable. After explicit GRACE application, merge the checked PR, release only 3.0.0-rc.1 from merged main and update the maintainer's global installation.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>package.json</File><Text>"version": "2.14.2"</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"contracts:generate": "bun scripts/check-tool-contracts.ts --generate"</Text></MustContain>
+      <MustContain><File>templates/references/tool-contracts.md</File><Text>Generated from the pure tool catalog.</Text></MustContain>
+      <MustContain><File>src/lib/agent-tool-contract.ts</File><Text>export function resolveToolContractReferencePath()</Text></MustContain>
+      <MustContain><File>src/lib/agent-tool-catalog.ts</File><Text>export function renderToolContractsReference(</Text></MustContain>
+      <MustContain><File>scripts/check-tool-contracts.ts</File><Text>referenceCurrencyFailure(renderToolContractsReference(entries), referenceMarkdown)</Text></MustContain>
+      <MustContain><File>scripts/check-tool-contracts-host.ts</File><Text>templates/references/tool-contracts.md</Text></MustContain>
+      <MustContain><File>scripts/check-package.ts</File><Text>"references/tool-contracts.md"</Text></MustContain>
+      <MustContain><File>scripts/e2e-v2/core.ts</File><Text>identity.resolveToolContractReferencePath()</Text></MustContain>
+      <MustContain><File>scripts/release-bump.ts</File><Text>["run", "contracts:generate"]</Text></MustContain>
+      <MustContain><File>src/lib/vvoc-config.ts</File><Text>plugins.spec-guard is obsolete; remove it manually before continuing.</Text></MustContain>
+      <MustContain><File>src/lib/opencode/vvoc-orchestration-migration.ts</File><Text>const retired = retiredPluginError(document);</Text></MustContain>
+      <MustContain><File>src/commands/sync.ts</File><Text>await migrateVvocOrchestration([projectPaths, globalPaths])</Text></MustContain>
+      <MustContain><File>src/commands/install.ts</File><Text>await assertSetupRoots(paths);</Text></MustContain>
+      <MustContain><File>src/commands/init.ts</File><Text>await readVvocConfig(reloadedPaths);</Text></MustContain>
+      <MustContain><File>src/commands/upgrade.ts</File><Text>return ["vvoc", "sync"];</Text></MustContain>
+      <MustContain><File>.grace/context/deployment.xml</File><Text>Remove plugins.spec-guard manually before syncing</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustNotExist><Value>templates/references/tool-contracts.md</Value></MustNotExist>
+      <MustNotContain><File>package.json</File><Text>contracts:generate</Text></MustNotContain>
+      <MustNotContain><File>src/lib/agent-tool-contract.ts</File><Text>resolveToolContractReferencePath</Text></MustNotContain>
+      <MustNotContain><File>src/lib/agent-tool-catalog.ts</File><Text>renderToolContractsReference</Text></MustNotContain>
+      <MustNotContain><File>scripts/check-tool-contracts.ts</File><Text>referenceCurrencyFailure</Text></MustNotContain>
+      <MustNotContain><File>scripts/check-tool-contracts-host.ts</File><Text>tool-contracts.md</Text></MustNotContain>
+      <MustNotContain><File>scripts/release-bump.ts</File><Text>TOOL_CONTRACTS_REFERENCE_PATH</Text></MustNotContain>
+      <MustNotContain><File>scripts/release-bump.ts</File><Text>contracts:generate</Text></MustNotContain>
+      <MustNotContain><File>scripts/e2e-v2/core.ts</File><Text>resolveToolContractReferencePath</Text></MustNotContain>
+      <MustNotContain><File>README.md</File><Text>contracts:generate</Text></MustNotContain>
+      <MustNotContain><File>src/lib/vvoc-config.ts</File><Text>remove it manually before continuing</Text></MustNotContain>
+      <MustNotContain><File>.grace/context/deployment.xml</File><Text>Remove plugins.spec-guard manually</Text></MustNotContain>
+      <MustContain><File>src/lib/agent-tool-catalog.ts</File><Text>export function validateAgentToolCatalog()</Text></MustContain>
+      <MustContain><File>src/lib/agent-tool-catalog.ts</File><Text>export function measureCatalogContractSize(</Text></MustContain>
+      <MustContain><File>package.json</File><Text>"contracts:host": "bun scripts/check-tool-contracts-host.ts"</Text></MustContain>
+      <MustContain><File>src/commands/upgrade.ts</File><Text>return ["vvoc", "sync"];</Text></MustContain>
+      <MustContain><File>src/commands/sync.test.ts</File><Text>spec-guard</Text></MustContain>
+      <MustContain><File>src/lib/opencode/vvoc-orchestration-migration.test.ts</File><Text>spec-guard</Text></MustContain>
+      <MustContain><File>src/lib/vvoc-config.ts</File><Text>not: { const: "spec-guard" }</Text></MustContain>
+      <MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustVerify><Module>M-AGENT-TOOL-CONTRACT</Module></MustVerify>
+      <MustVerify><Module>M-RELEASE-AUTOMATION</Module></MustVerify>
+      <MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="310">timeout 300 bun test src/lib/opencode/vvoc-orchestration-migration.test.ts src/lib/vvoc-config.test.ts src/commands/sync.test.ts src/commands/init.test.ts src/commands/upgrade.test.ts</Command>
+        <Command budgetSeconds="310">timeout 300 bun test src/lib/agent-tool-contract.test.ts src/lib/agent-tool-catalog.test.ts scripts/check-tool-contracts.test.ts scripts/check-tool-contracts-host.test.ts scripts/check-package.test.ts scripts/release-bump.test.ts scripts/e2e-v2.test.ts</Command>
+        <Command budgetSeconds="30">bun run contracts:check</Command>
+        <Command budgetSeconds="15">bun run docs:check</Command>
+        <Command budgetSeconds="15">bun run release:check</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Base bb38c0ef092fc345bf752b572c4f32a5ae1d7287 on the existing PR branch. Update local contracts and maps before implementation or tests. Keep all old archives immutable. On this checkout the leaf groups passed 95 tests in 0.83 s and 217 in 3.99 s. Contracts, docs and release checks took 1.21 s, 0.03 s and 0.02 s. Leave headroom for the outer test timeout. Full gates, rehearsal and live-host checks are outside the assertion commands.</Note>
+      <Note>Execute T-001 through T-004 sequentially unless a different mode is explicitly selected. Gate every task on its own evidence. The controller centrally reconciles durable records and gathers independent read-only review. Do not edit the approved plan. Resolve any scope conflict before writing.</Note>
+      <Note>AC-06 and AC-07 are ordered post-apply operations, not tasks or assertions run during development. Their authorization is conditional on successful verification and explicit apply confirmation. Never dispatch a release as a test, change visibility, publish private content, modify the unrelated local main commit, or force-push.</Note>
+      <Note>AC-06a: after apply and archive, run lint/status, inspect the committed diff against remote main, push only the existing PR branch, update PR #80's obsolete guidance and verify the exact head, base and required CI. Merge with a head-SHA guard and normal protections. Confirm the merge on remote main and stop on unexpected drift.</Note>
+      <Note>AC-06b: use a clean, isolated checkout of merged remote main for the repository release procedure. Check registry and tag availability and record latest. Run bun run release:bump 3.0.0-rc.1 --channel rc only for the actual release. Verify the release commit contains only the intended manifest, schema URL and changelog changes, publish.yml succeeded for that SHA, npm gitHead and rc match, latest is unchanged, and the annotated tag and GitHub prerelease point to that release. If interrupted, inspect the existing commit, workflow, registry and tag before recovery; do not generate another version.</Note>
+      <Note>AC-07: only after AC-06 succeeds, recheck local versions, roots, symlinks, original assets and unrelated state. Snapshot the profile and rollback details privately outside discovery before updating the global Bun installation to the exact RC. Use global sync from an empty isolated working directory so no real project is selected. Verify the latest private main SHA, install the full collection globally for OpenCode with the compatible Skills CLI, and compare the replacement files with that revision before quarantining only byte-identical old copies. Preserve unknown edits, foreign links and unrelated registrations. Inspect global status, doctor, validation, CLI and plugin pins, reader digests and fresh isolated host discovery. Do not restart running user sessions. Report rollback locations and any incomplete step privately.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors>
+        <M-AGENT-TOOL-CONTRACT /><M-CLI-MANAGED-SKILLS /><M-CLI-CONFIG /><M-CLI-COMMANDS />
+        <M-CLI-CONFIG-VALIDATE /><M-CLI-INIT /><M-CLI-UPGRADE /><M-PLUGIN-TOGGLE-CONFIG />
+        <M-E2E-V2-HARNESS /><M-RELEASE-AUTOMATION />
+        <DF-PLUGIN-INSTALL /><DF-CONFIG-SYNC /><DF-INIT /><DF-UPGRADE /><DF-CONFIG-VALIDATE /><DF-RELEASE />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-AGENT-TOOL-CONTRACT /><V-M-CLI-MANAGED-SKILLS /><V-M-CLI-CONFIG /><V-M-CLI-COMMANDS />
+        <V-M-CLI-CONFIG-VALIDATE /><V-M-CLI-INIT /><V-M-CLI-UPGRADE /><V-M-PLUGIN-TOGGLE-CONFIG />
+        <V-M-E2E-V2-HARNESS /><V-M-RELEASE-AUTOMATION />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact><ContextArtifact>technology.xml</ContextArtifact>
+      <ContextArtifact>deployment.xml</ContextArtifact>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-VVOC-3-RC-CLEANUP/spec.xml</File>
+      <File>.grace/changes/active/C-VVOC-3-RC-CLEANUP/plan.xml</File>
+      <File>.grace/context/requirements.xml</File><File>.grace/context/technology.xml</File>
+      <File>.grace/context/deployment.xml</File><File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>templates/references/tool-contracts.md</File>
+      <File>package.json</File><File>README.md</File><File>CHANGELOG.md</File>
+      <Glob>src/lib/agent-tool-catalog*.ts</Glob><Glob>src/lib/agent-tool-contract*.ts</Glob>
+      <File>src/lib/agent-tool-host.test.ts</File><File>src/lib/managed-skills.grammar.test.ts</File>
+      <Glob>scripts/check-tool-contracts*.ts</Glob><Glob>scripts/check-package*.ts</Glob>
+      <Glob>scripts/release-bump*.ts</Glob><File>scripts/e2e-v2/core.ts</File>
+      <File>scripts/e2e-v2/parity.json</File><File>scripts/e2e-v2.test.ts</File>
+      <Glob>src/lib/opencode/vvoc-orchestration-migration*.ts</Glob>
+      <File>src/lib/opencode/vvoc-config-io.ts</File><File>src/lib/opencode/inspection.ts</File>
+      <File>src/lib/opencode/shared-utils.ts</File><File>src/lib/opencode.test.ts</File>
+      <Glob>src/lib/vvoc-config*.ts</Glob><File>src/lib/plugin-toggle-config.test.ts</File>
+      <File>src/commands/plugin-toggle.test.ts</File><Glob>src/commands/install*.ts</Glob>
+      <Glob>src/commands/init*.ts</Glob><Glob>src/commands/sync*.ts</Glob>
+      <Glob>src/commands/upgrade*.ts</Glob><Glob>src/commands/config-validate*.ts</Glob>
+      <File>src/commands/doctor.test.ts</File><File>src/commands/status.test.ts</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Remove only the manual and all generation, package, host and release consumers.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-01: remove the document, resolver, render-only code, grammar exemption, CLI generation option and package script. Remove the release regeneration, allowlist and staging path. Leave the package version unchanged on the PR. No hidden file or private skill replaces the manual.</Criterion>
+          <Criterion>Update packed, host and parity oracles to inspect the installed catalog, validators, actual public tools and package identity without a Markdown file. Keep all four tools and test that a broken fixture, missing operation, stale package identity or missing native asset is caught. Preserve CLI release-channel and tag gates.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/lib/agent-tool-contract.test.ts src/lib/agent-tool-catalog.test.ts src/lib/agent-tool-host.test.ts src/lib/managed-skills.grammar.test.ts scripts/check-tool-contracts.test.ts scripts/check-tool-contracts-host.test.ts scripts/check-package.test.ts scripts/release-bump.test.ts scripts/e2e-v2.test.ts</Command>
+          <Command>bun run contracts:check</Command>
+          <Command>bun run pack:check</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>Prepare and safely apply obsolete-key edits with one private backup per document.</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-02, AC-04: extend the existing migration in place. Plan edits across all affected documents before writes. Distinguish an absent key from a false value. Remove exactly plugins.spec-guard and the already supported legacy orchestration paths when applicable. Reject ambiguous, malformed, redirected or otherwise invalid migration targets without rewriting them. Validate the post-edit document and preserve unrelated values and the established scope boundary.</Criterion>
+          <Criterion>Deduplicate targets. Write byte-identical timestamped sibling backups with exclusive creation and restrictive permissions before replacing any original. Verify originals have not changed. Report paths, not contents. On failure surface what changed, safe recovery and any created backups. Repeat runs do not generate extra copies or stale toggles. Exercise collisions and simulated write failures without touching actual profiles.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/lib/opencode/vvoc-orchestration-migration.test.ts src/lib/vvoc-config.test.ts src/lib/plugin-toggle-config.test.ts</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>Connect migration to setup, cancellation and upgrade; keep inspection read-only.</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-02 through AC-04: after host and path checks, sync considers both existing profiles, while install and init touch only their selected VVOC document. Interactive cancellation and a declined overwrite must not write or back up anything. Noninteractive init must not report an obsolete profile as clean. Do not broaden orchestration-only migration to other commands. Preserve existing client-pin, skill ownership and partial upgrade semantics.</Criterion>
+          <Criterion>Test both scope orders, old default warn, enforce and false, unrelated plugins using identical mode names, mixed legacy keys, idempotent second sync, missing scopes, invalid input and cancellation. Read-only status, doctor and config validate must never auto-edit a document. Strict pre-migration errors direct the user to sync. Rehearse a 2.14.2 profile and simulated upgrade subprocess in isolated directories; prove preservation of files, external skills and user choices and recovery from the backup.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 300 bun test src/commands/sync.test.ts src/commands/init.test.ts src/commands/upgrade.test.ts src/commands/status.test.ts src/commands/doctor.test.ts src/commands/config-validate.test.ts src/commands/plugin-toggle.test.ts src/lib/opencode.test.ts</Command>
+        </Verification>
+      </T-003>
+      <T-004>
+        <Title>Align user guidance and GRACE, rehearse the RC, and review the integrated change.</Title>
+        <DependsOn>T-001, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AC-05: revise current documentation, unreleased notes and affected graph and verification entries. Describe automatic backups and recovery, non-deletion of external skills, and the executable checks still shipped. Do not change archived GRACE files or historical release notes.</Criterion>
+          <Criterion>Rehearse release versioning, schema URL, changelog and packed artifact in a disposable copy with no push, tag, publication or live profile writes. Exercise the verified host, record residuals and compare installed behavior. Obtain an independent read-only review of the diff for AC-01 through AC-05, including destructive writes and publication plumbing. Resolve confirmed defects and run fresh checks before the selected target and final GRACE gates.</Criterion>
+          <Criterion>Preflight AC-06 and AC-07 without side effects. Keep merge, publication and live installation outside implementation tasks and lifecycle assertions. Follow the ordered post-apply operations in PlanningNotes only after explicit apply confirmation.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>timeout 900 bun run check</Command>
+          <Command>bun run build</Command>
+          <Command>bun run pack:check</Command>
+          <Command>bun run release:check</Command>
+          <Command>bun run contracts:host</Command>
+          <Command>bun run e2e:v2</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-VVOC-3-RC-CLEANUP>
+</GraceChangePlan>

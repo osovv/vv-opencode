@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Provide reusable cross-plugin agent-tool contract primitives: registered raw argument maps, strict full-object runtime schemas with output inference, bounded diagnostics, fail-closed definition/pre-execute/direct-execute guards, host-neutral result-envelope helpers, and loaded contract identity.
-//   SCOPE: Generic owned-tool contract descriptors and host-boundary adapters only. No catalog aggregation, no workflow/plugin runtime imports, no permission or state-eligibility decisions. Uses the direct zod instance for schemas and structural result/attachment DTOs; no V1 SDK types. Result-envelope validation is producer/test-only and never wraps post-side-effect execution. Resolve the generated reference independently of skills.
+//   SCOPE: Generic owned-tool contract descriptors and host-boundary adapters only. No catalog aggregation, no workflow/plugin runtime imports, no permission or state-eligibility decisions. Uses the direct zod instance for schemas and structural result/attachment DTOs; no V1 SDK types. Result-envelope validation is producer/test-only and never wraps post-side-effect execution. Expose package and revision identity without a Markdown path.
 //   DEPENDS: [zod (direct runtime schemas; pinned direct dependency is T-009 package assembly), src/lib/package.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: RUNTIME
@@ -13,7 +13,6 @@
 //   AGENT_TOOL_CONTRACT_REVISION - Public tool-contract revision string for loaded identity.
 //   PACKAGE_NAME - Re-exported canonical package name from package.ts.
 //   PACKAGE_VERSION - Re-exported cached package version from package.ts.
-//   resolveToolContractReferencePath - Package-relative path to the tool-contracts reference document.
 //   MAX_CONTRACT_ISSUES - Maximum structural issues retained per diagnostic.
 //   MAX_ISSUE_PATH_CHARS - Maximum rendered issue path length.
 //   MAX_ISSUE_MESSAGE_CHARS - Maximum rendered issue message length.
@@ -46,13 +45,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Expose package and revision identity without a Markdown path.]
 // END_CHANGE_SUMMARY
 
 import { z } from "zod";
 import type { ZodError, ZodObject, ZodRawShape, ZodType } from "zod";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package.js";
 
 export { PACKAGE_NAME, PACKAGE_VERSION };
@@ -61,16 +58,6 @@ export { PACKAGE_NAME, PACKAGE_VERSION };
 /** Public tool-contract revision; independent of persistence and workflow contract versions. */
 export const AGENT_TOOL_CONTRACT_REVISION = "1";
 
-const TOOL_CONTRACT_REFERENCE_PACKAGE_PATH = "templates/references/tool-contracts.md";
-
-/**
- * Resolve the package-relative path to the shipped tool-contracts reference document.
- * Uses the loaded module location, not global installs or user config.
- */
-export function resolveToolContractReferencePath(): string {
-  const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
-  return join(packageRoot, TOOL_CONTRACT_REFERENCE_PACKAGE_PATH);
-}
 // END_BLOCK_CONTRACT_IDENTITY
 
 // START_BLOCK_ISSUES

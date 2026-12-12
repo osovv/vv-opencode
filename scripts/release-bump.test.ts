@@ -2,7 +2,7 @@
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify exact-SHA CI publication is awaited before authenticated local tag and GitHub Release finalization.
-//   SCOPE: Pure command-runner capture for workflow dispatch/finalization, run URL parsing, changelog extraction, and static workflow ordering assertions; no git, GitHub, or npm mutations.
+//   SCOPE: Pure command-runner capture for workflow dispatch/finalization, run URL parsing, changelog extraction, and static workflow ordering assertions; no git, GitHub, or npm mutations. Guard the release file set and absence of documentation generation.
 //   DEPENDS: [bun:test, node:fs, scripts/release-bump.ts, .github/workflows/publish.yml]
 //   LINKS: [M-RELEASE-AUTOMATION, V-M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
 //   ROLE: TEST
@@ -14,13 +14,14 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Added coverage that npm metadata polling keeps enough total wait for delayed registry propagation.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Guard the release file set and absence of documentation generation.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  ALLOWED_RELEASE_FILES,
   deriveReleaseChannel,
   dispatchVerifiedPublishWorkflow,
   extractReleaseChangelogEntry,
@@ -40,6 +41,13 @@ type CapturedCommand = {
 };
 
 describe("release workflow dispatch", () => {
+  test("release staging is limited to versioned metadata and changelog", () => {
+    const source = readFileSync(new URL("./release-bump.ts", import.meta.url), "utf8");
+    expect(ALLOWED_RELEASE_FILES).toEqual(["package.json", "schemas/vvoc/v3.json", "CHANGELOG.md"]);
+    expect(source).toContain('["add", ...ALLOWED_RELEASE_FILES]');
+    expect(source).not.toContain("contracts:generate");
+  });
+
   test("pushes only the release branch and dispatches publish.yml with exact version and SHA", () => {
     const commands: CapturedCommand[] = [];
     const execute: ReleaseCommandRunner = (command, args, failureMessage) => {

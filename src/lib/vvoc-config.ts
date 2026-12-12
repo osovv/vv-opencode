@@ -2,7 +2,7 @@
 // VERSION: 3.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Define the canonical vvoc.json schema and validation helpers. Reject the obsolete guard key without narrowing other plugin settings.
-//   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Retire the guard toggle and require manual removal before configuration writes.
+//   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Keep read-only rejection of the obsolete guard key and direct users to sync.
 //   DEPENDS: [ajv/dist/2020, src/lib/agent-models.ts, src/lib/package.ts, src/lib/vvoc-preset-registry.ts]
 //   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-ORCHESTRATION-PROFILES, M-CLI-CONFIG-VALIDATE, M-CLI-PRESET, M-PLUGIN-GUARDIAN, M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: RUNTIME
@@ -53,7 +53,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Keep read-only rejection of the obsolete guard key and direct users to sync.]
 //   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed orchestration from the canonical document, presets, schema, seeding, normalization, and rendering; legacy documents with the section fail strict v3 validation and migrate only through vvoc sync.]
 //   PREVIOUS: [direct change - Added deepseek to the canonical web provider vocabularies and types without a region requirement.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the optional strict top-level telegram section with ${VAR} token convention, single-owner allowlist, activity window, mutually exclusive connectivity modes, and delivery settings defaults. Prior: C-SYSTEMONE-DECISION-BACKEND T-002 - Added the optional strict systemone connection section and the guardian decisionBackend and systemone policy fields.]
@@ -973,7 +973,7 @@ export function retiredPluginError(document: unknown): string | undefined {
     isPlainObject(document.plugins) &&
     Object.hasOwn(document.plugins, "spec-guard")
   ) {
-    return "plugins.spec-guard is obsolete; remove it manually before continuing.";
+    return "plugins.spec-guard is obsolete; run vvoc sync to back up and migrate the configuration.";
   }
   return undefined;
 }

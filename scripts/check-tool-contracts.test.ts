@@ -1,8 +1,8 @@
 // FILE: scripts/check-tool-contracts.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Prove the tool-contract completeness gate fails on independent mutations: a fake owned tool in a new plugin, a dynamic registration, a new schema-only or dispatcher-only action, a missing positive/negative/result fixture, an opaque known object, a changed default, and an altered generated reference; and that the real repository inputs pass.
-//   SCOPE: Pure checker functions over in-memory source maps and catalog mutations; no repository source is written and no plugin factory is executed.
+//   PURPOSE: Prove the tool-contract completeness gate fails on independent mutations: a fake owned tool in a new plugin, a dynamic registration, a new schema-only or dispatcher-only action, a missing positive/negative/result fixture, an opaque known object, and a changed default; and that the real repository inputs pass.
+//   SCOPE: Pure checker functions over in-memory source maps and catalog mutations; no repository source is written and no plugin factory is executed. Use mutations of executable fixtures as the test oracle.
 //   DEPENDS: [bun:test, scripts/check-tool-contracts, src/lib/agent-tool-catalog.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Rebuilt the mutation fixtures on the surviving edit/web tool contracts; retired the workflow-tool mutations and the workflow-only array-union coverage scenario with its schema.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Use mutations of executable fixtures as the test oracle.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial self-mutation coverage for registration census, vocabularies, dispatch branches, fixtures, defaults, opaque structures, and reference currency.]
 // END_CHANGE_SUMMARY
 
@@ -29,7 +29,6 @@ import { join } from "node:path";
 import {
   AGENT_TOOL_CATALOG_TOOL_IDS,
   agentToolCatalog,
-  renderToolContractsReference,
   type AgentToolCatalogEntry,
 } from "../src/lib/agent-tool-catalog.js";
 import {
@@ -45,7 +44,6 @@ import {
   compareRegistrationCensus,
   extractToolRegistrations,
   loadPluginSources,
-  referenceCurrencyFailure,
   resolvePluginEntryPoints,
   runToolContractCheck,
   validateCatalogResults,
@@ -271,7 +269,7 @@ describe("fixture omissions and mutations", () => {
     expect(failures.some((failure) => failure.includes("uncovered result branch"))).toBe(true);
   });
 
-  test("removing a branch's only negatives fails independently of reference staleness", async () => {
+  test("removing a branch's only negatives fails the catalog check", async () => {
     const entries = agentToolCatalog.map((entry) =>
       entry.toolId === "web_search"
         ? {
@@ -290,7 +288,6 @@ describe("fixture omissions and mutations", () => {
     const result = await runToolContractCheck({
       repoRoot,
       entries,
-      referenceMarkdown: renderToolContractsReference(entries),
     });
     expect(result.ok).toBe(false);
     expect(result.failures.some((failure) => failure.includes("freshness=string:week"))).toBe(true);
@@ -402,11 +399,7 @@ describe("fixture omissions and mutations", () => {
     ).toBe(true);
   });
 
-  test("an altered generated reference fails currency", () => {
-    const failures = referenceCurrencyFailure(renderToolContractsReference(), "tampered\n");
-    expect(failures.length).toBe(1);
-    expect(failures[0]).toContain("contracts:generate");
-  });
+
 });
 
 describe("full runner", () => {
@@ -472,17 +465,5 @@ describe("full runner", () => {
     }
   });
 
-  test("reference currency uses the injected catalog rather than the global one", async () => {
-    const search = entryById("web_search");
-    const mutated: AgentToolCatalogEntry = { ...search, summary: "injected-only summary" };
-    const entries = agentToolCatalog.map((entry) =>
-      entry.toolId === "web_search" ? mutated : entry,
-    );
-    const result = await runToolContractCheck({
-      repoRoot,
-      entries,
-      referenceMarkdown: renderToolContractsReference(entries),
-    });
-    expect(result.failures).toEqual([]);
-  });
+
 });

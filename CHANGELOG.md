@@ -2,9 +2,9 @@
 
 ### Summary
 
-VVOC now ships only the OpenCode usage analytics and project session history skills. Native agents, review, model roles and tools work without a separate workflow. The reflector uses the history skill's read-only session reader, and the generated four-tool reference ships at `templates/references/tool-contracts.md`.
+VVOC now ships only the OpenCode usage analytics and project session history skills. Native agents, review, model roles and tools work without a separate workflow. The reflector uses the history skill's read-only session reader. Tool validators and contract checks remain; the generated Markdown manual is no longer shipped.
 
-Remove `plugins.spec-guard` manually from project and global `vvoc.json` before syncing, even if disabled. `vvoc lint`, `SpecGuardPlugin` and `./plugins/spec-guard` are removed. Check reported discovery paths for old `vv-*` copies that may shadow independently installed skills. Manage those copies and their updates separately; VVOC leaves them and archived XML untouched.
+`vvoc sync` automatically backs up and removes `plugins.spec-guard` from project and global `vvoc.json` files, even if disabled. `vvoc lint`, `SpecGuardPlugin` and `./plugins/spec-guard` are removed. Check reported discovery paths for old `vv-*` copies that may shadow independently installed skills. Manage those copies and their updates separately; VVOC leaves them and archived XML untouched.
 
 ## <small>2.14.2 (2026-12-10)</small>
 

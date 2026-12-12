@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Strict scoped IO for the canonical vvoc.json config document.
-//   SCOPE: Read the canonical vvoc.json when present, create/refresh it with materialized plugin-owned entries (hashline-edit routing, tool-history-compaction, peak-hours), rewrite it preserving valid current values, and merge or replace the guardian section. Retire the guard toggle and require manual removal before configuration writes.
+//   SCOPE: Read the canonical vvoc.json when present, create/refresh it with materialized plugin-owned entries (hashline-edit routing, tool-history-compaction, peak-hours), rewrite it preserving valid current values, and merge or replace the guardian section. Strict reads and canonical writes never migrate obsolete keys implicitly.
 //   DEPENDS: [src/lib/vvoc-config.ts, src/lib/plugin-toggle-config.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
 //   LINKS: [M-CLI-CONFIG]
 //   ROLE: RUNTIME
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Strict reads and canonical writes never migrate obsolete keys implicitly.]
 // END_CHANGE_SUMMARY
 
 import {

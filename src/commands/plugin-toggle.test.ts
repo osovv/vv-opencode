@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify plugin enable/disable CLI toggles.
-//   SCOPE: Deterministic assertions for plugin name validation and toggle value. Retire the guard toggle and require manual removal before configuration writes.
+//   SCOPE: Deterministic assertions for plugin name validation and toggle value. Keep the retired guard out of the known plugin inventory.
 //   DEPENDS: [bun:test, src/commands/plugin-toggle.js]
 //   LINKS: [M-CLI-PLUGIN-TOGGLE, V-M-CLI-PLUGIN-TOGGLE]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Keep the retired guard out of the known plugin inventory.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
 // END_CHANGE_SUMMARY
 

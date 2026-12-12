@@ -3,7 +3,7 @@
 // VERSION: 1.4.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prepare and push an exact-SHA release commit, wait for CI-gated npm publication, then create the annotated tag and GitHub Release with the authenticated local user.
-//   SCOPE: Validates clean worktree, accepts npm version args (patch/minor/major/prerelease/explicit semver), generates changelog entry from git history via conventional-changelog, collects commit metadata plus full per-commit diffs, generates a mandatory AI release changelog summary with OpenCode v2 run --standalone and retry/validation, updates package.json and schema $id, regenerates the versioned tool-contracts reference, runs release:check, commits, pushes the current branch, dispatches publish.yml with the release version and commit SHA, waits for CI success, retries npm metadata and verifies gitHead, then creates and pushes the annotated tag plus GitHub Release locally. Resolve the generated reference independently of skills.
+//   SCOPE: Validates clean worktree, accepts npm version args (patch/minor/major/prerelease/explicit semver), generates changelog entry from git history via conventional-changelog, collects commit metadata plus full per-commit diffs, generates a mandatory AI release changelog summary with OpenCode v2 run --standalone and retry/validation, updates package.json and schema $id, runs release:check, commits, pushes the current branch, dispatches publish.yml with the release version and commit SHA, waits for CI success, retries npm metadata and verifies gitHead, then creates and pushes the annotated tag plus GitHub Release locally. Limit the release commit to package.json, the schema and the changelog.
 //   DEPENDS: [node:fs, node:child_process, gh CLI, scripts/release-summary.ts]
 //   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
 //   ROLE: SCRIPT
@@ -19,7 +19,6 @@
 //   SEMVER_PATTERN - Explicit semantic-version validation pattern.
 //   SCHEMA_ID_PATTERN - Hosted schema identifier replacement pattern.
 //   ALLOWED_RELEASE_FILES - Files permitted to change during release preparation.
-//   TOOL_CONTRACTS_REFERENCE_PATH - Generated tool-contracts reference path, regenerated with the bumped version.
 //   CAPTURE_MAX_BUFFER - Maximum captured subprocess output size.
 //   PUBLISH_RUN_RESOLUTION_ATTEMPTS - Bounded attempts to resolve the dispatched publish run.
 //   PUBLISH_RUN_RESOLUTION_DELAY_MS - Delay between publish-run resolution attempts.
@@ -43,7 +42,7 @@
 //   generateChangelog - Runs conventional-changelog as subprocess to generate entry from git history.
 //   prependToChangelog - Prepends a changelog entry to CHANGELOG.md, creating the file if missing.
 //   updateSchemaId - Patches only the hosted schema $id text for the new package version.
-//   assertOnlyReleaseFilesChanged - Ensures the bump leaves only package.json, schema, CHANGELOG, and the generated tool-contracts reference changes before commit.
+//   assertOnlyReleaseFilesChanged - Ensures the bump leaves only package.json, schema and CHANGELOG changes before commit.
 //   assertTagDoesNotExist - Verifies the release tag does not already exist.
 //   getCurrentBranchName - Returns the current branch name and rejects detached HEAD release bumps.
 //   dispatchVerifiedPublishWorkflow - Pushes only the release commit branch and returns the exact-SHA publish workflow run URL.
@@ -57,7 +56,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Limit the release commit to package.json, the schema and the changelog.]
 // END_CHANGE_SUMMARY
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -79,14 +78,11 @@ const SCHEMA_PATH = fileURLToPath(new URL("../schemas/vvoc/v3.json", import.meta
 const CHANGELOG_PATH = fileURLToPath(new URL("../CHANGELOG.md", import.meta.url));
 
 const PACKAGE_NAME = "@osovv/vv-opencode";
-const ALLOWED_RELEASE_FILES = new Set([
+export const ALLOWED_RELEASE_FILES: readonly string[] = Object.freeze([
   "package.json",
   "schemas/vvoc/v3.json",
   "CHANGELOG.md",
-  "templates/references/tool-contracts.md",
 ]);
-/** Regenerated during the bump because the generated reference embeds PACKAGE_VERSION. */
-const TOOL_CONTRACTS_REFERENCE_PATH = "templates/references/tool-contracts.md";
 const CAPTURE_MAX_BUFFER = 128 * 1024 * 1024;
 /** Bounded polling for the dispatched publish run (gh prints nothing on success). */
 const PUBLISH_RUN_RESOLUTION_ATTEMPTS = 12;
@@ -393,7 +389,7 @@ function assertOnlyReleaseFilesChanged(): void {
     .filter(Boolean)
     .map((line) => line.slice(3));
 
-  const unexpectedFiles = changedFiles.filter((path) => !ALLOWED_RELEASE_FILES.has(path));
+  const unexpectedFiles = changedFiles.filter((path) => !ALLOWED_RELEASE_FILES.includes(path));
   if (unexpectedFiles.length > 0) {
     console.error("✗ release:bump produced unexpected working tree changes:");
     for (const path of unexpectedFiles) {
@@ -693,17 +689,6 @@ function main(): void {
   updateSchemaId(newVersion);
   // END_BLOCK_UPDATE_SCHEMA_ID
 
-  // START_BLOCK_REGENERATE_TOOL_CONTRACTS_REFERENCE
-  // The generated reference embeds PACKAGE_NAME@PACKAGE_VERSION, so a version
-  // bump makes it stale and fails contracts:check in CI unless regenerated here.
-  console.log("\nRegenerating tool-contracts reference for the new version...\n");
-  run(
-    "bun",
-    ["run", "contracts:generate"],
-    "contracts:generate failed after bump. Release aborted.",
-  );
-  // END_BLOCK_REGENERATE_TOOL_CONTRACTS_REFERENCE
-
   // START_BLOCK_RUN_RELEASE_CHECK
   console.log("\nRunning release:check...\n");
   run("bun", ["run", "release:check"], "release:check failed after bump. Release aborted.");
@@ -719,7 +704,7 @@ function main(): void {
   console.log("\nCreating release commit...\n");
   run(
     "git",
-    ["add", "package.json", "schemas/vvoc/v3.json", "CHANGELOG.md", TOOL_CONTRACTS_REFERENCE_PATH],
+    ["add", ...ALLOWED_RELEASE_FILES],
     "git add failed.",
   );
   run(

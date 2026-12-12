@@ -1,8 +1,8 @@
 // FILE: src/lib/agent-tool-catalog.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Own the pure four-tool agent-tool catalog: one entry per vvoc-owned registered tool aggregating its descriptor contract, model-facing vocabularies, checked positive/negative operation fixtures, execute-time defaults, state/host prerequisites, conditional requirements, path kinds, result variants, representative errors, a deterministic generated reference renderer, a fixture runner over the actual exported validators/result schemas, and the recorded contract-size baseline.
-//   SCOPE: Catalog aggregation and reference generation only. Imports descriptor modules (edit schemas, web schemas) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance. Resolve the generated reference independently of skills.
+//   PURPOSE: Own the pure four-tool agent-tool catalog: one entry per vvoc-owned registered tool aggregating its descriptor contract, model-facing vocabularies, checked positive/negative operation fixtures, execute-time defaults, state/host prerequisites, conditional requirements, path kinds, result variants, representative errors, a fixture runner over the actual exported validators/result schemas, and the recorded contract-size baseline.
+//   SCOPE: Catalog aggregation and verification only. Imports descriptor modules (edit schemas, web schemas) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance. Keep executable catalog validation and size measurement independent of documentation.
 //   DEPENDS: [src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, zod (types)]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-HASHLINE-EDIT, M-PLUGIN-WEB-TOOLS]
 //   ROLE: RUNTIME
@@ -18,7 +18,6 @@
 //   CatalogErrorExample - Representative failure diagnostic path/expectation.
 //   CatalogValidationResult - Structural validation outcome exposed for fixture checks.
 //   AgentToolCatalogEntry - Aggregated catalog entry for one owned tool.
-//   CONTRACT_REFERENCE_PACKAGE_PATH - Package-relative path of the generated reference document.
 //   CONTRACT_SIZE_BASELINE - Recorded pre-change contract-size baseline with provenance.
 //   agentToolCatalog - The four owned tool catalog entries.
 //   AGENT_TOOL_CATALOG_TOOL_IDS - Sorted tool ids covered by the catalog.
@@ -31,22 +30,15 @@
 //   resultBranchGaps - Result-schema branches a single entry's fixtures do not cover.
 //   resultCoverageGaps - Result-schema union branches not covered by any catalog fixture.
 //   findOpaqueInputObjects - Arbitrary (non-closed) object/unconstrained nodes in a published input schema.
-//   renderToolContractsReference - Deterministic Markdown reference generated from the catalog.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Resolve the generated reference independently of skills.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Keep executable catalog validation and size measurement independent of documentation.]
 //   PREVIOUS: [direct change - Added the deepseek provider result fixtures for web_search and web_fetch alongside the existing provider families. Prior: C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Array-element traversal with finite-primitive (boolean/number) literal discriminators so batch item and nested provider families are coverage-checked; added the batch-failure fixture and the per-operation/branch negative fixtures for review_only, generic open paths, request_changes/rework, verify/review/bind/amend/record_approval/revoke_authority, delete/rename/replace/prepend, and every freshness/format branch.]
 // END_CHANGE_SUMMARY
 
 import { z, type ZodRawShape, type ZodType } from "zod";
-import {
-  AGENT_TOOL_CONTRACT_REVISION,
-  PACKAGE_NAME,
-  PACKAGE_VERSION,
-  type ContractIssue,
-  type OwnedToolContract,
-} from "./agent-tool-contract.js";
+import { type ContractIssue, type OwnedToolContract } from "./agent-tool-contract.js";
 import {
   HASHLINE_EDIT_TOOL_ID,
   STR_REPLACE_EDITOR_TOOL_ID,
@@ -941,9 +933,6 @@ const webEntries: AgentToolCatalogEntry[] = [
 // END_BLOCK_WEB_ENTRIES
 
 // START_BLOCK_CATALOG
-/** Package-relative path of the generated reference document. */
-export const CONTRACT_REFERENCE_PACKAGE_PATH = "templates/references/tool-contracts.md";
-
 /**
  * Recorded pre-change contract-size baseline with provenance.
  * Measured once from the clean starting commit; future checks compare against the
@@ -1370,163 +1359,3 @@ export function findOpaqueInputObjects(
   return found;
 }
 // END_BLOCK_OPAQUE_SCAN
-
-// START_BLOCK_REFERENCE
-function schemaTypeLabel(schema: unknown): string {
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return "unknown";
-  const record = schema as Record<string, unknown>;
-  if (Array.isArray(record.enum)) return `enum(${record.enum.join(" | ")})`;
-  if (typeof record.type === "string") return record.type;
-  if (Array.isArray(record.anyOf)) return "union";
-  return "object";
-}
-
-/** Escape Markdown table cell content so prose pipes cannot break the table. */
-function escapeTableCell(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
-}
-
-function topLevelFieldRows(entry: AgentToolCatalogEntry): string[] {
-  const projection = entry.contract.inputJsonSchema as Record<string, unknown>;
-  const properties = (projection.properties ?? {}) as Record<string, Record<string, unknown>>;
-  const required = new Set((projection.required as readonly string[] | undefined) ?? []);
-  const rows: string[] = [];
-  for (const [name, fieldSchema] of Object.entries(properties)) {
-    const description =
-      typeof fieldSchema.description === "string"
-        ? escapeTableCell(fieldSchema.description.replace(/\s+/g, " ").slice(0, 160))
-        : "";
-    rows.push(
-      `| \`${escapeTableCell(name)}\` | ${escapeTableCell(schemaTypeLabel(fieldSchema))} | ${required.has(name) ? "yes" : "no"} | ${description} |`,
-    );
-  }
-  return rows;
-}
-
-/** Render one checked example as a real multi-line JSON fenced block under its list item. */
-function exampleBlock(operation: CatalogOperation, outcome: "accept" | "reject"): string[] {
-  const lines: string[] = [];
-  lines.push(`- \`${operation.id}\` (${outcome}):`);
-  lines.push("  ```json");
-  for (const jsonLine of JSON.stringify(operation.input, null, 2).split("\n")) {
-    lines.push(`  ${jsonLine}`);
-  }
-  lines.push("  ```");
-  return lines;
-}
-
-/**
- * Render the deterministic, on-demand tool-contracts reference from the catalog.
- * No timestamps, absolute paths, or environment values are embedded, so the
- * output is byte-stable and can be checked for currency by `bun run contracts:check`.
- * Each checked example's outcome is derived from running the actual validator, so
- * mislabeled metadata cannot be published as a passing example. `entries` is
- * injectable so self-tests can validate an isolated catalog without the global one.
- */
-export function renderToolContractsReference(
-  entries: readonly AgentToolCatalogEntry[] = agentToolCatalog,
-): string {
-  const size = measureCatalogContractSize(entries);
-  const baseline = CONTRACT_SIZE_BASELINE;
-  const lines: string[] = [];
-  lines.push("# vvoc agent tool contracts");
-  lines.push("");
-  lines.push(
-    "Generated from the pure tool catalog. Do not edit by hand; run `bun run contracts:generate`.",
-  );
-  lines.push("");
-  lines.push(`- Package: \`${PACKAGE_NAME}@${PACKAGE_VERSION}\``);
-  lines.push(`- Tool contract revision: \`${AGENT_TOOL_CONTRACT_REVISION}\``);
-  lines.push(`- Reference path: \`${CONTRACT_REFERENCE_PACKAGE_PATH}\``);
-  lines.push(
-    `- Current model-facing size: descriptions ${size.descriptionBytes} bytes, published input schemas ${size.inputSchemaBytes} bytes`,
-  );
-  lines.push(
-    `- Baseline (commit ${baseline.provenance.commit}, SDK ${baseline.provenance.sdk}, ${baseline.provenance.method}): descriptions ${baseline.before.descriptionBytes} bytes, projected input schemas ${baseline.before.inputSchemaBytes} bytes`,
-  );
-  lines.push("");
-  lines.push(
-    "> Schema acceptance is structural only. It is not authorization, not proof of evidence,",
-  );
-  lines.push("> and not reviewer acceptance. A declared");
-  lines.push(
-    "> `writeScope` is an edit boundary, not a universal sandbox, and no tool here grants a",
-  );
-  lines.push("> state transition on its own.");
-  lines.push("");
-  lines.push("## Reading guide");
-  lines.push("");
-  lines.push(
-    "This is an on-demand reference; load only the tool section you need rather than the whole manual. Each tool section lists a closed field table, closed vocabularies, execute-time defaults, state/host prerequisites, conditional requirements, declared path kinds, result families, representative failures, and checked accept/reject examples. Tool sections: " +
-      entries.map((entry) => `\`${entry.toolId}\``).join(", ") +
-      ".",
-  );
-  lines.push("");
-  lines.push("## Tools");
-  lines.push("");
-  for (const entry of entries) {
-    lines.push(`### \`${entry.toolId}\``);
-    lines.push("");
-    const firstDescriptionLine = entry.contract.description.split("\n")[0]?.trim() ?? "";
-    const descriptionSummary =
-      firstDescriptionLine.length > 240
-        ? `${firstDescriptionLine.slice(0, 239)}…`
-        : firstDescriptionLine;
-    lines.push(`- Summary: ${entry.summary}`);
-    lines.push(`- Description: ${descriptionSummary}`);
-    lines.push("");
-    lines.push("| field | type | required | description |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const row of topLevelFieldRows(entry)) lines.push(row);
-    lines.push("");
-    if (entry.vocabularies.length > 0) {
-      lines.push("Closed vocabularies:");
-      for (const vocabulary of entry.vocabularies) {
-        lines.push(`- \`${vocabulary.field}\`: ${vocabulary.values.join(" | ")}`);
-      }
-      lines.push("");
-    }
-    if (entry.defaults.length > 0) {
-      lines.push("Execute-time defaults:");
-      for (const entryDefault of entry.defaults) {
-        lines.push(
-          `- \`${entryDefault.field}\` = \`${JSON.stringify(entryDefault.value)}\` (${entryDefault.note})`,
-        );
-      }
-      lines.push("");
-    }
-    if (entry.prerequisites.length > 0) {
-      lines.push("State/host prerequisites:");
-      for (const prerequisite of entry.prerequisites) lines.push(`- ${prerequisite}`);
-      lines.push("");
-    }
-    if (entry.conditionals.length > 0) {
-      lines.push("Conditional requirements:");
-      for (const conditional of entry.conditionals) lines.push(`- ${conditional}`);
-      lines.push("");
-    }
-    if (entry.pathKinds.length > 0) {
-      lines.push("Path kinds:");
-      for (const pathKind of entry.pathKinds) {
-        lines.push(`- \`${pathKind.field}\` (${pathKind.kind}): ${pathKind.rules}`);
-      }
-      lines.push("");
-    }
-    lines.push("Result families:");
-    for (const variant of entry.results) lines.push(`- \`${variant.id}\`: ${variant.label}`);
-    lines.push("");
-    if (entry.errors.length > 0) {
-      lines.push("Representative failures:");
-      for (const error of entry.errors) lines.push(`- \`${error.path}\`: ${error.expectation}`);
-      lines.push("");
-    }
-    lines.push("Checked examples:");
-    for (const operation of entry.operations) {
-      const outcome = entry.validate(operation.input).ok ? "accept" : "reject";
-      lines.push(...exampleBlock(operation, outcome));
-    }
-    lines.push("");
-  }
-  return `${lines.join("\n").trimEnd()}\n`;
-}
-// END_BLOCK_REFERENCE

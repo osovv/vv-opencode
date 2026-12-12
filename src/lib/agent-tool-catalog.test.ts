@@ -1,8 +1,8 @@
 // FILE: src/lib/agent-tool-catalog.test.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the four-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, deterministic reference generation, and recorded baseline provenance.
-//   SCOPE: Pure catalog data and generated reference only; no plugin lifecycle, host process, store, or filesystem.
+//   PURPOSE: Verify the four-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, and recorded baseline provenance.
+//   SCOPE: Pure catalog data only; no plugin lifecycle, host process, store, or filesystem. Check validators, operation coverage and size provenance directly.
 //   DEPENDS: [bun:test, src/lib/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -11,24 +11,22 @@
 //
 // START_MODULE_MAP
 //   EXPECTED_TOOL_IDS - The four owned tool ids the catalog must cover exactly.
-//   [test scenarios] - Catalog coverage, fixture, and reference behavior is expressed through module-level tests.
+//   [test scenarios] - Catalog coverage and fixture behavior is expressed through module-level tests.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-WORKFLOW-PLUGIN - Narrowed expected coverage to the four surviving edit/web tools and dropped the workflow descriptor imports.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check validators, operation coverage and size provenance directly.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import {
   AGENT_TOOL_CATALOG_TOOL_IDS,
-  CONTRACT_REFERENCE_PACKAGE_PATH,
   CONTRACT_SIZE_BASELINE,
   agentToolCatalog,
   collectResultBranches,
   findOpaqueInputObjects,
   measureCatalogContractSize,
-  renderToolContractsReference,
   resultCoverageGaps,
   validateAgentToolCatalog,
 } from "./agent-tool-catalog.js";
@@ -239,40 +237,7 @@ describe("closed input schemas and defaults", () => {
   });
 });
 
-describe("generated reference and baseline", () => {
-  test("the reference is deterministic and identifies the loaded contract", () => {
-    const first = renderToolContractsReference();
-    const second = renderToolContractsReference();
-    expect(first).toBe(second);
-    expect(first).toContain("Tool contract revision:");
-    expect(first).toContain(CONTRACT_REFERENCE_PACKAGE_PATH);
-    expect(first).toContain("not authorization");
-    expect(first).toContain("not a universal sandbox");
-    expect(first).not.toContain(process.cwd());
-    // No fixed sample work-item instruction is published.
-    expect(first).not.toContain("VVOC_WORK_ITEM_ID: wi-1");
-    for (const entry of agentToolCatalog) {
-      expect(first).toContain(`### \`${entry.toolId}\``);
-    }
-  });
-
-  test("checked examples derive their outcome from the actual validator, not metadata labels", () => {
-    const fetch = agentToolCatalog.find((entry) => entry.toolId === "web_fetch");
-    expect(fetch).toBeDefined();
-    const flipped = {
-      ...fetch!,
-      operations: fetch!.operations.map((operation) =>
-        operation.id === "web_fetch:reject-unknown-key"
-          ? { ...operation, expect: "accept" as const }
-          : operation,
-      ),
-    };
-    const reference = renderToolContractsReference([flipped]);
-    // The validator rejects the fixture, so the rendered outcome is reject even
-    // though the (tampered) metadata label claims accept.
-    expect(reference).toContain("- `web_fetch:reject-unknown-key` (reject):");
-  });
-
+describe("catalog size and baseline", () => {
   test("the current measurement matches the catalog descriptions and schemas", () => {
     const size = measureCatalogContractSize();
     let descriptionBytes = 0;
@@ -292,8 +257,5 @@ describe("generated reference and baseline", () => {
     expect(CONTRACT_SIZE_BASELINE.provenance.sdk).toContain("1.18.2");
     expect(CONTRACT_SIZE_BASELINE.before.descriptionBytes).toBeGreaterThan(0);
     expect(CONTRACT_SIZE_BASELINE.before.inputSchemaBytes).toBeGreaterThan(0);
-    const reference = renderToolContractsReference();
-    expect(reference).toContain(String(CONTRACT_SIZE_BASELINE.before.inputSchemaBytes));
-    expect(reference).toContain(CONTRACT_SIZE_BASELINE.provenance.commit);
   });
 });

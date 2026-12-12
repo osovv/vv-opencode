@@ -2,7 +2,7 @@
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Tests for M-CLI-UPGRADE - global-only Bun upgrade, fresh subprocess sync, and partial-upgrade warnings.
-//   SCOPE: Already-latest handling, registry failures, Bun install execution, post-install sync behavior, partial sync-warning messaging, jsDelivr changelog output, multi-version changelog display, graceful degradation, and prerelease version resolution. Retire the guard toggle and require manual removal before configuration writes.
+//   SCOPE: Already-latest handling, registry failures, Bun install execution, post-install sync behavior, partial sync-warning messaging, jsDelivr changelog output, multi-version changelog display, graceful degradation, and prerelease version resolution. Report migration failures after a completed package install as a partial upgrade.
 //   DEPENDS: [src/commands/upgrade.ts]
 //   LINKS: [M-CLI-UPGRADE, V-M-CLI-UPGRADE]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Retire the guard toggle and require manual removal before configuration writes.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Report migration failures after a completed package install as a partial upgrade.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -155,7 +155,7 @@ test("runUpgradeFlow - keeps secret-like changelog text intact", async () => {
   expect(logger.logLines.join("\n")).toContain(changelog);
 });
 
-test("runUpgradeFlow - warns when post-install sync fails but keeps upgrade successful", async () => {
+test("runUpgradeFlow - reports a partial upgrade if the migration backup fails", async () => {
   const logger = createLoggerCapture();
   const commands: string[][] = [];
   let callCount = 0;
@@ -173,8 +173,7 @@ test("runUpgradeFlow - warns when post-install sync fails but keeps upgrade succ
         ? { exitCode: 0, stderr: "", stdout: "installed" }
         : {
             exitCode: 1,
-            stderr:
-              "fixture/vvoc.json: plugins.spec-guard is obsolete; remove it manually before continuing.",
+            stderr: "Could not create backup fixture/vvoc.json.vvoc-backup-123 (EACCES).",
             stdout: "",
           };
     },
@@ -186,7 +185,7 @@ test("runUpgradeFlow - warns when post-install sync fails but keeps upgrade succ
     ["vvoc", "sync"],
   ]);
   expect(logger.warnLines.join("\n")).toContain(
-    "fixture/vvoc.json: plugins.spec-guard is obsolete; remove it manually before continuing.",
+    "Could not create backup fixture/vvoc.json.vvoc-backup-123 (EACCES).",
   );
   expect(logger.warnLines.join("\n")).toContain("Upgrade partial");
   expect(logger.warnLines.join("\n")).toContain("Fix vvoc.json manually, then run `vvoc sync`.");

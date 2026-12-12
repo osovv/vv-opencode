@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Enforce the canonical six-block grammar for every managed skill template and the reference-file contract around it.
-//   SCOPE: Frontmatter identity, top-level block allowlist and order, required blocks, attribute policy, nested step and rule placement, reference existence and one-level depth, and contents coverage for long hand-authored markdown references.
+//   SCOPE: Frontmatter identity, top-level block allowlist and order, required blocks, attribute policy, nested step and rule placement, reference existence and one-level depth, and contents coverage for long hand-authored markdown references. Apply the contents requirement to all long Markdown references.
 //   DEPENDS: [bun:test, node:fs/promises, src/lib/managed-skills.ts]
 //   LINKS: M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS
 //   ROLE: TEST
@@ -28,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MANAGED-SKILLS-CANONICAL-GRAMMAR - Added the deterministic grammar and reference gate for all managed skills.]
+//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Apply the contents requirement to all long Markdown references.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -219,7 +219,7 @@ export async function assertReferenceContract(fixture: ReferenceFixture): Promis
   }
 
   for (const file of fixture.files) {
-    if (!file.endsWith(".md") || file === "tool-contracts.md") continue;
+    if (!file.endsWith(".md")) continue;
     const content = await fixture.readReference(file);
     const lineCount = content.replace(/\n$/, "").split("\n").length;
     if (lineCount > 100 && !contentsNearTop(content)) {
@@ -462,19 +462,6 @@ describe("managed skill reference contract", () => {
     )}\n`;
     await expect(
       assertReferenceContract(referenceFixture({ readReference: () => long })),
-    ).resolves.toBeUndefined();
-  });
-
-  test("exempts the generated tool-contracts reference from the contents rule", async () => {
-    const long = `${Array.from({ length: 101 }, () => "line").join("\n")}\n`;
-    await expect(
-      assertReferenceContract(
-        referenceFixture({
-          template: "<refs>\n- `references/tool-contracts.md` — generated.\n</refs>",
-          files: ["tool-contracts.md"],
-          readReference: () => long,
-        }),
-      ),
     ).resolves.toBeUndefined();
   });
 });
