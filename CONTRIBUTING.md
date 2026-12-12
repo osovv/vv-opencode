@@ -1,14 +1,28 @@
 # Contributor guide
 
+## Start here
+
+Use the Bun version in `package.json`, Git and a `timeout` executable (GNU coreutils).
+Run `bun install --frozen-lockfile` and `bun run build`. For a disposable installation
+and TUI smoke test, see [local development](docs/development.md).
+
+| If you're changing… | Start with |
+|---|---|
+| A server plugin | `src/index.ts` for registration and lifecycle, `src/plugins/` for the implementation, `package.json` for public exports. Check defaults, toggles, package tests and the installed-host inventory together. |
+| Native prompts or skills | `templates/`, the corresponding `src/lib/managed-*.ts` loader and `src/lib/opencode/agent-registrations.ts`. Test a clean install, a second sync and a customized copy. [Scope of the integration](docs/decisions/0001-independent-skills.md). |
+| Commands and configuration | `src/cli.ts`, `src/commands/`, `src/lib/opencode/` and `schemas/vvoc/v3.json`. Test both scopes in isolated directories; never use a real profile as a fixture. |
+| Host support | [Host update procedure](docs/host-updates.md) and [installed-package tests](scripts/e2e-v2/README.md). A local CLI version is not a verified build pin. |
+| Releases | [Release and recovery procedure](docs/releases.md). Run release commands only with explicit permission. |
+
+For behavior changes, get an approved spec and plan **before implementation** as described in
+[AGENTS.md](AGENTS.md#before-changing-code) and [Working with GRACE](#working-with-grace).
+
 ## Checks by change
 
 Use the rows that apply to your diff. Add a deterministic regression assertion for a bug fix when possible.
 
-Wrap every `bun test` invocation in an outer `timeout` — `timeout 300` for a narrow run; the
-`test` script already wraps the full suite with `timeout 900`. A synchronous busy loop in a
-test blocks the event loop, bun's per-test timeout never fires, and a detached run spins a
-core forever (2026-12-09: an orphaned `bun test src/runtime/permissions.test.ts` burned one
-core for 36 h on the dev VM).
+Use `timeout 300 bun test <file>` for narrow runs. `bun run test` bounds the full suite
+at 900 seconds. A synchronous busy loop blocks Bun's own timeout.
 
 | What changed | What to keep in sync | Minimum fresh checks |
 |---|---|---|

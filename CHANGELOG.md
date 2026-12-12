@@ -2,23 +2,15 @@
 
 ### Summary
 
-VVOC 3.0.0-rc.1 is a breaking release that decouples VVOC from portable workflows and retires Spec Guard: eleven bundled skills, the vvoc lint command, and the spec-guard plugin export are removed, so existing workflow files are left untouched and users should remove plugins.spec-guard before syncing. This release also makes the retired Spec Guard setting migration automatic during sync, backing up existing profiles before removing retired keys, and drops the generated tool manual while preserving executable tool checks in the build, installed package, and live host. Users upgrading from 2.x should review the removed surfaces and rely on the provided backup locations for recovery.
+VVOC now ships only the OpenCode usage analytics and project session history skills. Native agents, review, model roles and tools work without a separate workflow. The reflector uses the history skill's read-only session reader. Tool validators and contract checks remain; the generated Markdown manual is no longer shipped.
 
 * fix: migrate retired Spec Guard settings and remove the generated tool manual ([d0614d7](https://github.com/osovv/vv-opencode/commit/d0614d7))
 * feat!: decouple VVOC from portable workflows and retire Spec Guard ([bb38c0e](https://github.com/osovv/vv-opencode/commit/bb38c0e))
 
 ### BREAKING CHANGE
 
-* remove eleven bundled skills, vvoc lint and the spec-guard plugin export.
-Remove plugins.spec-guard manually before syncing. Existing workflow files are left untouched.
-
-## Unreleased — VVOC 3.0 breaking changes
-
-### Summary
-
-VVOC now ships only the OpenCode usage analytics and project session history skills. Native agents, review, model roles and tools work without a separate workflow. The reflector uses the history skill's read-only session reader. Tool validators and contract checks remain; the generated Markdown manual is no longer shipped.
-
-`vvoc sync` automatically backs up and removes `plugins.spec-guard` from project and global `vvoc.json` files, even if disabled. `vvoc lint`, `SpecGuardPlugin` and `./plugins/spec-guard` are removed. Check reported discovery paths for old `vv-*` copies that may shadow independently installed skills. Manage those copies and their updates separately; VVOC leaves them and archived XML untouched.
+* `vvoc lint`, `SpecGuardPlugin` and `./plugins/spec-guard` are removed. `vvoc sync` automatically backs up affected project and global `vvoc.json` files and removes `plugins.spec-guard`, even if disabled. No manual edit is required for this key.
+* VVOC no longer ships or updates eleven portable `vv-*` skills. Inspect warnings about old copies that may shadow independently installed skills. Existing workflow files and archived XML are left untouched.
 
 ## <small>2.14.2 (2026-12-10)</small>
 

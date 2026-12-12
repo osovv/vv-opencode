@@ -58,7 +58,7 @@
     <Script name="lint">Runs oxlint --deny-warnings src so warning-level findings fail the gate with a non-zero exit code.</Script>
     <Script name="fmt">Runs oxfmt --write src.</Script>
     <Script name="fmt:check">Runs oxfmt --check src.</Script>
-    <Script name="test">Runs bun test ./src/ ./scripts/ to include only those two test trees.</Script>
+    <Script name="test">Runs timeout 900 bun test ./src/ ./scripts/ to bound the two test trees even when a test blocks the event loop. CI and the check script use this entry point.</Script>
     <Script name="grace:check">Validates the expected governed src and scripts file set, required semantic block pairing, malformed hash-prefixed anchors, and exactly one current LAST_CHANGE per governed file while preserving explicit raw/declaration exceptions.</Script>
     <Script name="check">Runs typecheck, lint, fmt:check, grace:check, contracts:check, docs:check, and the source and script test suites.</Script>
     <Script name="docs:check">Checks README and AGENTS plugin, host, pin and CLI claims against the repository registries.</Script>
@@ -72,7 +72,7 @@
     <Script name="prepare">Installs lefthook hooks.</Script>
   </Scripts>
   <TestingStack>
-    <ModuleLevel>bun test targeted files for lib, command, plugin, secrets, hashline, and release automation modules.</ModuleLevel>
+    <ModuleLevel>Use timeout 300 bun test with targeted test files for lib, command, plugin, secrets, hashline and release automation modules.</ModuleLevel>
     <WaveLevel>bun run typecheck, bun run lint, bun run fmt:check, bun run test, bun run grace:check, and bun run contracts:check.</WaveLevel>
     <PhaseLevel>bun run check, bun run build, bun run pack:check, and bun run release:check when release or package consistency matters.</PhaseLevel>
     <HostContractTesting>Native schema projection and OpenAI/Anthropic/Google lowering fixtures are derived host-boundary evidence. Loopback responders exercise registration, definition serialization, accepted/rejected calls and result plumbing for the four owned tools through the built package on the real host. Record only observed results; these checks do not establish remote paid-provider acceptance or model effectiveness.</HostContractTesting>

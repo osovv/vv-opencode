@@ -30,7 +30,8 @@ loads, the CLI still reports, and config writes proceed best-effort.
 
 ## Routine: upstream published a patch (2.x.y)
 
-1. Run `bun run host:check`.
+1. Run `bun run host:check`. Exit 1 also means the newest release is not yet verified.
+   Read `newestStable` and `nextStep` before diagnosing an installation failure.
 2. If it prints `newestStable=<version> (verified)` — nothing to do.
 3. If it prints `(tolerated)`, the release can already be used. No vvoc release is required.
    To investigate or promote it, run `bun run host:check --download VERSION` with the exact
@@ -57,10 +58,26 @@ loads, the CLI still reports, and config writes proceed best-effort.
 5. Run the live gates against the exact host:
    Use the command printed by `host:check --download` above, first with `--probe`
    for the host seam and then unchanged for the full tool matrix on the same binary.
-6. Add the version to `src/hosts.json` when the probe passes; record in the release
-   notes whether the full matrix passed, is partial, or is unexercised.
+6. Record the results of the probe, full tool matrix and installed-package parity
+   separately. Do not promote a version with unresolved failures in mandatory rows.
+   Update `src/hosts.json` only after reviewing the evidence for that exact binary.
 7. `bun run check && bun run pack:check && bun run release:check`.
-8. `bun run release:bump patch` (or `minor`) — one release for the whole train.
+8. For an authorized release, follow the [channel and recovery procedure](releases.md).
+   Do not use a patch bump as a test: it can promote a candidate to stable.
+
+## Candidate host: 2.5.1
+
+On 2026-12-12, the 3.0.0-rc.1 runtime passed 26 probe assertions and 14 tool
+contract checks with OpenCode 2.5.1. The full run did **not** pass:
+
+- The parent interrupt request returned `interrupted: false` while the child was in
+  flight. There was no cancellation result on the parent. Check session ownership
+  and timing before attributing this to the plugin or changing the expected outcome.
+- Both TUI rows failed with zero scenarios recorded by the combined run. The same
+  binary passed all 19 scenarios separately with `--tui`. Preserve the combined
+  runner's startup error before changing the UI or relaxing a check.
+
+This is not a promotion. Use `src/hosts.json` for the verified list.
 
 ## Known observations on 2.2.5
 
@@ -72,8 +89,9 @@ Measured by `bun run contracts:host --probe` on 2026-11-04:
 - `hostArgNormalization=host-normalized` — unknown keys are stripped and defaults are
   applied before the plugin tool sees the arguments. Type-invalid values are still
   rejected by the plugin contract layer (`INVALID_INPUT`), which the probe verifies.
-- The full nine-tool matrix on 2.2.5 passes (19 assertions, 9 owned tools, 17
-  definitions). The isolated harness must pin the vvoc role models to the cohort model
+- The historical nine-tool matrix predates removal of the workflow plugin.
+  For VVOC 3.0.0-rc.1 the 2.2.5 matrix passed 14 checks across four owned tools
+  and 12 definitions. The isolated harness must pin the vvoc role models to the cohort model
   and keep `./.vvoc/vvoc.json` at the host child's working directory: since 2.2 the host
   resolves the built-in role defaults instead of falling back to the session model.
 

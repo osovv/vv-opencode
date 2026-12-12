@@ -63,7 +63,7 @@ What would unblock it:
 
 Notes:
 
-- At the time of this V1 observation the fallback used `tools` config. For V2 setup and per-session tool visibility, see [Web tools](../README.md#web-tools).
+- At the time of this V1 observation the fallback used `tools` config. For V2 setup and per-session tool visibility, see [Web tools](plugins.md#web-tools).
 - Relevant upstream links:
 - `https://github.com/anomalyco/opencode/issues/21383`
 - `https://github.com/anomalyco/opencode/pull/12050`
