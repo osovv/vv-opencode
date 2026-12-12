@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Provide the vvoc analytics command with the cache-hit-rate aggregation subcommand.
-//   SCOPE: Flag validation, store reading with env override, dedupe/filter/group pipeline, ordering, limits, JSON and table rendering, and the empty state.
+//   SCOPE: Flag validation, store reading with env override, session-only title indexing during usage selection, dedupe/filter/group pipeline, ordering, limits, JSON and table rendering, and the empty state.
 //   DEPENDS: [citty, src/lib/analytics/store.ts, src/lib/analytics/metrics.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-ANALYTICS-STORE, M-ANALYTICS-METRICS, M-CLI-COMMANDS]
 //   ROLE: RUNTIME
@@ -22,7 +22,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [2026-08-19-cache-hit-rate-analytics - Added analytics cache-hit-rate CLI command.]
+//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Collect titles during usage selection only for session groups.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -35,13 +35,7 @@ import {
   formatTokenCount,
   parseSinceUntil,
 } from "../lib/analytics/metrics.js";
-import type {
-  AnalyticsGroupKey,
-  AnalyticsRecord,
-  GroupedMetrics,
-  SessionRecord,
-  UsageRecord,
-} from "../lib/analytics/types.js";
+import type { AnalyticsGroupKey, GroupedMetrics, UsageRecord } from "../lib/analytics/types.js";
 
 export const GROUP_BY_VALUES: AnalyticsGroupKey[] = [
   "session",
@@ -220,11 +214,13 @@ export const cacheHitRateCommand = defineCommand({
 
     const dataHomeOverride = resolveAnalyticsDataHomeOverride();
     const records = await readAnalyticsRecords({ dataHomeOverride });
-    const usage = dedupeUsageRecords(
-      records.filter((record): record is UsageRecord => record.kind === "usage"),
-    );
-    const sessionTitles = collectSessionTitles(records);
-    const filtered = filterUsageRecords(usage, {
+    const usage: UsageRecord[] = [];
+    const sessionTitles = new Map<string, string>();
+    for (const record of records) {
+      if (record.kind === "usage") usage.push(record);
+      else if (groupBy === "session") sessionTitles.set(record.sessionID, record.title);
+    }
+    const filtered = filterUsageRecords(dedupeUsageRecords(usage), {
       since,
       until,
       project: args.project === undefined ? undefined : String(args.project),
@@ -264,15 +260,4 @@ export default defineCommand({
 function resolveAnalyticsDataHomeOverride(): string | undefined {
   const value = process.env.VVOC_ANALYTICS_DATA_HOME;
   return value && value.trim() ? value.trim() : undefined;
-}
-
-/** Keeps the latest title per sessionID from session records. */
-function collectSessionTitles(records: AnalyticsRecord[]): Map<string, string> {
-  const titles = new Map<string, string>();
-  for (const record of records) {
-    if ((record as SessionRecord).kind === "session") {
-      titles.set((record as SessionRecord).sessionID, (record as SessionRecord).title);
-    }
-  }
-  return titles;
 }

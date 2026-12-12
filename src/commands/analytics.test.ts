@@ -2,9 +2,9 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify analytics cache-hit-rate command helpers and end-to-end command behavior against fixture JSONL stores.
-//   SCOPE: Ordering rules, row building with session titles, table rendering, flag validation, JSON output, empty state, and env-directed store reads.
+//   SCOPE: Ordering rules, session title updates and duplicate usage in mixed stores, table rendering, flag validation, JSON output, empty state and env-directed store reads.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/analytics.ts, src/lib/analytics/store.ts, src/lib/analytics/types.ts]
-//   LINKS: [M-CLI-ANALYTICS, V-M-CLI-ANALYTICS]
+//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS, V-M-PLUGIN-ANALYTICS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [2026-08-19-cache-hit-rate-analytics - Added CLI coverage for rendering, flags, JSON, and empty state.]
+//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Verify session-only title labeling and last-part wins.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -209,6 +209,30 @@ async function withStore(
 }
 
 describe("cacheHitRateCommand", () => {
+  test("applies the latest title only to session groups and counts each part once", async () => {
+    const { ts, sessionID, projectID } = usage();
+    const session = { kind: "session" as const, ts, sessionID, projectID, title: "First" };
+    await withStore(
+      [
+        session,
+        usage({ modelID: "old" }),
+        usage({ modelID: "new" }),
+        { ...session, title: "Last" },
+      ],
+      async () => {
+        for (const [groupBy, label] of [
+          ["session", "Last ses_1111"],
+          ["model", "anthropic/new"],
+        ]) {
+          const { stdout } = await runCommand({ "group-by": groupBy, json: true });
+          expect(JSON.parse(stdout.join("\n"))).toEqual([
+            expect.objectContaining({ group: label, steps: 1 }),
+          ]);
+        }
+      },
+    );
+  });
+
   test("prints a table grouped by vvoc version from the fixture store", async () => {
     await withStore(
       [
