@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-PROTECTED-HISTORY>
+    <Summary>Eliminate redundant session history reads for fully protected requests.</Summary>
+    <Goals><Goal>Skip correlation if physical message count cannot exceed the protected logical window.</Goal></Goals>
+    <Constraints><Constraint>Preserve standalone use, family policy, aggregate suppression, native outputs and per-request correlation above the window.</Constraint></Constraints>
+    <NonGoals><NonGoal>No timestamp cache, speculative ordering or changes to calls, settings, exports or persistence.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>No history read at or below max(1, protectRecentMessages); above it fresh timestamps must still determine which result is protected.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-TOOL-HISTORY-COMPACTION /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/plugins/tool-history-compaction.integration.test.ts</ExpectedCommand><ExpectedEvidence>Count client reads and reverse timestamps across otherwise identical passes.</ExpectedEvidence></VerificationIntent>
+  </C-PROTECTED-HISTORY>
+</GraceChangeSpec>
