@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-NATIVE-RUNTIME-CLEANUP>
     <IntentSummary>Apply five conservative native plugin defaults only at the global server registration boundary.</IntentSummary>
     <BaselineAssertions>

@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-NATIVE-RUNTIME-CLEANUP>
     <Summary>Set conservative OpenCode built-in plugin defaults in global VVOC server setup.</Summary>
     <Problem>The coding environment advertises unrelated tools and repeats model identity in prompts. Project-level defaults could override an explicit global choice.</Problem>
