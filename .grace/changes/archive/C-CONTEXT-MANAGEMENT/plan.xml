@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-CONTEXT-MANAGEMENT>
     <IntentSummary>Ship a provider-neutral context-management plugin in the vvoc aggregate. Keep the host responsible for summaries, history, normal permissions and warming. Make notes discoverable without copying them. Avoid replay churn and gate any extra idle request on explicit consent and credible savings.</IntentSummary>
     <BaselineAssertions>

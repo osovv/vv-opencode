@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-CONTEXT-MANAGEMENT>
     <Summary>Provide cache-preserving, provider-independent session continuity for vv-opencode projects through an optional agent-maintained filesystem workspace, portable OpenCode summaries and an economically gated idle compaction policy.</Summary>
     <Problem>Moving tool-output pruning boundaries can invalidate previously sent prefixes. Repeated summaries can lose user constraints and decisions. A long idle session may incur a cold read even when the host could have compacted it while warm.</Problem>
