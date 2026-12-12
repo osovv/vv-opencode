@@ -115,6 +115,10 @@ target](docs/migration.md#linked-vvocjson) only when retired settings are presen
 Broken local config links stop setup before it can write to a parent project.
 Project and linked backups go under `$XDG_DATA_HOME/vvoc/backups` (default `~/.local/share/vvoc/backups`).
 
+After backup, OpenCode and VVOC migrations [stage a private replacement](docs/migration.md#config-replacement)
+and recheck the original before renaming. On POSIX, the OpenCode file must be
+owned by you and writable by you.
+
 If `vvoc sync` reports [competing V1 and V2 settings](docs/migration.md#mixed-opencode-settings)
 in `opencode.json(c)`, consolidate the listed keys and rerun sync. For example,
 `plugin` and `plugins` require a manual choice even if the lists match.

@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-STAGED-MIGRATION>
+    <Summary>Use one staged replacement path for backed-up OpenCode and VVOC config migrations.</Summary>
+    <Goals><Goal>A failed write must not truncate an original. Eliminate duplicate private-file writers and report recovery paths without values.</Goal></Goals>
+    <Constraints><Constraint>Keep validation, exclusive backups, selected profile and link rules, multi-file ordering and reporting. Use a private, exclusive sibling and recheck source identity and bytes before rename. Do not silently override read-only OpenCode files.</Constraint></Constraints>
+    <NonGoals><NonGoal>No general file service, changes to ordinary writes, cross-file transaction, interprocess lock or schema change.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Successful migrations replace only the intended file after backup. Refuse observed source drift or unsafe aliases, clean owned staging files on failure, preserve original and backup and provide a value-free recovery diagnostic. Keep VVOC link targets and no-op behavior.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-CLI-CONFIG /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/lib/opencode/config-migration.test.ts src/lib/opencode/vvoc-orchestration-migration.test.ts src/commands/sync.test.ts</ExpectedCommand><ExpectedEvidence>Filesystem tests for successful replacement, failure after backup, drift, byte identity, unsafe links, permissions and repeated migration.</ExpectedEvidence></VerificationIntent>
+  </C-STAGED-MIGRATION>
+</GraceChangeSpec>

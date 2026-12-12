@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/vvoc-orchestration-migration.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify safe, targeted migration before VVOC configuration writes.
+//   PURPOSE: Verify targeted migration and cancellation on content or file identity drift before VVOC configuration writes.
 //   SCOPE: Root-only, preset-only, mixed, absent, invalid-JSON, backup-content, formatting preservation, and idempotent second-run cases over isolated temp directories. Cover obsolete-key removal, backup safety, invalid inputs, preservation and idempotence.
 //   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/lib/vvoc-config.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -15,11 +15,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Cover obsolete-key removal, backup safety, invalid inputs, preservation and idempotence.]
+//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Check replacement by a different file carrying identical bytes.]
 // END_CHANGE_SUMMARY
 
 import { expect, spyOn, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -249,6 +249,24 @@ test("a concurrent edit prevents the second replacement and reports recovery pat
     const files = await readdir(join(configPath, ".."));
     expect(files.filter((n) => n.includes("vvoc-backup"))).toHaveLength(2);
     expect(files.some((n) => n.endsWith(".tmp"))).toBe(false);
+  });
+});
+
+test("a replacement with identical bytes still invalidates the second backup identity", async () => {
+  await withConfigDir(async ({ configPath }) => {
+    const text = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
+    const second = configPath + ".second";
+    const replacement = configPath + ".replacement";
+    for (const path of [configPath, second, replacement]) await writeFile(path, text);
+    const before = await stat(replacement);
+    await expect(
+      migrateVvocConfig([{ vvocConfigPath: configPath }, { vvocConfigPath: second }], "sync", () =>
+        renameSync(replacement, second),
+      ),
+    ).rejects.toThrow("original changed during migration");
+    expect((await stat(second)).ino).toBe(before.ino);
+    expect(await readFile(second, "utf8")).toBe(text);
+    expect((await readdir(join(configPath, ".."))).some((n) => n.endsWith(".tmp"))).toBe(false);
   });
 });
 

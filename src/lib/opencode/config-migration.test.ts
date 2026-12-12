@@ -1,8 +1,8 @@
 // FILE: src/lib/opencode/config-migration.test.ts
-// VERSION: 1.1.0
+// VERSION: 1.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the V1-to-V2 OpenCode config migration module against guide-aligned mappings, nested all-or-nothing conversion, report-only and unmappable detection, backup-on-change, idempotency, and no-write abort behavior.
-//   SCOPE: Classification, conflicting source diagnostics, safe agent merges and isolated migration including no-write refusal, private project JSONC backups and unsafe destinations.
+//   SCOPE: Classification, conflicting source diagnostics, safe agent merges and isolated migration including private staging, staging path substitution, read-only recovery, link refusal, private project JSONC backups and unsafe destinations.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/opencode/config-migration.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -16,12 +16,26 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MIXED-CONFIG T-001 - Verify order-independent refusal before backup and safe conversions.]
+//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Verify private replacement, byte-identical recovery and refusal of read-only and linked inputs.]
 // END_CHANGE_SUMMARY
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -352,22 +366,120 @@ describe("migrateOpenCodeConfig", () => {
     }
   });
 
-  test("writes the native document with a timestamped backup", async () => {
-    const dir = await makeConfigDir(`${JSON.stringify(VVOC_V1_CONFIG, null, 2)}\n`);
+  test("replaces the config with a private native document and a timestamped backup", async () => {
+    const original = `${JSON.stringify(VVOC_V1_CONFIG, null, 2)}\n`;
+    const dir = await makeConfigDir(original);
     const configPath = join(dir, "opencode.json");
+    try {
+      await chmod(configPath, 0o644);
+      const before = await stat(configPath);
+      const result = await migrateOpenCodeConfig(pathsFor(configPath));
 
-    const result = await migrateOpenCodeConfig(pathsFor(configPath));
-
-    expect(result.action).toBe("migrated");
-    expect(result.backupPath).toBeDefined();
-    const migrated = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-    expect(migrated.plugins).toEqual(["@osovv/vv-opencode@1.7.0"]);
-    expect(migrated.skills).toEqual(["./.vvoc/skills"]);
-    expect("plugin" in migrated).toBe(false);
-    expect(classifyOpenCodeConfig(migrated).shape).toBe("native-clean");
-    const entries = await readdir(dir);
-    expect(entries.some((name) => name.includes(".vvoc-backup-"))).toBe(true);
+      expect(result.action).toBe("migrated");
+      const migrated = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
+      expect(migrated.plugins).toEqual(["@osovv/vv-opencode@1.7.0"]);
+      expect(migrated.skills).toEqual(["./.vvoc/skills"]);
+      expect("plugin" in migrated).toBe(false);
+      expect(classifyOpenCodeConfig(migrated).shape).toBe("native-clean");
+      const entries = (await readdir(dir)).sort();
+      expect(entries).toEqual([
+        "opencode.json",
+        expect.stringMatching(/^opencode\.json\.vvoc-backup-\d+$/),
+      ]);
+      expect(result.backupPath).toBe(join(dir, entries[1]!));
+      expect(await readFile(result.backupPath!)).toEqual(Buffer.from(original));
+      if (process.platform !== "win32") {
+        const after = await stat(configPath);
+        expect(after.ino).not.toBe(before.ino);
+        expect(after.mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
+
+  test.skipIf(process.platform === "win32")(
+    "refuses a read-only config after backup without exposing values",
+    async () => {
+      const original = '{"plugin":["private-value"]}\r\n';
+      const dir = await makeConfigDir(original);
+      const path = join(dir, "opencode.json");
+      try {
+        await chmod(path, 0o400);
+        const before = await stat(path);
+        const error = await migrateOpenCodeConfig(pathsFor(path)).catch((cause: unknown) => cause);
+        expect(error).toBeInstanceOf(Error);
+        const entries = (await readdir(dir)).sort();
+        expect(entries).toEqual([
+          "opencode.json",
+          expect.stringMatching(/^opencode\.json\.vvoc-backup-\d+$/),
+        ]);
+        const backup = join(dir, entries[1]!);
+        expect(String(error).replaceAll(backup, "")).toMatch(/\bbackup\b/i);
+        expect(String(error)).toContain(backup);
+        expect(String(error)).not.toContain("private-value");
+        expect(await readFile(backup)).toEqual(Buffer.from(original));
+        expect(await readFile(path)).toEqual(Buffer.from(original));
+        const after = await stat(path);
+        expect(after.ino).toBe(before.ino);
+        expect(after.mode & 0o777).toBe(0o400);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "never installs or removes a substituted staging file",
+    async () => {
+      const original = JSON.stringify(VVOC_V1_CONFIG);
+      const dir = await makeConfigDir(original);
+      const path = join(dir, "opencode.json");
+      const handle = await open(path);
+      const prototype = Object.getPrototypeOf(handle) as typeof handle;
+      await handle.close();
+      const sync = prototype.sync;
+      let replaced: string | undefined;
+      const spy = spyOn(prototype, "sync").mockImplementation(async function (this: typeof handle) {
+        await sync.call(this);
+        const temp = (await readdir(dir)).find((name) => name.endsWith(".tmp"));
+        if (!temp) return;
+        replaced = join(dir, temp);
+        await rename(replaced, join(dir, "moved"));
+        await writeFile(replaced, "unrelated file");
+      });
+      try {
+        await expect(migrateOpenCodeConfig(pathsFor(path))).rejects.toThrow("staging file changed");
+        expect(await readFile(path, "utf8")).toBe(original);
+        expect(await readFile(replaced!, "utf8")).toBe("unrelated file");
+        const backup = (await readdir(dir)).find((name) => name.includes(".vvoc-backup-"));
+        expect(await readFile(join(dir, backup!), "utf8")).toBe(original);
+      } finally {
+        spy.mockRestore();
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  for (const kind of ["hardlink", "symlink"]) {
+    test.skipIf(process.platform === "win32")(`refuses a ${kind} before backup`, async () => {
+      const original = JSON.stringify(VVOC_V1_CONFIG);
+      const dir = await makeConfigDir(original);
+      try {
+        const target = join(dir, "opencode.json");
+        const alias = join(dir, "alias.json");
+        if (kind === "hardlink") await link(target, alias);
+        else await symlink(target, alias);
+        const before = await lstat(alias);
+        await expect(migrateOpenCodeConfig(pathsFor(alias))).rejects.toThrow();
+        expect((await readdir(dir)).sort()).toEqual(["alias.json", "opencode.json"]);
+        expect((await lstat(alias)).ino).toBe(before.ino);
+        expect(await readFile(target, "utf8")).toBe(original);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  }
 
   test("is idempotent and writes no second backup", async () => {
     const dir = await makeConfigDir(`${JSON.stringify(VVOC_V1_CONFIG, null, 2)}\n`);
