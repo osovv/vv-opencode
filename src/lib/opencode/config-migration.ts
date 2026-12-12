@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Materialize a legacy V1 OpenCode configuration into the native V2 shape described by the official V1-to-V2 migration guide, with a timestamped backup and a validate-before-write guarantee.
-//   SCOPE: V1 classification, refusal of competing top-level replacements, canonical provider IDs and agent definitions, nested conversion, report-only detection, role-reference removal, native validation and backup before writing.
+//   SCOPE: V1 classification, refusal of competing settings, canonical provider IDs and agent definitions, nested conversion, report-only detection, role-reference removal, validation, backup and staged replacement with recovery diagnostics.
 //   DEPENDS: [jsonc-parser, node:path, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/migration-backup.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MIXED-CONFIG T-001 - Refuse competing sources before planning replacement.]
+//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Replace backed-up OpenCode configs through private staging.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, modify } from "jsonc-parser";
@@ -33,11 +33,14 @@ import {
   OPENCODE_SCHEMA_URL,
   parseObjectDocument,
   readOptionalText,
-  writeText,
   type JsonObject,
 } from "./shared-utils.js";
 import type { ResolvedPaths } from "./paths.js";
-import { saveMigrationBackup } from "./migration-backup.js";
+import {
+  BackupSafetyError,
+  replaceMigrationFile,
+  saveMigrationBackup,
+} from "./migration-backup.js";
 
 const TOP_LEVEL_V1_KEYS = [
   "plugin",
@@ -789,7 +792,7 @@ async function detectLegacyTuiPaths(opencodeConfigPath: string): Promise<string[
 //   PURPOSE: Read an OpenCode config, materialize the native V2 document when V1-shaped, back it up, and write it only when valid.
 //   INPUTS: { paths: ResolvedPaths - resolved OpenCode config path bundle. }
 //   OUTPUTS: { OpenCodeConfigMigrationResult - action, backup path, and field lists. }
-//   SIDE_EFFECTS: Saves an exclusive private backup outside project trees before replacement; never touches a legacy tui.json(c).
+//   SIDE_EFFECTS: Save an exclusive backup before staging a private replacement; refuse unwritable or changed originals and report recovery paths. Never touch legacy tui.json(c).
 //   LINKS: [fn-classifyOpenCodeConfig, fn-planOpenCodeConfigMigration]
 // END_CONTRACT: migrateOpenCodeConfig
 export async function migrateOpenCodeConfig(
@@ -848,18 +851,26 @@ export async function migrateOpenCodeConfig(
     };
   }
 
-  const backupPath = await saveMigrationBackup(
+  const backup = await saveMigrationBackup(
     paths.opencodeConfigPath,
     Buffer.from(currentText),
     paths.opencodeConfigPath,
     paths.scope === "project" ? (paths.projectRoot ?? paths.cwd) : undefined,
   );
-  await writeText(paths.opencodeConfigPath, nextText);
+  try {
+    await replaceMigrationFile(backup, nextText, "opencode");
+  } catch (error) {
+    const reason =
+      error instanceof BackupSafetyError ? error.message : (error as NodeJS.ErrnoException).code;
+    throw new Error(
+      `Could not replace ${backup.file}${reason ? ` (${reason})` : ""}. Inspect the original and backup: ${backup.backupPath} before retrying vvoc sync.`,
+    );
+  }
 
   return {
     path: paths.opencodeConfigPath,
     action: "migrated",
-    backupPath,
+    backupPath: backup.backupPath,
     reportOnly: [],
     unmappable: [],
     legacyTuiPaths,

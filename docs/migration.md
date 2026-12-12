@@ -40,8 +40,20 @@ Git-managed and linked files use `$XDG_DATA_HOME/vvoc/backups/<profile-hash>/`
 (default `~/.local/share/vvoc/backups/`). Ordinary global files retain sibling
 backups. Keep the data directory outside repositories and projects. Existing
 backups are not moved or deleted. Repeat sync creates no new backup unless
-retired settings reappear. If migration fails, inspect the reported paths,
-correct the cause and retry `vvoc sync`. The package may already be upgraded.
+retired settings reappear.
+
+### Config replacement
+
+After backing up `opencode.json(c)` or `vvoc.json`, VVOC creates a new, private
+file (`0600` on POSIX) beside the target. Before renaming it over the target,
+VVOC checks that the original is still the same regular file with one hard link
+and unchanged bytes. On POSIX, it refuses to replace an OpenCode file you do
+not own or cannot write.
+
+Avoid concurrent edits: these migrations do not lock files or roll back earlier
+replacements if a later one fails. If replacement fails, compare the target and
+backup at the reported paths. The recovery message omits configuration values.
+Correct the cause and retry `vvoc sync`. The package may already be upgraded.
 
 Run `vvoc status` or `vvoc doctor` for each installed scope. Old `vv-*` skills under `.vvoc/skills/` or `$XDG_CONFIG_HOME/vvoc/skills/` may shadow another copy, including through `$XDG_CONFIG_HOME/opencode/skills/vvoc`. Inspect the reported paths and link targets. Keep the copy you intend to use and manually move unwanted copies outside all discovery roots. VVOC neither removes nor refreshes those trees, even with `--force`. Update separately installed skills with their own distribution mechanism. Restart OpenCode after syncing.
 

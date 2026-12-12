@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Remove retired settings before setup writes. Sync alone accepts file symlinks, backs up the resolved document and replaces its target without replacing the link.
 //   SCOPE: Scope-aware removal of plugins.spec-guard and legacy orchestration, rejecting unsafe inputs before replacement. Preflight obsolete settings across affected scopes, back up originals privately and apply only validated edits.
-//   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, node:crypto, src/lib/vvoc-config.ts, src/lib/opencode/migration-backup.ts]
+//   DEPENDS: [jsonc-parser, node:fs/promises, node:path, src/lib/vvoc-config.ts, src/lib/opencode/migration-backup.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -15,16 +15,19 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Preserve safe backup refusal reasons without exposing raw migration errors.]
+//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Delegate guarded replacement while retaining multi-profile recovery reporting.]
 // END_CHANGE_SUMMARY
 
 import { parseVvocConfigText, retiredPluginError } from "../vvoc-config.js";
 import { applyEdits, modify, visit } from "jsonc-parser";
-import { randomUUID } from "node:crypto";
-import { lstat, open, realpath, rename, rm } from "node:fs/promises";
-import { constants } from "node:fs";
+import { lstat, realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { BackupSafetyError, saveMigrationBackup } from "./migration-backup.js";
+import {
+  BackupSafetyError,
+  readMigrationInput,
+  replaceMigrationFile,
+  saveMigrationBackup,
+} from "./migration-backup.js";
 
 /** One migrated document with its removed sections and backup path. */
 export interface MigratedVvocDocument {
@@ -42,24 +45,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // START_BLOCK_MIGRATION_PREFLIGHT
-async function readOriginal(path: string): Promise<Buffer | undefined> {
-  try {
-    const parent = await lstat(dirname(path));
-    const entry = await lstat(path);
-    if (parent.isSymbolicLink() || !entry.isFile() || entry.nlink !== 1)
-      throw new Error(`${path}: refuse linked or non-regular configuration; inspect manually.`);
-    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-    try {
-      return await handle.readFile();
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
 function readDocument(bytes: Buffer, path: string): Record<string, unknown> {
   try {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -86,18 +71,6 @@ function readDocument(bytes: Buffer, path: string): Record<string, unknown> {
   }
 }
 
-async function writePrivate(path: string, data: string | Buffer) {
-  const file = await open(path, "wx", 0o600);
-  try {
-    await file.writeFile(data);
-    await file.sync();
-  } catch (error) {
-    await rm(path, { force: true });
-    throw error;
-  } finally {
-    await file.close();
-  }
-}
 // END_BLOCK_MIGRATION_PREFLIGHT
 
 // START_BLOCK_MIGRATE_VVOC_CONFIG
@@ -133,7 +106,7 @@ export async function migrateVvocConfig(
         linked.add(filePath);
       }
     }
-    const original = await readOriginal(target);
+    const original = (await readMigrationInput(target))?.bytes;
     if (!original) {
       if (linked.has(filePath)) throw new Error(`${filePath}: missing configuration link target.`);
       unchanged.push(filePath);
@@ -184,7 +157,7 @@ export async function migrateVvocConfig(
     pending.push({ path: target, source: filePath, original, edited, sections });
   }
 
-  const backups: string[] = [];
+  const backups: Awaited<ReturnType<typeof saveMigrationBackup>>[] = [];
   let action = "";
   try {
     for (const { path, source, original } of pending) {
@@ -192,23 +165,11 @@ export async function migrateVvocConfig(
       const profile = paths.find((item) => resolve(item.vvocConfigPath) === source);
       backups.push(await saveMigrationBackup(path, original, source, profile?.projectRoot));
     }
-    for (const [i, { path, source, original, edited, sections }] of pending.entries()) {
-      const backupPath = backups[i]!;
+    for (const [i, { path, edited, sections }] of pending.entries()) {
+      const backup = backups[i]!;
+      const { backupPath } = backup;
       action = `replace ${path}`;
-      const temp = `${path}.${randomUUID()}.tmp`;
-      await writePrivate(temp, edited);
-      try {
-        if (
-          (source !== path && (await realpath(source)) !== path) ||
-          !(await readOriginal(path))?.equals(original)
-        ) {
-          action = `replace ${path}: original changed during migration`;
-          throw new Error();
-        }
-        await rename(temp, path);
-      } finally {
-        await rm(temp, { force: true });
-      }
+      await replaceMigrationFile(backup, edited, "vvoc");
       migrated.push({ path, sections, backupPath });
       report(`Migrated ${path} (removed: ${sections.join(", ")}; backup: ${backupPath})`);
     }
@@ -216,7 +177,7 @@ export async function migrateVvocConfig(
     const code = (error as NodeJS.ErrnoException).code;
     const reason = error instanceof BackupSafetyError ? error.message : code;
     throw new Error(
-      `Could not ${action}${reason ? ` (${reason})` : ""}. Changed: ${migrated.map((item) => item.path).join(", ") || "none"}. Backups: ${backups.join(", ") || "none"}. Inspect files and restore affected originals if needed before retrying vvoc sync.`,
+      `Could not ${action}${reason ? ` (${reason})` : ""}. Changed: ${migrated.map((item) => item.path).join(", ") || "none"}. Backups: ${backups.map((item) => item.backupPath).join(", ") || "none"}. Inspect files and restore affected originals if needed before retrying vvoc sync.`,
     );
   }
   return { migrated, unchanged, linked };
