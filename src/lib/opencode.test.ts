@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode.test.ts
-// VERSION: 1.4.2
+// VERSION: 1.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped setup, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
+//   PURPOSE: Verify scoped setup, global native plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete canonical controller refresh, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -14,7 +14,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
+//   LAST_CHANGE: [C-NATIVE-RUNTIME-CLEANUP T-001 - Verify native selectors, opt-ins and global inspection.]
+//   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -108,6 +109,43 @@ describe("ensurePackageConfigText", () => {
 });
 
 describe("ensurePackageConfigText native plugins", () => {
+  test("global defaults respect exact selectors, object entries, re-enabling and namespace boundaries", () => {
+    const entries = [
+      "-opencode.prompt.identity",
+      "opencode.prompt.identity",
+      { package: "opencode.tool.image-generate", options: { keep: true } },
+      "-opencode.tool.video-generate",
+      "opencode.tool.automation.extra",
+      "opencode.tools.*",
+      { package: PACKAGE_NAME, options: { custom: true } },
+    ];
+    const input = `{"plugins": ${JSON.stringify(entries).replace("[", "[\n // keep user preferences\n")}}`;
+    const output = ensurePackageConfigText(input, PACKAGE_NAME, { scope: "global" });
+    expect(output).toContain("// keep user preferences");
+    expect(parse(output).plugins).toEqual([
+      ...entries,
+      "-opencode.tool.automation",
+      "-opencode.tool.classify",
+    ]);
+    expect(ensurePackageConfigText(output, PACKAGE_NAME, { scope: "global" })).toBe(output);
+    expect(
+      parse(ensurePackageConfigText(input, PACKAGE_NAME, { scope: "project" })).plugins,
+    ).toEqual(entries);
+  });
+
+  test("global setup preserves positive and negative wildcard choices", () => {
+    for (const selector of ["*", "-*", "opencode.*", "-opencode.*", { package: "opencode.*" }]) {
+      const input = JSON.stringify({ plugins: [selector] });
+      expect(
+        parse(ensurePackageConfigText(input, PACKAGE_NAME, { scope: "global" })).plugins,
+      ).toEqual([selector, { package: PACKAGE_NAME }]);
+    }
+    const input = JSON.stringify({ plugins: ["opencode.tool.*"] });
+    expect(
+      parse(ensurePackageConfigText(input, PACKAGE_NAME, { scope: "global" })).plugins,
+    ).toEqual(["opencode.tool.*", { package: PACKAGE_NAME }, "-opencode.prompt.identity"]);
+  });
+
   test("preserves string entries, object options, and removal directives", () => {
     const input = `{
   // preserve theme
@@ -1353,7 +1391,13 @@ describe("inspectInstallation", () => {
       expect(inspection.opencode.pluginConfigured).toBe(true);
       expect(inspection.tui.registered).toBe(true);
       expect(inspection.tui.note).toContain("live native host plugin inventory");
-      expect(inspection.opencode.plugins).toHaveLength(1);
+      expect(inspection.opencode.plugins.slice(1)).toEqual([
+        "-opencode.prompt.identity",
+        "-opencode.tool.image-generate",
+        "-opencode.tool.video-generate",
+        "-opencode.tool.automation",
+        "-opencode.tool.classify",
+      ]);
       const registered = inspection.opencode.plugins[0];
       expect(typeof registered === "object" && registered.package.startsWith(PACKAGE_NAME)).toBe(
         true,

@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/plugin-registration.ts
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Conservative native OpenCode plugin registration for the pinned combined base package, re-exporting the host compatibility window owned by src/lib/host-compat.ts.
+//   PURPOSE: Register the pinned package and seed unaddressed built-in plugin defaults only in global server config. Keep shared project and client normalization independent of these defaults.
 //   SCOPE: Native `plugins` array parsing/normalization preserving `-target` removal directives, string entries, `{package, options}` objects and their options while upgrading the pinned vvoc package and migrating legacy `/tui` specs; idempotent writes into opencode.json(c); re-exported supported-window constants and predicate.
 //   DEPENDS: [jsonc-parser, src/lib/package.ts, src/lib/host-compat.ts, src/lib/opencode/shared-utils.ts]
 //   LINKS: [M-CLI-CONFIG]
@@ -15,7 +15,7 @@
 //   SUPPORTED_OPENCODE_VERSION_RANGE - Human-readable supported native OpenCode host window (re-exported).
 //   TUI_PACKAGE_SPECIFIER - Pinned combined base package specifier used for TUI registration.
 //   isSupportedOpenCodeVersion - True only inside the supported native OpenCode host window (re-exported).
-//   ensurePackageConfigText - Ensures OpenCode config registers the pinned combined base package in the native `plugins` array.
+//   ensurePackageConfigText - Registers the pinned package and respects explicit native selectors when applying global server defaults.
 //   ensurePackageInstalled - Writes the pinned vvoc package into OpenCode config.
 //   isManagedPackageTarget - True when a plugin target is the vvoc base package or a legacy `/tui` subpath.
 //   normalizePluginEntries - Rewrites the managed vvoc entry to the requested specifier preserving options and order.
@@ -23,7 +23,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-COMPAT-WINDOW T-001 - Moved the supported host window to src/lib/host-compat.ts as a major-bounded predicate with a data-driven verified list; this module keeps re-exporting the same names so config registration call sites are unchanged.]
+//   LAST_CHANGE: [C-NATIVE-RUNTIME-CLEANUP T-001 - Seed only missing global server removals without changing client mirroring.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-007 - Replaced the V1 `plugin` string tuple handling with the native `plugins` array of string and {package, options} entries; removed the dedicated tui.json writer.]
 // END_CHANGE_SUMMARY
 
@@ -62,21 +62,45 @@ const JSON_FORMAT = {
 } as const;
 
 // START_BLOCK_ENSURE_OPENCODE_PLUGIN_CONFIG
+const GLOBAL_REMOVALS = [
+  "opencode.prompt.identity",
+  "opencode.tool.image-generate",
+  "opencode.tool.video-generate",
+  "opencode.tool.automation",
+  "opencode.tool.classify",
+];
+
+function missingGlobalRemovals(entries: OpenCodePluginEntry[]): string[] {
+  // OpenCode treats only negative strings as removals; object packages are additions.
+  const selectors = entries.map((entry) =>
+    typeof entry === "string" ? entry.replace(/^-/, "") : entry.package,
+  );
+  return GLOBAL_REMOVALS.filter(
+    (id) =>
+      !selectors.some(
+        (s) => s === "*" || s === id || (s.endsWith(".*") && id.startsWith(s.slice(0, -1))),
+      ),
+  ).map((id) => `-${id}`);
+}
+
 export function ensurePackageConfigText(
   text: string | undefined,
   packageSpecifier = PACKAGE_NAME,
-  context: NativeValidationContext = {},
+  context: NativeValidationContext & { scope?: ResolvedPaths["scope"] } = {},
 ): string {
   if (!text?.trim()) {
+    const removals = context.scope === "global" ? missingGlobalRemovals([]) : [];
     return renderJson({
       $schema: OPENCODE_SCHEMA_URL,
-      plugins: [{ package: packageSpecifier }],
+      plugins: [{ package: packageSpecifier }, ...removals],
     });
   }
 
   const document = parseObjectDocument(text, "OpenCode config");
   assertNativeOpenCodeDocument(document, "OpenCode config", context);
   const currentPlugins = readPluginEntries(document, "OpenCode config");
+  const nextPlugins = normalizePluginEntries(currentPlugins, packageSpecifier);
+  const removals = context.scope === "global" ? missingGlobalRemovals(currentPlugins) : [];
   let nextText = text;
 
   if (!Object.hasOwn(document, "$schema")) {
@@ -89,14 +113,21 @@ export function ensurePackageConfigText(
     );
   }
 
-  const nextPlugins = normalizePluginEntries(currentPlugins, packageSpecifier);
   if (JSON.stringify(nextPlugins) !== JSON.stringify(currentPlugins)) {
     nextText = applyEdits(
       nextText,
-      modify(nextText, ["plugins"], nextPlugins, {
+      modify(nextText, ["plugins"], [...nextPlugins, ...removals], {
         formattingOptions: JSON_FORMAT,
       }),
     );
+  } else {
+    // A defaults-only sync must not replace a user's commented plugin array.
+    for (const removal of removals) {
+      nextText = applyEdits(
+        nextText,
+        modify(nextText, ["plugins", -1], removal, { formattingOptions: JSON_FORMAT }),
+      );
+    }
   }
 
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
@@ -111,6 +142,7 @@ export async function ensurePackageInstalled(paths: ResolvedPaths): Promise<{
   const currentText = await readOptionalText(paths.opencodeConfigPath);
   const nextText = ensurePackageConfigText(currentText, await getPinnedPackageSpecifier(), {
     configDir: dirname(paths.opencodeConfigPath),
+    scope: paths.scope,
   });
 
   if (currentText === nextText) {

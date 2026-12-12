@@ -1,0 +1,50 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-NATIVE-RUNTIME-CLEANUP>
+    <IntentSummary>Apply five conservative native plugin defaults only at the global server registration boundary.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>src/lib/opencode/plugin-registration.ts</File><Text>const nextPlugins = normalizePluginEntries(currentPlugins, packageSpecifier);</Text></MustContain>
+      <MustContain><File>src/lib/opencode/cli-plugin-registration.ts</File><Text>normalizePluginEntries(currentPlugins, packageSpecifier)</Text></MustContain>
+      <MustContain><File>src/commands/sync.ts</File><Text>await ensurePackageInstalled(paths)</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustVerify><Module>M-CLI-COMMANDS</Module></MustVerify>
+      <MustContain><File>src/lib/opencode/plugin-registration.ts</File><Text>opencode.prompt.identity</Text></MustContain>
+      <MustContain><File>README.md</File><Text>opencode.tool.classify</Text></MustContain>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/lib/opencode.test.ts src/commands/init.test.ts src/commands/sync.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes>
+      <Note>Use the current checkout. Restore pinned dependencies with bun install --frozen-lockfile if needed. Do not edit host pins or generated files. Use the repo hard timeout plus reporting overhead for the targeted gate. Run bun run check, bun run build and bun run release:check externally. Validate generated selectors with the isolated OpenCode 2.5.1 loopback probe and no live profile writes.</Note>
+    </PlanningNotes>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors><M-CLI-CONFIG /><M-CLI-COMMANDS /><DF-PLUGIN-INSTALL /><DF-CONFIG-SYNC /></GraphAnchors>
+      <VerificationAnchors><V-M-CLI-CONFIG /><V-M-CLI-COMMANDS /></VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>src/lib/opencode/plugin-registration.ts</File>
+      <File>src/lib/opencode.test.ts</File>
+      <File>src/commands/init.test.ts</File>
+      <File>src/commands/sync.test.ts</File>
+      <File>README.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>Update contracts and cover global registration, then implement missing defaults outside shared client normalization</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Only global server registration seeds missing negative directives. Match exact, star and dot-star selectors, including objects; preserve existing order, unrelated entries, options and explicit opt-ins. Project and TUI behavior stays unchanged.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/opencode.test.ts</Command></Verification>
+      </T-001>
+      <T-002>
+        <Title>Check install, init and sync through isolated command fixtures and document opt-in</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Check fresh global setup, project exclusion, upgrades, repeat sync and positive override. Explain native configuration ownership in README and update affected graph and verification entries.</Criterion>
+        </AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/commands/init.test.ts src/commands/sync.test.ts</Command></Verification>
+      </T-002>
+    </ImplementationPlan>
+  </C-NATIVE-RUNTIME-CLEANUP>
+</GraceChangePlan>

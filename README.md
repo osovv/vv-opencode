@@ -110,6 +110,33 @@ target](docs/migration.md#linked-vvocjson) only when retired settings are presen
 Broken local config links stop setup before it can write to a parent project.
 Project and linked backups go under `$XDG_DATA_HOME/vvoc/backups` (default `~/.local/share/vvoc/backups`).
 
+### OpenCode built-ins
+
+Global `vvoc install`, `vvoc init` and `vvoc sync` add these defaults to the server's
+`opencode.json` or `opencode.jsonc`, including on existing installations:
+
+```json
+{
+  "plugins": [
+    "-opencode.prompt.identity",
+    "-opencode.tool.image-generate",
+    "-opencode.tool.video-generate",
+    "-opencode.tool.automation",
+    "-opencode.tool.classify"
+  ]
+}
+```
+
+These entries hide model identity from the prompt and disable image generation,
+video generation, automation and classification for all agents using that profile.
+They leave model selection and Code Mode intact. Project setup and `cli.json` mirroring
+do not add these entries.
+
+To turn a feature back on, **remove the leading minus**, e.g. change
+`"-opencode.tool.automation"` to `"opencode.tool.automation"`. Deleting the entry
+instead lets the next global sync restore the default. VVOC respects existing
+selectors in that file, including `*` and namespace wildcards such as `opencode.tool.*`.
+
 ## Documentation
 
 - [Configuration, overrides and diagnostics](docs/configuration.md)
