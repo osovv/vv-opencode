@@ -1,7 +1,7 @@
 // FILE: src/plugins/analytics/index.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native analytics plugin: per-family capture gating, native step attribution and usage/session record emission, missing-usage non-fabrication, fail-soft per-event handling, and cleanup.
+//   PURPOSE: Verify the native analytics plugin: per-family gating, bounded title refresh, step attribution and usage/session record emission, missing-usage non-fabrication, fail-soft handling and cleanup.
 //   SCOPE: Native event envelope handling, step.started attribution, step.ended token/cost normalization, session.created/renamed records, unknown/disabled policy, malformed tokens, transient append failure, and runtime release.
 //   DEPENDS: [bun:test, src/plugins/analytics/index.ts, src/lib/analytics/types.ts, src/lib/package.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-ANALYTICS, V-M-PLUGIN-ANALYTICS]
@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 - Rewrote V1 event.properties.* tests against native event envelopes, step identity mapping, and per-family gating.]
+//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Verify that empty titles stop refreshing after three attempts.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -301,6 +301,16 @@ describe("AnalyticsPlugin", () => {
       (record): record is SessionRecord => record.kind === "session",
     );
     expect(sessionRecords.map((record) => record.title)).toContain("Late title");
+  });
+
+  test("three empty title reads exhaust refreshes without suppressing usage", async () => {
+    const sessionTitles = ["", "", "", "too late"];
+    const harness = await makeHarness({ sessionTitles });
+    for (let i = 0; i < 5; i++) await harness.emit(stepEnded({ id: `evt_${i}` }));
+    expect(sessionTitles).toEqual(["too late"]);
+    expect(harness.records.filter((record) => record.kind === "usage")).toHaveLength(5);
+    expect(harness.records.filter((record) => record.kind === "session")).toHaveLength(1);
+    await harness.cleanup();
   });
 
   test("an unavailable session read keeps the usage record and emits no session record", async () => {

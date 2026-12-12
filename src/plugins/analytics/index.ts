@@ -1,7 +1,7 @@
 // FILE: src/plugins/analytics/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Collect per-step native token usage telemetry and session metadata into the analytics store with vvoc and native host version attribution, gated per bound family by its immutable captured policy.
+//   PURPOSE: Collect native usage serially with bounded title refresh and running host version attribution, gated by bound family policy.
 //   SCOPE: Native Plugin.define entry, one native event subscription with per-event fail-soft handling, native session/step/renamed decoding, assistant-message attribution from session.step.started, usage records from session.step.ended/session.step.failed and session.compaction.ended/session.compaction.failed, buffered session records emitted once a session's family is bound, and lifecycle cleanup. No V1 event.properties.* shapes, no startup-global toggle, no fabricated zero tokens for unreported usage, and no double counting of internal session.usage.recorded or aggregate session.usage.updated. Disclosed native telemetry gap: session.generate is stateless and emits no durable usage event, so direct generate usage is not recordable from the native stream.
 //   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/lib/package.ts, src/runtime/context.ts, src/runtime/types.ts, src/lib/analytics/store.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-PLUGIN-ANALYTICS, M-ANALYTICS-STORE, M-ANALYTICS-TYPES, M-NATIVE-RUNTIME, V-M-PLUGIN-ANALYTICS]
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Added provider-reported usage from native session.step.failed and session.compaction.ended/failed with native event identity and compaction message-id projection; disclosed the stateless generate telemetry gap.]
+//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Keep only title state needed by the serial event pump.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -40,7 +40,6 @@ type MessageAttribution = {
 
 type SessionMetadata = {
   title: string;
-  version: string | undefined;
   emittedTitle: string | undefined;
 };
 
@@ -150,42 +149,25 @@ export function createAnalyticsPlugin(
         return enabled;
       };
 
-      const sessionLookups = new Set<string>();
-
-      /**
-       * Hosts since 2.2 no longer emit session.created/renamed to plugins, so a
-       * session's title is fetched once from the native session record on its
-       * first observed activity. Failure leaves the title empty; usage records are
-       * never blocked by it.
-       */
+      // The event pump awaits each handler. Retry late native titles on up to
+      // three activities, without making usage depend on a successful read.
       const titleAttempts = new Map<string, number>();
       const ensureSessionMetadata = async (sessionID: string): Promise<void> => {
         const known = sessionMetadata.get(sessionID);
-        // The host titles a session asynchronously, so keep a bounded number of
-        // refreshes while the known title is still empty.
-        const needsTitle = known === undefined || known.title === "";
-        if (!needsTitle || sessionLookups.has(sessionID)) return;
+        if (known?.title) return;
         const attempts = titleAttempts.get(sessionID) ?? 0;
         if (attempts >= 3) return;
         titleAttempts.set(sessionID, attempts + 1);
-        sessionLookups.add(sessionID);
         try {
-          const raw = (await ctx.session.get({ sessionID })) as unknown;
-          const info = asRecord(raw) ?? asRecord((raw as { data?: unknown } | undefined)?.data);
+          const info = asRecord(await ctx.session.get({ sessionID }));
           if (info === undefined) return;
-          const meta = sessionMetadata.get(sessionID) ?? {
-            title: "",
-            version: undefined,
-            emittedTitle: undefined,
-          };
+          const meta = known ?? { title: "", emittedTitle: undefined };
           const title = readString(info.title);
           if (title !== undefined) meta.title = title;
           sessionMetadata.set(sessionID, meta);
           await emitSessionRecord(sessionID);
         } catch {
           // A missing/denied session read keeps the title unavailable only.
-        } finally {
-          sessionLookups.delete(sessionID);
         }
       };
 
@@ -218,11 +200,7 @@ export function createAnalyticsPlugin(
           const sessionID = readString(data.sessionID);
           if (sessionID === undefined) return;
           const title = readString(data.title) ?? "";
-          sessionMetadata.set(sessionID, {
-            title,
-            version: readString(data.version),
-            emittedTitle: undefined,
-          });
+          sessionMetadata.set(sessionID, { title, emittedTitle: undefined });
           await emitSessionRecord(sessionID);
           return;
         }
@@ -232,7 +210,7 @@ export function createAnalyticsPlugin(
           const meta = sessionMetadata.get(sessionID);
           const title = readString(data.title) ?? meta?.title ?? "";
           if (meta === undefined) {
-            sessionMetadata.set(sessionID, { title, version: undefined, emittedTitle: undefined });
+            sessionMetadata.set(sessionID, { title, emittedTitle: undefined });
           } else {
             meta.title = title;
           }

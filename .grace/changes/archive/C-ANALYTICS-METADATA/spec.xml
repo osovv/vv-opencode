@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-ANALYTICS-METADATA>
+    <Summary>Remove redundant session metadata bookkeeping from analytics collection and reporting.</Summary>
+    <Goals><Goal>Use the serialized native event pump and gather titles only for reports that display them.</Goal></Goals>
+    <Constraints><Constraint>Keep existing family gates, record fields, actual runtime attribution, lazy late title refresh and CLI results.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new data sources, record or command changes, migration, model usage or changes to native skills.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Eliminate the unused session version, unreachable response fallback and in-flight set. Keep the three-attempt title bound. Collect titles only in session grouping during usage selection, preserving latest title and last part semantics.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-ANALYTICS /><M-CLI-COMMANDS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/plugins/analytics src/lib/analytics src/commands/analytics.test.ts</ExpectedCommand><ExpectedEvidence>Delayed title, attempt cap, runtime version, interleaved sessions, disabled families and mixed JSONL reports.</ExpectedEvidence></VerificationIntent>
+  </C-ANALYTICS-METADATA>
+</GraceChangeSpec>
