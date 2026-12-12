@@ -1,0 +1,20 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-MIXED-CONFIG>
+    <IntentSummary>Report competing input paths before building a lossy target.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/lib/opencode/config-migration.ts</File><Text>const rawPlugins = document.plugins ?? document.plugin;</Text></MustContain></BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-CLI-CONFIG</Module></MustVerify>
+      <MustContain><File>src/lib/opencode/config-migration.ts</File><Text>migrationConflicts(document)</Text></MustContain>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/lib/opencode/config-migration.test.ts src/commands/sync.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated autonomy. Stop rather than invent precedence or combine ordered lists. Check real planner and disk results, not just classification.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-CLI-CONFIG /></GraphAnchors><VerificationAnchors><V-M-CLI-CONFIG /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/lib/opencode/config-migration.ts</File><File>src/lib/opencode/config-migration.test.ts</File><File>src/commands/sync.test.ts</File><File>README.md</File><File>docs/migration.md</File></ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Guard migration planning and verify the no-write boundary</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>Detect mixed keys, preserve safe merges and report actionable paths without values. Update user guidance and ownership entries.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/opencode/config-migration.test.ts src/commands/sync.test.ts</Command><Command>bun run check</Command><Command>bun run build</Command><Command>bun run release:check</Command></Verification>
+      </T-001>
+    </ImplementationPlan>
+  </C-MIXED-CONFIG>
+</GraceChangePlan>

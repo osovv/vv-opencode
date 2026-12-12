@@ -1,8 +1,8 @@
 // FILE: src/lib/opencode/config-migration.ts
-// VERSION: 1.0.0
+// VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Materialize a legacy V1 OpenCode configuration into the native V2 shape described by the official V1-to-V2 migration guide, with a timestamped backup and a validate-before-write guarantee.
-//   SCOPE: V1-shape classification, guide-aligned top-level and nested transformation planning with wholly-or-not-at-all nested entries, report-only field detection, vvoc role-reference removal, native codec validation, and atomic backup-plus-write orchestration.
+//   SCOPE: V1 classification, refusal of competing top-level replacements, canonical provider IDs and agent definitions, nested conversion, report-only detection, role-reference removal, native validation and backup before writing.
 //   DEPENDS: [jsonc-parser, node:path, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/migration-backup.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V1-OPENCODE-CONFIG-MIGRATION T-001 - Added the guide-aligned V1-to-V2 OpenCode config materializer with backup and validate-before-write.]
+//   LAST_CHANGE: [C-MIXED-CONFIG T-001 - Refuse competing sources before planning replacement.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, modify } from "jsonc-parser";
@@ -527,14 +527,69 @@ function convertAutoupdate(value: unknown): string | undefined {
   return undefined;
 }
 
+// Check source paths before conversion can erase one side of a conflict.
+function migrationConflicts(document: JsonObject): string[] {
+  const conflicts: string[] = [];
+  const report = (left: string, right: string) => {
+    conflicts.push(`"${left}" conflicts with "${right}"; consolidate these settings before sync`);
+  };
+  for (const [legacy, native] of Object.entries({
+    plugin: "plugins",
+    command: "commands",
+    provider: "providers",
+    reference: "references",
+    snapshot: "snapshots",
+    attachment: "media",
+    autoshare: "share",
+    autoupdate: "update",
+  })) {
+    if (Object.hasOwn(document, legacy) && Object.hasOwn(document, native)) report(legacy, native);
+  }
+
+  const providers = asObject(document.provider);
+  for (const [legacy, native] of Object.entries(PROVIDER_ID_RENAMES)) {
+    if (Object.hasOwn(providers, legacy) && Object.hasOwn(providers, native)) {
+      report(`provider.${legacy}`, `provider.${native}`);
+    }
+  }
+
+  // Unlike wholesale replacements, disjoint agent maps already merge safely.
+  const sources = new Map<string, string>();
+  for (const key of ["agents", "agent", "mode"]) {
+    for (const [name, entry] of Object.entries(asObject(document[key]))) {
+      const path = `${key}.${name}`;
+      const previous = sources.get(name);
+      if (previous !== undefined) report(previous, path);
+      else sources.set(name, path);
+      if (!isJsonObject(entry)) continue;
+      if (Object.hasOwn(entry, "prompt") && Object.hasOwn(entry, "system")) {
+        report(`${path}.prompt`, `${path}.system`);
+      }
+      if (
+        name === "title" &&
+        Object.hasOwn(entry, "model") &&
+        Object.hasOwn(document, "small_model") &&
+        !isRoleReference(document.small_model)
+      ) {
+        report("small_model", `${path}.model`);
+      }
+    }
+  }
+  return conflicts;
+}
+
 // START_CONTRACT: planOpenCodeConfigMigration
-//   PURPOSE: Build the native V2 target document from a V1 document, collecting report-only and unmappable fields.
+//   PURPOSE: Refuse competing settings with path-only diagnostics and an unchanged document; otherwise plan conversion and report unmappable fields.
 //   INPUTS: { document: JsonObject - parsed OpenCode config document. }
 //   OUTPUTS: { OpenCodeConfigMigrationPlan - native target, change flag, and report-only/unmappable lists. }
 //   SIDE_EFFECTS: none
 //   LINKS: [fn-classifyOpenCodeConfig, fn-migrateOpenCodeConfig]
 // END_CONTRACT: planOpenCodeConfigMigration
 export function planOpenCodeConfigMigration(document: JsonObject): OpenCodeConfigMigrationPlan {
+  const conflicts = migrationConflicts(document);
+  if (conflicts.length > 0) {
+    return { document, changed: false, reportOnly: [], unmappable: conflicts };
+  }
   const collector: Collector = { reportOnly: [], unmappable: [] };
   const out: JsonObject = {};
 
