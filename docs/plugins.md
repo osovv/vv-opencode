@@ -136,6 +136,45 @@ The repeat count compares whole nonempty blocks, not meaning. Where host instruc
 
 The inspector does not send a model request. With both `context` and `context-management` enabled, each runtime keeps the latest observation for up to 64 sessions in memory: model and tool identifiers, counts, time, change flags and private keyed fingerprints. It does not keep copies of prompt text, message history or tool schemas for comparison. Oversized drafts, moves, deletion, eviction and restart can make comparisons unavailable. The host report can still work without the VVOC observation.
 
+### Profile active tool history
+
+```sh
+vvoc inspect --section history --top 5
+vvoc inspect --section history --json | jq '.history.shellFamilies'
+```
+
+This opt-in report reads the active context index with prompt text disabled. It doesn't intercept commands, change their output or store a transcript. It joins requests and result parts, including media, by message and tool call. It ranks tools, individual calls and shell families by **estimated tokens**. `--top` limits each ranking independently (1–50, default 10). Percentages use all attributed tool tokens, not the entire prompt or just the top rows.
+
+Only recognized tool names and command prefixes appear; the rest are grouped under `other`. OpenCode can shorten labels. A script beginning with `git status` counts as one call under that prefix even if later commands produce most of its output. Code Mode counts as `execute`. Ordinals refer to this active window, not stable message IDs. `partial` indicates skipped parts; `omitted` counts rows outside the rankings. Equal sizes don't establish duplicate output or recoverable savings.
+
+### Inspect the session tree
+
+```sh
+vvoc inspect --tree
+vvoc inspect "$OPENCODE_SESSION_ID" --tree --json | jq '.tree | {traversalComplete, totals}'
+```
+
+`--tree` is separate from `--section`. Both special reports use JSON v1 with `sessionID` and just `history` or `tree`, rather than the ordinary inspection fields. The tree starts at the selected session and follows `parentID` links including archived children, not fork links. It can include auxiliary sessions. These are cumulative session counters, not active context size. Model and agent labels are selections, not a breakdown by every model used. Reported USD is not a bill; a zero may reflect unreported usage.
+
+Cache read ratio is read tokens divided by input plus cache reads and writes. Traversal stops at 128 sessions, 256 pages or 15 seconds. Incomplete traversal withholds totals. Missing counters suppress the corresponding total; missing labels can mark a tree partial even when traversal is complete. Reads are not an atomic snapshot.
+
+### Explain a session
+
+```sh
+vvoc explain
+vvoc explain model --session "$OPENCODE_SESSION_ID" --json
+vvoc explain tools
+```
+
+`--session` overrides `OPENCODE_SESSION_ID`. Omit the topic for all sections. JSON v1 includes `sessionID` and the requested topics:
+
+- `model` and `agent`: compare the current selection with the built-in role binding and recorded family candidate. A matching model doesn't prove that a role set it.
+- `config`: recorded family plugin toggles only. The CLI doesn't assume the local checkout's configuration matches the server.
+- `tools`: registered count versus direct names at the last available VVOC hook, not a permission grant.
+- `permissions`: counts of static session rules by effect, not a decision for an action or path. The command doesn't request permissions to probe access.
+
+Unavailable evidence stays `null`. These reports don't modify family settings or send prompts.
+
 ### Compact skill discovery
 
 To shorten the initial skill list sent to the provider, use this setting in `vvoc.json`:

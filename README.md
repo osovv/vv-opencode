@@ -174,7 +174,8 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | Command | Purpose |
 |---|---|
 | `vvoc init` | Guided setup; pass `--non-interactive` to skip prompts |
-| `vvoc inspect [sessionID]` | Read a running session's context report. Add `--json` for JSON v1 or `--section context\|system\|tools\|cache\|changes` for one section. |
+| `vvoc inspect [sessionID]` | Read context evidence with `--json` or `--section context\|system\|tools\|cache\|changes`. Use `--section history [--top 10]` for active tool estimates or `--tree` for reported subtree usage. |
+| `vvoc explain [topic]` | Compare selected, recorded and observed session settings. Topics: `model`, `agent`, `config`, `tools`, `permissions`. Accepts `--session <id>` and `--json`. |
 | `vvoc install` | Non-interactive setup and scaffolding |
 | `vvoc sync` | Refresh native plugins/agents/skills registrations, prompts, skills, config |
 | `vvoc launch` | Launch OpenCode with deterministic runtime and vvoc config sources after a host-window preflight |

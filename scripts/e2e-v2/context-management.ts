@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Compare the RPC and installed CLI tool sets with real provider requests in the selected session.
+//   INVARIANT: Check installed session diagnostics against known tool and child activity, without extra inference.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
@@ -16,7 +16,7 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Verify explicit and environment CLI targeting and section output.]
+//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Exercise history, tree and explanation in isolated native sessions.]
 //   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
@@ -98,9 +98,9 @@ export async function runContextParity(
     if (r.status >= 400) throw Error(`http-${r.status}`);
     return (r.body as { data?: unknown } | undefined)?.data;
   };
-  const open = async () => {
+  const open = async (title?: string) => {
     const session = await pollFor(
-      async () => (await call("", { location: { directory: host!.projectDir } })) as { id: string },
+      async () => (await call("", { title, location: { directory: host!.projectDir } })) as { id: string },
       (s) => !!s.id,
       12000,
     );
@@ -272,13 +272,19 @@ export async function runContextParity(
         owned,
         label: `checkpoint-${effect}`,
         checkpointFixture: fixture,
+        // The separate idle scenario above exercises scheduled summaries.
+        // Keep this no-inference probe independent of their deadline.
+        vvocOverrides(config) {
+          config.plugins["context-management"] = { enabled: true, idleCompaction: false };
+        },
         // Denying '*' hides the tool at discovery. Exercise the real guard
         // by matching the session resource only after the tool is called.
         permissions: [{ action: "context_management", resource: "ses_*", effect }],
         toolPlanActivationText: "AGENT_CHECKPOINT",
         toolPlan: [{ tool: "context_management", args: { action: "checkpoint" } }],
       });
-      const session = await open();
+      // Avoid an asynchronous title request racing the provider count.
+      const session = await open("Checkpoint CLI probe");
       const outcome = await turn(session, "AGENT_CHECKPOINT");
       const requests = await frames();
       const response = requests
@@ -287,6 +293,20 @@ export async function runContextParity(
       if (!response) throw Error("missing tool result");
       const receipt = JSON.parse(String(response.content));
       const checkpoints = outcome.filter((m) => m.type === "compaction");
+      const cli = (id: string, ...args: string[]) =>
+        runCommand(process.execPath, [join(input.packageDir, "dist/cli.js"), ...args], {
+          cwd: input.scratchDir,
+          env: {
+            HOME: join(input.scratchDir, `checkpoint-${effect}-home`),
+            XDG_STATE_HOME: join(input.scratchDir, `checkpoint-${effect}-state`),
+            OPENCODE_SESSION_ID: id,
+          },
+          timeoutMs: 20_000,
+        });
+      // The host may independently ping its cache during these reads.
+      const dispatches = async () => (await readProviderTrace(host!.tracePath))
+        .map((row) => row.body as Frame)
+        .filter((b) => b?.messages && !has(b, "WARM_CONTEXT_TEST")).length;
       if (effect === "deny") {
         if (
           receipt.status !== "denied" ||
@@ -294,6 +314,19 @@ export async function runContextParity(
           requests.some((b) => has(b, "Context checkpoint guidance"))
         )
           throw Error("denied checkpoint dispatched");
+        stage = "history CLI";
+        const before = await dispatches();
+        const invalid = await cli(session, "inspect", "--section=history", "--top", "CANARY", "--json");
+        if (invalid.status !== 1 || invalid.stdout || !invalid.stderr.includes("usage:") || invalid.stderr.includes("CANARY"))
+          throw Error("unsafe CLI argument handling");
+        const result = await cli(session, "inspect", "--section", "history", "--top", "1", "--json");
+        if (result.timedOut) throw Error("history CLI timeout");
+        if (result.status) throw Error(`history CLI exit ${result.status}`);
+        if (result.stdout.includes("AGENT_CHECKPOINT")) throw Error("history CLI leaked prompt");
+        if ((await dispatches()) !== before) throw Error("history dispatched inference");
+        const { history } = JSON.parse(result.stdout);
+        if (history?.topCalls?.length !== 1 || history.topCalls[0].tool !== "context_management" ||
+          !history.totals.estimatedResultTokens) throw Error("history evidence mismatch");
       } else {
         if (receipt.status !== "admitted" || receipt.completion !== "pending" || !receipt.inboxID)
           throw Error("invalid admission");
@@ -312,26 +345,27 @@ export async function runContextParity(
         if (resumed.length !== 1 || outcome.filter((m) => m.type === "user").length !== 1)
           throw Error("checkpoint did not resume once");
         stage = "inspect CLI";
-        const inspect = (id: string, ...args: string[]) =>
-          runCommand(process.execPath, [join(input.packageDir, "dist/cli.js"), "inspect", ...args], {
-            cwd: input.scratchDir,
-            env: {
-              HOME: join(input.scratchDir, "checkpoint-allow-home"),
-              XDG_STATE_HOME: join(input.scratchDir, "checkpoint-allow-state"),
-              OPENCODE_SESSION_ID: id,
-            },
-            timeoutMs: 20_000,
-          });
-        // The host may independently ping its cache during these reads.
-        const dispatches = async () => (await readProviderTrace(host!.tracePath))
-          .map((row) => row.body as Frame)
-          .filter((b) => b?.messages && !has(b, "WARM_CONTEXT_TEST")).length;
+        const child = await call("", {
+          parentID: session,
+          title: "TREE_PRIVATE",
+          location: { directory: host.projectDir },
+        }) as { id: string };
         const beforeInspect = await dispatches();
-        const current = await inspect(session, "--json");
-        const explicit = await inspect("ses_missing", session, "--section", "tools", "--json");
-        const human = await inspect(session, "--section", "cache");
+        const current = await cli(session, "inspect", "--json");
+        const explicit = await cli("ses_missing", "inspect", session, "--section", "tools", "--json");
+        const human = await cli(session, "inspect", "--section", "cache");
+        const treeResult = await cli(session, "inspect", "--tree", "--json");
+        const explanation = await cli("ses_missing", "explain", "tools", "--session", session, "--json");
         if (await dispatches() !== beforeInspect) throw Error("inspection dispatched inference");
-        if (current.status || explicit.status || human.status) throw Error("CLI failed");
+        if (current.status || explicit.status || human.status || treeResult.status || explanation.status) throw Error("CLI failed");
+        const { tree } = JSON.parse(treeResult.stdout);
+        if (treeResult.stdout.includes("TREE_PRIVATE") || !tree?.traversalComplete ||
+          !tree.sessions.some((row: { sessionID: string; parentID: string }) =>
+            row.sessionID === child.id && row.parentID === session))
+          throw Error("tree evidence mismatch");
+        const explained = JSON.parse(explanation.stdout);
+        if (explained.sessionID !== session || !explained.tools?.direct?.includes("context_management") || "config" in explained)
+          throw Error("explain evidence mismatch");
         const full = JSON.parse(current.stdout);
         const toolsOnly = JSON.parse(explicit.stdout);
         const direct = resumed[0]!.tools.map((t) => (t as { function: { name: string } }).function.name);

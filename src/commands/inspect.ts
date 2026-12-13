@@ -3,23 +3,29 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Inspect the named or current session through a running OpenCode service without loading the TUI or calling a model.
 //   SCOPE: Resolve location from the session, combine independently optional host and VVOC evidence, emit bounded human or JSON v1 reports and value-free failures. Never print raw host errors, messages, schemas or settings.
-//   DEPENDS: [citty, @opencode/client, ./session.ts, src/lib/context-inspect.ts, src/runtime/context-inspection-contract.ts]
+//   INVARIANT: History and delegation tree are opt-in, mutually exclusive reads; neither fetches the ordinary catalog.
+//   DEPENDS: [citty, @opencode/client, ./session.ts, src/lib/context-inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/context-history.ts, src/lib/session-tree.ts, src/runtime/context-inspection-contract.ts]
 //   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
+//   parseInspect - Validate raw options before session discovery, rejecting duplicates.
+//   inspectCatalog - Read only location-verified catalog and hook evidence for a known session.
 //   inspectSession - Collect only report-safe metadata for one session.
 //   default - Parse arguments and print the requested evidence.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Add programmatic and human context inspection.]
+//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Route opt-in tool history and session tree reports.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import type { OpenCodeClient } from "@opencode/client";
 import { acquireSessionClient } from "./session.js";
 import { readInspectUsage } from "../lib/context-inspect.js";
+import { diagnosticSessionID } from "../lib/diagnostic-identifier.js";
+import { readContextHistory, formatContextHistory } from "../lib/context-history.js";
+import { readSessionTree, formatSessionTree } from "../lib/session-tree.js";
 import {
   contextInspectionRpc,
   isContextInspectionResult,
@@ -35,6 +41,32 @@ function modelName(ref: { providerID: string; id: string; variant?: string } | u
   return name.length <= 160 && !/[\p{C}\p{Z}]/u.test(name) ? name : null;
 }
 
+export async function inspectCatalog(
+  client: OpenCodeClient,
+  session: Awaited<ReturnType<OpenCodeClient["session"]["get"]>>,
+  signal: AbortSignal,
+) {
+  const { location, projectID, id: sessionID } = session;
+  if (!location?.directory || !projectID) return;
+  try {
+    const result = await client
+      .rpc(contextInspectionRpc)
+      .inspect({ sessionID, includeCatalog: true }, { signal, location });
+    if (
+      isContextInspectionResult(result) &&
+      result.location.directory === location.directory &&
+      result.location.projectID === projectID &&
+      result.policy?.status === "available" &&
+      result.policy.scope === "family" &&
+      result.policy.contextEnabled
+    )
+      return { request: result.request, catalog: result.catalog };
+  } catch {
+    // The native usage report works without the VVOC bridge.
+  }
+  return undefined;
+}
+
 export async function inspectSession(client: OpenCodeClient, sessionID: string) {
   const options = { signal: AbortSignal.timeout(15_000) };
   const session = await client.session.get({ sessionID }, options);
@@ -47,25 +79,7 @@ export async function inspectSession(client: OpenCodeClient, sessionID: string) 
         options,
       ),
     ),
-    (async () => {
-      try {
-        const result = await client
-          .rpc(contextInspectionRpc)
-          .inspect({ sessionID, includeCatalog: true }, { ...options, location });
-        if (
-          isContextInspectionResult(result) &&
-          result.location.directory === location.directory &&
-          result.location.projectID === session.projectID &&
-          result.policy?.status === "available" &&
-          result.policy.scope === "family" &&
-          result.policy.contextEnabled
-        )
-          return result;
-      } catch {
-        // The native usage report works without the VVOC bridge.
-      }
-      return undefined;
-    })(),
+    inspectCatalog(client, session, options.signal),
   ]);
   const request = rpc?.request;
   const catalog = rpc?.catalog;
@@ -178,6 +192,37 @@ function render(report: Report, section: Section | undefined) {
   return lines.join("\n");
 }
 
+export function parseInspect(rawArgs: string[], environmentID?: string) {
+  const usage = {
+    error: `usage: vvoc inspect [sessionID] [--json] [--section ${sections.join("|")} | --section history [--top 1..50] | --tree]`,
+  };
+  let explicit: string | undefined;
+  let section: Section | "history" | undefined;
+  let top: number | undefined;
+  let tree = false;
+  let json = false;
+  for (let i = 0; i < rawArgs.length; i++) {
+    const arg = rawArgs[i];
+    if (arg === "--json" && !json) json = true;
+    else if (arg === "--tree" && !tree) tree = true;
+    else if ((arg === "--top" || arg.startsWith("--top=")) && top === undefined) {
+      const value = arg === "--top" ? rawArgs[++i] : arg.slice(6);
+      if (!value || !/^(?:[1-9]|[1-4]\d|50)$/.test(value)) return usage;
+      top = Number(value);
+    } else if ((arg === "--section" || arg.startsWith("--section=")) && section === undefined) {
+      const value = arg === "--section" ? rawArgs[++i] : arg.slice(10);
+      section = value === "history" ? "history" : sections.find((s) => s === value);
+      if (!section) return usage;
+    } else if (!arg.startsWith("-") && explicit === undefined) explicit = arg;
+    else return usage;
+  }
+  if ((tree && section) || (top !== undefined && section !== "history")) return usage;
+  const sessionID = explicit ?? environmentID;
+  if (!diagnosticSessionID(sessionID))
+    return { error: "pass a session ID or set OPENCODE_SESSION_ID." };
+  return { sessionID, section, top: top ?? 10, tree, json };
+}
+
 export default defineCommand({
   meta: {
     name: "inspect",
@@ -190,31 +235,43 @@ export default defineCommand({
       description: "Defaults to OPENCODE_SESSION_ID.",
     },
     json: { type: "boolean", description: "Print one JSON v1 report." },
-    section: { type: "string", description: `Only show ${sections.join(", ")}.` },
+    section: { type: "string", description: `Only show ${sections.join(", ")}, history.` },
+    top: { type: "string", description: "History ranking limit (1–50, default 10)." },
+    tree: {
+      type: "boolean",
+      description: "Show reported usage of the selected session and its descendants.",
+    },
   },
-  async run({ args, rawArgs }) {
+  async run({ rawArgs }) {
     const fail = (message: string) => {
       console.error(`vvoc inspect: ${message}`);
       process.exitCode = 1;
     };
-    const sessionID = args.sessionID ?? process.env.OPENCODE_SESSION_ID;
-    const section = args.section as Section | undefined;
-    if (
-      args._.length > 1 ||
-      rawArgs.filter((a) => a === "--section" || a.startsWith("--section=")).length > 1 ||
-      rawArgs.filter((a) => a === "--json").length > 1 ||
-      (section !== undefined && !sections.includes(section)) ||
-      rawArgs.some(
-        (a) =>
-          a.startsWith("-") && a !== "--json" && a !== "--section" && !a.startsWith("--section="),
-      )
-    ) {
-      return fail(`usage: vvoc inspect [sessionID] [--json] [--section ${sections.join("|")}]`);
-    }
-    if (!sessionID || !/^ses_[A-Za-z0-9_-]{1,156}$/.test(sessionID))
-      return fail("pass a session ID or set OPENCODE_SESSION_ID.");
+    const args = parseInspect(rawArgs, process.env.OPENCODE_SESSION_ID);
+    if ("error" in args) return fail(args.error);
+    const { sessionID, section } = args;
     const client = await acquireSessionClient().catch(() => undefined);
     if (!client) return fail("no supported running OpenCode service found.");
+    if (section === "history") {
+      const history = await readContextHistory(client, sessionID, args.top).catch(() => undefined);
+      if (!history) return fail("active tool history unavailable.");
+      console.log(
+        args.json
+          ? JSON.stringify({ version: 1, sessionID, history })
+          : `Session  ${sessionID}\n${formatContextHistory(history)}`,
+      );
+      return;
+    }
+    if (args.tree) {
+      const tree = await readSessionTree(client, sessionID).catch(() => undefined);
+      if (!tree) return fail("session tree unavailable.");
+      console.log(
+        args.json
+          ? JSON.stringify({ version: 1, sessionID, tree })
+          : `Session  ${sessionID}\n${formatSessionTree(tree)}`,
+      );
+      return;
+    }
     const report = await inspectSession(client, sessionID).catch(() => undefined);
     if (!report) return fail("session or context unavailable. Check the ID and running service.");
     const { version, model, observation } = report;
