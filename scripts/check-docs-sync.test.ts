@@ -6,6 +6,7 @@
 //   DEPENDS: [bun:test, node:fs, node:os, node:path, scripts/check-docs-sync]
 //   LINKS: [M-RELEASE-AUTOMATION]
 //   ROLE: SCRIPT
+//   INVARIANT: Only matching editor paths may share a server registration.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -17,7 +18,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Initial tests: fixture drift cases for count, host, CLI-table, registry, and anchor checks plus a live real-repository consistency assertion.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Exercise registry drift across the editor alias.]
 // END_CHANGE_SUMMARY
 
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -120,6 +121,41 @@ function fixtureIssueCodes(mutate?: (root: string) => void): DocsSyncIssueCode[]
 // END_BLOCK_FIXTURE
 
 // START_BLOCK_TESTS
+test("editor aliases add two paths but only one canonical server plugin", () => {
+  const check = (mutation?: "runtime" | "types" | "duplicate" | "count" | "missing") =>
+    fixtureIssueCodes((root) => {
+      const fixture = (path: string) => CONSISTENT_FIXTURE_FILES[path]!;
+      const manifest = JSON.parse(fixture("package.json"));
+      const target = {
+        import: "./dist/plugins/hashline-edit/index.js",
+        types: "./dist/plugins/hashline-edit/index.d.ts",
+      };
+      manifest.exports["./plugins/edit-routing"] = target;
+      if (mutation !== "missing") {
+        manifest.exports["./plugins/hashline-edit"] = {
+          import: mutation === "runtime" ? "./other.js" : target.import,
+          types: mutation === "types" ? "./other.d.ts" : target.types,
+        };
+      }
+      delete manifest.exports["./plugins/workflow"];
+      writeFileSync(join(root, "package.json"), JSON.stringify(manifest));
+      writeFileSync(join(root, "README.md"), fixture("README.md").replace("WorkflowPlugin", "HashlineEditPlugin"));
+      writeFileSync(join(root, "AGENTS.md"), fixture("AGENTS.md").replace("Workflow", "Edit Routing"));
+      writeFileSync(join(root, "src/index.ts"), fixture("src/index.ts").replace(
+        "WorkflowPlugin,",
+        mutation === "duplicate" ? "EditRoutingPlugin,\n  HashlineEditPlugin," : "EditRoutingPlugin,",
+      ));
+      const core = "scripts/e2e-v2/core.ts";
+      writeFileSync(join(root, core), fixture(core)
+        .replace('"WorkflowPlugin",', '"EditRoutingPlugin",\n  "HashlineEditPlugin",')
+        .replace("subpaths.length === 2", `subpaths.length === ${mutation === "count" ? 2 : 3}`));
+    });
+  expect(check()).toEqual([]);
+  for (const mutation of ["runtime", "types", "duplicate", "count", "missing"] as const) {
+    expect(check(mutation)).toContain("REGISTRY_MISMATCH");
+  }
+});
+
 test("guide claims and local anchors are checked, unlike illustrative and historical claims", () => {
   const check = (body: string) => fixtureIssueCodes((root) => {
     mkdirSync(join(root, "docs"));

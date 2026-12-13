@@ -55,6 +55,10 @@
       "types": "./dist/plugins/guardian/index.d.ts",
       "import": "./dist/plugins/guardian/index.js"
     },
+    "./plugins/edit-routing": {
+      "types": "./dist/plugins/hashline-edit/index.d.ts",
+      "import": "./dist/plugins/hashline-edit/index.js"
+    },
     "./plugins/hashline-edit": {
       "types": "./dist/plugins/hashline-edit/index.d.ts",
       "import": "./dist/plugins/hashline-edit/index.js"

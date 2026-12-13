@@ -1,7 +1,7 @@
 // FILE: src/runtime/session-settings.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and retry-safe migration. Preserve existing settings.
+//   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and retry-safe migration. Keep one v1 hashline-edit boolean and project onto the live editor key.
 //   SCOPE: Pure record/projection/lineage helpers plus the file-backed legacy bindings reader and migration converter. Family settings are resolved values only (roles, optional legacy orchestration profile, plugin toggle booleans, optional preset name) and never carry credential values. A profile is decoded only when a legacy record still carries one and is never written by new or rewritten records. No host session access of its own: callers supply session reads and metadata writes, so this module never talks to the host client and never persists anything except through injected write callbacks.
 //   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
@@ -38,14 +38,20 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Distinguish missing roots from transient read failures and preserve converted records.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Normalize editor aliases and retain live routing across family toggles.]
 // END_CHANGE_SUMMARY
 
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseOrchestrationProfile, type OrchestrationProfile } from "../lib/orchestration.js";
-import { isPluginEnabled, PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
+import {
+  canonicalPluginName,
+  familyPluginName,
+  isPluginEnabled,
+  PLUGIN_TOGGLE_NAMES,
+  storedPluginName,
+} from "../lib/plugin-toggle-config.js";
 import type { VvocConfig } from "../lib/vvoc-config.js";
 import { getGlobalVvocDataDir } from "../lib/vvoc-paths.js";
 import type { NativeSessionView } from "./types.js";
@@ -155,6 +161,13 @@ export function decodeFamilySettings(value: unknown):
   }
   if (!isRoleMap(value.roles)) return { error: "roles are not a nonempty-string map" };
   if (!isToggleMap(value.plugins)) return { error: "plugins are not a boolean map" };
+  const plugins = { ...value.plugins };
+  if (plugins["edit-routing"] !== undefined) {
+    const key = familyPluginName("edit-routing");
+    if (Object.hasOwn(plugins, key)) return { error: "duplicate editor plugin aliases" };
+    plugins[key] = plugins["edit-routing"];
+    delete plugins["edit-routing"];
+  }
   let profile: OrchestrationProfile | undefined;
   if (value.profile !== undefined) {
     try {
@@ -172,7 +185,7 @@ export function decodeFamilySettings(value: unknown):
       version: FAMILY_SETTINGS_VERSION,
       roles: { ...value.roles },
       ...(profile === undefined ? {} : { profile }),
-      plugins: { ...value.plugins },
+      plugins,
       ...(preset === undefined ? {} : { preset: preset.trim() }),
     },
   };
@@ -184,7 +197,7 @@ export function settingsFromConfig(config: VvocConfig): FamilySettings {
     version: FAMILY_SETTINGS_VERSION,
     roles: { ...config.roles },
     plugins: Object.fromEntries(
-      PLUGIN_TOGGLE_NAMES.map((name) => [name, isPluginEnabled(config, name)]),
+      PLUGIN_TOGGLE_NAMES.map((name) => [familyPluginName(name), isPluginEnabled(config, name)]),
     ),
   };
 }
@@ -253,17 +266,19 @@ export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig):
   if (!Object.hasOwn(settings.plugins, "context-management")) {
     livePlugins["context-management"] = false;
   }
-  for (const [name, enabled] of Object.entries(settings.plugins)) {
+  for (const [familyName, enabled] of Object.entries(settings.plugins)) {
+    const canonical = canonicalPluginName(familyName);
+    const name = storedPluginName(livePlugins, canonical);
     const liveEntry = livePlugins[name];
-    if (enabled === false) {
+    if (enabled === false && canonical !== "edit-routing") {
       livePlugins[name] = false;
       continue;
     }
     // Resolved enabled wins over a later live disable while preserving live detail.
     if (liveEntry === undefined || typeof liveEntry === "boolean") {
-      livePlugins[name] = true;
+      livePlugins[name] = enabled;
     } else if (isPlainRecord(liveEntry)) {
-      livePlugins[name] = { ...liveEntry, enabled: true };
+      livePlugins[name] = { ...liveEntry, enabled };
     }
   }
   projected.plugins = livePlugins as VvocConfig["plugins"];

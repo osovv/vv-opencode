@@ -1,7 +1,7 @@
 // FILE: src/plugins/hashline-edit/routing.ts
 // VERSION: 0.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Define edit-mode routing configuration and resolve the active edit mode for a session model.
+//   PURPOSE: Resolve model-specific editor modes and diagnose both configuration spellings as edit-routing.
 //   SCOPE: EditMode vocabulary including native and dsh, strict routing config parsing, plugin entry union resolution, and case-insensitive modelID matching with exact =ID before ordered substrings.
 //   DEPENDS: [src/lib/plugin-toggle-config.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT]
@@ -22,7 +22,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.3.0 - Derived DEFAULT_ROUTING_CONFIG from the shared lib table so vvoc sync and the plugin agree on one source.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Use the editor policy name in routing errors.]
 // END_CHANGE_SUMMARY
 
 import { DEFAULT_HASHLINE_EDIT_ROUTING } from "../../lib/plugin-toggle-config.js";
@@ -81,7 +81,7 @@ function parseEditMode(value: unknown, where: string): EditMode {
     }
   }
   throw new Error(
-    `hashline-edit routing: ${where} must be one of ${EDIT_MODES.join(", ")}; got ${JSON.stringify(value)}`,
+    `edit-routing: ${where} must be one of ${EDIT_MODES.join(", ")}; got ${JSON.stringify(value)}`,
   );
 }
 
@@ -90,7 +90,7 @@ export function parseRoutingConfig(raw: unknown): RoutingConfig {
     return DEFAULT_ROUTING_CONFIG;
   }
   if (!isRecord(raw)) {
-    throw new Error("hashline-edit routing: routing config must be an object");
+    throw new Error("edit-routing: routing config must be an object");
   }
 
   const defaultMode =
@@ -99,11 +99,11 @@ export function parseRoutingConfig(raw: unknown): RoutingConfig {
 
   if (raw.rules !== undefined) {
     if (!isRecord(raw.rules)) {
-      throw new Error("hashline-edit routing: rules must be an object mapping patterns to modes");
+      throw new Error("edit-routing: rules must be an object mapping patterns to modes");
     }
     for (const [pattern, mode] of Object.entries(raw.rules)) {
       if (/^=?\s*$/.test(pattern)) {
-        throw new Error("hashline-edit routing: rule patterns must be non-empty strings");
+        throw new Error("edit-routing: rule patterns must be non-empty strings");
       }
       rules.push({ pattern, mode: parseEditMode(mode, `rules["${pattern}"]`) });
     }
@@ -125,11 +125,11 @@ export function parseHashlineEditPluginEntry(raw: unknown): HashlineEditPluginSe
     return { enabled: raw, routing: DEFAULT_ROUTING_CONFIG };
   }
   if (!isRecord(raw)) {
-    throw new Error('hashline-edit: plugins["hashline-edit"] must be a boolean or an object');
+    throw new Error("edit-routing: the plugin entry must be a boolean or an object");
   }
   const enabled = raw.enabled === undefined ? true : raw.enabled;
   if (typeof enabled !== "boolean") {
-    throw new Error("hashline-edit: enabled must be a boolean");
+    throw new Error("edit-routing: enabled must be a boolean");
   }
   return { enabled, routing: parseRoutingConfig(raw.routing) };
 }

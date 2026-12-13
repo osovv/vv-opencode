@@ -1,6 +1,7 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.6.0
 // START_MODULE_CONTRACT
+//   INVARIANT: New profiles materialize routing under edit-routing, not the legacy tool-derived name.
 //   PURPOSE: Verify the stable OpenCode 2.x window from 2.5.1, scoped setup, current native agent inventory, global plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete native and legacy controller delivery, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts, src/lib/managed-agents.ts, src/lib/opencode/shared-utils.ts]
@@ -15,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Verify legacy inline prompt ownership independently of markers.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Check fresh profile routing defaults.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
@@ -807,7 +808,7 @@ describe("canonical vvoc config helpers", () => {
       const created = await readVvocConfig(paths);
       expect(created?.version).toBe(3);
       const expectedPlugins = { ...createDefaultVvocConfig().plugins };
-      expectedPlugins["hashline-edit"] = materializeHashlineEditEntry(true);
+      expectedPlugins["edit-routing"] = materializeHashlineEditEntry(true);
       expectedPlugins["tool-history-compaction"] = materializeToolHistoryCompactionEntry(true);
       expectedPlugins["peak-hours"] = materializePeakHoursEntry(true);
       expect(created?.plugins).toEqual(expectedPlugins);

@@ -1,6 +1,7 @@
 // FILE: src/lib/vvoc-config.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Old and new editor settings round-trip without duplicate keys, and ambiguous input is refused.
 //   PURPOSE: Verify strict web and context settings including TTL rows and optional compact skill discovery, parsing, rejection, normalization, rendering and schema-file parity.
 //   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, edit routing modes and selectors, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
 //   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
@@ -16,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-001 - Verify sparse boolean skill discovery settings.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Check routing alias validation and round trips.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Verify TTL map shape and duration bounds.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered the optional telegram section: acceptance, required fields, connectivity exclusivity, rejection cases, round-trip, and file schema parity.]
 // END_CHANGE_SUMMARY
@@ -515,6 +516,24 @@ describe("plugins union parsing and schema", () => {
   function docWithPlugins(plugins: unknown): string {
     return JSON.stringify({ ...createDefaultVvocConfig(), plugins }, null, 2);
   }
+
+  test("exactly one editor name survives defaults and round trips", () => {
+    for (const key of ["hashline-edit", "edit-routing"]) {
+      const entry = {
+        enabled: false,
+        routing: { default: "native", rules: { "=special": "dsh", qwen: "edit" } },
+      };
+      const parsed = parseVvocConfigText(docWithPlugins({ [key]: entry }), "test");
+      const plugins = JSON.parse(renderVvocConfig(parsed)).plugins;
+      expect(plugins[key]).toEqual(entry);
+      expect(
+        Object.keys(plugins).filter((k) => ["hashline-edit", "edit-routing"].includes(k)),
+      ).toEqual([key]);
+    }
+    expect(() =>
+      parseVvocConfigText(docWithPlugins({ "hashline-edit": false, "edit-routing": true }), "test"),
+    ).toThrow(/edit-routing.*hashline-edit/);
+  });
 
   test("boolean plugin entries parse unchanged (backward compatible)", () => {
     const parsed = parseVvocConfigText(

@@ -7,7 +7,7 @@
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
-//   INVARIANT: Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
+//   INVARIANT: Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -58,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-004 - Isolate native CLI counter observations from unrelated background jobs.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Check installed editor identity and aggregate cardinality.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -2652,6 +2652,7 @@ export async function runNativeDeliveryParity(input: {
 /** The native server plugin named exports the packed root aggregate must publish. */
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
+  "EditRoutingPlugin",
   "HashlineEditPlugin",
   "ModelRolesPlugin",
   "SystemContextInjectionPlugin",
@@ -2712,8 +2713,9 @@ export async function runInstalledSurface(input: {
   const record = (id: string, ok: boolean, detail: string): void => {
     checks.push({ id, ok, detail });
   };
+  let root: Record<string, unknown> = {};
   try {
-    const root = (await import(
+    root = (await import(
       pathToFileURL(join(input.installedDir, "dist", "index.js")).href
     )) as Record<string, unknown>;
     const defaultIssue = nativeEntryIssue(root.default);
@@ -2721,6 +2723,21 @@ export async function runInstalledSurface(input: {
       const issue = nativeEntryIssue(root[name]);
       return issue === undefined ? undefined : `${name}: ${issue}`;
     }).filter((issue): issue is string => issue !== undefined);
+    const editor = root.EditRoutingPlugin;
+    if (editor !== root.HashlineEditPlugin ||
+        (editor as { id?: unknown } | undefined)?.id !== "vvoc.hashline-edit") {
+      namedIssues.push("editor exports must share the vvoc.hashline-edit entry");
+    }
+    const aggregate = root.VVOC_SERVER_PLUGINS;
+    // Tool history has an aggregate-specific instance, so compare IDs for the full set.
+    const ids = new Set(ROOT_PLUGIN_EXPORTS.map((name) => (root[name] as { id?: unknown })?.id));
+    if (
+      !Array.isArray(aggregate) || aggregate.length !== 11 || ids.size !== 11 ||
+      !aggregate.includes(editor) || new Set(aggregate.map((entry) => entry?.id)).size !== 11 ||
+      !aggregate.every((entry) => nativeEntryIssue(entry) === undefined && ids.has(entry.id))
+    ) {
+      namedIssues.push("expected eleven distinct registered plugins including the shared editor");
+    }
     record(
       "root-aggregate",
       defaultIssue === undefined && namedIssues.length === 0 && !("SpecGuardPlugin" in root),
@@ -2739,6 +2756,11 @@ export async function runInstalledSurface(input: {
     subpath.startsWith("./plugins/"),
   );
   const subpathFailures: string[] = [];
+  const missingNames = new Set<string>(ROOT_PLUGIN_EXPORTS);
+  const editorPaths = ["./plugins/edit-routing", "./plugins/hashline-edit"];
+  for (const path of editorPaths) {
+    if (!manifest.exports?.[path]) subpathFailures.push(`missing ${path}`);
+  }
   if (manifest.exports?.["./plugins/spec-guard"]) subpathFailures.push("retired guard export");
   for (const [subpath, value] of subpaths) {
     const target =
@@ -2770,15 +2792,31 @@ export async function runInstalledSurface(input: {
           : derivedName;
       const issue = nativeEntryIssue(module[name]);
       if (issue !== undefined) subpathFailures.push(`${subpath}: ${issue}`);
+      if (!missingNames.delete(name) || module[name] !== root[name]) {
+        subpathFailures.push(`${subpath}: unexpected or mismatched root export ${name}`);
+      }
+      if (editorPaths.includes(subpath)) {
+        if (
+          target !== "./dist/plugins/hashline-edit/index.js" ||
+          (value as { types?: unknown }).types !== "./dist/plugins/hashline-edit/index.d.ts" ||
+          module.default !== root.EditRoutingPlugin ||
+          module.EditRoutingPlugin !== root.EditRoutingPlugin ||
+          module.HashlineEditPlugin !== root.EditRoutingPlugin
+        ) {
+          subpathFailures.push(`${subpath}: editor target or identity mismatch`);
+        }
+      }
     } catch (error) {
       subpathFailures.push(`${subpath}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  for (const name of missingNames) subpathFailures.push(`missing plugin path for ${name}`);
+  const standalone = subpaths.length === 12 && subpathFailures.length === 0;
   record(
     "standalone-subpaths",
-    subpaths.length === 11 && subpathFailures.length === 0,
-    subpaths.length === 11 && subpathFailures.length === 0
-      ? `11 standalone plugin subpaths loaded as native entries`
+    standalone,
+    standalone
+      ? `12 standalone plugin subpaths loaded for 11 native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 
@@ -2886,6 +2924,7 @@ export async function runInstalledSurface(input: {
       const scratchDir = dirname(input.projectDir);
       const binDir = join(scratchDir, "cli-bin");
       await mkdir(binDir, { recursive: true });
+      await mkdir(join(scratchDir, "home"), { recursive: true });
       await symlink(input.hostBinary, join(binDir, "opencode"));
       const vvocBin = join(input.projectDir, "node_modules", ".bin", "vvoc");
       const env = buildHostEnv(process.env, {
@@ -2926,13 +2965,20 @@ export async function runInstalledSurface(input: {
       record(
         "cli.status-doctor-upgrade",
         status.status === 0 && doctor.status === 0 && versionObserved,
-        `status=${status.status} doctor=${doctor.status} versionObserved=${versionObserved}`,
+        `status=${status.status} doctor=${doctor.status} versionObserved=${versionObserved} statusTimeout=${status.timedOut} doctorTimeout=${doctor.timedOut}`,
       );
 
       const configValidate = await runCli(["config", "validate"]);
-      const pluginList = await runCli(["plugin", "list"]);
-      const pluginDisable = await runCli(["plugin", "disable", "guardian"]);
-      const pluginEnable = await runCli(["plugin", "enable", "guardian"]);
+      const guardianOff = await runCli(["plugin", "disable", "guardian"]);
+      const guardianOn = await runCli(["plugin", "enable", "guardian"]);
+      const pluginDisable = await runCli(["plugin", "disable", "hashline-edit"]);
+      const pluginList = await runCli(["plugin", "list", "--scope", "global"]);
+      const pluginEnable = await runCli(["plugin", "enable", "edit-routing"]);
+      const restored = await runCli(["plugin", "list", "--scope", "global"]);
+      const editorToggled = restored.status === 0 &&
+        /^\s*edit-routing\s+disabled\s*$/m.test(pluginList.stdout) &&
+        /^\s*edit-routing\s+enabled\s*$/m.test(restored.stdout) &&
+        !/^\s*hashline-edit\s+/m.test(pluginList.stdout + restored.stdout);
       const completion = await runCli(["completion"]);
       record(
         "cli.config-plugin-completions",
@@ -2941,11 +2987,12 @@ export async function runInstalledSurface(input: {
           retired.status !== 0 &&
           /Unknown command/.test(retired.stdout + retired.stderr) &&
           configValidate.status === 0 &&
-          pluginList.status === 0 &&
+          guardianOff.status === 0 && guardianOn.status === 0 &&
+          pluginList.status === 0 && editorToggled &&
           pluginDisable.status === 0 &&
           pluginEnable.status === 0 &&
           completion.status === 0,
-        `configValidate=${configValidate.status} pluginList=${pluginList.status} toggle=${pluginDisable.status}/${pluginEnable.status} completion=${completion.status}`,
+        `configValidate=${configValidate.status} pluginList=${pluginList.status} toggle=${pluginDisable.status}/${pluginEnable.status} editorToggled=${editorToggled} completion=${completion.status}`,
       );
 
       // Invalid global config must be refused before any write, then restored.

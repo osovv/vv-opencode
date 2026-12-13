@@ -1,7 +1,7 @@
 <GraceRequirements graceVersion="4.0">
   <ProjectName>@osovv/vv-opencode</ProjectName>
   <Annotation>OpenCode integration with managed agents, native usage and session-history skills, semantic model roles, independent review, safety plugins, native TUI context inspection, and the vvoc CLI. No external workflow is required.</Annotation>
-  <Keywords>opencode, plugins, tui, context-usage, model-roles, hashline-edit, web-search, web-fetch, controller, managed-agents, managed-skills, peak-hours, bun, typescript</Keywords>
+  <Keywords>opencode, plugins, tui, context-usage, model-roles, edit-routing, web-search, web-fetch, controller, managed-agents, managed-skills, peak-hours, bun, typescript</Keywords>
   <Users>
     <User>Engineer who wants independent review, safer edits, portable model choices and long-run safety in OpenCode, with or without a separate planning workflow.</User>
     <User>Team or maintainer who wants the same agent workflow to be reproducible across machines, repositories, and model providers.</User>
@@ -116,7 +116,7 @@
     </UC-016>
     <UC-017>
       <Name>HashlineEditSafety</Name>
-      <Action>Agent reads and edits text files while HashlineEditPlugin is enabled.</Action>
+      <Action>Agent reads and edits text files while EditRoutingPlugin (legacy HashlineEditPlugin) is enabled.</Action>
       <Goal>Make edits safer by tying file changes to fresh line and context anchors rather than stale line numbers.</Goal>
       <Acceptance>Read output provides usable anchors, valid anchored edits preserve file text envelope, stale or malformed edit references fail safely, and ambiguous line-only changes are not applied.</Acceptance>
       <RelatedFlow>DF-HASHLINE-EDIT</RelatedFlow>

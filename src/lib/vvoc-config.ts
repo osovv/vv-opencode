@@ -1,6 +1,7 @@
 // FILE: src/lib/vvoc-config.ts
 // VERSION: 3.1.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Accept one editor spelling per document and preserve legacy routing and toggle state without seeding a second default.
 //   PURPOSE: Define the canonical vvoc.json schema including native and dsh routing with nonempty exact selectors, sparse cache lifetime estimates, idle opt-out and opt-in compact skill discovery.
 //   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Keep read-only rejection of the obsolete guard key and direct users to sync.
 //   DEPENDS: [ajv/dist/2020, src/lib/agent-models.ts, src/lib/package.ts, src/lib/vvoc-preset-registry.ts]
@@ -53,7 +54,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-001 - Accept optional compactSkillDiscovery without changing context defaults.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Keep old editor profiles unambiguous and round-trippable.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Accept bounded per-provider and per-model cacheTtl overrides without materializing defaults.]
 //   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed orchestration from the canonical document, presets, schema, seeding, normalization, and rendering; legacy documents with the section fail strict v3 validation and migrate only through vvoc sync.]
 //   PREVIOUS: [direct change - Added deepseek to the canonical web provider vocabularies and types without a region requirement.]
@@ -512,6 +513,7 @@ export const VVOC_CONFIG_SCHEMA = {
     },
     plugins: {
       type: "object",
+      not: { required: ["edit-routing", "hashline-edit"] },
       propertyNames: { minLength: 1, not: { const: "spec-guard" } },
       properties: {
         "context-management": {
@@ -1017,6 +1019,14 @@ export function retiredPluginError(document: unknown): string | undefined {
 }
 
 export function validateVvocConfigDocument(document: unknown): string[] {
+  if (
+    isPlainObject(document) &&
+    isPlainObject(document.plugins) &&
+    Object.hasOwn(document.plugins, "edit-routing") &&
+    Object.hasOwn(document.plugins, "hashline-edit")
+  ) {
+    return ["plugins: choose either edit-routing or its legacy name hashline-edit, not both."];
+  }
   const retired = retiredPluginError(document);
   if (retired) return [retired];
   if (!validateWithSchema(document)) {
@@ -1135,6 +1145,7 @@ function createPluginToggleConfig(overrides: unknown = {}): VvocPluginToggleConf
   if (!isPlainObject(overrides)) {
     return config;
   }
+  if (Object.hasOwn(overrides, "hashline-edit")) delete config["edit-routing"];
 
   for (const [pluginName, pluginValue] of Object.entries(overrides)) {
     if (typeof pluginValue === "boolean") {

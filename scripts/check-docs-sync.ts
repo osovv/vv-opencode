@@ -7,6 +7,7 @@
 //   DEPENDS: [node:fs, node:path, scripts/check-package]
 //   LINKS: [M-RELEASE-AUTOMATION]
 //   ROLE: SCRIPT
+//   INVARIANT: Validate all public paths and names, counting the shared editor once for server claims.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -44,7 +45,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Initial gate: derived plugin/host/pin/CLI registries from code and asserted README/AGENTS count, host, pin, and CLI-table claims plus cross-registry plugin agreement.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Separate export and server counts.]
 // END_CHANGE_SUMMARY
 
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
@@ -69,6 +70,7 @@ export type DocsSyncIssue = {
 export interface DocsSyncRegistries {
   readonly pluginSubpaths: readonly string[];
   readonly pluginNames: readonly string[];
+  readonly serverNames: readonly string[];
   readonly cliCommands: readonly string[];
   readonly verifiedHostVersions: readonly string[];
   readonly verifiedHostVersion: string | undefined;
@@ -309,6 +311,24 @@ export function readDocsSyncRegistries(root: string): DocsSyncRegistries {
     });
   }
   const pluginNames = pluginSubpaths.map((subpath) => pluginExportName(subpath));
+  const editorPaths = ["./plugins/edit-routing", "./plugins/hashline-edit"];
+  const hasEditor = editorPaths.some((path) => pluginSubpaths.includes(path));
+  if (hasEditor) {
+    for (const path of editorPaths) {
+      const target = manifest?.exports?.[path] as { import?: unknown; types?: unknown } | undefined;
+      if (target?.import !== "./dist/plugins/hashline-edit/index.js" ||
+          target.types !== "./dist/plugins/hashline-edit/index.d.ts") {
+        anchorIssues.push({
+          file: "package.json",
+          code: "REGISTRY_MISMATCH",
+          message: `${path} must export the shared hashline-edit runtime and declarations`,
+        });
+      }
+    }
+  }
+  const serverNames = pluginSubpaths
+    .filter((path) => path !== "./plugins/hashline-edit")
+    .map(pluginExportName);
 
   const cliSource = read("src/cli.ts");
   const cliCommands = cliSource !== undefined ? parseCliCommands(cliSource) : undefined;
@@ -370,6 +390,7 @@ export function readDocsSyncRegistries(root: string): DocsSyncRegistries {
   return {
     pluginSubpaths,
     pluginNames,
+    serverNames,
     cliCommands: cliCommands ?? [],
     verifiedHostVersions: verifiedHostVersions ?? [],
     verifiedHostVersion: verifiedHostVersions?.[0],
@@ -404,32 +425,33 @@ function nameSetDelta(expected: readonly string[], actual: readonly string[]): s
 export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
   const registries = readDocsSyncRegistries(root);
   const issues: DocsSyncIssue[] = [...registries.anchorIssues];
-  const pluginCount = registries.pluginNames.length;
+  const pathCount = registries.pluginSubpaths.length;
+  const pluginCount = registries.serverNames.length;
   const hostVersion = registries.verifiedHostVersion;
   const pinVersions = [...new Set(registries.opencodePins)];
 
-  // Cross-registry agreement: every plugin registry must publish the same named set.
-  if (pluginCount > 0) {
+  // Root exposes every public name; the server registers only canonical names.
+  if (pathCount > 0) {
     if (registries.rootPluginExports.length > 0 && !sameNameSet(registries.pluginNames, registries.rootPluginExports)) {
       issues.push({
         file: "scripts/e2e-v2/core.ts",
         code: "REGISTRY_MISMATCH",
-        message: `ROOT_PLUGIN_EXPORTS disagrees with package.json ./plugins/* exports (${pluginCount}): ${nameSetDelta(registries.pluginNames, registries.rootPluginExports)}`,
+        message: `ROOT_PLUGIN_EXPORTS disagrees with package.json ./plugins/* exports (${pathCount}): ${nameSetDelta(registries.pluginNames, registries.rootPluginExports)}`,
       });
     }
-    if (registries.serverPlugins.length > 0 && !sameNameSet(registries.pluginNames, registries.serverPlugins)) {
+    if (registries.serverPlugins.length > 0 && !sameNameSet(registries.serverNames, registries.serverPlugins)) {
       issues.push({
         file: "src/index.ts",
         code: "REGISTRY_MISMATCH",
-        message: `VVOC_SERVER_PLUGINS disagrees with package.json ./plugins/* exports (${pluginCount}): ${nameSetDelta(registries.pluginNames, registries.serverPlugins)}`,
+        message: `VVOC_SERVER_PLUGINS disagrees with canonical plugins (${pluginCount}): ${nameSetDelta(registries.serverNames, registries.serverPlugins)}`,
       });
     }
     for (const count of new Set(registries.installedSubpathCounts)) {
-      if (count !== pluginCount) {
+      if (count !== pathCount) {
         issues.push({
           file: "scripts/e2e-v2/core.ts",
           code: "REGISTRY_MISMATCH",
-          message: `standalone-subpaths check asserts subpaths.length === ${count}, but package.json exports ${pluginCount} plugin subpaths`,
+          message: `standalone-subpaths check asserts subpaths.length === ${count}, but package.json exports ${pathCount} plugin subpaths`,
         });
       }
     }
@@ -488,7 +510,7 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
           issues.push({
             file,
             code: "DOCS_COUNT_CLAIM",
-            message: `"${match[0].trim()}" claims ${String(claimed)} server plugins, but package.json exports ${pluginCount} plugin subpaths`,
+            message: `"${match[0].trim()}" claims ${String(claimed)} server plugins, but package.json exports ${pluginCount} distinct plugins`,
           });
         }
       }
@@ -501,7 +523,7 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
           .split(",")
           .map((item) => item.replace(/\s+/g, " ").trim())
           .filter((item) => item.length > 0);
-        const expected = registries.pluginNames.map((name) => pluginDisplayName(name));
+        const expected = registries.serverNames.map((name) => pluginDisplayName(name));
         if (!sameNameSet(listed, expected)) {
           issues.push({
             file,
@@ -596,7 +618,7 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
         issues.push({
           file: "src/cli.ts",
           code: "DOCS_COUNT_CLAIM",
-          message: `CLI meta description "${match[0].trim()}" claims ${String(claimed)} plugins, but package.json exports ${pluginCount} plugin subpaths`,
+          message: `CLI meta description "${match[0].trim()}" claims ${String(claimed)} plugins, but package.json exports ${pluginCount} distinct plugins`,
         });
       }
     }
@@ -630,7 +652,7 @@ export function checkDocsSync(root = process.cwd()): number {
   if (issues.length === 0) {
     const registries = readDocsSyncRegistries(root);
     console.log(
-      `✓ docs-sync check passed. plugins=${registries.pluginNames.length} commands=${registries.cliCommands.length} verifiedHost=${registries.verifiedHostVersion ?? "none"} pins=${[...new Set(registries.opencodePins)].join(", ") || "none"}`,
+      `✓ docs-sync check passed. plugins=${registries.serverNames.length} paths=${registries.pluginSubpaths.length} commands=${registries.cliCommands.length} verifiedHost=${registries.verifiedHostVersion ?? "none"} pins=${[...new Set(registries.opencodePins)].join(", ") || "none"}`,
     );
     return 0;
   }

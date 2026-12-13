@@ -113,6 +113,13 @@ To shorten the initial skill list sent to the provider, set `compactSkillDiscove
 in the `plugins["context-management"]` object in `vvoc.json`. The default `true`
 plugin toggle keeps [OpenCode's native listing](docs/plugins.md#compact-skill-discovery).
 
+New profiles use `plugins["edit-routing"]` for [per-model editor selection](docs/plugins.md#edit-format-routing).
+Existing `hashline-edit` entries and routing rules stay in place. Use one name per
+file. Both names work with `vvoc plugin enable` and `disable`. The tool is still
+called `hashline_edit`; don't rename permission rules. The standalone imports
+`@osovv/vv-opencode/plugins/edit-routing` and `@osovv/vv-opencode/plugins/hashline-edit`
+refer to the same plugin. Load only one.
+
 Project setup can mirror an existing global `cli.json` pin. Sync checks both scopes
 for retired settings. `vvoc sync` preserves `vvoc.json` symlinks and [migrates the
 target](docs/migration.md#linked-vvocjson) only when retired settings are present.
@@ -194,7 +201,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc preset list\|show\|<name>` | Inspect or apply named presets |
 | `vvoc session set` | Change one session family's recorded settings (preset, role, plugin toggle, or pull current defaults) through the running host |
 | `vvoc guardian config` | Print or write the guardian section |
-| `vvoc plugin list` | List OpenCode plugin entries |
+| `vvoc plugin list` | List configured OpenCode package entries, removal selectors and VVOC toggles |
 | `vvoc plugin enable\|disable` | Toggle a vvoc-managed plugin on or off |
 | `vvoc patch-provider stepfun-ai\|codex\|deepseek\|alibaba\|zai\|xiaomi\|all` | Patch OpenCode providers; `codex` adds real gpt-5.5/5.6/6 models with effort variants (also accepts `openai`), `deepseek`/`alibaba`/`zai`/`xiaomi` add `#variant` suffixes on real models, `stepfun-ai` sets the StepFun `.ai` baseURL, `all` patches every provider at once |
 | `vvoc completion` | Install shell completions |

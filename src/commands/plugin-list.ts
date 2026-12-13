@@ -1,9 +1,9 @@
 // FILE: src/commands/plugin-list.ts
 // VERSION: 0.4.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Display installed OpenCode plugins with their status (enabled/disabled) and selected source paths.
-//   SCOPE: Read-scope parsing, plugin array inspection, effective vvoc plugin toggle loading, table rendering, and graceful handling of missing config.
-//   DEPENDS: [citty, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts]
+//   PURPOSE: Display installed OpenCode plugins with status, selected source paths and canonical vvoc toggle names.
+//   SCOPE: Read native plugins strings, package objects without their options, removal selectors and legacy plugin lists. Present scoped toggles under canonical names.
+//   DEPENDS: [citty, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts, src/lib/opencode/shared-utils.ts]
 //   LINKS: M-CLI-PLUGIN-LIST, M-CLI-CONFIG
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.6.0 - Resolved vvoc plugin toggles through the boolean-or-object union so object entries report their enabled state.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Display one canonical editor toggle.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -28,7 +28,8 @@ import {
   resolveOpenCodeConfigSource,
   type ConfigReadScope,
 } from "../lib/config-layers.js";
-import { isVvocPluginEnabled } from "../lib/plugin-toggle-config.js";
+import { canonicalPluginName, isVvocPluginEnabled } from "../lib/plugin-toggle-config.js";
+import { readPluginEntries } from "../lib/opencode/shared-utils.js";
 
 export type PluginEntry = {
   name: string;
@@ -109,6 +110,11 @@ export async function listPlugins(
     }
 
     const obj = parsed as Record<string, unknown>;
+    if (Object.hasOwn(obj, "plugins")) {
+      return readPluginEntries(obj, source.path).map((entry) =>
+        parsePluginSpecifier(typeof entry === "string" ? entry : entry.package),
+      );
+    }
     const pluginField = obj.plugin;
 
     if (!Array.isArray(pluginField)) {
@@ -124,8 +130,8 @@ export async function listPlugins(
 }
 
 export function parsePluginSpecifier(specifier: string): PluginEntry {
-  const enabled = !specifier.startsWith("#");
-  const source = specifier.replace(/^#/, "").trim();
+  const enabled = !/^[#-]/.test(specifier);
+  const source = specifier.replace(/^[#-]/, "").trim();
 
   const lastSlash = source.lastIndexOf("/");
   const versionIdx = lastSlash >= 0 ? source.indexOf("@", lastSlash + 1) : source.indexOf("@");
@@ -154,7 +160,7 @@ export async function loadVvocPluginToggles(
     const { config } = await loadVvocConfigForRead({ scope, cwd, configDir, allowDefault: true });
     const toggles: Record<string, boolean> = {};
     for (const pluginName of Object.keys(config.plugins)) {
-      toggles[pluginName] = isVvocPluginEnabled(config, pluginName);
+      toggles[canonicalPluginName(pluginName)] = isVvocPluginEnabled(config, pluginName);
     }
     return toggles;
   } catch {
@@ -194,7 +200,7 @@ export function renderPluginTable(
   // Render VVoc plugin toggles section
   if (vvocToggles !== null) {
     console.log();
-    console.log("VVoc Plugin Toggles:");
+    console.log("VVOC Plugin Toggles:");
     const toggleNameCol = "Plugin";
     const toggleStatusCol = "Status";
     const toggleNameWidth = Math.max(
