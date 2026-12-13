@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-OWNERSHIP-CACHE>
+    <Summary>Protect user assets, consolidate setup and correct native cache reporting.</Summary>
+    <Goals><Goal>Use consistent prompt ownership and one ordered setup pipeline. Treat session usage as a snapshot and bound analytics state.</Goal></Goals>
+    <Constraints><Constraint>Keep standalone contracts, historical upgrade paths, explicit customizations, migration backups, configured-init semantics, and existing family defaults. No live mutation or release.</Constraint></Constraints>
+    <NonGoals><NonGoal>No analytics cutover, plugin removal, new paid actions, model trials or routing change.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>No implicit overwrite of user prompts, linked files or unknown content. Share preflight and delivery across install/init/sync. Cumulative usage is idempotent and cache reporting definitions agree. Long-lived maps have explicit bounds and cleanup.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-CLI-CONFIG /><M-CLI-INIT /><M-CLI-COMMANDS /><M-PLUGIN-ANALYTICS /><M-PLUGIN-CONTEXT-TUI /><M-CLI-MANAGED-SKILLS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Disposable setup profiles, deterministic event sequences and installed package checks.</ExpectedEvidence></VerificationIntent>
+  </C-OWNERSHIP-CACHE>
+</GraceChangeSpec>

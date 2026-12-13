@@ -1,8 +1,8 @@
 // FILE: src/plugins/analytics/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Collect native usage serially with bounded title refresh and running host version attribution, gated by current session ownership and family policy on every event.
-//   SCOPE: Native Plugin.define entry, one native event subscription with per-event fail-soft handling, native session/step/renamed decoding, assistant-message attribution from session.step.started, usage records from session.step.ended/session.step.failed and session.compaction.ended/session.compaction.failed, buffered session records emitted once a session's family is bound, and lifecycle cleanup. No V1 event.properties.* shapes, no startup-global toggle, no fabricated zero tokens for unreported usage, and no double counting of internal session.usage.recorded or aggregate session.usage.updated. Disclosed native telemetry gap: session.generate is stateless and emits no durable usage event, so direct generate usage is not recordable from the native stream.
+//   PURPOSE: Collect native usage serially with bounded title and pending step caches, terminal, move and deletion cleanup, host version attribution and live family gating.
+//   SCOPE: Native Plugin.define entry, one native event subscription with per-event fail-soft handling, native session/step/renamed decoding, assistant-message attribution from session.step.started, usage records from session.step.ended/session.step.failed and session.compaction.ended/session.compaction.failed, buffered session records emitted once a session's family is bound, and lifecycle cleanup. No V1 event.properties.* shapes, no startup-global toggle, no fabricated zero tokens for unreported usage, and no double counting of internal session.usage.recorded or aggregate session.usage.updated. Native cumulative totals can include session.generate usage outside these step records.
 //   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/lib/package.ts, src/runtime/context.ts, src/runtime/types.ts, src/lib/analytics/store.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-PLUGIN-ANALYTICS, M-ANALYTICS-STORE, M-ANALYTICS-TYPES, M-NATIVE-RUNTIME, V-M-PLUGIN-ANALYTICS]
 //   ROLE: RUNTIME
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MOVE-ANALYTICS T-001 - Do not reuse stale ownership or collection decisions across events.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Bound transient state and consume attribution on terminal events.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -33,15 +33,26 @@ import { appendAnalyticsRecord } from "../../lib/analytics/store.js";
 import type { AnalyticsRecord, UsageRecord, UsageTokens } from "../../lib/analytics/types.js";
 
 type MessageAttribution = {
+  sessionID: string;
   providerID: string;
   modelID: string;
   agent: string;
 };
 
 type SessionMetadata = {
-  title: string;
+  title: string | undefined;
   emittedTitle: string | undefined;
+  attempts: number;
 };
+
+// Missing terminals and long-lived streams must not grow either cache forever.
+// Eviction loses only optional attribution or a lazy title lookup, never usage.
+const MAX_CACHE_ENTRIES = 256;
+function remember<T>(cache: Map<string, T>, key: string, value: T): void {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+}
 
 export type AnalyticsPluginDependencies = {
   /** Append a persisted analytics record; failures are contained per event. */
@@ -132,6 +143,11 @@ export function createAnalyticsPlugin(
 
       const messageAttribution = new Map<string, MessageAttribution>();
       const sessionMetadata = new Map<string, SessionMetadata>();
+      const forgetSteps = (sessionID: string) => {
+        for (const [id, step] of messageAttribution) {
+          if (step.sessionID === sessionID) messageAttribution.delete(id);
+        }
+      };
 
       // Events fan out across projects. An enabled family can move between
       // events, so the runtime must also confirm ownership each time.
@@ -148,20 +164,19 @@ export function createAnalyticsPlugin(
 
       // The event pump awaits each handler. Retry late native titles on up to
       // three activities, without making usage depend on a successful read.
-      const titleAttempts = new Map<string, number>();
       const ensureSessionMetadata = async (sessionID: string): Promise<void> => {
-        const known = sessionMetadata.get(sessionID);
-        if (known?.title) return;
-        const attempts = titleAttempts.get(sessionID) ?? 0;
-        if (attempts >= 3) return;
-        titleAttempts.set(sessionID, attempts + 1);
+        const meta = sessionMetadata.get(sessionID) ?? {
+          title: undefined,
+          emittedTitle: undefined,
+          attempts: 0,
+        };
+        remember(sessionMetadata, sessionID, meta);
+        if (meta.title || meta.attempts >= 3) return;
+        meta.attempts++;
         try {
           const info = asRecord(await ctx.session.get({ sessionID }));
           if (info === undefined) return;
-          const meta = known ?? { title: "", emittedTitle: undefined };
-          const title = readString(info.title);
-          if (title !== undefined) meta.title = title;
-          sessionMetadata.set(sessionID, meta);
+          meta.title = readString(info.title) ?? "";
           await emitSessionRecord(sessionID);
         } catch {
           // A missing/denied session read keeps the title unavailable only.
@@ -170,7 +185,7 @@ export function createAnalyticsPlugin(
 
       const emitSessionRecord = async (sessionID: string): Promise<void> => {
         const meta = sessionMetadata.get(sessionID);
-        if (meta === undefined || meta.emittedTitle === meta.title) return;
+        if (meta?.title === undefined || meta.emittedTitle === meta.title) return;
         const enabled = await resolveEnabled(sessionID);
         if (enabled !== true) return;
         const record = {
@@ -192,24 +207,20 @@ export function createAnalyticsPlugin(
         const type = readString(event.type);
         const data = asRecord(event.data);
         if (type === undefined || data === undefined) return;
-        if (type === "session.created") {
-          const sessionID = readString(data.sessionID);
-          if (sessionID === undefined) return;
-          const title = readString(data.title) ?? "";
-          sessionMetadata.set(sessionID, { title, emittedTitle: undefined });
-          await emitSessionRecord(sessionID);
+        const sessionID = readString(data.sessionID);
+        if (sessionID === undefined) return;
+        if (type === "session.deleted" || type === "session.moved") {
+          forgetSteps(sessionID);
+          sessionMetadata.delete(sessionID);
           return;
         }
-        if (type === "session.renamed") {
-          const sessionID = readString(data.sessionID);
-          if (sessionID === undefined) return;
-          const meta = sessionMetadata.get(sessionID);
-          const title = readString(data.title) ?? meta?.title ?? "";
-          if (meta === undefined) {
-            sessionMetadata.set(sessionID, { title, emittedTitle: undefined });
-          } else {
-            meta.title = title;
-          }
+        if (type === "session.created" || type === "session.renamed") {
+          const meta = type === "session.renamed" ? sessionMetadata.get(sessionID) : undefined;
+          remember(sessionMetadata, sessionID, {
+            title: readString(data.title) ?? meta?.title ?? "",
+            emittedTitle: meta?.emittedTitle,
+            attempts: meta?.attempts ?? 0,
+          });
           await emitSessionRecord(sessionID);
           return;
         }
@@ -217,7 +228,8 @@ export function createAnalyticsPlugin(
           const assistantMessageID = readString(data.assistantMessageID);
           if (assistantMessageID === undefined) return;
           const model = asRecord(data.model);
-          messageAttribution.set(assistantMessageID, {
+          remember(messageAttribution, assistantMessageID, {
+            sessionID,
             providerID: readString(model?.providerID) ?? "",
             modelID: readString(model?.id) ?? "",
             agent: readString(data.agent) ?? "",
@@ -232,11 +244,15 @@ export function createAnalyticsPlugin(
           await handleCompactionUsage(event, data);
           return;
         }
+        if (type === "session.execution.interrupted") {
+          forgetSteps(sessionID);
+          return;
+        }
         if (type === "session.execution.succeeded" || type === "session.execution.failed") {
+          forgetSteps(sessionID);
           // The host titles a session asynchronously; the terminal execution boundary
           // is the last cheap opportunity to pick a title that appeared late.
-          const sessionID = readString(data.sessionID);
-          if (sessionID !== undefined) await ensureSessionMetadata(sessionID);
+          if (await resolveEnabled(sessionID)) await ensureSessionMetadata(sessionID);
         }
       };
 
@@ -284,13 +300,17 @@ export function createAnalyticsPlugin(
         const sessionID = readString(data.sessionID);
         const assistantMessageID = readString(data.assistantMessageID);
         if (sessionID === undefined || assistantMessageID === undefined) return;
+        // Consume before decoding, policy checks or I/O: even a skipped or
+        // failed terminal delivered to a non-owning location closes its start.
+        const pending = messageAttribution.get(assistantMessageID);
+        const attribution = pending?.sessionID === sessionID ? pending : undefined;
+        if (attribution) messageAttribution.delete(assistantMessageID);
         const tokens = readTokens(data.tokens);
         if (tokens === undefined) return;
         const enabled = await resolveEnabled(sessionID);
         if (enabled !== true) return;
         await emitSessionRecord(sessionID);
 
-        const attribution = messageAttribution.get(assistantMessageID);
         await appendUsage({
           eventId: readString(event.id),
           sessionID,
@@ -339,31 +359,48 @@ export function createAnalyticsPlugin(
 
       const abort = new AbortController();
       const iterator = ctx.event.subscribe({ signal: abort.signal })[Symbol.asyncIterator]();
+      let inFlight: Promise<void> | undefined;
       const pump = (async () => {
         try {
-          for (;;) {
+          while (!abort.signal.aborted) {
             const next = await iterator.next();
-            if (next.done) break;
+            if (next.done || abort.signal.aborted) break;
             try {
-              await handleEvent(next.value as { type?: unknown; id?: unknown; data?: unknown });
+              inFlight = handleEvent(
+                next.value as { type?: unknown; id?: unknown; data?: unknown },
+              );
+              await inFlight;
             } catch (error) {
               // Contain one event's failure; later events are still observed.
               log(
                 "warn",
                 `collection error: ${error instanceof Error ? error.name : typeof error}`,
               );
+            } finally {
+              inFlight = undefined;
             }
           }
         } catch {
           // A closed or overflowed native stream ends collection; cleanup aborts it.
+        } finally {
+          messageAttribution.clear();
+          sessionMetadata.clear();
         }
       })();
       void pump;
 
       return async () => {
         abort.abort();
-        await iterator.return?.();
-        await runtime.release();
+        try {
+          // Drain only the current handler, not a possibly pending iterator.next().
+          // The pump already contains and logs handler failures.
+          await inFlight?.catch(() => undefined);
+          await iterator.return?.();
+        } finally {
+          messageAttribution.clear();
+          sessionMetadata.clear();
+          await runtime.release();
+        }
       };
     },
   });

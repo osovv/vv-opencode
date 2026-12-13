@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Materialize a legacy V1 OpenCode configuration into the native V2 shape described by the official V1-to-V2 migration guide, with a timestamped backup and a validate-before-write guarantee.
-//   SCOPE: V1 classification, refusal of competing settings, canonical provider IDs and agent definitions, nested conversion, report-only detection, role-reference removal, validation, backup and staged replacement with recovery diagnostics.
+//   SCOPE: Read-only migration preparation before VVOC writes, V1 classification, refusal of competing settings, canonical provider IDs and agent definitions, nested conversion, report-only detection, role-reference removal, validation, backup and staged replacement with recovery diagnostics.
 //   DEPENDS: [jsonc-parser, node:path, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/migration-backup.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
@@ -16,11 +16,12 @@
 //   OpenCodeConfigMigrationResult - Outcome of a migration attempt against a resolved path bundle.
 //   classifyOpenCodeConfig - Classifies a document as native-clean or V1-shaped.
 //   planOpenCodeConfigMigration - Builds the native target document and the report-only/unmappable lists.
+//   prepareOpenCodeConfigMigration - Validate a sync input and defer backup and replacement until application.
 //   migrateOpenCodeConfig - Reads, plans, validates, backs up, and writes the migrated OpenCode config.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Replace backed-up OpenCode configs through private staging.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Separate native preflight from guarded application.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, modify } from "jsonc-parser";
@@ -798,29 +799,37 @@ async function detectLegacyTuiPaths(opencodeConfigPath: string): Promise<string[
 export async function migrateOpenCodeConfig(
   paths: ResolvedPaths,
 ): Promise<OpenCodeConfigMigrationResult> {
+  const migration = await prepareOpenCodeConfigMigration(paths);
+  return migration.action === "pending" ? migration.apply() : migration;
+}
+
+export async function prepareOpenCodeConfigMigration(paths: ResolvedPaths): Promise<
+  | OpenCodeConfigMigrationResult
+  | {
+      action: "pending";
+      legacyTuiPaths: string[];
+      apply: () => Promise<OpenCodeConfigMigrationResult>;
+    }
+> {
   const legacyTuiPaths = await detectLegacyTuiPaths(paths.opencodeConfigPath);
   const currentText = await readOptionalText(paths.opencodeConfigPath);
+  const kept: OpenCodeConfigMigrationResult = {
+    path: paths.opencodeConfigPath,
+    action: "kept",
+    reportOnly: [],
+    unmappable: [],
+    legacyTuiPaths,
+  };
 
-  if (currentText === undefined || !currentText.trim()) {
-    return {
-      path: paths.opencodeConfigPath,
-      action: "kept",
-      reportOnly: [],
-      unmappable: [],
-      legacyTuiPaths,
-    };
-  }
+  if (!currentText?.trim()) return kept;
 
   const document = parseObjectDocument(currentText, "OpenCode config");
   const classification = classifyOpenCodeConfig(document);
   if (classification.shape === "native-clean") {
-    return {
-      path: paths.opencodeConfigPath,
-      action: "kept",
-      reportOnly: [],
-      unmappable: [],
-      legacyTuiPaths,
-    };
+    assertNativeOpenCodeDocument(document, "OpenCode config", {
+      configDir: dirname(paths.opencodeConfigPath),
+    });
+    return kept;
   }
 
   const plan = planOpenCodeConfigMigration(document);
@@ -841,16 +850,21 @@ export async function migrateOpenCodeConfig(
     configDir: dirname(paths.opencodeConfigPath),
   });
 
-  if (nextText === currentText) {
-    return {
-      path: paths.opencodeConfigPath,
-      action: "kept",
-      reportOnly: [],
-      unmappable: [],
-      legacyTuiPaths,
-    };
-  }
+  if (nextText === currentText) return kept;
 
+  return {
+    action: "pending",
+    legacyTuiPaths,
+    apply: () => applyMigration(paths, currentText, nextText, legacyTuiPaths),
+  };
+}
+
+async function applyMigration(
+  paths: ResolvedPaths,
+  currentText: string,
+  nextText: string,
+  legacyTuiPaths: string[],
+): Promise<OpenCodeConfigMigrationResult> {
   const backup = await saveMigrationBackup(
     paths.opencodeConfigPath,
     Buffer.from(currentText),

@@ -2,25 +2,23 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Show a live per-session cache hit rate indicator in the native session prompt footer status slot.
-//   SCOPE: Native usage-event accumulator, tone thresholds and label text, policy-gated registration, session-filtered event subscription, and fail-soft slot rendering with lifecycle cleanup.
-//   DEPENDS: [@opencode/plugin/tui, @opentui/core, src/tui/policy.ts]
+//   SCOPE: Bounded latest cumulative usage snapshots, tone thresholds and label text, policy-gated slot rendering, move/deletion and lifecycle cleanup.
+//   DEPENDS: [@opencode/plugin/tui, @opentui/core, src/tui/policy.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-TUI-ANALYTICS-INDICATOR, M-PLUGIN-ANALYTICS, M-PLUGIN-CONTEXT-TUI]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   IndicatorTokens - Rolling per-session token sums.
+//   IndicatorTokens - Cumulative session counters.
 //   IndicatorLabel - Label text plus color tone for the current indicator state.
 //   AnalyticsIndicatorDependencies - Injectable enablement and label renderer dependencies for focused tests.
-//   IndicatorUsageLike - Structural native usage payload accepted by the accumulator.
-//   createIndicatorAccumulator - Rolling per-session sums fed by native usage events.
 //   indicatorLabel - Label and tone for the current state with threshold colors.
 //   registerAnalyticsIndicator - Register the live prompt-footer indicator and return its disposer.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Claims the slot before the policy resolves so the indicator appears once analytics is enabled, gated at render time.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Replace cumulative snapshots instead of summing them.]
 // END_CHANGE_SUMMARY
 
 import type { JSX } from "@opentui/solid";
@@ -30,23 +28,14 @@ import { createSignal } from "solid-js";
 import type { ContextPolicySnapshot } from "../policy.js";
 import { policyAnalyticsEnabled } from "../policy.js";
 
-export type IndicatorTokens = {
-  steps: number;
-  eligibleSteps: number;
-  cacheRead: number;
-  cacheWrite: number;
-  input: number;
-};
+import type { IndicatorTokens } from "../../lib/analytics/types.js";
+export type { IndicatorTokens };
+
+const MAX_SESSIONS = 256;
 
 export type IndicatorLabel = {
   text: string;
   tone: "muted" | "red" | "yellow" | "green";
-};
-
-/** Structural native usage payload accepted by the accumulator. */
-export type IndicatorUsageLike = {
-  input?: unknown;
-  cache?: { read?: unknown; write?: unknown } | undefined;
 };
 
 export type AnalyticsIndicatorDependencies = {
@@ -54,38 +43,10 @@ export type AnalyticsIndicatorDependencies = {
   renderLabel: (label: IndicatorLabel, color: RGBA) => JSX.Element;
 };
 
-// START_BLOCK_INDICATOR_ACCUMULATOR
-/** Rolling per-session sums fed by native usage events. */
-export function createIndicatorAccumulator(): {
-  applyUsage(usage: IndicatorUsageLike): void;
-  get(): IndicatorTokens;
-} {
-  let state: IndicatorTokens = {
-    steps: 0,
-    eligibleSteps: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    input: 0,
-  };
-  return {
-    applyUsage(usage) {
-      const cacheRead = toCount(usage.cache?.read);
-      const cacheWrite = toCount(usage.cache?.write);
-      state = {
-        steps: state.steps + 1,
-        eligibleSteps: state.eligibleSteps + (cacheRead + cacheWrite > 0 ? 1 : 0),
-        cacheRead: state.cacheRead + cacheRead,
-        cacheWrite: state.cacheWrite + cacheWrite,
-        input: state.input + toCount(usage.input),
-      };
-    },
-    get: () => state,
-  };
-}
-
-/** Label and tone for the current state; muted "cache n/a" until the first eligible step. */
+// START_BLOCK_INDICATOR_LABEL
+/** Muted when the latest snapshot contains no evidence of cache activity. */
 export function indicatorLabel(state: IndicatorTokens): IndicatorLabel {
-  if (state.eligibleSteps === 0) return { text: "cache n/a", tone: "muted" };
+  if (state.cacheRead + state.cacheWrite === 0) return { text: "cache n/a", tone: "muted" };
   const rate = state.cacheRead / (state.cacheRead + state.cacheWrite + state.input);
   const tone = rate >= 0.8 ? "green" : rate >= 0.5 ? "yellow" : "red";
   return { text: `cache ${(rate * 100).toFixed(0)}%`, tone };
@@ -95,13 +56,14 @@ export function indicatorLabel(state: IndicatorTokens): IndicatorLabel {
 function toCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
-// END_BLOCK_INDICATOR_ACCUMULATOR
+// END_BLOCK_INDICATOR_LABEL
 
 // START_BLOCK_REGISTER_INDICATOR
 /**
  * Register the live indicator for the active session in the native
  * `prompt.footer.status` slot (the native placement for the old
- * `session_prompt_right` slot). Disabled policy: no subscription and no slot.
+ * `session_prompt_right` slot). Disabled registration skips subscriptions;
+ * disabled policy suppresses display.
  * Returns a disposer that unsubscribes and removes the claim.
  */
 export function registerAnalyticsIndicator(
@@ -124,21 +86,31 @@ export function registerAnalyticsIndicator(
   // indicator appears as soon as an allowlisted policy enables analytics
   // without needing a plugin reload. Rendering stays policy-gated below.
 
-  const accumulators = new Map<string, ReturnType<typeof createIndicatorAccumulator>>();
-  const [tokensBySession, setTokensBySession] = createSignal<Record<string, IndicatorTokens>>({});
-  const unsubscribe = ctx.data.on("session.usage.updated", (event) => {
-    const sessionID = event.data.sessionID;
-    let accumulator = accumulators.get(sessionID);
-    if (accumulator === undefined) {
-      accumulator = createIndicatorAccumulator();
-      accumulators.set(sessionID, accumulator);
-    }
-    accumulator.applyUsage({
-      input: event.data.tokens.input,
-      cache: { read: event.data.tokens.cache.read, write: event.data.tokens.cache.write },
-    });
-    setTokensBySession((prev) => ({ ...prev, [sessionID]: accumulator.get() }));
+  const [tokensBySession, setTokensBySession] = createSignal(new Map<string, IndicatorTokens>(), {
+    equals: false,
   });
+  const forget = (sessionID: string) => {
+    setTokensBySession((sessions) => {
+      sessions.delete(sessionID);
+      return sessions;
+    });
+  };
+  const unsubscribe = ctx.data.on("session.usage.updated", (event) => {
+    const { sessionID, tokens } = event.data;
+    // The host publishes the entire session row, including after a replay.
+    setTokensBySession((sessions) => {
+      sessions.delete(sessionID);
+      sessions.set(sessionID, {
+        input: toCount(tokens.input),
+        cacheRead: toCount(tokens.cache?.read),
+        cacheWrite: toCount(tokens.cache?.write),
+      });
+      if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
+      return sessions;
+    });
+  });
+  const offDeleted = ctx.data.on("session.deleted", (event) => forget(event.data.sessionID));
+  const offMoved = ctx.data.on("session.moved", (event) => forget(event.data.sessionID));
 
   let unregister: (() => void) | undefined;
   try {
@@ -148,7 +120,7 @@ export function registerAnalyticsIndicator(
         if (!deps.isEnabled()) return <></>;
         const sessionID = input.sessionID;
         if (sessionID === undefined) return <></>;
-        const tokens = tokensBySession()[sessionID];
+        const tokens = tokensBySession().get(sessionID);
         if (tokens === undefined) return <></>;
         const label = indicatorLabel(tokens);
         if (label.tone === "muted") return <></>;
@@ -161,6 +133,9 @@ export function registerAnalyticsIndicator(
 
   return () => {
     unsubscribe();
+    offDeleted();
+    offMoved();
+    setTokensBySession(new Map());
     unregister?.();
   };
 }

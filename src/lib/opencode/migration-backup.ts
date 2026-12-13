@@ -1,6 +1,7 @@
 // FILE: src/lib/opencode/migration-backup.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Share the owner-write check between setup preflight and final native file replacement.
 //   PURPOSE: Save exclusive recovery copies and stage validated migration replacements without truncating originals.
 //   SCOPE: Profile-specific or sibling backups, safe reads, private staging, original identity and byte rechecks, and staging ownership checks before rename or cleanup.
 //   DEPENDS: [node:fs, node:fs/promises, node:path, node:crypto, src/lib/vvoc-paths.ts]
@@ -9,13 +10,14 @@
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
+//   assertNativeWritable - Reject read-only or foreign native configurations before replacement.
 //   BackupSafetyError - Value-free safety refusal suitable for migration diagnostics.
 //   readMigrationInput - Read an unlinked regular target without following file links.
 //   saveMigrationBackup - Validate the location and persist original bytes without overwrite.
 //   replaceMigrationFile - Replace the backed-up target only after staged writing and revalidation.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Share guarded replacement between migration paths.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check native ownership before profile edits as well as replacement.]
 // END_CHANGE_SUMMARY
 
 import { createHash, randomUUID } from "node:crypto";
@@ -40,6 +42,12 @@ async function inRepository(path: string) {
 
 // START_BLOCK_PRIVATE_BACKUP
 export class BackupSafetyError extends Error {}
+
+export function assertNativeWritable(info: Stats) {
+  if (process.getuid && (info.uid !== process.getuid() || !(info.mode & 0o200))) {
+    throw new BackupSafetyError("OpenCode configuration is read-only or owned by another user");
+  }
+}
 
 export async function readMigrationInput(path: string) {
   const info = await entry(path);
@@ -159,13 +167,7 @@ export async function replaceMigrationFile(
     )
       throw new BackupSafetyError("original changed during migration");
     // Directory write access alone would otherwise allow replacing read-only files.
-    if (
-      kind === "opencode" &&
-      process.getuid &&
-      (current.info.uid !== process.getuid() || !(current.info.mode & 0o200))
-    ) {
-      throw new BackupSafetyError("OpenCode configuration is read-only or owned by another user");
-    }
+    if (kind === "opencode") assertNativeWritable(current.info);
     if (!(await stillOwned(temp, staged))) throw new BackupSafetyError("staging file changed");
     await rename(temp, file);
   } catch (error) {

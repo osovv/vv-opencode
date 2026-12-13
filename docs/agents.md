@@ -36,7 +36,7 @@ OpenCode discovers the two bundled skills by description or explicit invocation.
 
 Setup adds the managed path to OpenCode's `skills` array and, for global installs, creates the native discovery symlink if absent. Existing external registrations and foreign links are preserved.
 
-`vvoc sync` installs missing native assets and can refresh a recognized, unmodified copy. It skips edited or unrecognized skill files, scripts and references even with `--force`. Inspect skipped files and move any custom copies you want to keep outside the managed directory before syncing again. A linked VVOC or OpenCode setup root stops setup before writes; use a real directory at that path.
+`vvoc sync` installs missing native assets and can refresh a recognized, unmodified copy. A filename or managed marker alone doesn't prove ownership. Setup skips unknown agent prompt bodies, empty user files, linked files and edited skill files, scripts or references even with `--force`. Inspect skipped files and move any custom copies you want to keep outside the managed directory before syncing again. A linked VVOC or OpenCode setup root stops setup before writes; use a real directory at that path.
 
 Setup does not require Python. For a recap, `vvoc-project-session-history` uses `scripts/project_history.py`. For separate requests, `vv-reflector` uses `scripts/session-graph.py` to analyze a session tree, and `scripts/context_history.py` lists project episodes for context review. All three are read-only Python 3 readers under the installed history skill. If the reader or database is unavailable, the reflector reports that limitation rather than guessing.
 

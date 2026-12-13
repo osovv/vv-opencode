@@ -103,7 +103,7 @@ Do not disable redaction to work around missing history.
 
 ## Context management
 
-New session families use `plugins["context-management"]` by default. Families with a recorded toggle map from before this feature keep their old replay policy until explicitly enabled. Disabling context management restores the existing tool-history settings. The standalone tool-history plugin is unchanged; do not load a second copy alongside the aggregate.
+New session families use `plugins["context-management"]` by default. Families with a recorded toggle map from before this feature keep their old replay policy until explicitly enabled. In the aggregate, context management takes priority over tool-history compaction, even with both toggles on. Turning off idle summaries alone doesn't activate pruning. Disabling context management restores the family's tool-history settings. The standalone tool-history plugin is unchanged; do not load a second copy alongside the aggregate.
 
 Each session has a directory under `$XDG_DATA_HOME/vvoc/workspaces/<sessionID>/` (normally `~/.local/share/vvoc/workspaces/<sessionID>/`). Ask the agent to keep `state.md` there for long tasks or name your own file. No template is required. VVOC advertises the path through a keyed session instruction, not the contents. The agent uses ordinary file tools and permissions. Notes are not approvals. Keep secrets out of them. Files survive restarts and are not automatically deleted; remove them yourself when no longer needed. Forks and children get distinct paths, not a filesystem sandbox or a new permission grant.
 
@@ -234,7 +234,7 @@ These are local estimates, not provider retention requests. VVOC trusts the prov
 
 OpenCode 2.5.1 schedules the pings. VVOC supplies defaults to its location-wide model catalog at prompt admission, with a separate guard for disabled session families. Explicit OpenCode `warming` settings (including `false`, at global, provider or model level) take precedence. VVOC creates no second loop. Without the required native APIs or readable settings it skips the defaults.
 
-To disable idle summaries only, set `idleCompaction: false`. To disable warming only, set `warming: false` in OpenCode. To exclude a route from both VVOC defaults, use `false` in the optional `cacheTtl` table in `vvoc.json`. This does not cancel a manually configured OpenCode schedule. For example:
+Idle checkpoint evaluation is on by default. VVOC queues an eligible checkpoint through OpenCode's manual compaction path. Setting `compaction.auto: false` in OpenCode alone does not disable it. To disable idle summaries only, set `idleCompaction: false`. To disable warming only, set `warming: false` in OpenCode. To exclude a route from both VVOC defaults, use `false` in the optional `cacheTtl` table in `vvoc.json`. This does not cancel a manually configured OpenCode schedule. For example:
 
 ```json
 {
@@ -295,9 +295,13 @@ Set `outputMaxChars` to `0` to disable pruning, `protectRecentMessages` to `0` t
 
 ## Cache hit rate analytics
 
-`AnalyticsPlugin` records one line per completed model step — fresh input, cache read, cache write, output, reasoning, recorded cost — to `$XDG_DATA_HOME/vvoc/analytics/usage-YYYY-MM.jsonl`, attributed with the vvoc version, the OpenCode version (from session telemetry), project, provider, model, and agent. Telemetry never leaves the machine; disable collection with `"plugins": { "analytics": false }` and delete old monthly files freely.
+For project usage, start with `opencode stats --project . --full`. `vvoc inspect --tree` reads native session counters. Neither needs local VVOC history. The `/context` dialog reads native session state and combines it with VVOC's current catalog and in-memory hook evidence, not the analytics files.
 
-In the TUI you get a live `cache NN%` indicator next to the session prompt (green at 80%+, yellow at 50%+, red below, muted `n/a` before the first cache-eligible step) and a combined footer line `• OpenCode <version> · vvoc vX.Y.Z` in the sidebar. The indicator is per-session and computed in memory.
+`AnalyticsPlugin` records reported step and compaction usage and session metadata, including titles and project paths, in `$XDG_DATA_HOME/vvoc/analytics/usage-YYYY-MM.jsonl`. It associates observations with the VVOC and OpenCode versions seen by the plugin. Attribution may be missing, for example after eviction of a pending observation. For a replay of the same event, the latest counters win; empty attribution can reuse earlier labels only for the same project, session and message. The files are local; treat them as private. `"plugins": { "analytics": false }` disables collection and hides the cache indicator. It doesn't remove historical files.
+
+The TUI's `cache NN%` indicator uses the latest cumulative OpenCode usage event for that session. Replaying a snapshot doesn't change the rate. It stays hidden without positive cache reads or writes. The sidebar version footer is independent of analytics.
+
+The host can charge a session for work that isn't a conversation step. For example, a warming ping uses `session.generate` and can increase native totals without adding an assistant message. The local step log doesn't count these pings. A difference between native and recorded totals isn't by itself proof of a missed event.
 
 Retrospective analysis lives in the CLI:
 
@@ -309,7 +313,7 @@ vvoc analytics cache-hit-rate --group-by session                   # also: model
 vvoc analytics cache-hit-rate --project my-repo --order hit-rate --limit 10 --json
 ```
 
-The hit rate is token-weighted: `cacheRead / (cacheRead + cacheWrite + input)` over cache-eligible steps; `COVERAGE` shows the share of steps whose provider reported cache tokens at all, so providers without prompt caching read as `n/a` instead of a misleading `0%`. `--since`/`--until` accept `Nd`/`Nw`/`Nm` or `YYYY-MM-DD`; `--order` accepts `date`, `steps`, or `hit-rate`.
+The hit rate is `sum(cacheRead) / sum(cacheRead + cacheWrite + input)` over **all recorded steps** in a group. `COVERAGE` is the fraction with positive reads or writes. With no such steps the CLI reports `n/a`. For example, 90 cached and 10 fresh tokens followed by 900 fresh tokens give 9% hit rate and 50% coverage. `--since`/`--until` accept `Nd`/`Nw`/`Nm` or `YYYY-MM-DD`; `--order` accepts `date`, `steps`, or `hit-rate`.
 
 Agents can run this analysis conversationally too: the managed `vvoc-usage-analytics` skill answers usage, cache, and cost questions inside a session — including historical comparisons from `opencode.db` that predate the analytics plugin.
 

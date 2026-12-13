@@ -1,8 +1,9 @@
 // FILE: src/lib/opencode/agent-retirement.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Ambiguous sources return a skipped result with a reason for the shared CLI reporter.
 //   PURPOSE: Exercise scope-local agent upgrades against historical and ambiguous sources.
-//   SCOPE: Repeat sync, linked aliases, layered config references, indirect defaults, overrides, conflicts and forced setup.
+//   SCOPE: Repeat sync, linked aliases and ancestors, layered config references, indirect defaults, overrides, private inline literals, conflicts and forced setup with unknown prompt bodies.
 //   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/lib/opencode.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
 //   ROLE: TEST
@@ -15,11 +16,21 @@
 //   old - Previous discovered investigator path.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Exercise profile retirement safety.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Verify forced setup preserves user prompts and links.]
 // END_CHANGE_SUMMARY
 
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -114,6 +125,102 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+test("inline system results never expose literal instructions", async () => {
+  const system = "private inline instructions";
+  await installManagedAgentPrompts(paths, { force: false });
+  await writeFile(
+    paths.opencodeConfigPath,
+    JSON.stringify({
+      agents: { "vv-controller": { system }, "vv-reviewer": { system } },
+    }),
+  );
+  for (const action of ["deleted", "skipped"]) {
+    const results = await syncManagedAgentPrompts(paths, { force: true });
+    expect(JSON.stringify(results)).not.toContain(system);
+    for (const name of ["vv-controller", "vv-reviewer"]) {
+      expect(results).toContainEqual(
+        expect.objectContaining({
+          path: join(paths.managedAgentsDirPath, `${name}.md`),
+          action,
+          reason: expect.stringContaining("inline config"),
+        }),
+      );
+    }
+  }
+});
+
+test("force cannot claim empty files or edited native and raw prompt bodies", async () => {
+  await installManagedAgentPrompts(paths, { force: false });
+  const files = [
+    join(paths.managedAgentsDirPath, "vv-controller.md"),
+    join(paths.managedAgentsDirPath, "vv-reflector.md"),
+    join(paths.managedAgentsDirPath, "guardian.md"),
+    join(paths.vvocAgentsDirPath, "guardian.md"),
+  ];
+  const originals = await Promise.all(files.map((path) => readFile(path, "utf8")));
+  for (const suffix of ["", "custom", "\nextra instructions"]) {
+    const edits = originals.map((text) => (suffix.startsWith("\n") ? text + suffix : suffix));
+    for (const [i, path] of files.entries()) await writeFile(path, edits[i]);
+    for (const deliver of [installManagedAgentPrompts, syncManagedAgentPrompts]) {
+      await deliver(paths, { force: true });
+      for (const [i, path] of files.entries()) expect(await readFile(path, "utf8")).toBe(edits[i]);
+    }
+  }
+  await writeFile(
+    paths.opencodeConfigPath,
+    JSON.stringify({
+      agents: { "vv-controller": { system: "inline" }, guardian: { steps: 4 } },
+    }),
+  );
+  const results = await syncManagedAgentPrompts(paths, { force: true });
+  expect(results.find((r) => r.path === files[0])?.reason).toContain("may shadow");
+  for (const [i, path] of files.entries())
+    expect(await readFile(path, "utf8")).toBe(originals[i] + "\nextra instructions");
+});
+
+for (const kind of ["symlink", "hardlink"] as const) {
+  test(`inline overrides never delete or rewrite a stock ${kind}`, async () => {
+    await installManagedAgentPrompts(paths, { force: false });
+    const controller = join(paths.managedAgentsDirPath, "vv-controller.md");
+    const guardian = join(paths.managedAgentsDirPath, "guardian.md");
+    for (const file of [controller, guardian]) {
+      await rename(file, file + ".source");
+      await (kind === "symlink" ? symlink : link)(file + ".source", file);
+    }
+    await writeFile(
+      paths.opencodeConfigPath,
+      JSON.stringify({
+        agents: { "vv-controller": { system: "inline" }, guardian: { steps: 4 } },
+      }),
+    );
+    await syncManagedAgentPrompts(paths, { force: true });
+    for (const file of [controller, guardian]) {
+      const stat = await lstat(file);
+      expect(kind === "symlink" ? stat.isSymbolicLink() : stat.nlink === 2).toBe(true);
+    }
+    expect(await readFile(guardian, "utf8")).toContain("steps: 2");
+  });
+}
+
+test("raw guardian and legacy references skip linked parents", async () => {
+  await mkdir(paths.vvocAgentsDirPath, { recursive: true });
+  const legacy = join(paths.vvocAgentsDirPath, "vv-controller.md");
+  await writeFile(legacy, "<!-- Managed by vvoc. -->\nuser");
+  const outside = join(root, "outside");
+  await rename(paths.vvocAgentsDirPath, outside);
+  await symlink(outside, paths.vvocAgentsDirPath);
+  await writeFile(
+    paths.opencodeConfigPath,
+    JSON.stringify({
+      agents: { "vv-controller": { system: `{file:${legacy}}` } },
+    }),
+  );
+  const results = await syncManagedAgentPrompts(paths, { force: true });
+  expect(results).toContainEqual(expect.objectContaining({ action: "skipped", path: legacy }));
+  expect(await readFile(legacy, "utf8")).toBe("<!-- Managed by vvoc. -->\nuser");
+  expect(await lstat(join(outside, "guardian.md")).catch(() => undefined)).toBeUndefined();
+});
+
 test("retires exact stock once in the selected discovery directory", async () => {
   const global = await resolvePaths({
     scope: "global",
@@ -146,16 +253,15 @@ test.each(["edit", "hardlink", "symlink", "parent", "alternate"])(
       await rename(source, target);
       await symlink(target, source);
     }
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await syncManagedAgentPrompts(paths, { force: true });
-      expect(await readFile(old, "utf8")).toBe(investigator + (kind === "edit" ? " " : ""));
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining(kind === "parent" ? paths.managedAgentsDirPath : old),
-      );
-    } finally {
-      warn.mockRestore();
-    }
+    const results = await syncManagedAgentPrompts(paths, { force: true });
+    expect(await readFile(old, "utf8")).toBe(investigator + (kind === "edit" ? " " : ""));
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        action: "skipped",
+        path: kind === "parent" ? paths.managedAgentsDirPath : old,
+        reason: expect.any(String),
+      }),
+    );
   },
 );
 

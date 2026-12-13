@@ -1,8 +1,8 @@
 // FILE: src/tui/analytics/indicator.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native usage accumulator, label thresholds, policy gating, session filtering, slot claim shape, and fail-soft registration.
-//   SCOPE: Pure accumulator/label boundaries plus a structural native context double; no host process.
+//   PURPOSE: Verify snapshot replacement, label thresholds, policy gating, session filtering, slot claim shape, and fail-soft registration.
+//   SCOPE: Pure labels plus bounded replay and cleanup with a structural native context double; no host process.
 //   DEPENDS: [bun:test, @opentui/core, @opencode/plugin/tui, src/tui/analytics/indicator.tsx, src/tui/policy.ts]
 //   LINKS: [V-M-TUI-ANALYTICS-INDICATOR, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: TEST
@@ -17,22 +17,17 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Rewrote indicator coverage for native usage events, policy gating, and the prompt.footer.status claim.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Check snapshot replay, eviction and lifecycle cleanup.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import { RGBA } from "@opentui/core";
 import type { Plugin } from "@opencode/plugin/tui";
-import {
-  createIndicatorAccumulator,
-  indicatorLabel,
-  registerAnalyticsIndicator,
-  type IndicatorTokens,
-} from "./indicator.js";
+import { indicatorLabel, registerAnalyticsIndicator, type IndicatorTokens } from "./indicator.js";
 import { createPolicyController, type ContextPolicySnapshot } from "../policy.js";
 
 function state(overrides: Partial<IndicatorTokens> = {}): IndicatorTokens {
-  return { steps: 0, eligibleSteps: 0, cacheRead: 0, cacheWrite: 0, input: 0, ...overrides };
+  return { cacheRead: 0, cacheWrite: 0, input: 0, ...overrides };
 }
 
 function usageEvent(sessionID: string, usage: { input: number; read: number; write: number }) {
@@ -51,31 +46,14 @@ function usageEvent(sessionID: string, usage: { input: number; read: number; wri
   };
 }
 
-describe("createIndicatorAccumulator", () => {
-  test("counts each usage event once with eligibility", () => {
-    const accumulator = createIndicatorAccumulator();
-    accumulator.applyUsage({ input: 100, cache: { read: 900, write: 100 } });
-    accumulator.applyUsage({ input: 50, cache: { read: 0, write: 0 } });
-    expect(accumulator.get()).toEqual(
-      state({ steps: 2, eligibleSteps: 1, cacheRead: 900, cacheWrite: 100, input: 150 }),
-    );
-  });
-
-  test("ignores non-finite counters", () => {
-    const accumulator = createIndicatorAccumulator();
-    accumulator.applyUsage({ input: Number.NaN, cache: { read: -5, write: "x" } });
-    expect(accumulator.get()).toEqual(state({ steps: 1 }));
-  });
-});
-
 describe("indicatorLabel", () => {
-  test("returns muted n/a before any eligible step", () => {
-    expect(indicatorLabel(state({ steps: 3 }))).toEqual({ text: "cache n/a", tone: "muted" });
+  test("returns muted n/a without cache evidence, zero for writes alone", () => {
+    expect(indicatorLabel(state({ input: 3 }))).toEqual({ text: "cache n/a", tone: "muted" });
+    expect(indicatorLabel(state({ cacheWrite: 3 })).text).toBe("cache 0%");
   });
 
   test("green at >= 80 percent, yellow at >= 50, red below", () => {
-    const at = (rate: number) =>
-      state({ eligibleSteps: 1, cacheRead: rate * 1000, cacheWrite: 0, input: (1 - rate) * 1000 });
+    const at = (rate: number) => state({ cacheRead: rate * 1000, input: (1 - rate) * 1000 });
     expect(indicatorLabel(at(0.8)).tone).toBe("green");
     expect(indicatorLabel(at(0.95)).text).toBe("cache 95%");
     expect(indicatorLabel(at(0.5)).tone).toBe("yellow");
@@ -137,6 +115,50 @@ function allEnabledPolicy(): ContextPolicySnapshot {
 }
 
 describe("registerAnalyticsIndicator", () => {
+  test("replaces cumulative snapshots per session, including replay and reset", () => {
+    const { context, claims, emit } = fakeContext();
+    registerAnalyticsIndicator(context, allEnabledPolicy, undefined, {
+      renderLabel: (label) => label as never,
+    });
+    const text = (sessionID: string) =>
+      (claims[0]!.render({ sessionID }) as { text?: string }).text;
+    emit(usageEvent("b", { input: 1, read: 1, write: 0 }));
+    for (const [input, expected] of [
+      [10, "90%"],
+      [910, "9%"],
+      [910, "9%"],
+    ] as const) {
+      emit(usageEvent("a", { input, read: 90, write: 0 }));
+      expect(text("a")).toBe(`cache ${expected}`);
+      expect(text("b")).toBe("cache 50%");
+    }
+    emit(usageEvent("a", { input: 900, read: 0, write: 0 }));
+    expect(text("a")).toBeUndefined();
+    emit(usageEvent("b", { input: NaN, read: -5, write: Infinity }));
+    expect(text("b")).toBeUndefined();
+  });
+
+  test("evicts old sessions and forgets moves, deletions and disposed state", () => {
+    const { context, claims, emit } = fakeContext();
+    const dispose = registerAnalyticsIndicator(context, allEnabledPolicy, undefined, {
+      renderLabel: (label) => label as never,
+    });
+    const text = (sessionID: string) =>
+      (claims[0]!.render({ sessionID }) as { text?: string }).text;
+    const update = (id: string) => emit(usageEvent(id, { input: 1, read: 1, write: 0 }));
+    for (let i = 0; i <= 256; i++) update(String(i));
+    expect(text("0")).toBeUndefined();
+    expect(text("256")).toBe("cache 50%");
+    emit({ type: "session.deleted", data: { sessionID: "256" } });
+    emit({ type: "session.moved", data: { sessionID: "255" } });
+    expect(text("256")).toBeUndefined();
+    expect(text("255")).toBeUndefined();
+    expect(text("254")).toBe("cache 50%");
+    dispose();
+    update("254");
+    expect(text("254")).toBeUndefined();
+  });
+
   test("claims the prompt footer status slot and filters by session", () => {
     const { context, emit, claims } = fakeContext();
     const marked: Array<{ text: string; color: RGBA }> = [];
@@ -179,7 +201,9 @@ describe("registerAnalyticsIndicator", () => {
       analyticsEnabled: false,
       peakHours: { enabled: false, mode: "soft", graceActiveSessions: true, schedules: {} },
     };
-    registerAnalyticsIndicator(context, () => disabled, undefined, {});
+    registerAnalyticsIndicator(context, () => disabled, undefined, {
+      renderLabel: () => ({ marker: true }) as never,
+    });
     expect(claims).toHaveLength(1);
     emit(usageEvent("ses_1", { input: 100, read: 900, write: 100 }));
     const rendered = claims[0]!.render({ sessionID: "ses_1" });

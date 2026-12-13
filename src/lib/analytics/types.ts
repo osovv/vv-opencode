@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Define the canonical analytics record and metric types shared by the store, metrics, server plugin, CLI, and TUI indicator.
-//   SCOPE: Usage/session persistence record shapes, grouping keys, grouped metric aggregation shape, and indicator token counters.
+//   SCOPE: Usage/session persistence record shapes, grouping keys, all-step grouped metrics, and cumulative indicator counters.
 //   DEPENDS: [none]
 //   LINKS: [M-ANALYTICS-STORE, M-ANALYTICS-METRICS, M-PLUGIN-ANALYTICS, M-CLI-ANALYTICS, M-TUI-ANALYTICS-INDICATOR]
 //   ROLE: TYPES
@@ -16,7 +16,7 @@
 //   AnalyticsRecord - Union of persistable analytics record kinds.
 //   AnalyticsGroupKey - Grouping keys supported by the analytics CLI.
 //   GroupedMetrics - Aggregated metrics for one group with nullable hit rate.
-//   IndicatorTokens - Rolling per-session sums used by the live TUI indicator.
+//   IndicatorTokens - Latest cumulative counters used by the live TUI indicator.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
@@ -94,7 +94,7 @@ export type GroupedMetrics = {
   eligibleSteps: number;
   /** eligibleSteps / steps; 0 when steps === 0. */
   coverage: number;
-  /** Token-weighted cache hit rate over eligible steps; null when eligibleSteps === 0. */
+  /** Reads / (reads + writes + fresh input) across all steps; null without cache evidence. */
   hitRate: number | null;
   cacheRead: number;
   cacheWrite: number;
@@ -103,11 +103,5 @@ export type GroupedMetrics = {
   reasoning: number;
 };
 
-/** Rolling per-session sums used by the live TUI indicator. */
-export type IndicatorTokens = {
-  steps: number;
-  eligibleSteps: number;
-  cacheRead: number;
-  cacheWrite: number;
-  input: number;
-};
+/** Latest cumulative session usage, not a step delta. */
+export type IndicatorTokens = Pick<UsageTokens, "cacheRead" | "cacheWrite" | "input">;

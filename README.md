@@ -119,6 +119,13 @@ target](docs/migration.md#linked-vvocjson) only when retired settings are presen
 Broken local config links stop setup before it can write to a parent project.
 Project and linked backups go under `$XDG_DATA_HOME/vvoc/backups` (default `~/.local/share/vvoc/backups`).
 
+`install`, `init` and `sync` share setup checks and the same registration and asset
+order. A configured noninteractive `init` still leaves existing pins alone. Unknown
+agent prompts and edited skills are skipped even with `--force`; a managed marker
+alone doesn't establish ownership. Review skipped paths before replacing a local copy.
+Use regular files for the native OpenCode server and CLI configs. Setup refuses
+symbolic and hard links there; the linked `vvoc.json` sync policy above is separate.
+
 After backup, OpenCode and VVOC migrations [stage a private replacement](docs/migration.md#config-replacement)
 and recheck the original before renaming. On POSIX, the OpenCode file must be
 owned by you and writable by you.
@@ -193,7 +200,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc completion` | Install shell completions |
 | `vvoc telegram status\|log` | Diagnose the Telegram bridge (config, token, topics) and print the tail of its plugin log |
 | `vvoc upgrade` | Upgrade the global package and run follow-up sync; sync failure or an out-of-window host exits non-zero with best-effort method-aware host guidance |
-| `vvoc analytics cache-hit-rate` | Aggregate persisted cache hit rate by day, week, month, session, model, provider, project, vvoc version, or OpenCode version |
+| `vvoc analytics cache-hit-rate` | Report the cached share of all recorded prompt tokens, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
 | `vvoc version` | Print installed version |
 
 Guardian duration overrides use positive whole milliseconds. Both `--timeout-ms` and `--review-toast-duration-ms` reject zero, negative, fractional, missing, or malformed values:
