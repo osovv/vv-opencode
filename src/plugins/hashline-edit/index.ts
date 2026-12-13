@@ -1,9 +1,10 @@
 // FILE: src/plugins/hashline-edit/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Both editor plugin exports refer to a single native identity. Config spelling does not change editor selection, permissions or tool names.
 //   PURPOSE: Select a file profile from family settings and session model, filtering only the current tool inventory. Register hashline_edit and str_replace_editor and adapt direct dsh fields only for compatible native executors.
 //   SCOPE: Native session and tool hooks, primary model tracking, request-local schemas, input guards, trusted session location, native permissions before mutation, cancellation, read anchors and freshness, process-wide target serialization, staged UTF-8 str_replace_editor writes, bounded metadata and editMode telemetry. Exported schema helpers remain available independently of routing.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect, zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/dsh.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts]
+//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect, zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/dsh.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -19,12 +20,13 @@
 //   createHashlineEditHandlers - Build routing state, native hook handlers and the two tool infos.
 //   HashlineEditPluginOptions - Optional injectable runtime acquisition for tests.
 //   createHashlineEditPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   HashlineEditPlugin - Default production native hashline-edit plugin object.
-//   default - Default export alias of HashlineEditPlugin.
+//   EditRoutingPlugin - Model-aware editor selection with stable native registration ID.
+//   HashlineEditPlugin - Compatibility alias of EditRoutingPlugin.
+//   default - Default export alias of EditRoutingPlugin.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-FILE-PROFILES T-003 - Route actual request tools and translate direct DeepSeek fields without a cross-request registry cache.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Name editor selection independently of hashline_edit.]
 //   PREVIOUS: [Direct fix - Serialize str_replace_editor target cycles, share canonical freshness across live handlers and aliases, and publish staged UTF-8 writes atomically with pre-commit cancellation.]
 // END_CHANGE_SUMMARY
 
@@ -43,6 +45,7 @@ import {
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
+import { storedPluginName } from "../../lib/plugin-toggle-config.js";
 import { ContractInputError, formatContractIssues } from "../../lib/agent-tool-contract.js";
 import { createUtf8FileExclusively, writeUtf8FileAtomically } from "./atomic-write.js";
 import { findFirstChangedLine, summarizeEditDiff } from "./diff-summary.js";
@@ -1019,12 +1022,12 @@ export function createHashlineEditHandlers(
     const settings = await deps.settingsFor(sessionID);
     if (settings === undefined) {
       throw new Error(
-        `${toolName} is not available for this session: no hashline-edit family policy is bound.`,
+        `${toolName} is not available for this session: no edit-routing family policy is bound.`,
       );
     }
     if (!settings.enabled) {
       throw new Error(
-        `${toolName} is not available for this session: the hashline-edit plugin is disabled for the captured policy.`,
+        `${toolName} is not available for this session: the edit-routing plugin is disabled for the captured policy.`,
       );
     }
     const mode = resolveMode(sessionID, settings);
@@ -1280,7 +1283,7 @@ export function createHashlineEditHandlers(
 // END_BLOCK_HANDLERS
 
 // START_BLOCK_PLUGIN_ENTRY
-/** Resolve per-family hashline-edit settings from the projected family config; unresolved fails closed. */
+/** Resolve the editor policy from the projected family config; unresolved fails closed. */
 async function resolveSettings(
   runtime: NativeSnapshotRuntime,
   sessionID: string,
@@ -1293,7 +1296,8 @@ async function resolveSettings(
   }
   if (view === undefined) return undefined;
   try {
-    return parseHashlineEditPluginEntry(view.vvoc.plugins?.["hashline-edit"]);
+    const plugins = view.vvoc.plugins;
+    return parseHashlineEditPluginEntry(plugins?.[storedPluginName(plugins, "edit-routing")]);
   } catch {
     return undefined;
   }
@@ -1303,7 +1307,7 @@ function createConsoleLog(): HashlineEditDependencies["log"] {
   return (event) => {
     if (event.level === "info") return;
     console.error(
-      `[hashline-edit][${event.level}] ${event.message}${
+      `[edit-routing][${event.level}] ${event.message}${
         event.extra === undefined ? "" : ` ${JSON.stringify(event.extra)}`
       }`.slice(0, 1000),
     );
@@ -1386,6 +1390,7 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
   });
 }
 
-export const HashlineEditPlugin: Plugin.Plugin = createHashlineEditPlugin();
-export default HashlineEditPlugin;
+export const EditRoutingPlugin: Plugin.Plugin = createHashlineEditPlugin();
+export const HashlineEditPlugin = EditRoutingPlugin;
+export default EditRoutingPlugin;
 // END_BLOCK_PLUGIN_ENTRY

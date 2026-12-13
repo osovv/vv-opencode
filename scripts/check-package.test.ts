@@ -6,7 +6,7 @@
 //   DEPENDS: [bun:test, scripts/check-package]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
-//   INVARIANT: Reject retired agent templates and missing current profiles.
+//   INVARIANT: Reject retired agent templates and missing current profiles. Both public editor paths publish the original runtime and declaration targets.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Check the five native profiles independently.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Pin both editor targets.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for the manifest-driven export/entry/tarball package gate.]
 // END_CHANGE_SUMMARY
 
@@ -67,7 +67,14 @@ describe("export requirements", () => {
     expect(subpaths).toContain("./server");
     expect(subpaths).toContain("./tui");
     const plugins = subpaths.filter((subpath) => subpath.startsWith("./plugins/"));
-    expect(plugins).toHaveLength(11);
+    expect(plugins).toHaveLength(12);
+    for (const path of ["./plugins/edit-routing", "./plugins/hashline-edit"]) {
+      expect(plugins).toContain(path);
+      expect(realManifest.exports?.[path]).toEqual({
+        types: "./dist/plugins/hashline-edit/index.d.ts",
+        import: "./dist/plugins/hashline-edit/index.js",
+      });
+    }
     expect(plugins).toContain("./plugins/context-management");
     expect(plugins).not.toContain("./plugins/spec-guard");
     expect(plugins).toContain("./plugins/tool-history-compaction");

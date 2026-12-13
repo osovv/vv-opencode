@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Provide `vvoc plugin enable <name>` and `vvoc plugin disable <name>` subcommands that mutate the `plugins` section in scoped vvoc.json layers.
-//   SCOPE: Plugin name validation, global/project vvoc.json bootstrap, read/write, and CLI output.
+//   SCOPE: Validate editor aliases, preserve scoped vvoc.json key spelling and options on write, and print canonical plugin names.
 //   DEPENDS: [citty, node:fs/promises, src/lib/opencode.js, src/lib/plugin-toggle-config.js]
 //   LINKS: M-CLI-PLUGIN-TOGGLE, M-CLI-CONFIG, M-PLUGIN-TOGGLE-CONFIG
 //   ROLE: RUNTIME
@@ -15,13 +15,17 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-004 - Removed the --force/--session rebind flags; toggles now target new sessions and explicit session-settings commands change running families.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Resolve both editor names to the existing profile key.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolvePaths, syncVvocConfig } from "../lib/opencode.js";
-import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
+import {
+  canonicalPluginName,
+  PLUGIN_TOGGLE_NAMES,
+  storedPluginName,
+} from "../lib/plugin-toggle-config.js";
 import type { Scope } from "../lib/opencode.js";
 
 // START_BLOCK_TOGGLE_PLUGIN
@@ -51,12 +55,13 @@ async function togglePlugin(
   }
 
   const plugins = config.plugins as Record<string, unknown>;
-  const existing = plugins[pluginName];
+  const key = storedPluginName(plugins, pluginName);
+  const existing = plugins[key];
   if (typeof existing === "object" && existing !== null && !Array.isArray(existing)) {
     // Preserve plugin-owned config (e.g. routing); toggle only the enabled flag.
-    plugins[pluginName] = { ...(existing as Record<string, unknown>), enabled };
+    plugins[key] = { ...(existing as Record<string, unknown>), enabled };
   } else {
-    plugins[pluginName] = enabled;
+    plugins[key] = enabled;
   }
 
   await writeFile(paths.vvocConfigPath, JSON.stringify(config, null, 2) + "\n", "utf8");
@@ -75,7 +80,7 @@ export const enableCommand = defineCommand({
   args: {
     plugin: {
       type: "positional",
-      description: "Plugin name to enable (e.g. secrets-redaction, hashline-edit).",
+      description: "Plugin name to enable (e.g. secrets-redaction, edit-routing).",
       required: true,
     },
     scope: {
@@ -90,7 +95,7 @@ export const enableCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const pluginName = args.plugin as string;
+    const pluginName = canonicalPluginName(args.plugin as string);
     const scope = (args.scope === "project" ? "project" : "global") as Scope;
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
     const cwd = process.cwd();
@@ -122,7 +127,7 @@ export const disableCommand = defineCommand({
   args: {
     plugin: {
       type: "positional",
-      description: "Plugin name to disable (e.g. secrets-redaction, hashline-edit).",
+      description: "Plugin name to disable (e.g. secrets-redaction, edit-routing).",
       required: true,
     },
     scope: {
@@ -137,7 +142,7 @@ export const disableCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const pluginName = args.plugin as string;
+    const pluginName = canonicalPluginName(args.plugin as string);
     const scope = (args.scope === "project" ? "project" : "global") as Scope;
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
     const cwd = process.cwd();

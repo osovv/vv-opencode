@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the session-owned settings record codec, config birth values, live-config projection, RMW metadata merging with foreign-key preservation, lineage resolution guards, and the one-shot legacy-binding migration.
-//   SCOPE: Family projections, migration retries including disposable unreadable file fixtures and context toggles; no real host or network.
+//   SCOPE: Family projections across editor aliases, migration retries including disposable unreadable file fixtures and context toggles; no real host or network.
 //   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/runtime/session-settings.js, src/lib/vvoc-config.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Verify transient read and already-converted migration outcomes.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Cover v1 aliases and projection across profile moves.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -131,6 +131,44 @@ describe("decodeFamilySettings", () => {
 });
 
 describe("settingsFromConfig and projection", () => {
+  test("v1 accepts either editor spelling but never both", () => {
+    const record = { version: 1, roles: {} };
+    for (const key of ["hashline-edit", "edit-routing"]) {
+      const decoded = decodeFamilySettings({ ...record, plugins: { [key]: false } });
+      expect(decoded.settings?.plugins).toEqual({ "hashline-edit": false });
+    }
+    expect(
+      decodeFamilySettings({
+        ...record,
+        plugins: { "hashline-edit": true, "edit-routing": true },
+      }).error,
+    ).toContain("duplicate");
+  });
+
+  test("saved editor switches follow the live routing key and rules across moves", () => {
+    for (const [from, to] of [
+      ["hashline-edit", "edit-routing"],
+      ["edit-routing", "hashline-edit"],
+    ] as const) {
+      const live = baseConfig();
+      live.plugins = { [from]: false };
+      const family = settingsFromConfig(live);
+      expect(family.plugins["hashline-edit"]).toBe(false);
+      expect(family.plugins).not.toHaveProperty("edit-routing");
+      const routing = { default: "native", rules: { kimi: "edit" } };
+      live.plugins = { [to]: { enabled: true, routing } };
+      const disabled = projectFamilyConfig(family, live);
+      expect(disabled.plugins).not.toHaveProperty(from);
+      expect(disabled.plugins[to]).toEqual({ enabled: false, routing });
+      const enabled = projectFamilyConfig(
+        { ...family, plugins: { "hashline-edit": true } },
+        disabled,
+      );
+      expect(enabled.plugins[to]).toEqual({ enabled: true, routing });
+      expect(enabled.plugins).not.toHaveProperty(from);
+    }
+  });
+
   test("old families do not adopt new context defaults or idle consent", () => {
     const live = baseConfig();
     const family = settingsFromConfig(live);

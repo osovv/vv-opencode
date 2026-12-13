@@ -1,7 +1,7 @@
 // FILE: src/commands/explain.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Explain session facts separately from family role candidates and last observed direct tools.
+//   PURPOSE: Explain session facts separately from family role candidates, canonical recorded toggles and last observed direct tools.
 //   SCOPE: Read the selected session once, optional lineage settings and location-verified catalog evidence only. No history, local config, policy evaluation, provider calls, writes or raw host output.
 //   DEPENDS: [citty, @opencode/client, ./session.ts, ./inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/model-roles.ts, src/lib/plugin-toggle-config.ts, src/runtime/snapshot-config.ts]
 //   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
@@ -13,7 +13,7 @@
 //   default - Run vvoc explain against a running service.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-002 - Explain recorded and observed session evidence.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Present the recorded editor toggle under its public name.]
 // END_CHANGE_SUMMARY
 
 import type { OpenCodeClient } from "@opencode/client";
@@ -24,7 +24,7 @@ import {
   diagnosticSessionID as validID,
 } from "../lib/diagnostic-identifier.js";
 import { getBuiltInRoleBindings, parseModelSelectionWithVariant } from "../lib/model-roles.js";
-import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
+import { familyPluginName, PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
 import { canonicalModelVariant } from "../runtime/snapshot-config.js";
 import { inspectCatalog } from "./inspect.js";
 import { acquireSessionClient, readFamilySettingsViaClient } from "./session.js";
@@ -113,10 +113,9 @@ async function collect(client: OpenCodeClient, sessionID: string, topic?: Topic)
   const candidate = role ? recordedModel(family?.roles[role]) : null;
   const plugins = family
     ? Object.fromEntries(
-        PLUGIN_TOGGLE_NAMES.filter((name) => Object.hasOwn(family.plugins, name)).map((name) => [
-          name,
-          family.plugins[name],
-        ]),
+        PLUGIN_TOGGLE_NAMES.filter((name) =>
+          Object.hasOwn(family.plugins, familyPluginName(name)),
+        ).map((name) => [name, family.plugins[familyPluginName(name)]]),
       )
     : null;
   const observation = inspection?.request;

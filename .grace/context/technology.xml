@@ -88,6 +88,7 @@
     <RootExport>@osovv/vv-opencode</RootExport>
     <ServerExport>@osovv/vv-opencode/server</ServerExport>
     <PluginExport>@osovv/vv-opencode/plugins/guardian</PluginExport>
+    <PluginExport>@osovv/vv-opencode/plugins/edit-routing</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/hashline-edit</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/model-roles</PluginExport>
     <PluginExport>@osovv/vv-opencode/plugins/system-context-injection</PluginExport>
@@ -95,6 +96,7 @@
     <PluginExport>@osovv/vv-opencode/plugins/web-tools</PluginExport>
     <TuiExport>@osovv/vv-opencode/tui</TuiExport>
     <PluginFactory>GuardianPlugin</PluginFactory>
+    <PluginFactory>EditRoutingPlugin</PluginFactory>
     <PluginFactory>HashlineEditPlugin</PluginFactory>
     <PluginFactory>ModelRolesPlugin</PluginFactory>
     <PluginFactory>SystemContextInjectionPlugin</PluginFactory>

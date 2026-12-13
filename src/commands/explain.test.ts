@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   INVARIANT: Explanation never requests usage or history, and reuses the selected session read.
-//   PURPOSE: Verify explain projection, targeting, filtering and safe degradation.
+//   PURPOSE: Verify explain projection including canonical editor naming, targeting, filtering and safe degradation.
 //   SCOPE: Scripted client only; no local config, live service or inference.
 //   DEPENDS: [bun:test, @opencode/client, ./explain.ts]
 //   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
@@ -14,7 +14,7 @@
 //   [test scenarios] - Assert report evidence and failures.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-002 - Cover session explain boundaries.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Verify canonical editor output in both formats.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -36,7 +36,7 @@ function fixture() {
   const settings = {
     version: 1,
     preset: "CANARY",
-    plugins: { "model-roles": false, guardian: true, CANARY: true },
+    plugins: { "model-roles": false, guardian: true, "hashline-edit": false, CANARY: true },
     roles: { default: "local/selected", CANARY: "local/CANARY" } as Record<string, string>,
     apiKey: "CANARY",
   };
@@ -103,6 +103,8 @@ function fixture() {
 test("separates selected, built-in fallback, recorded toggles, last hook and static rules", async () => {
   const { run, settings } = fixture();
   const report = JSON.parse(await run("--json"));
+  expect(report.config.recordedFamilyPlugins["edit-routing"]).toBe(false);
+  expect(report.config.recordedFamilyPlugins).not.toHaveProperty("hashline-edit");
   expect(report).toMatchObject({
     version: 1,
     sessionID: "ses_child",
@@ -126,6 +128,8 @@ test("separates selected, built-in fallback, recorded toggles, last hook and sta
     matchesCandidate: false,
   });
   const text = await run();
+  expect(text).toContain("edit-routing");
+  expect(text).not.toContain("hashline-edit");
   expect(text).toContain("manual switches");
   expect(text).toContain("local/worker#high");
   expect(text).toContain("Direct tools at last hook  edit");

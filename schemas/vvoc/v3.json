@@ -216,6 +216,9 @@
     },
     "plugins": {
       "type": "object",
+      "not": {
+        "required": ["edit-routing", "hashline-edit"]
+      },
       "propertyNames": {
         "minLength": 1,
         "not": {

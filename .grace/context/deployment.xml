@@ -15,6 +15,7 @@
     <Export>@osovv/vv-opencode</Export>
     <Export>@osovv/vv-opencode/server</Export>
     <Export>@osovv/vv-opencode/plugins/guardian</Export>
+    <Export>@osovv/vv-opencode/plugins/edit-routing</Export>
     <Export>@osovv/vv-opencode/plugins/hashline-edit</Export>
     <Export>@osovv/vv-opencode/plugins/model-roles</Export>
     <Export>@osovv/vv-opencode/plugins/system-context-injection</Export>

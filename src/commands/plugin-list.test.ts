@@ -2,7 +2,7 @@
 // VERSION: 0.4.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Tests for M-CLI-PLUGIN-LIST - OpenCode plugin listing.
-//   SCOPE: Plugin specifier parsing, table rendering, and empty state handling.
+//   SCOPE: Native string and object inventory, no option disclosure, removal selectors, legacy listing, canonical toggles, table rendering and empty state.
 //   DEPENDS: [src/commands/plugin-list.ts]
 //   LINKS: [M-CLI-PLUGIN-LIST, V-M-CLI-PLUGIN-LIST]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.5.0 - Added effective-scope plugin listing and vvoc toggle source coverage.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Check legacy config appears under one public name.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -133,7 +133,7 @@ test("effective plugin listing uses project OpenCode and matching project vvoc t
       join(projectDir, ".vvoc", "vvoc.json"),
       renderVvocConfig({
         ...createDefaultVvocConfig(),
-        plugins: { ...createDefaultVvocConfig().plugins, guardian: false },
+        plugins: { "hashline-edit": { enabled: false }, guardian: false },
       }),
       "utf8",
     );
@@ -143,6 +143,27 @@ test("effective plugin listing uses project OpenCode and matching project vvoc t
 
     expect(plugins.map((plugin) => plugin.name)).toEqual(["@osovv/vv-opencode"]);
     expect(toggles?.guardian).toBe(false);
+    expect(toggles?.["edit-routing"]).toBe(false);
+    expect(toggles).not.toHaveProperty("hashline-edit");
+    await writeFile(
+      join(projectDir, ".opencode", "opencode.json"),
+      JSON.stringify({
+        plugins: [
+          { package: "@osovv/vv-opencode@3.0.0", options: { private: "DO_NOT_PRINT" } },
+          "other",
+          "-opencode.tool.*",
+        ],
+      }),
+    );
+    const native = await listPlugins("effective", projectDir, configHome);
+    expect(native.map(({ name, enabled }) => [name, enabled])).toEqual([
+      ["@osovv/vv-opencode", true],
+      ["other", true],
+      ["opencode.tool.*", false],
+    ]);
+    const output = captureStdout(() => renderPluginTable(native, toggles));
+    expect(output).toMatch(/edit-routing\s+disabled/);
+    expect(output).not.toContain("DO_NOT_PRINT");
   } finally {
     await rm(projectDir, { recursive: true, force: true });
     await rm(configHome, { recursive: true, force: true });

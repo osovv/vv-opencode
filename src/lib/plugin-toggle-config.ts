@@ -1,7 +1,7 @@
 // FILE: src/lib/plugin-toggle-config.ts
 // VERSION: 1.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Define canonical default-on plugin toggles including context management; enabling a plugin never grants idle billing.
+//   PURPOSE: Define canonical plugin toggles and map edit-routing to existing profile and family spellings.
 //   SCOPE: Plugin name constants, default config builder, fresh edit routing (DeepSeek dsh, GPT/Codex native), default tool-history-compaction entry, revision-dated default peak-hours schedules and entry, conservative plugin entry materialization, pure toggle checks, and the toggle config type. Remove the obsolete toggle and keep materialized compaction keys stable across sync.
 //   DEPENDS: [none]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, M-CLI-CONFIG, M-PEAK-HOURS-SCHEDULES]
@@ -10,6 +10,9 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
+//   canonicalPluginName - Resolve the former editor name for display and commands.
+//   familyPluginName - Preserve the persisted family v1 toggle name.
+//   storedPluginName - Choose one spelling without rewriting existing routing tables.
 //   PLUGIN_TOGGLE_NAMES - Canonical list of vvoc-managed plugin names.
 //   VvocPluginToggleConfig - Type alias mapping plugin names to boolean toggles or object entries.
 //   VvocPluginEntryConfig - Object-form plugin entry with optional enabled flag and plugin-owned routing config.
@@ -20,7 +23,7 @@
 //   DEFAULT_PEAK_HOURS_SCHEDULES_REVISION - Revision date of the built-in peak-hours schedule data.
 //   DEFAULT_PEAK_HOURS_SCHEDULES - Revision-dated built-in provider peak windows for the peak-hours plugin.
 //   DEFAULT_PEAK_HOURS_ENTRY - Default materializable config entry for the peak-hours plugin.
-//   materializeHashlineEditEntry - Expand the hashline-edit entry so the routing table is present without overwriting user values.
+//   materializeHashlineEditEntry - Expand editor entries unless unrelated user fields require leaving the original shape intact.
 //   materializeToolHistoryCompactionEntry - Expand the tool-history-compaction entry so the compaction config is present without overwriting user values.
 //   materializePeakHoursEntry - Expand the peak-hours entry so defaults are present without overwriting user values.
 //   isPluginEnabled - Returns whether the named plugin is enabled in a loaded vvoc config object.
@@ -28,7 +31,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Register context management for new families.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Name the editor policy independently of the chosen tool.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the telegram toggle name with no default materialization entry; the optional telegram section gates actual gateway behavior.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone provider toggle name.]
 // END_CHANGE_SUMMARY
@@ -36,7 +39,7 @@
 // START_BLOCK_CONSTANTS
 export const PLUGIN_TOGGLE_NAMES = [
   "guardian",
-  "hashline-edit",
+  "edit-routing",
   "model-roles",
   "system-context-injection",
   "secrets-redaction",
@@ -49,6 +52,21 @@ export const PLUGIN_TOGGLE_NAMES = [
   "systemone",
   "telegram",
 ] as const;
+
+export function canonicalPluginName(name: string): string {
+  return name === "hashline-edit" ? "edit-routing" : name;
+}
+
+export function familyPluginName(name: string): string {
+  return name === "edit-routing" ? "hashline-edit" : name;
+}
+
+export function storedPluginName(plugins: Record<string, unknown>, name: string): string {
+  const canonical = canonicalPluginName(name);
+  return canonical === "edit-routing" && Object.hasOwn(plugins, "hashline-edit")
+    ? "hashline-edit"
+    : canonical;
+}
 
 export type VvocPluginEntryConfig = {
   enabled?: boolean;
@@ -159,8 +177,8 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Materialize the hashline-edit plugin entry so the edit-routing table is always
- * present in vvoc.json. Conservative: a user value that differs from the default
+ * Materialize the editor's routing table for recognized editor entries.
+ * Conservative: a user value that differs from the default
  * is never overwritten. Boolean or missing entries expand to the full object with
  * the default routing table; object entries keep their enabled flag and routing
  * block when present, filling routing with the default only when it is absent.
@@ -175,6 +193,9 @@ export function materializeHashlineEditEntry(
     };
   }
 
+  // Schema v3 also allowed generic plugin settings under this name. Adding
+  // routing to a generic entry can invalidate it; never drop fields to fit.
+  if (Object.keys(current).some((key) => key !== "enabled" && key !== "routing")) return current;
   const materialized: VvocPluginEntryConfig = {
     enabled: current.enabled ?? true,
   };
@@ -291,7 +312,7 @@ export function isPluginEnabled(
   // END_BLOCK_VALIDATE_INPUT
   // START_BLOCK_IS_PLUGIN_ENABLED
 
-  const pluginValue = config.plugins?.[pluginName];
+  const pluginValue = config.plugins?.[storedPluginName(config.plugins, pluginName)];
   // If the specific plugin is not listed, default to enabled
   if (pluginValue === undefined) {
     return true;

@@ -1,7 +1,7 @@
 // FILE: src/lib/plugin-toggle-config.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the managed inventory including context management and default toggle behavior.
+//   PURPOSE: Verify the canonical inventory and single-toggle compatibility with legacy editor configurations.
 //   SCOPE: Deterministic assertions for the utility module, including idempotent fresh and user-owned edit routing. Prevent defaults from restoring the retired guard.
 //   DEPENDS: [bun:test, src/lib/plugin-toggle-config.js]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-TOGGLE-CONFIG]
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Cover the expanded inventory.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Exercise both spellings of the editor policy.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added systemone toggle coverage and updated the canonical plugin count.]
 // END_CHANGE_SUMMARY
 
@@ -43,7 +43,7 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
   test("contains exactly the vvoc-managed plugins", () => {
     expect(PLUGIN_TOGGLE_NAMES).toEqual([
       "guardian",
-      "hashline-edit",
+      "edit-routing",
       "model-roles",
       "system-context-injection",
       "secrets-redaction",
@@ -66,6 +66,13 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
 
 // START_BLOCK_DEFAULT_CONFIG_TEST
 describe("createDefaultPluginToggleConfig", () => {
+  test("both editor spellings read the same disabled policy", () => {
+    for (const stored of ["hashline-edit", "edit-routing"]) {
+      for (const query of ["hashline-edit", "edit-routing"]) {
+        expect(isPluginEnabled({ plugins: { [stored]: { enabled: false } } }, query)).toBe(false);
+      }
+    }
+  });
   test("returns all-known-plugins with all values set to true", () => {
     const config = createDefaultPluginToggleConfig();
     expect(Object.keys(config).sort()).toEqual([...PLUGIN_TOGGLE_NAMES].sort());

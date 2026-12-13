@@ -1,7 +1,7 @@
 // FILE: src/commands/session.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-SESSION - explicit session-settings changes through lineage-rooted metadata read-modify-write.
+//   PURPOSE: Verify lineage-rooted session settings changes including canonical editor display and v1 storage.
 //   SCOPE: Shared action parsing, family isolation (only the named family changes), foreign-metadata preservation on every write, preset/role/plugin/pull-defaults application, legacy profile read/clear behavior, and summary rendering.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/session.ts, src/lib/vvoc-config.ts, src/runtime/session-settings.ts]
 //   LINKS: [M-CLI-SESSION, V-M-CLI-SESSION]
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-004 - Covered the shared action parser, family isolation, the RMW foreign-key property, and every explicit settings action.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Exercise both editor commands against one legacy family.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -143,6 +143,26 @@ describe("parseSessionSettingsAction", () => {
 });
 
 describe("applySessionSettingsAction", () => {
+  test("CLI and TUI aliases update one legacy toggle on disk", async () => {
+    const host = new FakeHost();
+    const record = { version: 1, roles: {}, plugins: { "hashline-edit": false } };
+    host.add({ id: "root", metadata: { "vvoc:settings": record } });
+    const target = { client: host.client(), sessionID: "root" };
+    await applySessionSettingsAction({
+      ...target,
+      action: { kind: "plugin", plugin: "edit-routing", enabled: true },
+    });
+    expect(host.updates[0]?.metadata["vvoc:settings"]).toEqual({
+      ...record,
+      plugins: { "hashline-edit": true },
+    });
+    await applySessionSettingsAction({
+      ...target,
+      action: parseSessionSettingsAction("plugin hashline-edit off"),
+    });
+    expect(host.updates[1]?.metadata["vvoc:settings"]).toEqual(record);
+  });
+
   test("changes only the named family and preserves foreign metadata keys", async () => {
     const host = new FakeHost();
     host.add({ id: "root_a", metadata: { user: { note: "keep me" } } });
@@ -363,7 +383,7 @@ describe("describeFamilySettings", () => {
       "preset: vv-zai",
       "roles: default=prov/m1, smart=prov/m2",
       "profile: orchestrated",
-      "plugins: hashline-edit=off, secrets-redaction=on",
+      "plugins: edit-routing=off, secrets-redaction=on",
     ]);
 
     const withoutProfile = describeFamilySettings({

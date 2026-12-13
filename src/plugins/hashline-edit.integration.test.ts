@@ -1,6 +1,7 @@
 // FILE: src/plugins/hashline-edit.integration.test.ts
 // VERSION: 2.2.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Both editor names refer to the same native plugin and filter the same request identically.
 //   PURPOSE: Verify request-local file profiles without tool restoration, direct dsh argument translation, native read-output anchoring, hash-anchored and explicit legacy edit execution against real temporary files, awaited permission-before-write, stale-anchor rejection, truthful reporting when metadata publication fails, and process-wide str_replace_editor target coordination with atomic publication.
 //   SCOPE: Native handler seam tests using real temporary files and pinned native tool context/result shapes, including executor schema compatibility, parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
 //   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts]
@@ -27,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-FILE-PROFILES - Separate explicit legacy execution from fresh defaults, verify dsh and session isolation, and prohibit restoration of filtered tools.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Verify alias identity and equivalent editor selection.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -55,6 +56,8 @@ import { computeAnchorHash, computeLineHash } from "./hashline-edit/hash-computa
 import {
   createHashlineEditHandlers,
   createHashlineEditPlugin,
+  EditRoutingPlugin,
+  HashlineEditPlugin,
   type HashlineEditHandlers,
   type HashlineEditRegistration,
   type HashlinePermissionGuard,
@@ -885,7 +888,7 @@ describe("HashlineEditPlugin routing and visibility", () => {
         { filePath: "/tmp/x.ts", edits: [{ op: "append", lines: ["a"] }] },
         createToolContext().context,
       ),
-    ).rejects.toThrow(/no hashline-edit family policy/);
+    ).rejects.toThrow(/no edit-routing family policy/);
   });
 
   test("an explicitly disabled policy denies owned execution and never forces a mode", async () => {
@@ -1519,10 +1522,10 @@ describe("HashlineEditPlugin truthful reporting", () => {
 });
 
 describe("HashlineEditPlugin cold-start request inventory", () => {
-  async function setupPlugin(settings: unknown) {
+  async function setupPlugin(settings: unknown, key = "edit-routing") {
     const sessionHooks = new Map<string, (event: never) => unknown>();
     const vvoc = createDefaultVvocConfig();
-    vvoc.plugins = { ...vvoc.plugins, "hashline-edit": settings as never };
+    vvoc.plugins = { [key]: settings as never };
     const fakeRuntime = {
       settings: {
         configFor: async () => ({ familyId: "fam-1", vvoc }),
@@ -1579,6 +1582,22 @@ describe("HashlineEditPlugin cold-start request inventory", () => {
       },
     };
   }
+
+  test("one registration and identical explicit routing under either name", async () => {
+    expect(EditRoutingPlugin).toBe(HashlineEditPlugin);
+    expect(EditRoutingPlugin.id).toBe("vvoc.hashline-edit");
+    for (const key of ["edit-routing", "hashline-edit"]) {
+      const { runContext } = await setupPlugin(
+        { routing: { default: "native", rules: { "=gpt-test": "hashline_edit" } } },
+        key,
+      );
+      const { handlers } = createHarness();
+      const { patch } = nativeTools();
+      expect(await runContext("gpt-test", { ...handlers.tools, patch })).toEqual({
+        hashline_edit: handlers.tools.hashline_edit,
+      });
+    }
+  });
 
   test("an edit override on a patch-only GPT request hides patch without adding edit/write", async () => {
     const { runContext } = await setupPlugin({

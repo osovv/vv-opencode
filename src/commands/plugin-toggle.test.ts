@@ -1,9 +1,10 @@
 // FILE: src/commands/plugin-toggle.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify plugin enable/disable CLI toggles including context management.
+//   INVARIANT: Generic v3 entries remain valid after toggling an unrelated plugin.
+//   PURPOSE: Verify plugin enable/disable CLI toggles including editor aliases and scoped config preservation.
 //   SCOPE: Deterministic assertions for plugin name validation and toggle value. Keep the retired guard out of the known plugin inventory.
-//   DEPENDS: [bun:test, src/commands/plugin-toggle.js]
+//   DEPENDS: [bun:test, src/commands/plugin-toggle.js, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-PLUGIN-TOGGLE, V-M-CLI-PLUGIN-TOGGLE]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -14,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Include the new managed toggle.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Check CLI aliases preserve saved editor routing.]
 //   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
 // END_CHANGE_SUMMARY
 
@@ -23,7 +24,8 @@ import { mkdtempSync, mkdirSync } from "node:fs";
 import { writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { disableCommand } from "./plugin-toggle.js";
+import { disableCommand, enableCommand } from "./plugin-toggle.js";
+import { createDefaultVvocConfig } from "../lib/vvoc-config.js";
 
 const WEB_TOOLS_PLUGIN_NAME = "web-tools";
 
@@ -33,7 +35,8 @@ describe("plugin toggle", () => {
     const names: string[] = Array.from(PLUGIN_TOGGLE_NAMES);
     expect(names.includes("guardian")).toBe(true);
     expect(names.includes("secrets-redaction")).toBe(true);
-    expect(names.includes("hashline-edit")).toBe(true);
+    expect(names).toContain("edit-routing");
+    expect(names).not.toContain("hashline-edit");
     expect(names.includes("context")).toBe(true);
     expect(names.includes(WEB_TOOLS_PLUGIN_NAME)).toBe(true);
     expect(names.includes("spec-guard")).toBe(false);
@@ -43,6 +46,63 @@ describe("plugin toggle", () => {
     expect(names.find((name) => name === "workflow")).toBeUndefined();
     expect(names).toContain("context-management");
     expect(names.length).toBe(13);
+  });
+
+  test("both editor commands preserve the configured key and rules", async () => {
+    const configHome = mkdtempSync(join(tmpdir(), "vvoc-editor-cli-"));
+    const path = join(configHome, "vvoc", "vvoc.json");
+    const routing = { default: "native", rules: { kimi: "edit" } };
+    try {
+      mkdirSync(join(configHome, "vvoc"));
+      for (const [key, alias] of [
+        ["hashline-edit", "edit-routing"],
+        ["edit-routing", "hashline-edit"],
+      ] as const) {
+        const config = createDefaultVvocConfig();
+        config.plugins = { [key]: { enabled: true, routing } };
+        await writeFile(path, JSON.stringify(config));
+        for (const [command, enabled] of [
+          [disableCommand, false],
+          [enableCommand, true],
+        ] as const) {
+          await (
+            command as { run: (context: { args: Record<string, unknown> }) => Promise<void> }
+          ).run({
+            args: { plugin: alias, scope: "global", "config-dir": configHome },
+          });
+          const { plugins } = JSON.parse(await readFile(path, "utf8"));
+          expect(plugins[key]).toEqual({ enabled, routing });
+          expect(plugins).not.toHaveProperty(alias);
+        }
+      }
+    } finally {
+      await rm(configHome, { recursive: true, force: true });
+    }
+  });
+
+  test("an unrelated toggle preserves v3 generic editor settings without injecting routing", async () => {
+    const configHome = mkdtempSync(join(tmpdir(), "vvoc-legacy-editor-"));
+    const path = join(configHome, "vvoc", "vvoc.json");
+    try {
+      mkdirSync(join(configHome, "vvoc"));
+      for (const key of ["edit-routing", "hashline-edit"]) {
+        const entry = { enabled: false, mode: "enforce" };
+        await writeFile(
+          path,
+          JSON.stringify({ ...createDefaultVvocConfig(), plugins: { [key]: entry } }),
+        );
+        for (const command of [disableCommand, enableCommand]) {
+          await (
+            command as { run: (context: { args: Record<string, unknown> }) => Promise<void> }
+          ).run({
+            args: { plugin: "guardian", scope: "global", "config-dir": configHome },
+          });
+          expect(JSON.parse(await readFile(path, "utf8")).plugins[key]).toEqual(entry);
+        }
+      }
+    } finally {
+      await rm(configHome, { recursive: true, force: true });
+    }
   });
 
   test("vvoc.json toggle write round-trips", async () => {

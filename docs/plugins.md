@@ -8,7 +8,7 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 |---|---|
 | **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) instead of hardcoded model IDs in agents, subagents, and commands — resolved from the family settings recorded in the root session's metadata (with the live configuration as the fallback) each time a session or its children are created. A model chosen explicitly when a child session is created (for example the subagent tool's `model` parameter) always wins and is never rewritten by role resolution. |
 | **GuardianPlugin** | Keeps long or AFK runs moving by auto-approving routine low-risk permission requests; anything risky stays in OpenCode's normal manual approval flow. The assessment uses the captured `fast` auxiliary model by default, or an opt-in provider-neutral System One decision provider. |
-| **HashlineEditPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
+| **EditRoutingPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
 | **SystemContextInjectionPlugin** | Replays a recorded legacy work policy on the final user turn of a `vv-controller` request. It does not modify the system prompt or stored messages. |
 | **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
 | **WebToolsPlugin** | Two provider-neutral tools — `web_search` and `web_fetch` — over Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, with permission checks and normalized output. |
@@ -21,7 +21,11 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 
 ## Edit format routing
 
-`HashlineEditPlugin` matches the session model ID, not the provider name. Matching ignores case. An exact `=model-id` rule wins regardless of position. Otherwise the first matching substring wins, then `routing.default`.
+`EditRoutingPlugin` matches the session model ID, not the provider name. Matching ignores case. An exact `=model-id` rule wins regardless of position. Otherwise the first matching substring wins, then `routing.default`.
+
+The policy is `edit-routing`; `hashline_edit` is one of its tools. Older profiles use the key `hashline-edit`. Leave that key in place if older servers or CLIs share the profile. An old CLI can add the legacy key even when the new one is present. Upgrade all readers and writers before renaming the key. If both keys exist, compare the rules and keep one entry; VVOC won't guess which to use.
+
+CLI and session toggles accept either spelling. VVOC keeps the v1 family storage key and native registration ID `vvoc.hashline-edit` so existing families and native selectors still work. `HashlineEditPlugin` and the old package subpath are aliases, not additional plugins.
 
 - `native` — leave OpenCode in charge of native editor selection (default for `gpt` and `codex`).
 - `dsh` — expose DeepSeek-style fields on compatible direct `read`, `write` and `edit` tools (default for `deepseek`).
@@ -38,7 +42,7 @@ The `dsh` profile adapts [DeepSeek Harness argument names](https://github.com/de
 
 ```json
 "plugins": {
-  "hashline-edit": {
+  "edit-routing": {
     "enabled": true,
     "routing": {
       "default": "hashline_edit",
@@ -56,7 +60,7 @@ The `dsh` profile adapts [DeepSeek Harness argument names](https://github.com/de
 }
 ```
 
-Restart OpenCode and test in a new root session so you don't reuse an existing family's saved settings. To leave native editor selection entirely to OpenCode, set `plugins["hashline-edit"]` to `false`.
+Test in a new root session so you don't reuse an existing family's saved settings. To leave native editor selection entirely to OpenCode, run `vvoc plugin disable edit-routing` in the intended scope. This changes the toggle without deleting the routing table.
 
 `hashline_edit` and `str_replace_editor` publish closed input contracts and reject conflicting or malformed fields before touching a file, without changing literal edit behavior: `replace` keeps its optional inclusive `end` (the `replace_range` alias still works), `lines` accepts a string, a string array, or `null` (an empty array or `null` deletes the range), `append`/`prepend` perform boundary insertion, `new_str` may be intentionally empty to delete, and `view_range` may end at `-1` to view to end of file. Supplying conflicting anchors, an unknown field, or a malformed range is a structural error that leaves file content, paths, freshness metadata, and the metadata sink unchanged, and the existing current-file and stale-anchor checks stay authoritative before any mutation.
 
@@ -260,7 +264,16 @@ Only idle root sessions with measured cache reads and known prices qualify for a
 
 ## Tool history compaction
 
-`ToolHistoryCompactionPlugin` shrinks the context replayed to the model on every turn without touching on-disk storage. It rewrites only the in-memory provider-context copy the model is about to receive, through the native session `context` hook and gated per bound session family by its captured policy, and only the `output` of old completed tool parts — `input` and part structure (callID/type/order) are never changed, so provider tool_use/tool_result stitching stays intact.
+`ToolHistoryCompactionPlugin` can shorten old completed tool results in the outgoing request. It does not rewrite the stored conversation. Saved-output recovery can write a separate local copy. The native session `context` hook changes only `output`, not inputs, call IDs, types or order.
+
+| Loading mode | Family policy | Result |
+| --- | --- | --- |
+| Aggregate | Context management on (default), even with idle summaries off | Stable replay; no tool-history rewrites |
+| Aggregate | Context management off, tool-history compaction on | Prune eligible old outputs |
+| Aggregate | Both off or family unavailable | No rewrite |
+| Standalone tool-history plugin | Bound family with tool-history compaction on | Pruning is independent of the aggregate guard |
+
+Don't load the standalone plugin alongside the aggregate. Pruning can reduce replay size but changes a previously sent prefix. A checkpoint changes the window at a distinct boundary instead. Choose one policy rather than making both compete.
 
 The recent working context is never touched: the newest message and the last `protectRecentMessages` messages (default 8, measured by message recency time with array-order fallback) are always replayed verbatim, regardless of call count, output size, tool class, or parallel batching. Compaction only applies to messages older than that window.
 
@@ -447,6 +460,12 @@ vvoc plugin disable web-tools
 ```
 
 Unrelated MCP search or reader tools are not removed automatically; disable those separately if you want only the two canonical tools visible.
+
+## Reviewing repeated permission prompts
+
+OpenCode 2.5.1 evaluates rules before Guardian sees a request. Guardian can resolve an `ask` before a prompt is displayed. The host's `permission.asked` and `permission.replied` events are ephemeral; “Allow always” can save a project rule, not a complete decision log. Neither the number of tool calls nor the list of saved rules tells you how many times a person was asked.
+
+`vvoc explain permissions` reports static session rule counts only. To reduce a recurring prompt, start from an action and resource you actually observed. Check the applicable agent, session and project policies. Review a narrowly scoped change with the user, including a neighboring action that must remain protected. Don't infer consent from successful calls. VVOC doesn't record a second permission history.
 
 ## System One decision backend
 

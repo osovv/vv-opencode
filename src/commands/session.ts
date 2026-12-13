@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   INVARIANT: Share discovery of an already running service with the read-only inspector.
-//   PURPOSE: Provide `vvoc session set` for explicit session-owned family-settings changes through the running host, plus the shared action parsing, application, and summary helpers reused by the native TUI /vv-settings command.
+//   PURPOSE: Share family settings actions and summaries between `vvoc session set` and TUI /vv-settings. Accept editor aliases, store v1 names and display canonical names.
 //   SCOPE: Discovery of the running native service, lineage-rooted read-modify-write metadata updates (preset, role, plugin toggle, pull-defaults), and human-readable summaries. Config reads follow the scoped layering; credentials are never written into settings. A legacy recorded profile is displayed but never written; every explicit rewrite drops it.
 //   DEPENDS: [citty, @opencode/client, @opencode/client/service, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/plugin-toggle-config.ts, src/runtime/session-settings.ts, src/runtime/types.ts]
 //   LINKS: [M-CLI-SESSION, M-NATIVE-RUNTIME, M-PLUGIN-CONTEXT-TUI, V-M-CLI-SESSION]
@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Share authenticated discovery without starting a service.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Resolve CLI and TUI aliases to one v1 family toggle.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -29,7 +29,11 @@ import { OpenCode } from "@opencode/client";
 import { Service } from "@opencode/client/service";
 import { loadVvocConfigForRead } from "../lib/config-layers.js";
 import { parseModelSelection } from "../lib/model-roles.js";
-import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
+import {
+  canonicalPluginName,
+  familyPluginName,
+  PLUGIN_TOGGLE_NAMES,
+} from "../lib/plugin-toggle-config.js";
 import {
   readSettingsFromMetadata,
   resolveFamilyRootViaClient,
@@ -104,13 +108,14 @@ function normalizeRoleId(roleId: string): string {
   return normalized;
 }
 
-function assertToggleName(plugin: string): string {
+function assertToggleName(input: string): string {
+  const plugin = canonicalPluginName(input);
   if (!PLUGIN_TOGGLE_NAMES.includes(plugin as (typeof PLUGIN_TOGGLE_NAMES)[number])) {
     throw new Error(
       `unknown plugin "${plugin}"; available plugins: ${PLUGIN_TOGGLE_NAMES.join(", ")}`,
     );
   }
-  return plugin;
+  return familyPluginName(plugin);
 }
 
 /** Read-modify-write the settings key of a session's family root. */
@@ -237,6 +242,7 @@ export function describeFamilySettings(settings: FamilySettings): string[] {
   lines.push(roles.length === 0 ? "roles: (none)" : `roles: ${roles.join(", ")}`);
   if (settings.profile !== undefined) lines.push(`profile: ${settings.profile}`);
   const plugins = Object.entries(settings.plugins)
+    .map(([name, enabled]) => [canonicalPluginName(name), enabled] as const)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, enabled]) => `${name}=${enabled ? "on" : "off"}`);
   lines.push(plugins.length === 0 ? "plugins: (defaults)" : `plugins: ${plugins.join(", ")}`);

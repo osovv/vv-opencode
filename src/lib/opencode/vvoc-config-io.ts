@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/vvoc-config-io.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Strict scoped IO for the canonical vvoc.json config document.
+//   PURPOSE: Strict scoped IO for vvoc.json, preserving an existing editor routing key.
 //   SCOPE: Read the canonical vvoc.json when present, create/refresh it with materialized plugin-owned entries (hashline-edit routing, tool-history-compaction, peak-hours), rewrite it preserving valid current values, and merge or replace the guardian section. Strict reads and canonical writes never migrate obsolete keys implicitly.
 //   DEPENDS: [src/lib/vvoc-config.ts, src/lib/plugin-toggle-config.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
 //   LINKS: [M-CLI-CONFIG]
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Strict reads and canonical writes never migrate obsolete keys implicitly.]
+//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Seed only the selected editor spelling.]
 // END_CHANGE_SUMMARY
 
 import {
@@ -29,6 +29,7 @@ import {
 } from "../vvoc-config.js";
 import {
   materializeHashlineEditEntry,
+  storedPluginName,
   materializeToolHistoryCompactionEntry,
   materializePeakHoursEntry,
 } from "../plugin-toggle-config.js";
@@ -56,9 +57,8 @@ export async function syncVvocConfig(
   const nextConfig = currentText
     ? parseVvocConfigText(currentText, paths.vvocConfigPath)
     : createDefaultVvocConfig();
-  nextConfig.plugins["hashline-edit"] = materializeHashlineEditEntry(
-    nextConfig.plugins["hashline-edit"],
-  );
+  const editor = storedPluginName(nextConfig.plugins, "edit-routing");
+  nextConfig.plugins[editor] = materializeHashlineEditEntry(nextConfig.plugins[editor]);
   nextConfig.plugins["tool-history-compaction"] = materializeToolHistoryCompactionEntry(
     nextConfig.plugins["tool-history-compaction"],
   );
