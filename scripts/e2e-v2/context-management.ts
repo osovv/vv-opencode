@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Check installed session diagnostics against known tool and child activity, without extra inference.
+//   INVARIANT: Check installed diagnostics against known tool and child activity and distinct reported prompt sizes without extra inference.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
@@ -16,7 +16,7 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Exercise history, tree and explanation in isolated native sessions.]
+//   LAST_CHANGE: [C-INSPECT-DIFF T-002 - Compare the installed diff against scripted usage and tool history.]
 //   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
@@ -327,6 +327,16 @@ export async function runContextParity(
         const { history } = JSON.parse(result.stdout);
         if (history?.topCalls?.length !== 1 || history.topCalls[0].tool !== "context_management" ||
           !history.totals.estimatedResultTokens) throw Error("history evidence mismatch");
+        stage = "diff CLI";
+        const comparison = await cli("ses_missing", "inspect", "diff", session, "--json");
+        if (comparison.status || comparison.stdout.includes("AGENT_CHECKPOINT"))
+          throw Error("diff CLI failed");
+        const { diff, sessionID } = JSON.parse(comparison.stdout);
+        if (sessionID !== session || diff?.previous?.prompt !== 7 || diff.latest?.prompt !== 200000 ||
+          diff.delta?.prompt !== 199993 || diff.delta?.cacheRead !== 195000 ||
+          !diff.history?.estimatedTokens || diff.hookChanges?.model !== false)
+          throw Error("diff evidence mismatch");
+        if ((await dispatches()) !== before) throw Error("diff dispatched inference");
       } else {
         if (receipt.status !== "admitted" || receipt.completion !== "pending" || !receipt.inboxID)
           throw Error("invalid admission");

@@ -1,6 +1,7 @@
 // FILE: src/lib/context-inspect.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Share only recognized native category names with active-step comparison.
 //   PURPOSE: Share metadata-only context usage analysis between the TUI and CLI.
 //   SCOPE: Bound and allowlist source labels, estimates and recent counters for a matching session. No message bodies, arbitrary item labels, client errors or host lifecycle.
 //   DEPENDS: [none]
@@ -9,11 +10,12 @@
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
+//   contextCategory - Check a native category without exposing the mutable allowlist.
 //   ContextComposition - Host reconstruction and recent step evidence.
 //   readInspectUsage - Project session usage and window independently of the plugin RPC.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-001 - Extract Inspect analyzer and expose the reported host window.]
+//   LAST_CHANGE: [C-INSPECT-DIFF T-001 - Share category projection with diff.]
 // END_CHANGE_SUMMARY
 
 /** Metadata-only projection, kept separate from measured occupancy. */
@@ -53,6 +55,10 @@ const BUCKETS = new Set([
   "reasoning",
   "chat",
 ]);
+
+export function contextCategory(value: unknown): string {
+  return typeof value === "string" && BUCKETS.has(value) ? value : "other";
+}
 
 function count(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;

@@ -1,7 +1,7 @@
 // FILE: src/commands/inspect.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Reject ambiguous or out-of-range history and tree requests before service discovery.
+//   INVARIANT: Reject ambiguous or out-of-range history, tree and diff requests before discovery.
 //   PURPOSE: Verify metadata-only CLI inspection, current session routing, location checks, partial reports and safe errors.
 //   SCOPE: Scripted client and the command's raw option parser; installed stdout and failure exits covered by isolated host parity.
 //   DEPENDS: [bun:test, @opencode/client, ./inspect.ts]
@@ -14,7 +14,7 @@
 //   [test scenarios] - CLI projection and failure behavior.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Exercise conflicting and repeated flags.]
+//   LAST_CHANGE: [C-INSPECT-DIFF T-002 - Require unambiguous diff targeting.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -197,6 +197,12 @@ test("reports only available evidence, never another session's usage or default 
 });
 
 test("valid history limits, independent targeting and opt-in tree", () => {
+  expect(parseInspect(["diff", "ses_explicit", "--json"], "ses_env")).toMatchObject({
+    diff: true,
+    sessionID: "ses_explicit",
+    json: true,
+  });
+  expect(parseInspect(["diff"], "ses_env")).toMatchObject({ diff: true, sessionID: "ses_env" });
   expect(
     parseInspect(["--section=history", "--top", "50", "ses_explicit"], "ses_env"),
   ).toMatchObject({ sessionID: "ses_explicit", section: "history", top: 50 });
@@ -211,6 +217,10 @@ for (const args of [
   [],
   ["ses_invalid/../CANARY"],
   ["ses_glpat-CANARY"],
+  ["diff", "--tree"],
+  ["diff", "--section=history"],
+  ["diff", "diff"],
+  ["ses_a", "diff"],
   ["--section", "CANARY"],
   ["ses_a", "ses_b"],
   ["--section", "ses_other", "--section=tools"],
