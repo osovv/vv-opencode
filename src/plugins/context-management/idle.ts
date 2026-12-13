@@ -3,8 +3,8 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Use the same family config operation at both admission checks.
 //   PURPOSE: Evaluate one profitable checkpoint by default per eligible root idle period, near the last confirmed cache expiry, respecting opt-outs, current family, route and activity.
-//   SCOPE: One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
-//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts]
+//   SCOPE: One cancellation path per idle period and one activity veto. Require measured evidence for idle even when pressure can use an estimate. One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
+//   DEPENDS: [./host-context.ts, src/runtime/types.ts, src/runtime/dispose.ts, @opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -29,9 +29,28 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
+//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
 // END_CHANGE_SUMMARY
 
+import type { ModelSelection } from "../../runtime/types.js";
+import {
+  type NativeClient,
+  acquireClient,
+  readUsage,
+  readSession,
+  readModels,
+  findModel,
+  readModel,
+  sameModelIdentity,
+  sameModel,
+  isControlAgent,
+  readString,
+  isRecord,
+  finitePositive,
+  finiteNonNegative,
+} from "./host-context.js";
+import { disposeAll } from "../../runtime/dispose.js";
 import type { Plugin } from "@opencode/plugin";
 import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
@@ -56,12 +75,6 @@ const IDLE_SUMMARY_MIN_OUTPUT_TOKENS = 512;
 const IDLE_SUMMARY_MAX_OUTPUT_TOKENS = 4_096;
 const DEFAULT_KEEP_TOKENS = 15_000;
 const IDLE_IDLE_CONFIRM_TOLERANCE_MS = 60_000;
-const IDLE_CONTROL_AGENTS: ReadonlySet<string> = new Set([
-  "compaction",
-  "summary",
-  "title",
-  "generate",
-]);
 const MILLISECONDS_PER_UNIT: Readonly<Record<string, number>> = {
   ms: 1,
   millis: 1,
@@ -356,24 +369,11 @@ function estimateSummaryOutputTokens(contextTokens: number): number {
 // END_BLOCK_ECONOMICS
 
 // START_BLOCK_HOST_READERS
-interface ModelRefLike {
-  readonly providerID: string;
-  readonly id: string;
-  readonly variant?: string | undefined;
-}
-
 interface CostRates {
   readonly cacheWriteUsdPerMillion: number;
   readonly inputUsdPerMillion: number;
   readonly outputUsdPerMillion: number;
   readonly cacheReadUsdPerMillion: number;
-}
-
-interface ContextUsageSnapshot {
-  readonly contextTokens: number;
-  readonly cacheReadTokens: number;
-  readonly cacheWriteTokens: number;
-  readonly model?: ModelRefLike | undefined;
 }
 
 interface WarmingTiming {
@@ -383,16 +383,9 @@ interface WarmingTiming {
   readonly invalid?: boolean | undefined;
 }
 
-interface IdleSessionSnapshot {
-  readonly parentID?: string | undefined;
-  readonly forkSessionID?: string | undefined;
-  readonly model?: ModelRefLike | undefined;
-  readonly idleAt?: number | undefined;
-}
-
 interface IdleCandidate {
   readonly sessionID: string;
-  readonly modelKey: string;
+  readonly model: ModelSelection;
   readonly scheduledAt: number;
   readonly warmingUntil: number;
   readonly warmPrompt?: string;
@@ -407,68 +400,6 @@ interface IdleRuntimeState {
   readonly candidates: Map<string, IdleCandidate>;
   readonly admitted: Set<string>;
   readonly completed: Set<string>;
-}
-
-function readSessionSnapshot(value: unknown): IdleSessionSnapshot | undefined {
-  if (!isRecord(value)) return undefined;
-  const fork = isRecord(value.fork) ? value.fork : undefined;
-  const time = isRecord(value.time) ? value.time : undefined;
-  const rawModel = isRecord(value.model) ? value.model : undefined;
-  const providerID = rawModel === undefined ? undefined : readString(rawModel.providerID);
-  const modelID =
-    rawModel === undefined ? undefined : (readString(rawModel.id) ?? readString(rawModel.modelID));
-  return {
-    ...(readString(value.parentID) === undefined ? {} : { parentID: readString(value.parentID) }),
-    ...(fork === undefined || readString(fork.sessionID) === undefined
-      ? {}
-      : { forkSessionID: readString(fork.sessionID) }),
-    ...(providerID === undefined || modelID === undefined
-      ? {}
-      : {
-          model: {
-            providerID,
-            id: modelID,
-            ...(readString(rawModel?.variant) === undefined
-              ? {}
-              : { variant: readString(rawModel?.variant) }),
-          },
-        }),
-    ...(finiteNonNegative(time?.idle) === undefined
-      ? {}
-      : { idleAt: finiteNonNegative(time?.idle) }),
-  };
-}
-
-function isRootSession(session: IdleSessionSnapshot): boolean {
-  return session.parentID === undefined && session.forkSessionID === undefined;
-}
-
-function modelKey(model: ModelRefLike): string {
-  return [model.providerID, model.id, model.variant ?? ""].join("\u0000");
-}
-
-function sameModel(left: ModelRefLike, right: ModelRefLike): boolean {
-  return modelKey(left) === modelKey(right);
-}
-
-/** Provider/model identity only: host-reported request variants are not switches. */
-function sameModelIdentity(left: ModelRefLike, right: ModelRefLike): boolean {
-  return left.providerID === right.providerID && left.id === right.id;
-}
-
-function findModelInfo(rows: unknown, model: ModelRefLike): Record<string, unknown> | undefined {
-  if (!Array.isArray(rows)) return undefined;
-  for (const row of rows) {
-    if (!isRecord(row) || row.enabled !== true) continue;
-    if (readString(row.providerID) !== model.providerID) continue;
-    if ((readString(row.id) ?? readString(row.modelID)) === model.id) return row;
-  }
-  return undefined;
-}
-
-function readModelRows(result: unknown): readonly unknown[] | undefined {
-  if (!isRecord(result) || !Array.isArray(result.data)) return undefined;
-  return result.data;
 }
 
 function readModelSettings(
@@ -536,36 +467,6 @@ function readCostRates(cost: unknown, contextTokens: number): CostRates | undefi
   };
 }
 
-function readContextUsage(value: unknown): ContextUsageSnapshot | undefined {
-  const record = isRecord(value) && isRecord(value.data) ? value.data : value;
-  if (!isRecord(record)) return undefined;
-  const window = isRecord(record.window) ? record.window : undefined;
-  const cache = isRecord(record.cache) ? record.cache : undefined;
-  const last = isRecord(cache?.last) ? cache.last : undefined;
-  const contextTokens = finitePositive(window?.measured);
-  if (contextTokens === undefined) return undefined;
-  const rawModel = isRecord(window?.model) ? window.model : undefined;
-  const providerID = rawModel === undefined ? undefined : readString(rawModel.providerID);
-  const modelID =
-    rawModel === undefined ? undefined : (readString(rawModel.id) ?? readString(rawModel.modelID));
-  return {
-    contextTokens,
-    cacheReadTokens: finiteNonNegative(last?.cacheRead) ?? 0,
-    cacheWriteTokens: finiteNonNegative(last?.cacheWrite) ?? 0,
-    ...(providerID === undefined || modelID === undefined
-      ? {}
-      : {
-          model: {
-            providerID,
-            id: modelID,
-            ...(readString(rawModel?.variant) === undefined
-              ? {}
-              : { variant: readString(rawModel?.variant) }),
-          },
-        }),
-  };
-}
-
 function readDocumentRetainedTailTokens(entries: readonly unknown[]): number | undefined {
   let tokens: number | undefined;
   for (const entry of entries) {
@@ -591,7 +492,7 @@ function readDocumentWarming(entries: readonly unknown[]): unknown {
 
 function documentConfiguresNativeCompaction(
   entries: readonly unknown[],
-  model: ModelRefLike,
+  model: ModelSelection,
 ): boolean {
   for (const entry of entries) {
     if (!isRecord(entry) || entry.type !== "document") continue;
@@ -605,7 +506,7 @@ function documentConfiguresNativeCompaction(
       : undefined;
     if (providerCompaction?.type === "native") return true;
     const models = isRecord(provider?.models) ? provider.models : undefined;
-    const rawModelEntry = models?.[model.id];
+    const rawModelEntry = models?.[model.modelID];
     const modelEntry = isRecord(rawModelEntry) ? rawModelEntry : undefined;
     const modelSettings = isRecord(modelEntry?.settings) ? modelEntry.settings : undefined;
     const modelCompaction = isRecord(modelSettings?.compaction)
@@ -700,14 +601,13 @@ export async function registerIdle(
 
   const handleActivity = (sessionID: string, agent?: string): void => {
     if (state.disposed) return;
-    if (agent !== undefined && IDLE_CONTROL_AGENTS.has(agent)) return;
+    if (isControlAgent(agent)) return;
     clearPeriod(sessionID);
   };
 
   const finishCandidate = (candidate: IdleCandidate): void => {
     if (state.candidates.get(candidate.sessionID) !== candidate) return;
-    if (candidate.timer !== undefined) clearTimer(candidate.timer);
-    state.candidates.delete(candidate.sessionID);
+    cancelCandidate(candidate.sessionID);
   };
 
   const skip = (
@@ -734,21 +634,11 @@ export async function registerIdle(
         sessionID,
       });
     },
-    onCompactionStarted: (sessionID) => {
-      cancelCandidate(sessionID);
-    },
-    onActivity: (sessionID) => {
-      clearPeriod(sessionID);
-    },
+    onCompactionStarted: cancelCandidate,
+    onActivity: clearPeriod,
     onExecutionStarted: (sessionID) => {
       cancelCandidate(sessionID);
       state.completed.delete(sessionID);
-    },
-    onDeleted: (sessionID) => {
-      clearPeriod(sessionID);
-    },
-    onModelChanged: (sessionID) => {
-      clearPeriod(sessionID);
     },
   });
 
@@ -785,14 +675,14 @@ export async function registerIdle(
             last?.type === "text" &&
             last.text === current.warmPrompt
           ) {
-            const model = event.model;
+            const model = readModel(event.model);
             if (
               !model ||
               current.warmingSent !== undefined ||
-              (modelKey(model) !== current.modelKey &&
+              (!sameModel(model, current.model) &&
                 !(
                   model.variant === "default" &&
-                  modelKey({ ...model, variant: undefined }) === current.modelKey
+                  sameModel({ ...model, variant: undefined }, current.model)
                 ))
             ) {
               cancelCandidate(sessionID);
@@ -820,8 +710,7 @@ export async function registerIdle(
           }
         }
         handleActivity(sessionID, agent);
-        if (hookName === "context" && agent && !IDLE_CONTROL_AGENTS.has(agent))
-          sent.set(sessionID, now());
+        if (hookName === "context" && agent && !isControlAgent(agent)) sent.set(sessionID, now());
       });
       registrations.push(registration);
     } catch {
@@ -853,8 +742,8 @@ export async function registerIdle(
     const policy = await readLivePolicy();
     if (!policy.ok) return;
 
-    const session = await readSession(ctx, sessionID);
-    if (session === undefined || !isRootSession(session)) return;
+    const session = await readSession(ctx, sessionID, "location");
+    if (!session?.root) return;
     if (session.model === undefined) {
       emit({ stage: "skipped", reason: "model_missing", sessionID });
       return;
@@ -865,14 +754,14 @@ export async function registerIdle(
       emit({ stage: "skipped", reason: "activity_unknown", sessionID });
       return;
     }
-    const modelInfo = await readModelInfo(client, ctx, session.model);
-    if (modelInfo === undefined) {
+    const modelInfo = findModel(await readModels(client, ctx), session.model);
+    if (modelInfo?.enabled !== true) {
       emit({ stage: "skipped", reason: "model_unknown", sessionID });
       return;
     }
     const ttlMs = cacheLifetime(
       session.model.providerID,
-      session.model.id,
+      session.model.modelID,
       nativeTtl(modelInfo),
       policy.policy.overrides,
     );
@@ -912,7 +801,7 @@ export async function registerIdle(
         warming,
         isRecord(config.warming) ? config.warming.prompt : undefined,
       ]),
-      modelKey: modelKey(session.model),
+      model: session.model,
       scheduledAt: now(),
       lastRequest: start,
       warmingUntil: start + (expectWarm ? horizon : 0),
@@ -950,7 +839,7 @@ export async function registerIdle(
   }
 
   async function dispatch(candidate: IdleCandidate): Promise<void> {
-    if (state.disposed || state.candidates.get(candidate.sessionID) !== candidate) return;
+    if (!isCurrent(candidate)) return;
 
     const policy = await readLivePolicy();
     if (!policy.ok) {
@@ -959,12 +848,12 @@ export async function registerIdle(
     }
     if (!isCurrent(candidate)) return;
 
-    const session = await readSession(ctx, candidate.sessionID);
+    const session = await readSession(ctx, candidate.sessionID, "location");
     if (session === undefined) {
       skip(candidate, "session_unavailable");
       return;
     }
-    if (!isRootSession(session)) {
+    if (!session.root) {
       skip(candidate, "not_family_root");
       return;
     }
@@ -983,7 +872,7 @@ export async function registerIdle(
       skip(candidate, "model_missing");
       return;
     }
-    if (modelKey(session.model) !== candidate.modelKey) {
+    if (!sameModel(session.model, candidate.model)) {
       skip(candidate, "model_changed");
       return;
     }
@@ -1027,8 +916,8 @@ export async function registerIdle(
     }
     if (!isCurrent(candidate)) return;
 
-    const modelInfo = await readModelInfo(client, ctx, session.model);
-    if (modelInfo === undefined) {
+    const modelInfo = findModel(await readModels(client, ctx), session.model);
+    if (modelInfo?.enabled !== true) {
       skip(candidate, "model_unknown");
       return;
     }
@@ -1048,7 +937,7 @@ export async function registerIdle(
 
     const ttlMs = cacheLifetime(
       session.model.providerID,
-      session.model.id,
+      session.model.modelID,
       nativeTtl(modelInfo),
       policy.policy.overrides,
     );
@@ -1068,22 +957,24 @@ export async function registerIdle(
     if (!isCurrent(candidate)) return;
 
     const usage = await readUsage(client, candidate.sessionID);
-    if (usage === undefined) {
+    // Pressure can display a measured zero or an estimate; neither can fund a summary.
+    if (!usage?.window?.measured) {
       skip(candidate, "usage_unknown");
       return;
     }
-    if (!usage.model || !sameModelIdentity(usage.model, session.model)) {
+    const { measured: contextTokens, model: measuredModel } = usage.window;
+    if (!measuredModel || !sameModelIdentity(measuredModel, session.model)) {
       skip(candidate, "model_changed");
       return;
     }
     if (
       !isTextVariant(modelInfo, session.model.variant) ||
-      !isTextVariant(modelInfo, usage.model.variant)
+      !isTextVariant(modelInfo, measuredModel.variant)
     ) {
       skip(candidate, "native_compaction_mode");
       return;
     }
-    if (usage.cacheReadTokens <= 0) {
+    if (usage.cacheRead === undefined || usage.cacheRead === 0) {
       skip(candidate, "cache_evidence_missing");
       return;
     }
@@ -1127,26 +1018,26 @@ export async function registerIdle(
       skip(candidate, "cost_unknown");
       return;
     }
-    const cost = readCostRates(modelInfo.cost, usage.contextTokens);
+    const cost = readCostRates(modelInfo.cost, contextTokens);
     if (cost === undefined) {
       skip(candidate, "cost_unknown");
       return;
     }
     const configuredRetainedTail = readDocumentRetainedTailTokens(hostConfig.entries);
     const retainedTailTokens = Math.min(
-      usage.contextTokens,
+      contextTokens,
       configuredRetainedTail ?? DEFAULT_KEEP_TOKENS,
     );
     const economics = evaluateIdleCompaction({
-      contextTokens: usage.contextTokens,
-      measuredCacheTokens: usage.cacheReadTokens,
+      contextTokens,
+      measuredCacheTokens: usage.cacheRead,
       cacheTtlMs: ttlMs,
       resumeProbability: policy.policy.resumeProbability,
       inputUsdPerMillion: cost.inputUsdPerMillion,
       outputUsdPerMillion: cost.outputUsdPerMillion,
       cacheReadUsdPerMillion: cost.cacheReadUsdPerMillion,
       cacheWriteUsdPerMillion: cost.cacheWriteUsdPerMillion,
-      summaryOutputTokens: estimateSummaryOutputTokens(usage.contextTokens),
+      summaryOutputTokens: estimateSummaryOutputTokens(contextTokens),
       retainedTailTokens,
       warming: {
         enabled: warmingTiming.enabled,
@@ -1173,7 +1064,7 @@ export async function registerIdle(
       finalPolicy.policy.resumeProbability !== policy.policy.resumeProbability ||
       cacheLifetime(
         session.model.providerID,
-        session.model.id,
+        session.model.modelID,
         nativeTtl(modelInfo),
         finalPolicy.policy.overrides,
       ) !== ttlMs ||
@@ -1182,10 +1073,10 @@ export async function registerIdle(
       skip(candidate, "activity_detected");
       return;
     }
-    const finalSession = await readSession(ctx, candidate.sessionID);
+    const finalSession = await readSession(ctx, candidate.sessionID, "location");
     if (
       finalSession === undefined ||
-      !isRootSession(finalSession) ||
+      !finalSession.root ||
       finalSession.idleAt !== session.idleAt ||
       finalSession.model === undefined ||
       !sameModel(finalSession.model, session.model)
@@ -1202,12 +1093,7 @@ export async function registerIdle(
       skip(candidate, "recorded_family_disabled");
       return;
     }
-    if (
-      !isCurrent(candidate) ||
-      state.disposed ||
-      candidate.warmingSent !== undefined ||
-      now() >= expires
-    ) {
+    if (!isCurrent(candidate) || candidate.warmingSent !== undefined || now() >= expires) {
       finishCandidate(candidate);
       return;
     }
@@ -1227,7 +1113,7 @@ export async function registerIdle(
       reason: "admitted",
       sessionID: candidate.sessionID,
       estimatedSavingsUsd: economics.estimatedSavingsUsd,
-      contextTokens: usage.contextTokens,
+      contextTokens,
       cacheTtlMs: ttlMs,
     });
   }
@@ -1248,63 +1134,12 @@ export async function registerIdle(
     sent.clear();
     state.admitted.clear();
     state.completed.clear();
-    for (const registration of registrations.reverse()) {
-      try {
-        await registration.dispose();
-      } catch {
-        // Host teardown must not be blocked by this plugin.
-      }
-    }
+    await disposeAll(registrations.map((r) => () => r.dispose())).catch(() => undefined);
   };
 }
 // END_BLOCK_PLUGIN_ENTRY
 
 // START_BLOCK_HELPERS
-type NativeClient = Awaited<ReturnType<NativeSnapshotRuntime["client"]>>;
-
-async function acquireClient(runtime: NativeSnapshotRuntime): Promise<NativeClient | undefined> {
-  try {
-    return await runtime.client();
-  } catch {
-    return undefined;
-  }
-}
-
-async function readSession(
-  ctx: Plugin.Context,
-  sessionID: string,
-): Promise<IdleSessionSnapshot | undefined> {
-  try {
-    const info = await ctx.session.get({ sessionID });
-    if (info.model) return readSessionSnapshot(info);
-    // The host can leave session.model unset when the selected agent owns it.
-    const location = { directory: ctx.location.directory };
-    const selected = info.agent
-      ? (await ctx.agent.get({ agentID: info.agent, location })).data.model
-      : undefined;
-    const model = selected ?? (await ctx.model.default({ location })).data;
-    return readSessionSnapshot({ ...info, model });
-  } catch {
-    return undefined;
-  }
-}
-
-async function readModelInfo(
-  client: NativeClient,
-  ctx: Plugin.Context,
-  model: ModelRefLike,
-): Promise<Record<string, unknown> | undefined> {
-  const directory = ctx.location.directory;
-  try {
-    const result = await client.model.list(
-      typeof directory === "string" ? { location: { directory } } : undefined,
-    );
-    return findModelInfo(readModelRows(result), model);
-  } catch {
-    return undefined;
-  }
-}
-
 interface HostConfigRead {
   readonly readable: boolean;
   readonly entries: readonly unknown[];
@@ -1359,17 +1194,9 @@ async function readActivity(client: NativeClient, sessionID: string): Promise<Ac
       }
       for (const seen of lineage) unrelated.add(seen);
     }
-  } catch {
-    return { ok: false, reason: "activity_unknown" };
-  }
-  try {
     const inbox = await client.session.inbox.list({ sessionID });
     if (!Array.isArray(inbox)) return { ok: false, reason: "activity_unknown" };
     if (inbox.length > 0) return { ok: false, reason: "pending_inbox" };
-  } catch {
-    return { ok: false, reason: "activity_unknown" };
-  }
-  try {
     const jobs = await client.experimental.job.list({
       sessionID,
       descendants: true,
@@ -1383,30 +1210,11 @@ async function readActivity(client: NativeClient, sessionID: string): Promise<Ac
   return { ok: true };
 }
 
-async function readUsage(
-  client: NativeClient,
-  sessionID: string,
-): Promise<ContextUsageSnapshot | undefined> {
-  try {
-    return readContextUsage(
-      await client.experimental.session.contextUsage({
-        sessionID,
-        topItems: 1,
-        includeText: false,
-      }),
-    );
-  } catch {
-    return undefined;
-  }
-}
-
 interface EventDependencies {
   onPeriodEnded(sessionID: string, reason: "compaction_completed" | "compaction_failed"): void;
   onCompactionStarted(sessionID: string): void;
   onActivity(sessionID: string): void;
   onExecutionStarted(sessionID: string): void;
-  onDeleted(sessionID: string): void;
-  onModelChanged(sessionID: string): void;
 }
 
 function consumeEvents(
@@ -1438,6 +1246,8 @@ function observeEvent(
   const sessionID = data === undefined ? undefined : readString(data.sessionID);
   if (type === undefined || sessionID === undefined) return;
   switch (type) {
+    case "session.deleted":
+    case "session.model.selected":
     case "session.metadata.updated":
       dependencies.onActivity(sessionID);
       return;
@@ -1464,12 +1274,6 @@ function observeEvent(
       candidate.warmingSent = undefined;
       return;
     }
-    case "session.deleted":
-      dependencies.onDeleted(sessionID);
-      return;
-    case "session.model.selected":
-      dependencies.onModelChanged(sessionID);
-      return;
     case "session.compaction.started":
       dependencies.onCompactionStarted(sessionID);
       return;
@@ -1530,22 +1334,6 @@ function defaultClearTimer(handle: unknown): void {
 
 function defaultLoadConfig(cwd: string): Promise<VvocConfig> {
   return loadEffectiveVvocConfig({ cwd }).then((snapshot) => snapshot.config);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function finiteNonNegative(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
-function finitePositive(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 function isFiniteNonNegative(value: unknown): value is number {
