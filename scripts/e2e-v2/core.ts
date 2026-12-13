@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/core.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Run isolated packed-host cases including native versus compact skill delivery, automatic cache scheduling and bounded evidence for the installed aggregate and subagent cancellation.
+//   PURPOSE: Run isolated packed-host cases including source and worktree control discovery, native versus compact skill delivery, automatic cache scheduling and bounded evidence for the installed aggregate and subagent cancellation.
 //   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, native controller delivery and custom system isolation on primary requests, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
@@ -58,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Require correlated background job cancellation.]
+//   LAST_CHANGE: [C-MOVE-PARITY T-001 - Expose the latest fixture control separately from the original location.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -318,6 +318,7 @@ function createDriver(input: {
   readonly hostSha256: string;
   readonly api: ReturnType<typeof createNativeApi>;
   readonly control: CoreDriver["control"];
+  readonly latestControl: CoreDriver["latestControl"];
 }): CoreDriver {
   const readTrace = async (): Promise<ProviderRequestRecord[]> =>
     readProviderTrace(join(input.scratchDir, "trace", "provider.jsonl"));
@@ -335,6 +336,7 @@ function createDriver(input: {
       .href,
     api: input.api,
     control: input.control,
+    latestControl: input.latestControl,
     async createSession(body = {}) {
       const response = await input.api("/api/session", {
         method: "POST",
@@ -710,6 +712,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       (path, init) =>
         controlFetch(`http://127.0.0.1:${info.port}`, info.nonce, path, init);
     const control = makeControl(await waitForControl());
+    const latestControl = async (path: string) => makeControl(await waitForControl())(path);
 
     const driver = createDriver({
       workspaceRoot: options.workspaceRoot,
@@ -722,6 +725,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       hostSha256,
       api,
       control,
+      latestControl,
     });
 
     const caseTimeoutMs = options.caseTimeoutMs ?? 90_000;
@@ -888,6 +892,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
           hostSha256,
           api,
           control: controlAfterRestart,
+          latestControl,
         });
 
         // Root replay: same persisted settings record and same native model.

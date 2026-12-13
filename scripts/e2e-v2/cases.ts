@@ -2,6 +2,7 @@
 // FILE: scripts/e2e-v2/cases.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: A moved fork resolves only at the destination and must dispatch its own marked request.
 //   PURPOSE: Define the core real-host acceptance cases and their observed, per-request-attributed assertions for the packed session-owned family-settings runtime.
 //   SCOPE: Case descriptors, the driver contract, a bounded assertion collector, and executable cases for activation and lazy settings birth, zero-dispatch rejection, native role variants with registry readback, auxiliary title with zero native title dispatch, config mutation with stable family settings, native generate/synthetic without any admission gateway, explicit selection preservation, fork/worktree lineage, resource permission guard effects, settings stability under an explicit switch race, and a hook-availability probe. Assertions are attributed to the exact current session/request via the provider payload markers and hosted session id. Check agent-selected variants on native assistant messages, not an optional session override.
 //   DEPENDS: [scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/fixtures/plugin.ts]
@@ -35,7 +36,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Check agent-selected variants on native assistant messages, not an optional session override.]
+//   LAST_CHANGE: [C-MOVE-PARITY T-001 - Check both runtime owners and require dispatch after the move.]
 //   PREVIOUS: [Direct fix - Accepted prerelease semver in the activation packed-version assertion so the core suite stays green across the rc release cycle.]
 // END_CHANGE_SUMMARY
 
@@ -108,6 +109,7 @@ export interface CoreDriver {
     path: string,
     init?: { readonly method?: string; readonly body?: unknown },
   ): Promise<{ readonly status: number; readonly body: any }>;
+  latestControl(path: string): Promise<{ readonly status: number; readonly body: any }>;
   createSession(body?: Record<string, unknown>): Promise<string>;
   deleteSession(id: string): Promise<void>;
   sessionInfo(id: string): Promise<any>;
@@ -880,12 +882,10 @@ export const coreCases: readonly CoreCase[] = [
         const movedFamily = (await driver.control(`/family?sessionID=${forkID}`)).body
           .familyId as string;
         check.equal(movedFamily, rootFamily, "moved fork still resolves the root family");
-        const movedSettings = (await driver.control(`/settings?sessionID=${forkID}`)).body;
-        check.equal(
-          movedSettings?.settingsId,
-          rootSettings?.settingsId,
-          "moved fork keeps the root family settings record",
-        );
+        const path = `/settings?sessionID=${forkID}`;
+        const source = (await driver.control(path)).body;
+        check.equal(source?.directory, driver.projectDir, "source control still serves the project");
+        check.equal(source?.settingsId, null, "the former owner refuses moved fork settings");
         const movedModel = (await driver.sessionInfo(forkID))?.model;
         const marker = nextMarker("fork-moved");
         const prevIdle = (await driver.sessionInfo(forkID))?.time?.idle;
@@ -903,17 +903,23 @@ export const coreCases: readonly CoreCase[] = [
           marker: containsMarker(record, marker),
           session: attributedSessionID(record),
         }));
-        // Residual: the host creates no model request for a child session
-        // prompted after `/session/{id}/move` in this harness, so the post-move
-        // provider payload is recorded but not asserted. Lineage, settings, and
-        // session-model assertions above stay enforced.
+        const destination = (await driver.latestControl(path)).body;
+        check.equal(destination?.directory, worktreeDir, "control belongs to the new worktree");
+        check.equal(destination?.familyId, rootFamily, "destination resolves the same family");
+        check.truthy(typeof rootSettings?.settingsId === "string", "root settings are bound");
+        check.equal(
+          destination?.settingsId,
+          rootSettings?.settingsId,
+          "moved fork keeps the root family settings record",
+        );
+        check.truthy(freshSummary.some((entry) => entry.marker), "moved fork reached the provider");
         movedObserved = { movedModel, freshSummary };
       } finally {
         await driver.worktreeRemove(worktreeDir);
       }
       return {
         detail:
-          "fork lineage and worktree move preserve the root family settings; post-move provider dispatch is recorded as a residual, not asserted",
+          "the destination owns the moved fork, preserves family settings and dispatches its prompt",
         observed: { rootFamily, forkID, projectID, ...(movedObserved as object) },
       };
     },
