@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Contract coverage of the two registered edit tool definitions: model-facing JSON Schema projection (closed roots, closed nested edits, canonical enums, field descriptions), SDK-shaped schema acceptance/rejection, operation/command branch accept/reject fixtures, and concrete metadata/result producer schemas.
-//   SCOPE: Pure contract schemas and validators only; no filesystem, session cache, plugin lifecycle, or host process.
+//   SCOPE: Pure contract schemas, validators and six profile identifiers for editMode metadata; no filesystem, session cache, plugin lifecycle, or host process.
 //   DEPENDS: [bun:test, zod, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/tool-description.ts, src/plugins/hashline-edit/routing.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: TEST
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-005 - Correction cycle: added the owned insert_line/view_range bound projection checks, non-empty path/blank-anchor reject fixtures, and direct-normalizer/shared-shape agreement coverage on top of the initial contract-projection and producer tests.]
+//   LAST_CHANGE: [C-FILE-PROFILES T-003 - Include native and dsh in the shared routing vocabulary.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -145,7 +145,14 @@ describe("model-facing JSON Schema projection", () => {
   });
 
   test("editMode metadata enum reuses the canonical routing vocabulary", () => {
-    expect(EDIT_MODES).toEqual(["apply_patch", "edit", "str_replace_editor", "hashline_edit"]);
+    expect(EDIT_MODES).toEqual([
+      "apply_patch",
+      "edit",
+      "str_replace_editor",
+      "hashline_edit",
+      "native",
+      "dsh",
+    ]);
   });
 
   test("unbounded content and path fields publish no invented caps", () => {

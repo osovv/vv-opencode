@@ -2,7 +2,7 @@
 // VERSION: 0.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Define edit-mode routing configuration and resolve the active edit mode for a session model.
-//   SCOPE: EditMode vocabulary, strict routing config parsing with the default routing table, plugin entry union resolution, and case-insensitive modelID substring matching.
+//   SCOPE: EditMode vocabulary including native and dsh, strict routing config parsing, plugin entry union resolution, and case-insensitive modelID matching with exact =ID before ordered substrings.
 //   DEPENDS: [src/lib/plugin-toggle-config.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: RUNTIME
@@ -28,7 +28,14 @@
 import { DEFAULT_HASHLINE_EDIT_ROUTING } from "../../lib/plugin-toggle-config.js";
 
 // START_BLOCK_VOCABULARY
-export const EDIT_MODES = ["apply_patch", "edit", "str_replace_editor", "hashline_edit"] as const;
+export const EDIT_MODES = [
+  "apply_patch",
+  "edit",
+  "str_replace_editor",
+  "hashline_edit",
+  "native",
+  "dsh",
+] as const;
 
 export type EditMode = (typeof EDIT_MODES)[number];
 
@@ -69,9 +76,8 @@ function parseEditMode(value: unknown, where: string): EditMode {
     if ((EDIT_MODES as readonly string[]).includes(value)) {
       return value as EditMode;
     }
-    const legacy = LEGACY_MODE_ALIASES[value];
-    if (legacy !== undefined) {
-      return legacy;
+    if (Object.hasOwn(LEGACY_MODE_ALIASES, value)) {
+      return LEGACY_MODE_ALIASES[value];
     }
   }
   throw new Error(
@@ -96,7 +102,7 @@ export function parseRoutingConfig(raw: unknown): RoutingConfig {
       throw new Error("hashline-edit routing: rules must be an object mapping patterns to modes");
     }
     for (const [pattern, mode] of Object.entries(raw.rules)) {
-      if (pattern.trim().length === 0) {
+      if (/^=?\s*$/.test(pattern)) {
         throw new Error("hashline-edit routing: rule patterns must be non-empty strings");
       }
       rules.push({ pattern, mode: parseEditMode(mode, `rules["${pattern}"]`) });
@@ -130,10 +136,7 @@ export function parseHashlineEditPluginEntry(raw: unknown): HashlineEditPluginSe
 // END_BLOCK_PARSE
 
 // START_BLOCK_RESOLVE
-// Rules match the session modelID only (case-insensitive substring, first
-// match wins). Provider IDs are deliberately not matched: edit format is a
-// property of the model, and provider prefixes would only add surprising
-// precedence between overlapping rules.
+// Exact exceptions take precedence regardless of position. Only modelID participates.
 export function resolveEditMode(
   config: RoutingConfig,
   model: { providerID?: string; modelID?: string } | undefined,
@@ -143,9 +146,12 @@ export function resolveEditMode(
   }
   const modelID = model.modelID.toLowerCase();
 
+  const exact = config.rules.find((rule) => rule.pattern.toLowerCase() === `=${modelID}`);
+  if (exact) {
+    return exact.mode;
+  }
   for (const rule of config.rules) {
-    const pattern = rule.pattern.toLowerCase();
-    if (modelID.includes(pattern)) {
+    if (!rule.pattern.startsWith("=") && modelID.includes(rule.pattern.toLowerCase())) {
       return rule.mode;
     }
   }

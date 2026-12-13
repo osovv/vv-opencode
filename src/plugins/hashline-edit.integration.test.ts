@@ -1,9 +1,9 @@
 // FILE: src/plugins/hashline-edit.integration.test.ts
-// VERSION: 2.1.0
+// VERSION: 2.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native hashline-edit boundary: native read-output anchoring, hash-anchored and dsh edit execution against real temporary files, routing visibility per actual session model, awaited permission-before-write, stale-anchor rejection, truthful reporting when metadata publication fails, and process-wide str_replace_editor target coordination with atomic publication.
-//   SCOPE: Native handler seam tests using real temporary files and pinned native tool context/result shapes, including parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
-//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/schemas.ts]
+//   PURPOSE: Verify request-local file profiles without tool restoration, direct dsh argument translation, native read-output anchoring, hash-anchored and explicit legacy edit execution against real temporary files, awaited permission-before-write, stale-anchor rejection, truthful reporting when metadata publication fails, and process-wide str_replace_editor target coordination with atomic publication.
+//   SCOPE: Native handler seam tests using real temporary files and pinned native tool context/result shapes, including executor schema compatibility, parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
+//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -12,7 +12,8 @@
 // START_MODULE_MAP
 //   METADATA_FAILURE_SECRET - Sentinel secret that must never leak through a metadata failure.
 //   METADATA_FAILURE_MESSAGE - Oversized metadata failure message embedding the sentinel secret.
-//   createHarness - Build native handlers with an injected settings resolver and recording permission.
+//   createHarness - Build native handlers with explicit legacy settings unless overridden and recording permission.
+//   nativeTools - Create native request definitions for file tools.
 //   createToolContext - Build a pinned native tool context fixture (optionally with a throwing progress).
 //   anchorFor - Build a visible hashline anchor for fixture content.
 //   previousConfigHome - Preserved caller config-home environment.
@@ -26,7 +27,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added native-handler regressions for parallel disjoint edits, cross-session staleness, cancellation/failure release, create races, mode preservation, symlink alias coordination, and native-read freshness authority.]
+//   LAST_CHANGE: [C-FILE-PROFILES - Separate explicit legacy execution from fresh defaults, verify dsh and session isolation, and prohibit restoration of filtered tools.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -45,8 +46,6 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
-import { Schema } from "effect";
-import { z } from "zod";
 import {
   applyInsertAfter,
   applyInsertBefore,
@@ -107,7 +106,10 @@ interface Harness {
 function createHarness(
   settings: HashlineEditPluginSettings | null = {
     enabled: true,
-    routing: DEFAULT_ROUTING_CONFIG,
+    routing: {
+      default: "hashline_edit",
+      rules: [{ pattern: "deepseek", mode: "str_replace_editor" }],
+    },
   },
   options: {
     denyPermission?: boolean;
@@ -580,147 +582,226 @@ describe("HashlineEditPlugin edit execution", () => {
   });
 });
 
-describe("HashlineEditPlugin routing and visibility", () => {
-  async function seedDefinitions(handlers: HashlineEditHandlers) {
-    const all: Record<string, unknown> = {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      str_replace_editor: { description: "owned-str", input: {} },
-      edit: { description: "native-edit", input: { type: "object" } },
-      write: { description: "native-write", input: { type: "object" } },
-      patch: { description: "native-patch", input: { type: "object" } },
-    };
-    handlers.recordModel({ sessionID: "__seed", model: { providerID: "seed", id: "minimax-m2" } });
-    await handlers.sessionContext({ sessionID: "__seed", tools: all });
-  }
-
-  function allTools(): Record<string, unknown> {
+function nativeTools() {
+  const string = { type: "string" };
+  const integer = { type: "integer" };
+  function definition(
+    description: string,
+    properties: Record<string, unknown>,
+    required: string[],
+  ) {
     return {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      str_replace_editor: { description: "owned-str", input: {} },
-      edit: { description: "native-edit", input: { type: "object" } },
-      write: { description: "native-write", input: { type: "object" } },
-      patch: { description: "native-patch", input: { type: "object" } },
+      description,
+      input: { type: "object", properties, required, additionalProperties: false },
     };
   }
+  return {
+    read: definition("Read path", { path: string, offset: integer, limit: integer }, ["path"]),
+    write: definition("Write path", { path: string, content: string }, ["path", "content"]),
+    edit: definition(
+      "Replace oldString with newString at path",
+      {
+        path: string,
+        oldString: string,
+        newString: string,
+        replaceAll: { type: "boolean" },
+      },
+      ["path", "oldString", "newString"],
+    ),
+    patch: definition("Apply patch", { patchText: string }, ["patchText"]),
+  };
+}
 
-  test("governs exactly one edit mode per actual session model", async () => {
-    const { handlers } = createHarness();
-    await seedDefinitions(handlers);
+describe("HashlineEditPlugin routing and visibility", () => {
+  const fresh = { enabled: true, routing: DEFAULT_ROUTING_CONFIG };
 
-    const deepseek = allTools();
-    recordModel(handlers, "s1", "deepseek-v4-flash");
-    await handlers.sessionContext({ sessionID: "s1", tools: deepseek });
-    expect(Object.keys(deepseek).sort()).toEqual(["str_replace_editor", "write"]);
-
-    const minimax = allTools();
-    recordModel(handlers, "s2", "minimax-m2");
-    await handlers.sessionContext({ sessionID: "s2", tools: minimax });
-    expect(Object.keys(minimax).sort()).toEqual(["hashline_edit", "write"]);
-
-    const kimi = allTools();
-    recordModel(handlers, "s3", "kimi-k3");
-    await handlers.sessionContext({ sessionID: "s3", tools: kimi });
-    expect(Object.keys(kimi).sort()).toEqual(["edit", "write"]);
-
-    // The host gpt apply_patch gate already removed native write for this model.
-    const gpt = allTools();
-    delete gpt.write;
-    recordModel(handlers, "s4", "gpt-5.4");
-    await handlers.sessionContext({ sessionID: "s4", tools: gpt });
-    expect(Object.keys(gpt)).toEqual(["patch"]);
+  test("fresh defaults respect host editor selection for GPT/Codex and filter other families", async () => {
+    const { handlers } = createHarness(fresh);
+    const { read, edit, write, patch } = nativeTools();
+    for (const id of ["gpt-5.4", "codex-mini"]) {
+      for (const inventory of [
+        { read, patch },
+        { read, edit, write },
+      ]) {
+        const tools: Record<string, unknown> = { ...handlers.tools, ...inventory };
+        recordModel(handlers, id, id);
+        await handlers.sessionContext({ sessionID: id, tools });
+        expect(tools).toEqual(inventory);
+        await handlers.before({
+          sessionID: id,
+          tool: "patch" in inventory ? "patch" : "edit",
+          input: {},
+        });
+      }
+    }
+    for (const id of ["kimi-k3", "qwen3.8-max", "glm-5", "minimax-m2"]) {
+      const tools: Record<string, unknown> = { ...handlers.tools, read, edit, write, patch };
+      recordModel(handlers, id, id);
+      await handlers.sessionContext({ sessionID: id, tools });
+      expect(tools).toEqual(
+        id === "minimax-m2"
+          ? { read, write, hashline_edit: handlers.tools.hashline_edit }
+          : { read, write, edit },
+      );
+    }
   });
 
-  test("GPT routed to hashline_edit shows hashline and hides native patch/edit", async () => {
-    const { handlers } = createHarness({
-      enabled: true,
-      routing: { default: "hashline_edit", rules: [] },
-    });
-    await seedDefinitions(handlers);
-    // The host gpt gate deleted edit/write; hashline mode restores native write
-    // for new-file creation but hides patch.
-    const gpt: Record<string, unknown> = {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      patch: { description: "native-patch", input: { type: "object" } },
-      edit: { description: "native-edit", input: { type: "object" } },
+  test("fresh DeepSeek projects direct file schemas and replaces event.input only for direct calls", async () => {
+    const { handlers } = createHarness(fresh);
+    const sessionID = "s1";
+    recordModel(handlers, sessionID, "deepseek-v4-flash");
+    const tools = { ...handlers.tools, ...nativeTools() };
+    await handlers.sessionContext({ sessionID, tools });
+    expect(Object.keys(tools).sort()).toEqual(["edit", "read", "write"]);
+    expect(tools.read.input.required).toEqual(["file_path"]);
+    expect(tools.write.input.required).toEqual(["file_path", "content"]);
+    expect(tools.edit.input.required).toEqual(["file_path", "old_string", "new_string"]);
+    expect(Object.keys(tools.edit.input.properties).sort()).toEqual([
+      "file_path",
+      "new_string",
+      "old_string",
+      "replace_all",
+    ]);
+    for (const [tool, input, expected] of [
+      ["read", { file_path: "a", offset: 2 }, { path: "a", offset: 2 }],
+      ["write", { file_path: "a", content: "file_path" }, { path: "a", content: "file_path" }],
+      [
+        "edit",
+        { file_path: "a", old_string: "old", new_string: "", replace_all: false },
+        { path: "a", oldString: "old", newString: "", replaceAll: false },
+      ],
+    ] as const) {
+      const info = nativeTools()[tool];
+      const event: Parameters<HashlineEditHandlers["before"]>[0] = { sessionID, tool, input, info };
+      await handlers.before(event);
+      expect(event.input).not.toBe(input);
+      expect(event.input).toEqual(expected);
+      const codeMode = { sessionID, tool, input, info, codemode: true };
+      await handlers.before(codeMode);
+      expect(codeMode.input).toBe(input);
+    }
+    await expect(
+      handlers.before({
+        sessionID,
+        tool: "read",
+        info: nativeTools().read,
+        input: { path: "a", file_path: "b" },
+      }),
+    ).rejects.toThrow();
+    await expect(handlers.before({ sessionID, tool: "patch", input: {} })).rejects.toThrow();
+    await expect(
+      handlers.before({
+        sessionID,
+        tool: "str_replace_editor",
+        input: { command: "view", path: "a" },
+      }),
+    ).rejects.toThrow();
+  });
+
+  test("dsh leaves absent and incompatible executor schemas alone", async () => {
+    const { handlers } = createHarness(fresh);
+    const sessionID = "custom";
+    recordModel(handlers, sessionID, "deepseek-chat");
+    const { write } = nativeTools();
+    const custom = {
+      input: {
+        type: "object",
+        properties: { file_path: { type: "string" }, content: { type: "string" } },
+        required: ["file_path", "content"],
+      },
     };
-    recordModel(handlers, "s1", "gpt-5.4");
-    await handlers.sessionContext({ sessionID: "s1", tools: gpt });
-    expect(Object.keys(gpt).sort()).toEqual(["hashline_edit", "write"]);
+    const constrained = { input: { ...write.input, allOf: [{ required: ["path"] }] } };
+    const ref = { $ref: "#/properties/path" };
+    const referenced = [ref, { allOf: [ref] }].map((constraint) => ({
+      input: {
+        ...write.input,
+        properties: { path: { type: "string" }, content: { type: "string", ...constraint } },
+      },
+    }));
+    for (const info of [custom, constrained, ...referenced, undefined]) {
+      const tools = { write: info };
+      await handlers.sessionContext({ sessionID, tools });
+      expect(tools.write).toBe(info);
+      const input = { file_path: "a", content: "unchanged" };
+      const event = { sessionID, tool: "write", input, info };
+      await handlers.before(event);
+      expect(event.input).toBe(input);
+    }
   });
 
-  test("GPT override to edit restores the genuine native edit/write definitions", async () => {
-    const { handlers } = createHarness({
-      enabled: true,
-      routing: { default: "apply_patch", rules: [{ pattern: "gpt", mode: "edit" }] },
-    });
-    await seedDefinitions(handlers);
-    // The host gpt gate deleted edit/write before this plugin's hook ran.
-    const gpt: Record<string, unknown> = {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      str_replace_editor: { description: "owned-str", input: {} },
-      patch: { description: "native-patch", input: { type: "object" } },
-    };
-    recordModel(handlers, "s1", "gpt-5.4");
-    await handlers.sessionContext({ sessionID: "s1", tools: gpt });
-    expect(gpt).toEqual({
-      edit: { description: "native-edit", input: { type: "object" } },
-      write: { description: "native-write", input: { type: "object" } },
-    });
+  test("auxiliary models cannot replace the primary file profile", async () => {
+    const { handlers } = createHarness({ enabled: true, routing: DEFAULT_ROUTING_CONFIG });
+    recordModel(handlers, "primary", "deepseek-v4-flash");
+    const model = { providerID: "test", id: "gpt-5" };
+    for (const kind of ["title", "generate", "compaction"]) {
+      if (kind !== "title") {
+        await handlers.sessionContext({ sessionID: "primary", model, tools: {} }, true);
+      }
+      handlers.recordModelRequest({ sessionID: "primary", model, kind });
+      const event = {
+        sessionID: "primary",
+        tool: "read",
+        info: nativeTools().read,
+        input: { file_path: "file.txt" },
+      };
+      await handlers.before(event);
+      expect(event.input as unknown).toEqual({ path: "file.txt" });
+    }
   });
 
-  test("non-GPT override to apply_patch restores the genuine native patch definition", async () => {
-    const { handlers } = createHarness({
-      enabled: true,
-      routing: { default: "apply_patch", rules: [] },
-    });
-    await seedDefinitions(handlers);
-    // The host gate deleted patch for this non-GPT model before this hook ran.
-    const tools: Record<string, unknown> = {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      str_replace_editor: { description: "owned-str", input: {} },
-      edit: { description: "native-edit", input: { type: "object" } },
-      write: { description: "native-write", input: { type: "object" } },
-    };
-    recordModel(handlers, "s1", "minimax-m2");
-    await handlers.sessionContext({ sessionID: "s1", tools });
-    expect(tools).toEqual({
-      patch: { description: "native-patch", input: { type: "object" } },
-      write: { description: "native-write", input: { type: "object" } },
-    });
-  });
-
-  test("refuses silently-exposed native tools when no genuine definition was observed", async () => {
-    const { handlers } = createHarness({
-      enabled: true,
-      routing: { default: "apply_patch", rules: [{ pattern: "gpt", mode: "edit" }] },
-    });
-    const gpt: Record<string, unknown> = {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      str_replace_editor: { description: "owned-str", input: {} },
-      patch: { description: "native-patch", input: { type: "object" } },
-    };
-    recordModel(handlers, "s1", "gpt-5.4");
-    await expect(handlers.sessionContext({ sessionID: "s1", tools: gpt })).rejects.toThrow(
-      /cannot expose native tool edit/,
-    );
-  });
-
-  test("an explicit model switch changes visibility for the same session", async () => {
-    const { handlers } = createHarness();
-    await seedDefinitions(handlers);
-
-    recordModel(handlers, "s1", "minimax-m2");
-    const first = allTools();
-    await handlers.sessionContext({ sessionID: "s1", tools: first });
-    expect(Object.keys(first).sort()).toEqual(["hashline_edit", "write"]);
-
+  test("switching away from dsh leaves shared native definitions and the other session isolated", async () => {
+    const { handlers } = createHarness(fresh);
+    const shared = nativeTools();
+    for (const sessionID of ["s1", "s2"]) {
+      recordModel(handlers, sessionID, "deepseek-chat");
+      const tools = { ...shared };
+      await handlers.sessionContext({ sessionID, tools });
+      expect(tools.edit.input.required).toContain("old_string");
+    }
+    expect(shared).toEqual(nativeTools());
     handlers.recordModelRequest({
       sessionID: "s1",
       model: { providerID: "kimi-for-coding", id: "kimi-k3" },
     });
-    const second = allTools();
-    await handlers.sessionContext({ sessionID: "s1", tools: second });
-    expect(Object.keys(second).sort()).toEqual(["edit", "write"]);
+    const switched: Record<string, unknown> = { ...shared, ...handlers.tools };
+    await handlers.sessionContext({ sessionID: "s1", tools: switched });
+    expect(switched).toEqual({ edit: shared.edit, write: shared.write, read: shared.read });
+    const input = { file_path: "a" };
+    const first = { sessionID: "s1", tool: "read", input, info: shared.read };
+    const other: Parameters<HashlineEditHandlers["before"]>[0] = {
+      sessionID: "s2",
+      tool: "read",
+      info: shared.read,
+      input,
+    };
+    await handlers.before(first);
+    await handlers.before(other);
+    expect(first.input).toEqual({ file_path: "a" });
+    expect(other.input).toEqual({ path: "a" });
+  });
+
+  test("prior inventories cannot supply missing editors, read or write to another request", async () => {
+    for (const mode of [
+      "edit",
+      "apply_patch",
+      "hashline_edit",
+      "str_replace_editor",
+      "dsh",
+    ] as const) {
+      const { handlers } = createHarness({ enabled: true, routing: { default: mode, rules: [] } });
+      const { edit, patch, write } = nativeTools();
+      await handlers.sessionContext({
+        sessionID: "seed",
+        tools: { ...handlers.tools, ...nativeTools() },
+      });
+      const alternate = mode === "apply_patch" ? { edit } : { patch };
+      const tools: Record<string, unknown> = { ...alternate };
+      await handlers.sessionContext({ sessionID: "s1", tools });
+      expect(tools).toEqual({});
+      const offered = { ...alternate, write };
+      await handlers.sessionContext({ sessionID: "s1", tools: offered });
+      expect(Object.keys(offered)).toEqual(["write"]);
+    }
   });
 
   test("execute.before denies a hidden owned tool before argument validation and guards an allowed tool", async () => {
@@ -767,16 +848,10 @@ describe("HashlineEditPlugin routing and visibility", () => {
       enabled: true,
       routing: { default: "hashline_edit", rules: [{ pattern: "gpt", mode: "hashline_edit" }] },
     });
-    await seedDefinitions(handlers);
-    // GPT gate removed write; hashline mode restores it and hides patch/edit.
-    const tools: Record<string, unknown> = {
-      hashline_edit: { description: "owned-hashline", input: {} },
-      patch: { description: "native-patch", input: { type: "object" } },
-      edit: { description: "native-edit", input: { type: "object" } },
-    };
+    const tools = { ...handlers.tools, ...nativeTools() };
     recordModel(handlers, "session-1", "gpt-5.4");
     await handlers.sessionContext({ sessionID: "session-1", tools });
-    expect(Object.keys(tools).sort()).toEqual(["hashline_edit", "write"]);
+    expect(Object.keys(tools).sort()).toEqual(["hashline_edit", "read", "write"]);
     await expect(
       handlers.before({
         tool: "write",
@@ -802,9 +877,9 @@ describe("HashlineEditPlugin routing and visibility", () => {
 
   test("disabled or unbound settings deny owned execution and hide only the owned tools", async () => {
     const { handlers } = createHarness(null);
-    const tools = allTools();
+    const tools: Record<string, unknown> = { ...handlers.tools, ...nativeTools() };
     await handlers.sessionContext({ sessionID: "s1", tools });
-    expect(Object.keys(tools).sort()).toEqual(["edit", "patch", "write"]);
+    expect(tools).toEqual(nativeTools());
     await expect(
       handlers.tools.hashline_edit.execute(
         { filePath: "/tmp/x.ts", edits: [{ op: "append", lines: ["a"] }] },
@@ -815,9 +890,9 @@ describe("HashlineEditPlugin routing and visibility", () => {
 
   test("an explicitly disabled policy denies owned execution and never forces a mode", async () => {
     const { handlers } = createHarness({ enabled: false, routing: DEFAULT_ROUTING_CONFIG });
-    const tools = allTools();
+    const tools: Record<string, unknown> = { ...handlers.tools, ...nativeTools() };
     await handlers.sessionContext({ sessionID: "s1", tools });
-    expect(Object.keys(tools).sort()).toEqual(["edit", "patch", "write"]);
+    expect(tools).toEqual(nativeTools());
     await expect(
       handlers.tools.hashline_edit.execute({}, createToolContext().context),
     ).rejects.toThrow(/disabled for the captured policy/);
@@ -828,14 +903,14 @@ describe("HashlineEditPlugin routing and visibility", () => {
       enabled: true,
       routing: { default: "hashline_edit", rules: [{ pattern: "qwen", mode: "hashline_edit" }] },
     });
-    const tools = allTools();
+    const tools = { ...handlers.tools, ...nativeTools() };
     handlers.recordModel({ sessionID: "s1", model: { providerID: "alibaba", id: "qwen3.8-max" } });
     await handlers.sessionContext({ sessionID: "s1", tools });
-    expect(Object.keys(tools).sort()).toEqual(["hashline_edit", "write"]);
+    expect(Object.keys(tools).sort()).toEqual(["hashline_edit", "read", "write"]);
   });
 });
 
-describe("HashlineEditPlugin dsh str_replace_editor", () => {
+describe("HashlineEditPlugin explicitly configured str_replace_editor", () => {
   test("executes view and str_replace with permission before the write", async () => {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-hashline-dsh-"));
     try {
@@ -1443,17 +1518,7 @@ describe("HashlineEditPlugin truthful reporting", () => {
   });
 });
 
-describe("HashlineEditPlugin cold-start native definitions", () => {
-  function registryInfos() {
-    // Real host registry: plugin-owned tools are registered AFTER this capture,
-    // so only genuine host-native definitions may appear here.
-    return [
-      { name: "edit", description: "Native edit", input: z.object({ path: z.string() }) },
-      { name: "write", description: "Native write", input: Schema.Struct({ path: Schema.String }) },
-      { name: "patch", description: "Native patch", input: { type: "object", properties: {} } },
-    ];
-  }
-
+describe("HashlineEditPlugin cold-start request inventory", () => {
   async function setupPlugin(settings: unknown) {
     const sessionHooks = new Map<string, (event: never) => unknown>();
     const vvoc = createDefaultVvocConfig();
@@ -1468,13 +1533,17 @@ describe("HashlineEditPlugin cold-start native definitions", () => {
       effectiveConfig: () => ({ vvoc }),
       release: async () => undefined,
     };
+    let registryReads = 0;
     const fakeContext = {
       location: {
         directory: "/tmp/project",
         project: { id: "p", directory: "/tmp/project", canonical: "/tmp/project" },
       },
       tool: {
-        list: async () => registryInfos(),
+        list: async () => {
+          registryReads++;
+          return [];
+        },
         transform: async () => ({ dispose: async () => undefined }),
         hook: async () => ({ dispose: async () => undefined }),
       },
@@ -1495,6 +1564,7 @@ describe("HashlineEditPlugin cold-start native definitions", () => {
       pluginCleanups.delete(dispose);
     };
     pluginCleanups.add(dispose);
+    expect(registryReads).toBe(0);
     return {
       dispose,
       runContext: async (modelID: string, tools: Record<string, unknown>) => {
@@ -1510,60 +1580,34 @@ describe("HashlineEditPlugin cold-start native definitions", () => {
     };
   }
 
-  test("the FIRST GPT request with override edit restores genuine edit/write schemas", async () => {
+  test("an edit override on a patch-only GPT request hides patch without adding edit/write", async () => {
     const { runContext } = await setupPlugin({
       enabled: true,
       routing: { default: "apply_patch", rules: { gpt: "edit" } },
     });
-    // The host gate already removed edit/write for this cold GPT request.
-    const tools: Record<string, unknown> = {
-      hashline_edit: { description: "owned", input: {} },
-      str_replace_editor: { description: "owned", input: {} },
-      patch: { description: "native-patch", input: { type: "object" } },
-    };
-    await runContext("gpt-5.4", tools);
-
-    expect(Object.keys(tools).sort()).toEqual(["edit", "write"]);
-    const edit = tools.edit as {
-      description: string;
-      input: { type?: string; properties?: Record<string, { type?: string }> };
-    };
-    expect(edit.description).toBe("Native edit");
-    expect(edit.input.type).toBe("object");
-    expect(edit.input.properties?.path?.type).toBe("string");
-    const write = tools.write as { description: string; input: { type?: string } };
-    expect(write.description).toBe("Native write");
-    expect(write.input.type).toBe("object");
+    const { patch } = nativeTools();
+    expect(await runContext("gpt-5.4", { patch })).toEqual({});
   });
 
-  test("GPT routed to hashline_edit hides and denies native patch", async () => {
+  test("GPT routed to hashline_edit hides patch without adding write", async () => {
     const { runContext } = await setupPlugin({
       enabled: true,
       routing: { default: "apply_patch", rules: { gpt: "hashline_edit" } },
     });
-    const tools: Record<string, unknown> = {
-      hashline_edit: { description: "owned", input: {} },
-      patch: { description: "native-patch", input: { type: "object" } },
-      edit: { description: "native-edit", input: { type: "object" } },
-    };
-    await runContext("gpt-5.4", tools);
-    expect(Object.keys(tools).sort()).toEqual(["hashline_edit", "write"]);
+    const { handlers } = createHarness();
+    const { patch } = nativeTools();
+    expect(await runContext("gpt-5.4", { ...handlers.tools, patch })).toEqual({
+      hashline_edit: handlers.tools.hashline_edit,
+    });
   });
 
-  test("a cold non-GPT request routed to apply_patch restores genuine native patch", async () => {
+  test("a cold apply_patch override keeps offered write without adding patch", async () => {
     const { runContext } = await setupPlugin({
       enabled: true,
       routing: { default: "apply_patch", rules: {} },
     });
-    const tools: Record<string, unknown> = {
-      hashline_edit: { description: "owned", input: {} },
-      str_replace_editor: { description: "owned", input: {} },
-      edit: { description: "native-edit", input: { type: "object" } },
-      write: { description: "native-write", input: { type: "object" } },
-    };
-    await runContext("minimax-m2", tools);
-    expect(Object.keys(tools).sort()).toEqual(["patch", "write"]);
-    expect((tools.patch as { description: string }).description).toBe("Native patch");
+    const { edit, write } = nativeTools();
+    expect(await runContext("minimax-m2", { edit, write })).toEqual({ write });
   });
 
   test("deny-all session leaves the tool set untouched when routed to str_replace_editor", async () => {
@@ -1586,23 +1630,24 @@ describe("HashlineEditPlugin cold-start native definitions", () => {
     expect(tools).toEqual({});
   });
 
-  test("a plugin-owned routed tool is restored from its own definition when edit-family remains", async () => {
+  test("an explicit legacy profile keeps only an offered str_replace_editor and write", async () => {
     const { runContext } = await setupPlugin({
       enabled: true,
       routing: { default: "edit", rules: { deepseek: "str_replace_editor" } },
     });
-    const tools: Record<string, unknown> = {
-      patch: { description: "native-patch", input: { type: "object" } },
-    };
-    await runContext("deepseek-chat", tools);
-    expect(Object.keys(tools).sort()).toEqual(["str_replace_editor", "write"]);
-    expect(tools.str_replace_editor).toBeDefined();
+    const { handlers } = createHarness();
+    const { edit, write } = nativeTools();
+    expect(await runContext("deepseek-chat", { ...handlers.tools, edit, write })).toEqual({
+      str_replace_editor: handlers.tools.str_replace_editor,
+      write,
+    });
+    expect(await runContext("deepseek-chat", { edit, write })).toEqual({ write });
   });
 
   test("plugin setup cleanup releases its shared freshness owner", async () => {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-hashline-setup-lifetime-"));
     try {
-      const plugin = await setupPlugin({ enabled: true, routing: DEFAULT_ROUTING_CONFIG });
+      const plugin = await setupPlugin(true);
       const path = join(directory, "sample.txt");
       await writeFile(path, "alpha\n", "utf8");
       const observer = createHarness(undefined, { baseDir: directory });

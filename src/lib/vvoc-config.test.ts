@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify strict web and context settings including TTL rows and optional compact skill discovery, parsing, rejection, normalization, rendering and schema-file parity.
-//   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
+//   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, edit routing modes and selectors, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
 //   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
 //   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-PLUGIN-WEB-TOOLS, V-M-CLI-CONFIG, V-M-WEB-CONFIG]
 //   ROLE: TEST
@@ -539,6 +539,27 @@ describe("plugins union parsing and schema", () => {
       enabled: true,
       routing: { default: "hashline_edit", rules: { qwen: "edit" } },
     });
+  });
+
+  test("native and dsh round-trip as defaults and rules, including exact exceptions", () => {
+    for (const mode of ["native", "dsh"]) {
+      const routing = { default: mode, rules: { family: "edit", "=Family-X": mode } };
+      const text = docWithPlugins({ "hashline-edit": { routing } });
+      expect(parseVvocConfigText(text, "test").plugins["hashline-edit"]).toEqual({ routing });
+    }
+  });
+
+  test("schema rejects blank selectors and inherited mode names", () => {
+    for (const routing of [
+      { rules: { "=": "native" } },
+      { rules: { "=  ": "dsh" } },
+      { rules: { " ": "edit" } },
+      { default: "constructor" },
+      { rules: { glm: "toString" } },
+    ]) {
+      const document = JSON.parse(docWithPlugins({ "hashline-edit": { routing } }));
+      expect(validateVvocConfigDocument(document).length).toBeGreaterThan(0);
+    }
   });
 
   test("schema rejects invalid routing modes and unknown routing keys", () => {

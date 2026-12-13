@@ -67,7 +67,7 @@ global upgrade, run `vvoc sync --scope project` in each project with its own ins
 
 - **Accountable delegation** — `vv-implementer` carries out an agreed design and `vv-reviewer` checks requirements and code independently. Neither delegates further by default. The controller owns acceptance. [Migrating older agent profiles](docs/migration.md#working-agents)
 - **Portable model choices** — agents reference roles like `vv-role:smart` and `vv-role:fast`; you map roles to concrete models per machine or project and switch stacks with one preset command.
-- **Per-model editing** — choose a native editor or VVOC's `str_replace_editor` or `hashline_edit` by model ID. OpenCode can withhold a native editor even when a rule selects it. See [routing and host limits](docs/plugins.md#edit-format-routing) for tested overrides.
+- **Per-model editing** — new routing tables use DeepSeek-style file arguments for DeepSeek, OpenCode's own editor selection for GPT and Codex, and native `edit` for Kimi, Qwen and GLM. [Override a family or a single model](docs/plugins.md#edit-format-routing) without changing providers.
 - **Provider-neutral web tools** — agents use `web_search` and `web_fetch` with Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider. Native retrieval checks `web_fetch` permission for the initial URL and each redirect before contacting that destination.
 - **Long-run safety** — Guardian can auto-approve routine low-risk permissions. Redaction masks configured credential patterns, not every possible secret.
 - **Reproducible setup** — `vvoc install` / `vvoc sync` refresh the native integration on any machine or project.

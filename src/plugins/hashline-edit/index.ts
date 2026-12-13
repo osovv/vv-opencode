@@ -1,9 +1,9 @@
 // FILE: src/plugins/hashline-edit/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Route per-model native edit tooling: register hashline_edit and str_replace_editor as native OpenCode 2.0.18 tools, resolve the session edit mode from the captured vvoc routing config, expose exactly one plugin edit tool per actual session model (never touching the host edit/patch contracts), require a native resource permission before any write (evaluated in-process through the runtime's permission service so every host shape works), resolve the trusted invocation location through the in-process session domain, transform native read results with true line anchors and freshness tracking, and honor an explicit host permission denial while restoring plugin-owned versus captured host tool definitions by ownership.
-//   SCOPE: Native Plugin.define entry, per-bound-family captured routing resolution, session model capture from native context/model.request hooks, deny-safe native session context tool-list visibility enforcement with plugin-owned versus captured host definition ownership, execute.before visibility/structural guards, execute.after read-anchor transformation and freshness recording, native tool execution with awaited permission before mutation and respected caller abort, in-process trusted-session-location resolution with plugin-location fallback (no authenticated runtime-client dependency in the plugin entry), process-wide canonical-target serialization and session-isolated canonical freshness shared by live handler instances, atomic staged UTF-8 publication for str_replace_editor mutations, bounded post-edit metadata reporting, and editMode telemetry. Pure edit algorithms, anchors, and literal matching are unchanged. No V1 chat.message/tool.execute hooks, no V1 tool()/ToolContext.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect (Schema.toJsonSchemaDocument; direct dep T009), zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts]
+//   PURPOSE: Select a file profile from family settings and session model, filtering only the current tool inventory. Register hashline_edit and str_replace_editor and adapt direct dsh fields only for compatible native executors.
+//   SCOPE: Native session and tool hooks, primary model tracking, request-local schemas, input guards, trusted session location, native permissions before mutation, cancellation, read anchors and freshness, process-wide target serialization, staged UTF-8 str_replace_editor writes, bounded metadata and editMode telemetry. Exported schema helpers remain available independently of routing.
+//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect, zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/dsh.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -24,7 +24,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-004 - The plugin entry resolves the trusted session location through the in-process session domain, removing its authenticated-runtime-client dependency; permission guards already route through the runtime's feature-detected permission service.]
+//   LAST_CHANGE: [C-FILE-PROFILES T-003 - Route actual request tools and translate direct DeepSeek fields without a cross-request registry cache.]
 //   PREVIOUS: [Direct fix - Serialize str_replace_editor target cycles, share canonical freshness across live handlers and aliases, and publish staged UTF-8 writes atomically with pre-commit cancellation.]
 // END_CHANGE_SUMMARY
 
@@ -50,6 +50,7 @@ import { applyHashlineEditsWithReport } from "./edit-operations.js";
 import { canonicalizeFileText, restoreFileText } from "./file-text-canonicalization.js";
 import { computeAnchorHash, computeLineHash } from "./hash-computation.js";
 import { normalizeHashlineEdits } from "./normalize-edits.js";
+import { compatibleDshSchema, nativeDshInput, projectDshTools } from "./dsh.js";
 import {
   parseHashlineEditPluginEntry,
   resolveEditMode,
@@ -82,71 +83,24 @@ const COLON_READ_LINE_PATTERN = /^\s*(\d+): ?(.*)$/;
 const PIPE_READ_LINE_PATTERN = /^\s*(\d+)\| ?(.*)$/;
 
 // START_BLOCK_ROUTING_CONSTANTS
-// Native tools whose definitions the plugin may capture/restore.
-const NATIVE_TOOL_NAMES = [
-  "hashline_edit",
-  "str_replace_editor",
-  "edit",
-  "write",
-  "patch",
-] as const;
-// Existing-file editor tools whose visibility the selected mode governs. Native
-// `write` is deliberately absent: baseline v1.7.0 never hid it, so new-file
-// creation stays available alongside the one selected existing-file editor.
-const HIDDEN_MODE_TOOLS = ["hashline_edit", "str_replace_editor", "edit", "patch"] as const;
-// Native edit tools whose EXECUTION the mode enforces. `write` is always allowed
-// (creation), matching the baseline.
-const MANAGED_NATIVE_TOOLS = new Set(["edit", "patch"]);
 const EDIT_TYPE_TOOLS = ["hashline_edit", "str_replace_editor"] as const;
+// Never add or remove native write. OpenCode decides when it is available.
+const EDITORS = [...EDIT_TYPE_TOOLS, "edit", "patch"] as const;
 type EditTypeTool = (typeof EDIT_TYPE_TOOLS)[number];
 
 function isEditTypeTool(toolName: string): toolName is EditTypeTool {
   return (EDIT_TYPE_TOOLS as readonly string[]).includes(toolName);
 }
 
-/** Plugin-owned edit tools whose definitions are never part of the captured host map. */
-const OWNED_EDIT_TOOLS = new Set<string>(EDIT_TYPE_TOOLS);
-
-/**
- * True when the live session tool set exposes at least one edit-family tool.
- * An explicit host denial, for example a deny-all agent permission, removes the
- * entire family; the plugin honors that instead of resurrecting removed tools.
- */
-function hasObservedEditFamily(tools: Record<string, unknown>): boolean {
-  return NATIVE_TOOL_NAMES.some((name) => tools[name] !== undefined);
-}
-
-/**
- * Tools that must be visible for a mode; canonical `apply_patch` maps to native
- * `patch` once. Native `write` stays for every mode except `apply_patch` (where
- * the native patch plugin itself owns file creation), preserving baseline
- * new-file creation next to the selected existing-file editor.
- */
-function visibleToolsForMode(mode: EditMode): string[] {
-  switch (mode) {
-    case "hashline_edit":
-      return ["hashline_edit", "write"];
-    case "str_replace_editor":
-      return ["str_replace_editor", "write"];
-    case "edit":
-      return ["edit", "write"];
-    case "apply_patch":
-      return ["patch"];
-  }
+function selectedEditor(mode: EditMode) {
+  if (mode === "native") return undefined;
+  if (mode === "dsh") return "edit";
+  return mode === "apply_patch" ? "patch" : mode;
 }
 
 interface NativeToolDefinition {
   readonly description: string;
   readonly input: unknown;
-}
-
-function isNativeToolDefinition(value: unknown): value is NativeToolDefinition {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { description?: unknown }).description === "string" &&
-    "input" in (value as object)
-  );
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -371,8 +325,18 @@ interface NativeHookEvents {
     model?: { providerID?: unknown; id?: unknown };
     tools?: Record<string, unknown>;
   };
-  modelRequest: { sessionID: string; model?: { providerID?: unknown; id?: unknown } };
-  before: { tool: string; sessionID: string; input: unknown };
+  modelRequest: {
+    sessionID: string;
+    kind?: string;
+    model?: { providerID?: unknown; id?: unknown };
+  };
+  before: {
+    tool: string;
+    sessionID: string;
+    input: unknown;
+    codemode?: boolean;
+    info?: { input: unknown };
+  };
   after: {
     tool: string;
     sessionID: string;
@@ -411,7 +375,7 @@ export interface HashlineEditHandlers {
   };
   recordModel(event: NativeHookEvents["context"]): void;
   recordModelRequest(event: NativeHookEvents["modelRequest"]): void;
-  sessionContext(event: NativeHookEvents["context"]): Promise<void>;
+  sessionContext(event: NativeHookEvents["context"], auxiliary?: boolean): Promise<void>;
   before(event: NativeHookEvents["before"]): Promise<void>;
   after(event: NativeHookEvents["after"]): Promise<void>;
 }
@@ -968,13 +932,12 @@ function modelOf(
 /** Build routing state, native hook handlers and the two native tool infos. */
 export function createHashlineEditHandlers(
   deps: HashlineEditDependencies,
-  options: { readonly nativeDefinitions?: Map<string, NativeToolDefinition> } = {},
+  _legacyOptions?: { readonly nativeDefinitions?: Map<string, NativeToolDefinition> },
 ): HashlineEditRegistration {
   const modelCache = new SessionModelCache();
   const fileCache = sharedFileCache;
   fileCacheOwners += 1;
   let disposed = false;
-  const nativeDefinitions = options.nativeDefinitions ?? new Map<string, NativeToolDefinition>();
 
   const resolveMode = (sessionID: string, settings: HashlineEditPluginSettings): EditMode =>
     resolveEditMode(settings.routing, modelCache.get(sessionID));
@@ -1065,9 +1028,8 @@ export function createHashlineEditHandlers(
       );
     }
     const mode = resolveMode(sessionID, settings);
-    const visible = visibleToolsForMode(mode);
-    if (visible.includes(toolName)) return;
-    const preferred = visible[0] ?? "the host-provided edit tool";
+    const preferred = selectedEditor(mode) ?? "the host-provided edit tool";
+    if (preferred === toolName) return;
     throw new Error(
       `${toolName} is not available for this session's model (edit mode: ${mode}). Use ${preferred} instead.`,
     );
@@ -1197,10 +1159,6 @@ export function createHashlineEditHandlers(
     },
   };
 
-  // Plugin-owned definitions used to restore the routed tool without consulting
-  // the captured host map, which is seeded before these tools are registered.
-  const ownedToolDefinitions = tools;
-
   const handlers: HashlineEditHandlers = {
     tools,
     recordModel(event) {
@@ -1208,54 +1166,24 @@ export function createHashlineEditHandlers(
       if (model !== undefined) modelCache.set(event.sessionID, model);
     },
     recordModelRequest(event) {
+      if (event.kind !== undefined && event.kind !== "primary") return;
       const model = modelOf(event.model);
       if (model !== undefined) modelCache.set(event.sessionID, model);
     },
-    async sessionContext(event) {
+    async sessionContext(event, auxiliary = false) {
       const model = modelOf(event.model);
-      if (model !== undefined) modelCache.set(event.sessionID, model);
+      if (!auxiliary && model !== undefined) modelCache.set(event.sessionID, model);
       const tools = event.tools;
       if (tools === undefined) return;
-      // Capture whichever genuine native definitions this session exposes before
-      // any mutation, so a host gate that removed one can still be overridden.
-      for (const name of NATIVE_TOOL_NAMES) {
-        const value = tools[name];
-        if (isNativeToolDefinition(value)) nativeDefinitions.set(name, value);
-      }
       const settings = await deps.settingsFor(event.sessionID);
-      if (settings === undefined || !settings.enabled) {
-        // Disabled/unbound: never force an edit mode; hide only the owned tools
-        // and leave the host gate's native decision in place (including write).
-        delete tools.hashline_edit;
-        delete tools.str_replace_editor;
-        return;
+      const mode = settings?.enabled
+        ? resolveEditMode(settings.routing, model ?? modelCache.get(event.sessionID))
+        : "native";
+      const editor = selectedEditor(mode);
+      for (const name of editor === undefined ? EDIT_TYPE_TOOLS : EDITORS) {
+        if (name !== editor) delete tools[name];
       }
-      // Honor an explicit host denial: when no edit-family tool is exposed, the
-      // host removed the family deliberately (for example deny-all permissions),
-      // so neither restore nor throw.
-      if (!hasObservedEditFamily(tools)) return;
-      const mode = resolveMode(event.sessionID, settings);
-      const desired = new Set(visibleToolsForMode(mode));
-      for (const toolName of HIDDEN_MODE_TOOLS) {
-        if (!desired.has(toolName)) delete tools[toolName];
-      }
-      // Ensure every desired tool is present; native write is restored for
-      // creation when the host gate removed it, never fabricated.
-      for (const toolName of desired) {
-        if (tools[toolName] !== undefined) continue;
-        // Plugin-owned tools restore from the plugin's own definitions; host-native
-        // tools restore from the captured host map, refusing honestly when a
-        // genuine host definition was never observed.
-        const captured = OWNED_EDIT_TOOLS.has(toolName)
-          ? ownedToolDefinitions[toolName as EditTypeTool]
-          : nativeDefinitions.get(toolName);
-        if (captured === undefined) {
-          throw new Error(
-            `hashline-edit: cannot expose native tool ${toolName} for edit mode ${mode}: no genuine native definition was observed.`,
-          );
-        }
-        tools[toolName] = captured;
-      }
+      if (mode === "dsh") projectDshTools(tools);
     },
     async before(event) {
       if (isEditTypeTool(event.tool)) {
@@ -1271,14 +1199,26 @@ export function createHashlineEditHandlers(
         }
         return;
       }
-      if (!MANAGED_NATIVE_TOOLS.has(event.tool)) return;
+      const editor = event.tool === "edit" || event.tool === "patch";
+      if (!editor && event.tool !== "read" && event.tool !== "write") return;
       const settings = await deps.settingsFor(event.sessionID);
       if (settings === undefined || !settings.enabled) return;
       const mode = resolveMode(event.sessionID, settings);
-      if (!visibleToolsForMode(mode).includes(event.tool)) {
+      if (editor && mode !== "native" && selectedEditor(mode) !== event.tool) {
         throw new Error(
           `${event.tool} is not available for this session's model (edit mode: ${mode}); the session routing exposes a different edit tool.`,
         );
+      }
+      if (mode !== "dsh" || event.codemode || !event.info) return;
+      let schema;
+      try {
+        schema = nativeToolJsonSchema(event.info.input);
+      } catch {
+        // A custom executor may not support conversion to JSON Schema.
+        return;
+      }
+      if (compatibleDshSchema(event.tool, schema)) {
+        event.input = nativeDshInput(event.tool, event.input);
       }
     },
     async after(event) {
@@ -1383,16 +1323,6 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
       const acquire =
         options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
       const runtime = await acquire(ctx as unknown as NativeSnapshotContext);
-      // Capture the genuine activated native tool definitions BEFORE any
-      // per-session visibility gate runs, so a cold GPT->edit override can
-      // restore the real native edit/write schema without a prior request.
-      const seededNativeDefinitions = new Map<string, NativeToolDefinition>();
-      try {
-        captureNativeToolDefinitions(await ctx.tool.list(), seededNativeDefinitions);
-      } catch {
-        // A registry read failure leaves the map empty; visibility then refuses
-        // (honest incompatibility) rather than fabricating a schema.
-      }
       // The trusted invocation location is the host session's location, read
       // through the in-process session domain so it works in every host shape
       // (including private one-off servers where no authenticated client can
@@ -1410,17 +1340,14 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
         }
         return ctx.location?.directory;
       };
-      const registration = createHashlineEditHandlers(
-        {
-          settingsFor: (sessionID) => resolveSettings(runtime, sessionID),
-          locationFor,
-          projectRootFor: async () => ctx.location?.project?.directory ?? ctx.location?.directory,
-          hostHome: () => process.env.OPENCODE_TEST_HOME ?? homedir(),
-          permission: runtime.permissions,
-          log: createConsoleLog(),
-        },
-        { nativeDefinitions: seededNativeDefinitions },
-      );
+      const registration = createHashlineEditHandlers({
+        settingsFor: (sessionID) => resolveSettings(runtime, sessionID),
+        locationFor,
+        projectRootFor: async () => ctx.location?.project?.directory ?? ctx.location?.directory,
+        hostHome: () => process.env.OPENCODE_TEST_HOME ?? homedir(),
+        permission: runtime.permissions,
+        log: createConsoleLog(),
+      });
       const h = registration.handlers;
       const toolRegistration = await ctx.tool.transform((editor) => {
         editor.add(h.tools.hashline_edit);
@@ -1436,10 +1363,10 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
         h.sessionContext(event as never),
       );
       const compactionRegistration = await ctx.session.hook("compaction", (event) =>
-        h.sessionContext(event as never),
+        h.sessionContext(event as never, true),
       );
       const generateRegistration = await ctx.session.hook("generate", (event) =>
-        h.sessionContext(event as never),
+        h.sessionContext(event as never, true),
       );
       const modelRegistration = await ctx.session.hook("model.request", (event) =>
         h.recordModelRequest(event as never),
