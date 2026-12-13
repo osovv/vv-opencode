@@ -1,3 +1,33 @@
+## 3.0.0-rc.6 (2026-12-13)
+
+### Summary
+
+VVOC 3.0.0-rc.6 now requires stable OpenCode 2.x from 2.5.1, a breaking host-floor change that removes support for older 2.x releases. The release consolidates review into a single vv-reviewer profile and bounds delegated implementation, lets OpenCode deliver the native controller prompt, and adds opt-in compact native skill listings to reduce context overhead. File tool routing can now follow exact model IDs and family rules, including DeepSeek-oriented snake_case fields without replacing native executors. Family settings and analytics are rechecked and preserved when sessions move between projects, while runtime protections keep policy intact through credential rotation and migration failures. Sync is safer: ambiguous OpenCode migrations are refused before writing, backed-up migrations are staged before replacement, and init reruns can add missing global built-in defaults without reinstalling. Native web_fetch now requires permission for each redirect, and global setup disables unused OpenCode built-ins by default while preserving explicit opt-ins.
+
+* test(host): require destination ownership and dispatch after worktree moves ([b37f6cf](https://github.com/osovv/vv-opencode/commit/b37f6cf))
+* test(redaction): handle service startup before first smoke session ([a696e1a](https://github.com/osovv/vv-opencode/commit/a696e1a))
+* fix(analytics): recheck ownership and family settings after session moves ([8cf3fb7](https://github.com/osovv/vv-opencode/commit/8cf3fb7))
+* fix(init): add missing global built-in defaults on configured batch reruns ([6479d4d](https://github.com/osovv/vv-opencode/commit/6479d4d))
+* fix(runtime): protect family policy through moves, rotation and migration failures ([558ce4c](https://github.com/osovv/vv-opencode/commit/558ce4c))
+* fix(runtime): resolve family settings after session moves ([894423c](https://github.com/osovv/vv-opencode/commit/894423c))
+* fix(sync): refuse ambiguous OpenCode config migrations before writing ([ef7aabb](https://github.com/osovv/vv-opencode/commit/ef7aabb))
+* fix(sync): stage backed-up config migrations before replacement ([81929a8](https://github.com/osovv/vv-opencode/commit/81929a8))
+* fix(web): require permission for each direct fetch redirect ([49cd43f](https://github.com/osovv/vv-opencode/commit/49cd43f))
+* feat(agents): consolidate review and bound delegated implementation ([b711a47](https://github.com/osovv/vv-opencode/commit/b711a47))
+* feat(context): offer compact native skill listings without rewriting updates ([bca2acd](https://github.com/osovv/vv-opencode/commit/bca2acd))
+* feat(editors): route file tool profiles by model and family ([09bb2c8](https://github.com/osovv/vv-opencode/commit/09bb2c8))
+* feat(setup): disable unused OpenCode built-ins by default in global profiles ([a2256a6](https://github.com/osovv/vv-opencode/commit/a2256a6))
+* refactor(host)!: require stable OpenCode 2.x from 2.5.1 ([e82d758](https://github.com/osovv/vv-opencode/commit/e82d758))
+* docs: align agent and tool inventories with native registrations ([948545b](https://github.com/osovv/vv-opencode/commit/948545b))
+* docs: explain native editor limits and tested model overrides ([d1d34c1](https://github.com/osovv/vv-opencode/commit/d1d34c1))
+* docs(grace): record native selector precedence in config verification ([3105935](https://github.com/osovv/vv-opencode/commit/3105935))
+* refactor(agents): consolidate session reflector instructions ([12f6787](https://github.com/osovv/vv-opencode/commit/12f6787))
+* refactor(analytics): streamline session titles in collection and reporting ([9608c32](https://github.com/osovv/vv-opencode/commit/9608c32))
+* refactor(controller): let OpenCode deliver the native controller prompt ([9ef56ac](https://github.com/osovv/vv-opencode/commit/9ef56ac))
+* refactor(web): keep native web visibility request-local ([63987f0](https://github.com/osovv/vv-opencode/commit/63987f0))
+* perf(context): skip history reads for fully protected short requests ([556ddde](https://github.com/osovv/vv-opencode/commit/556ddde))
+* chore(grace): apply and archive native runtime cleanup ([4f57947](https://github.com/osovv/vv-opencode/commit/4f57947))
+
 ## 3.0.0-rc.5 (2026-12-12)
 
 ### Summary
