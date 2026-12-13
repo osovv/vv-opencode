@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Test host drift classification, reporting and preparation of a versioned scratch directory.
-//   SCOPE: Stable versions, support levels, next steps, and a first download versus cached reuse with an offline stand-in for the installer.
+//   SCOPE: Stable versions including retired 2.x hosts, support levels, next steps, and a first download versus cached reuse with an offline stand-in for the installer.
 //   DEPENDS: bun:test, host-check
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Cover a fresh download directory and cached reuse without a network request.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Check drift classification on each side of the new minimum.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -105,24 +105,25 @@ describe("stable version filtering", () => {
 
 describe("drift classification", () => {
   test("classifies verified, tolerated, and unsupported versions", () => {
-    expect(classifyHosts(["2.2.5", "2.2.6", "3.0.0", "1.18.33"])).toEqual([
-      { version: "2.2.5", support: "verified" },
-      { version: "2.2.6", support: "tolerated" },
+    expect(classifyHosts(["2.2.5", "2.5.1", "2.5.2", "3.0.0", "1.18.33"])).toEqual([
+      { version: "2.2.5", support: "unsupported" },
+      { version: "2.5.1", support: "verified" },
+      { version: "2.5.2", support: "tolerated" },
       { version: "3.0.0", support: "unsupported" },
       { version: "1.18.33", support: "unsupported" },
     ]);
   });
 
   test("reports the next step for each classification", () => {
-    const verified = formatDriftReport(classifyHosts(["2.2.5"]), "2.2.5");
-    expect(verified).toContain("newestStable=2.2.5 (verified)");
+    const verified = formatDriftReport(classifyHosts(["2.5.1"]), "2.5.1");
+    expect(verified).toContain("newestStable=2.5.1 (verified)");
     expect(verified).toContain("nothing to do");
 
-    const tolerated = formatDriftReport(classifyHosts(["2.2.6"]), "2.2.5");
+    const tolerated = formatDriftReport(classifyHosts(["2.5.2"]), "2.5.1");
     expect(tolerated).toContain("no release required");
     expect(tolerated).toContain("bump train");
 
-    const unsupported = formatDriftReport(classifyHosts(["3.0.0"]), "2.2.5");
+    const unsupported = formatDriftReport(classifyHosts(["3.0.0"]), "2.5.1");
     expect(unsupported).toContain("migration change");
   });
 });

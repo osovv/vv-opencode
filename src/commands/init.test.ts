@@ -1,7 +1,7 @@
 // FILE: src/commands/init.test.ts
 // VERSION: 0.10.3
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify project initialization, exact native agent inventory, confirmation boundaries and defaults-only global batch reruns including linked client isolation.
+//   PURPOSE: Verify project initialization on the verified OpenCode host, exact native agent inventory, confirmation boundaries and defaults-only global batch reruns including linked client isolation.
 //   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
 //   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
@@ -34,7 +34,7 @@ import {
 import { resolvePaths, SUPPORTED_OPENCODE_VERSION_RANGE } from "../lib/opencode.js";
 
 const SUPPORTED_RUNTIME = async () => ({
-  version: "2.0.18",
+  version: "2.5.1",
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
 });

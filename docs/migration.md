@@ -112,7 +112,9 @@ with the restored CLI. Never restore over newer work without comparing it first.
 
 ## Upgrading from vvoc 1.x with a V1 OpenCode host
 
-VVOC is native-only and requires an OpenCode 2.x host inside `>=2.0.18 <3.0.0`. On a machine still running a V1 OpenCode host, `vvoc upgrade` updates VVOC, detects the unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself. After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a private backup as described above before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
+Upgrade OpenCode to stable `>=2.5.1 <3.0.0` before upgrading VVOC. Earlier 2.x hosts, including 2.2.5, are no longer supported. `vvoc upgrade` updates VVOC, detects an unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself.
+
+After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a private backup as described above before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
 
 ### Mixed OpenCode settings
 

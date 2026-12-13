@@ -1,7 +1,7 @@
 // FILE: src/commands/sync.ts
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Sync VVOC and OpenCode registrations and prompts, preserving linked vvoc.json documents outside explicit migration.
+//   PURPOSE: Sync VVOC and OpenCode registrations and prompts, preserving linked vvoc.json documents outside explicit migration and reporting native migrations without a host version.
 //   SCOPE: Scope parsing, path resolution, explicit host-gated legacy-orchestration migration of project and global vvoc configs, host-gated V1 OpenCode config materialization, pinned runtime/TUI plugin sync, managed OpenCode agent sync, managed agent prompt sync, managed native skill sync, and canonical vvoc config rewrite. Manage only native skills and report shadow risks without replacing foreign assets. Migrate obsolete guard and orchestration keys together in both scopes before registration.
 //   DEPENDS: [citty, node:path, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V3-READINESS - Distinguish prompt force from automatic verified asset refresh.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Avoid naming a retired host in migration output.]
 // END_CHANGE_SUMMARY
 
 import { resolve } from "node:path";
@@ -115,7 +115,7 @@ export async function runSync(
   }
   if (migration.action === "migrated") {
     console.log(
-      `Migrated ${migration.path} to the native OpenCode 2.0.18 shape (backup: ${migration.backupPath})`,
+      `Migrated ${migration.path} to the native OpenCode shape (backup: ${migration.backupPath})`,
     );
   }
   const opencode = await ensurePackageInstalled(paths);

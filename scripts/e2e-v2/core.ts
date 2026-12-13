@@ -7,7 +7,7 @@
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
-//   INVARIANT: Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer.
+//   INVARIANT: Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -44,7 +44,7 @@
 //   isAnyRecord - True when a value is a non-array object.
 //   collectTypedParts - Collect every nested object that carries a type string (native part shapes).
 //   pollFor - Poll an async producer until it satisfies a predicate or the deadline passes.
-//   PARENT_CANCEL_RE - Foreground subagent interruption messages on the parent's native tool part.
+//   childCancellationOutcome - Read the exact active child's synthetic subagent outcome, excluding successful finding delivery.
 //   RETIRED_WORKFLOW_TOOLS - Tool ids retired with the workflow plugin; never visible to a model.
 //   NATIVE_FINDING_MARKER - Marker proving a plain reviewer finding reached the parent session.
 //   readWorkflowSentinelFiles - List workflow-state sentinel files under an isolated vvoc data home.
@@ -58,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-004 - Compare native and opt-in skill listings at primary dispatch.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Require correlated background job cancellation.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -2132,7 +2132,6 @@ export async function runToolControlPlaneParity(input: {
             description: "Explicit model task",
             prompt: `<assignment>Apply the scoped change and include ${childMarker} in the report.</assignment>`,
             model: "loopback/seam-fast",
-            background: true,
           },
         },
       ],
@@ -2248,8 +2247,17 @@ export async function pollFor<T>(
   }
 }
 
-/** Foreground subagent interruption messages on the parent's native tool part. */
-const PARENT_CANCEL_RE = /^(Subagent cancelled|Tool execution interrupted) \(sessionID: .+\)$/;
+export function childCancellationOutcome(messages: AnyRecord[], childID: string): string | undefined {
+  if (!childID) return undefined;
+  for (const part of messages) {
+    const metadata = part.metadata;
+    if (part.type !== "synthetic" || !isAnyRecord(metadata) ||
+        metadata.source !== "subagent" || metadata.childID !== childID) continue;
+    if (JSON.stringify(part).includes(NATIVE_FINDING_MARKER)) return "finding delivered";
+    return typeof metadata.state === "string" ? metadata.state : "missing";
+  }
+  return undefined;
+}
 
 /** Tool ids retired with the workflow plugin; they must never be visible to a model. */
 export const RETIRED_WORKFLOW_TOOLS = [
@@ -2319,20 +2327,19 @@ export async function runNativeDeliveryParity(input: {
 
   const childFindingReport = `PASS\n\n${NATIVE_FINDING_MARKER}: the reviewed file was only read; this plain finding is delivered without any protocol header.`;
 
-  const subagentArgs = (body: unknown, background: boolean) => {
+  const subagentArgs = (body: unknown, args: AnyRecord) => {
     const tools = isAnyRecord(body) && Array.isArray(body.tools) ? body.tools : [];
     const properties = tools.find((tool) => tool?.function?.name === "subagent")?.function
       ?.parameters?.properties;
     if (!isAnyRecord(properties)) throw new Error("Missing subagent tool schema");
-    return Object.hasOwn(properties, "background") ? { background } : {};
+    return args;
   };
   const backgroundReviewStep = {
     tool: "subagent",
-    argsFromRequest: (body: unknown) => ({
+    argsFromRequest: (body: unknown) => subagentArgs(body, {
       agent: "vv-reviewer",
       description: "Background review",
       prompt: `<review-request>Review src/reviewed.ts and report findings as a plain report.</review-request>`,
-      ...subagentArgs(body, true),
     }),
   };
 
@@ -2530,8 +2537,7 @@ export async function runNativeDeliveryParity(input: {
       current().stop();
     }
 
-    // 5. Use the contract advertised on this boot, not a version threshold.
-    let backgroundOnly = false;
+    // 5. Cancel the running implementer job and verify its parent notification.
     host = await bootAggregateHost({
       ...input,
       label: "native-review-cancel",
@@ -2541,16 +2547,11 @@ export async function runNativeDeliveryParity(input: {
       toolPlan: [
         {
           tool: "subagent",
-          argsFromRequest: (body) => {
-            const mode = subagentArgs(body, false);
-            backgroundOnly = !Object.hasOwn(mode, "background");
-            return {
-              agent: "vv-implementer",
-              description: "Cancellation task",
-              prompt: `<assignment>Apply the scoped change.</assignment>`,
-              ...mode,
-            };
-          },
+          argsFromRequest: (body) => subagentArgs(body, {
+            agent: "vv-implementer",
+            description: "Cancellation task",
+            prompt: `<assignment>Apply the scoped change.</assignment>`,
+          }),
         },
       ],
     });
@@ -2591,80 +2592,36 @@ export async function runNativeDeliveryParity(input: {
           () => true,
           30_000,
         );
-        if (backgroundOnly) {
-          // Auxiliary children can appear first. Only the running job identifies
-          // both the cancel handle and the child whose notification must arrive.
-          const jobs = await http(`/api/experimental/job?sessionID=${rootSession2}`);
-          const active = isAnyRecord(jobs?.body) && Array.isArray(jobs.body.data)
-            ? jobs.body.data.filter((job) => job.kind === "subagent" &&
-                job.sessionID === rootSession2 && job.agent === "vv-implementer" &&
-                job.status === "running" && typeof job.id === "string" &&
-                typeof job.childSessionID === "string")
-            : [];
-          if (!childTurnInFlight || active.length !== 1)
-            throw new Error(`Expected one active implementer job during child turn, got ${active.length}`);
-          const job = active[0];
-          const res = await http(`/api/experimental/job/${encodeURIComponent(job.id)}/cancel`, {
-            method: "POST",
-          });
-          if (res?.status !== 204) throw new Error(`Job cancel HTTP ${res?.status ?? "unavailable"}`);
-          const notice = await pollFor(async () => (await messageList(rootSession2))?.find(
-            (part) => part.type === "synthetic" && isAnyRecord(part.metadata) &&
-              part.metadata.source === "subagent" && part.metadata.childID === job.childSessionID,
-          ), () => true, 30_000);
-          const outcome = isAnyRecord(notice?.metadata) ? notice.metadata.state : "missing";
-          const files = await readWorkflowSentinelFiles(join(input.scratchDir, "native-review-cancel-data"));
-          checks.push({
-            id: "native.review.cancellation",
-            ok: outcome === "cancelled" && !JSON.stringify(notice).includes(NATIVE_FINDING_MARKER) &&
-              files.length === 0,
-            detail: `activeBackgroundJob=true parentOutcome=${outcome} workflowStateFiles=${files.length}`,
-          });
-          return checks;
-        }
-        // 2.2.5 semantics: the interrupt endpoint acts on the session that owns
-        // the in-flight tool call (the parent), not on the child session id.
-        let interruptOk = false;
-        let interruptBody = "";
-        const interruptDeadline = Date.now() + 20_000;
-        while (!interruptOk && Date.now() < interruptDeadline) {
-          await controlDelay(1_500);
-          const res = await http(`/api/session/${rootSession2}/interrupt`, { method: "POST" });
-          interruptOk =
-            res !== undefined &&
-            res.status < 400 &&
-            (isAnyRecord(res.body)
-              ? res.body.interrupted === true
-              : JSON.stringify(res.body ?? "").includes('"interrupted":true'));
-          interruptBody = res === undefined ? "no-response" : JSON.stringify(res.body).slice(0, 160);
-        }
-        const parentPart = await pollFor(
-          async () => {
-            const messages = await messageList(rootSession2);
-            if (messages === undefined) return undefined;
-            for (const part of collectTypedParts(messages)) {
-              if (part.type !== "tool") continue;
-              const state = isAnyRecord(part.state) ? part.state : undefined;
-              if (state === undefined || state.status !== "error") continue;
-              const message = isAnyRecord(state.error) ? state.error.message : undefined;
-              if (typeof message === "string" && PARENT_CANCEL_RE.test(message)) return part;
-            }
-            return undefined;
-          },
+        // Auxiliary children can appear first. Only the running job identifies
+        // both the cancel handle and the child whose notification must arrive.
+        const jobs = await http(`/api/experimental/job?sessionID=${rootSession2}`);
+        const active = isAnyRecord(jobs?.body) && Array.isArray(jobs.body.data)
+          ? jobs.body.data.filter((job) => job.kind === "subagent" &&
+              job.sessionID === rootSession2 && job.agent === "vv-implementer" &&
+              job.status === "running")
+          : [];
+        if (!childTurnInFlight || active.length !== 1)
+          throw new Error(`Expected one active implementer job during child turn, got ${active.length}`);
+        const job = active[0];
+        if (typeof job.id !== "string" || !job.id ||
+            typeof job.childSessionID !== "string" || !job.childSessionID)
+          throw new Error("Missing active job or child session ID");
+        const res = await http(`/api/experimental/job/${encodeURIComponent(job.id)}/cancel`, {
+          method: "POST",
+        });
+        if (res?.status !== 204) throw new Error(`Job cancel HTTP ${res?.status ?? "unavailable"}`);
+        const outcome = await pollFor(
+          async () => childCancellationOutcome((await messageList(rootSession2)) ?? [], job.childSessionID),
           () => true,
-          45_000,
+          30_000,
         );
-        const liveMessage =
-          parentPart !== undefined && isAnyRecord(parentPart.state) && isAnyRecord(parentPart.state.error)
-            ? String(parentPart.state.error.message)
-            : "none";
         const sentinelFiles = await readWorkflowSentinelFiles(
           join(input.scratchDir, "native-review-cancel-data"),
         );
         checks.push({
           id: "native.review.cancellation",
-          ok: childTurnInFlight === true && interruptOk && parentPart !== undefined && sentinelFiles.length === 0,
-          detail: `childTurnInFlight=${childTurnInFlight === true} interrupted=${interruptOk} interruptBody=${interruptBody} parentCancelMessage=${liveMessage.slice(0, 160)} distinctFromSuccess=true workflowStateFiles=${sentinelFiles.length}`,
+          ok: outcome === "cancelled" && sentinelFiles.length === 0,
+          detail: `activeBackgroundJob=true parentOutcome=${outcome ?? "missing"} workflowStateFiles=${sentinelFiles.length}`,
         });
       }
     } finally {
@@ -2957,11 +2914,14 @@ export async function runInstalledSurface(input: {
 
       const status = await runCli(["status"]);
       const doctor = await runCli(["doctor"]);
-      const statusText = `${status.stdout}${status.stderr}`;
+      const versionLine = `OpenCode version: ${PINNED_HOST_VERSION}`;
+      const versionObserved = [status, doctor].every((result) =>
+        result.stdout.split(/\r?\n/).includes(versionLine),
+      );
       record(
         "cli.status-doctor-upgrade",
-        status.status === 0 && doctor.status === 0 && /2\.0\.18/.test(statusText),
-        `status=${status.status} doctor=${doctor.status} versionObserved=${/2\.0\.18/.test(statusText)}`,
+        status.status === 0 && doctor.status === 0 && versionObserved,
+        `status=${status.status} doctor=${doctor.status} versionObserved=${versionObserved}`,
       );
 
       const configValidate = await runCli(["config", "validate"]);

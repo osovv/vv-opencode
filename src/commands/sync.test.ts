@@ -1,7 +1,7 @@
 // FILE: src/commands/sync.test.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped setup, global-only native server defaults and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
+//   PURPOSE: Verify host refusal before config writes, scoped setup, global-only native server defaults and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
 //   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-RUNTIME-CLEANUP T-002 - Check global server defaults and user opt-ins through setup and repeated sync.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Exercise runtime inspection before migration for hosts below 2.5.1.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -45,12 +45,13 @@ import { buildLaunchPlan } from "./launch.js";
 import { runUpgradeFlow } from "./upgrade.js";
 import {
   inspectInstallation,
+  inspectOpenCodeRuntime,
   resolvePaths,
   SUPPORTED_OPENCODE_VERSION_RANGE,
 } from "../lib/opencode.js";
 
 const SUPPORTED_RUNTIME = {
-  version: "2.0.18",
+  version: "2.5.1",
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
 };
@@ -369,29 +370,27 @@ test("sync command leaves a V1 config untouched when the host is out of window",
     const opencodePath = join(opencodeDir, "opencode.json");
     await mkdir(vvocDir, { recursive: true });
     await mkdir(opencodeDir, { recursive: true });
-    await writeFile(
-      join(vvocDir, "vvoc.json"),
-      renderVvocConfig(createDefaultVvocConfig()),
-      "utf8",
-    );
+    const vvocPath = join(vvocDir, "vvoc.json");
+    const settings = renderVvocConfig(createDefaultVvocConfig());
+    await writeFile(vvocPath, settings, "utf8");
     const original = `${JSON.stringify(V1_OPENCODE_CONFIG, null, 2)}\n`;
     await writeFile(opencodePath, original, "utf8");
 
-    await expect(
-      captureConsoleLog(() =>
-        runSync(
-          { scope: "global", "config-dir": configHome },
-          {
-            inspectRuntime: async () => ({
-              version: "1.18.2",
-              supportedRange: SUPPORTED_RUNTIME.supportedRange,
-              versionSupported: false,
-            }),
-          },
+    for (const version of ["1.18.2", "2.2.5", "2.5.0"]) {
+      await expect(
+        captureConsoleLog(() =>
+          runSync(
+            { scope: "global", "config-dir": configHome },
+            {
+              inspectRuntime: () =>
+                inspectOpenCodeRuntime(async () => ({ exitCode: 0, stdout: version, stderr: "" })),
+            },
+          ),
         ),
-      ),
-    ).rejects.toThrow();
-    expect(await readFile(opencodePath, "utf8")).toBe(original);
+      ).rejects.toThrow(`OpenCode ${version} is not supported`);
+      expect(await readFile(opencodePath, "utf8")).toBe(original);
+      expect(await readFile(vvocPath, "utf8")).toBe(settings);
+    }
   } finally {
     await rm(configHome, { recursive: true, force: true });
   }

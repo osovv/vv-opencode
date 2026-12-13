@@ -7,6 +7,7 @@
 //   DEPENDS: [node:fs, node:path, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/core.ts, scripts/e2e-v2/tui.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
+//   INVARIANT: Cancellation evidence requires the active child's cancelled notification.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -21,7 +22,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Preserve structured TUI startup causes instead of substituting policy notes.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Report the background cancellation requirement.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Resolves rows per case/check across the core, real-PTY TUI, installed-surface, and installed-aggregate tiers so one flaky scenario no longer cascades; records installed paths, per-check observations, and native limits, and never promotes an unobserved row.]
 // END_CHANGE_SUMMARY
 
@@ -261,7 +262,7 @@ export async function runFull(
       "Cross-session equal-time first-accept ordering remains a recorded engine-test limit, not forced on the host.",
       "Rows without an installed-artifact tier remain unverified until a scenario covers them; --full never promotes them.",
       "The anthropic-compatible cohort is declared but not exercised by the installed-surface tier.",
-      "Native delivery requires a parent-visible finding. Cancellation requires a parent tool interruption or, on background-only hosts, a cancelled notification for the exact active child. HTTP success alone does not count.",
+      "Native delivery requires a parent-visible finding. Cancellation requires a cancelled notification for the exact active child. HTTP success alone does not count.",
     ],
     generatedAt: new Date().toISOString(),
   });

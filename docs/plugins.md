@@ -36,7 +36,7 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | `gpt-4o`, `gpt-oss-20b`, `codex` | The default rule selects `apply_patch`, but only `write` remains in the edit family. | Select `edit` as shown below. |
 | `qwen` | `edit` and `write` are available. | Keep `edit`. |
 
-These examples use matching session and provider model IDs. OpenCode checks both IDs, so aliases can change the result. OpenCode 2.2.5 behaved differently in the same tests: it could execute `edit` on `gpt-5` and `patch` on `gpt-4o` when routed that way.
+These examples use matching session and provider model IDs. OpenCode checks both IDs, so aliases can change the result.
 
 In `vvoc.json`, place narrower rules before `gpt` and change the existing `codex` rule. Keep other rules you use: a custom `rules` object replaces the default table. This example keeps the other defaults:
 

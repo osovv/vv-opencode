@@ -1,7 +1,7 @@
 // FILE: src/commands/doctor.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify doctor command TUI-aware, OpenCode-compatible, role-aware diagnostics, invalid config reporting, and failure signaling.
+//   PURPOSE: Verify doctor command TUI-aware and role-aware diagnostics, the OpenCode 2.5.1 floor, invalid config reporting, and failure signaling.
 //   SCOPE: OpenCode version compatibility, TUI source/registration reporting, canonical role inventory output, unresolved role-reference problem reporting, invalid config diagnostics, and non-zero exit behavior. Manage only native skills and report shadow risks without replacing foreign assets.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/doctor.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
@@ -81,7 +81,7 @@ test("doctor reports unresolved role refs as problems and exits non-zero", async
 
     expect(stdout).toContain("Roles:");
     expect(stdout).toContain("OpenCode version:");
-    expect(stdout).toContain("OpenCode supported range: >=2.0.18 <3.0.0");
+    expect(stdout).toContain("OpenCode supported range: >=2.5.1 <3.0.0");
     expect(stdout).toContain("TUI package registered: yes");
     expect(stderr).toContain("Problems:");
     expect(stderr).toContain(
@@ -185,11 +185,11 @@ test("doctor reports prompt, skill, duplicate-root, and permission drift as warn
         { scope: "project", "config-dir": configHome },
         {
           inspectRuntime: async () => ({
-            version: "2.2.5",
-            supportedRange: ">=2.0.18 <3.0.0",
+            version: "2.5.1",
+            supportedRange: ">=2.5.1 <3.0.0",
             versionSupported: true,
             support: "verified",
-            verifiedHosts: ["2.2.5"],
+            verifiedHosts: ["2.5.1"],
           }),
         },
       );
