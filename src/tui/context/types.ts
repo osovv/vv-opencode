@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Define native-tagged context domain types for the collector, analyzer, and tabbed view, replacing V1 SDK message/part shapes with the pinned native SessionMessage.Info vocabulary.
 //   SCOPE: Normalized native messages/content/attachments/token usage, agents/skills/MCP servers, tool rows, selected-vs-history model metadata, measured/estimated token metrics, compaction state, analysis types and independent optional host composition and hook evidence.
-//   DEPENDS: [src/runtime/context-inspection-contract.ts]
+//   DEPENDS: [src/lib/context-inspect.ts, src/runtime/context-inspection-contract.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: TYPES
 //   MAP_MODE: EXPORTS
@@ -11,7 +11,6 @@
 //
 // START_MODULE_MAP
 //   ContextModelRef - provider/model/variant reference.
-//   ContextComposition - Bounded host estimates and recent reported counters with per-field unknown semantics.
 //   ContextTokenUsage - Native reported token counts with per-field unknown semantics (reasoning and cache read/write included).
 //   ContextAttachment - Bounded native file-attachment metadata (never the raw base64 payload).
 //   ContextContent - Native assistant content: text, reasoning, or tool call.
@@ -35,9 +34,10 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-002 - Separate inspection evidence from analyzer metrics.]
+//   LAST_CHANGE: [C-INSPECT-CLI T-001 - Share bounded host usage analysis with the CLI.]
 // END_CHANGE_SUMMARY
 
+import type { ContextComposition } from "../../lib/context-inspect.js";
 import type {
   ContextInspectionTool,
   ContextRequestObservation,
@@ -275,21 +275,6 @@ export type ContextMeasuredUsage = {
   matchesSelectedModel: boolean;
   /** Honest one-line description of what the numbers represent. */
   label: string;
-};
-
-/** Metadata-only projection, kept separate from measured occupancy. */
-export type ContextComposition = {
-  source: "live" | "estimated" | undefined;
-  system: readonly { label: string; tokens: number | undefined }[];
-  omitted: number;
-  toolTokens: number | undefined;
-  buckets: readonly { label: string; tokens: number | undefined }[];
-  steps: readonly {
-    prompt: number | undefined;
-    cacheRead: number | undefined;
-    cacheWrite: number | undefined;
-    delta: number | undefined;
-  }[];
 };
 
 /** Measured usage, observed categories, separate catalog budget, tool attribution, and warnings. */

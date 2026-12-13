@@ -1,6 +1,7 @@
 // FILE: src/commands/session.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Share discovery of an already running service with the read-only inspector.
 //   PURPOSE: Provide `vvoc session set` for explicit session-owned family-settings changes through the running host, plus the shared action parsing, application, and summary helpers reused by the native TUI /vv-settings command.
 //   SCOPE: Discovery of the running native service, lineage-rooted read-modify-write metadata updates (preset, role, plugin toggle, pull-defaults), and human-readable summaries. Config reads follow the scoped layering; credentials are never written into settings. A legacy recorded profile is displayed but never written; every explicit rewrite drops it.
 //   DEPENDS: [citty, @opencode/client, @opencode/client/service, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/plugin-toggle-config.ts, src/runtime/session-settings.ts, src/runtime/types.ts]
@@ -15,12 +16,12 @@
 //   applySessionSettingsAction - Resolve the family root and read-modify-write its settings key.
 //   describeFamilySettings - Render a settings record as bounded summary lines.
 //   readFamilySettingsViaClient - Read the current settings of a session's family root.
-//   acquireSettingsClient - Discover the running native service and build an authenticated client.
+//   acquireSessionClient - Discover the running native service and build an authenticated client.
 //   default - Session command group with the `set` subcommand.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed the profile action and --profile flag; presets apply roles only, and every rewrite records no profile.]
+//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Share authenticated discovery without starting a service.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -257,7 +258,7 @@ export async function readFamilySettingsViaClient(input: {
 }
 
 /** Discover the running native service and build an authenticated client. */
-export async function acquireSettingsClient(): Promise<SessionSettingsClient> {
+export async function acquireSessionClient() {
   const endpoint = await Service.discover({ version: isSupportedServiceVersion });
   if (endpoint === undefined) {
     throw new Error(
@@ -368,7 +369,7 @@ const sessionSet = defineCommand({
       throw new Error("--session <id> is required");
     }
 
-    const client = await acquireSettingsClient();
+    const client = await acquireSessionClient();
     const result = await applySessionSettingsAction({
       client,
       sessionID,

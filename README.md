@@ -13,7 +13,7 @@
 
 Use VVOC directly from a conversation, with a plan you supply, or alongside a workflow you manage separately. No external skill collection is required.
 
-Open `/context` and press **4** to [inspect context](docs/plugins.md#inspect-context): compare recent prompt and cache counts, see estimated instruction sources, and check which tools VVOC observed for the last model.
+Run `vvoc inspect <sessionID>` or open `/context` and press **4** to [inspect context](docs/plugins.md#inspect-context). Inside an OpenCode shell tool, `vvoc inspect --json` uses `OPENCODE_SESSION_ID`. Compare recent prompt and cache counts, see estimated instruction sources, and check which tools VVOC observed for the last model.
 
 For long tasks, [context management](docs/plugins.md#context-management) provides a working directory outside Git and keeps earlier tool results stable between checkpoints. Tool checkpoints let an active turn continue without another user message. **Starting with 3.0.0-rc.5, enabled sessions can incur background charges after upgrade:** VVOC supplies model-aware defaults for native warming and automatically evaluates idle compaction. No setup is required. See [timing and opt-outs](docs/plugins.md#automatic-cache-policy).
 
@@ -174,6 +174,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | Command | Purpose |
 |---|---|
 | `vvoc init` | Guided setup; pass `--non-interactive` to skip prompts |
+| `vvoc inspect [sessionID]` | Read a running session's context report. Add `--json` for JSON v1 or `--section context\|system\|tools\|cache\|changes` for one section. |
 | `vvoc install` | Non-interactive setup and scaffolding |
 | `vvoc sync` | Refresh native plugins/agents/skills registrations, prompts, skills, config |
 | `vvoc launch` | Launch OpenCode with deterministic runtime and vvoc config sources after a host-window preflight |
