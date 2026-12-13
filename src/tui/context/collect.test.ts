@@ -1,8 +1,8 @@
 // FILE: src/tui/context/collect.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native-tagged collection and normalization: timestamps, attachments, structured errors, partial token usage, selected-session location scoping, reply-location verification, explicit empty/unavailable states, and per-session isolation.
-//   SCOPE: Pure collection with injected native dependencies; no host or renderer.
+//   SCOPE: Injected collection and native usage adapter; independent failures, partial counters and redaction; no host or renderer.
 //   DEPENDS: [bun:test, src/tui/context/collect.ts, src/tui/context/types.ts]
 //   LINKS: [V-M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION]
 //   ROLE: TEST
@@ -11,6 +11,7 @@
 //
 // START_MODULE_MAP
 //   LOCATION - Context location fixture used by the collector.
+//   REQUEST - Location-bound observation fixture.
 //   nativeUser - Build a native user message fixture.
 //   nativeAssistant - Build a native assistant message fixture.
 //   nativeCompaction - Build a native compaction message fixture.
@@ -19,12 +20,14 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added location scoping, reply-location, attachment/timestamp/error, and partial-usage coverage.]
+//   LAST_CHANGE: [C-INSPECT T-002 - Cover metadata-only native usage and independent location-verified observations.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
+import type { Plugin } from "@opencode/plugin/tui";
 import {
   collectContextAnalysis,
+  createTuiCollectionDependencies,
   normalizeNativeMessage,
   type ContextCollectionDependencies,
   type ContextLocationRef,
@@ -32,6 +35,14 @@ import {
 import type { ContextInspectionResult } from "../../runtime/context-inspection-contract.js";
 
 const LOCATION: ContextLocationRef = { directory: "/work/project" };
+const REQUEST = {
+  observedAt: 123,
+  model: "provider/model",
+  systemChars: 9,
+  toolChars: 19,
+  tools: ["read"],
+  duplicates: 1,
+};
 
 function nativeUser(id: string, text: string, extra: Record<string, unknown> = {}) {
   return { id, type: "user", text, time: { created: 1 }, ...extra };
@@ -122,6 +133,7 @@ function deps(
 ): ContextCollectionDependencies {
   return {
     readSessionLocation: () => LOCATION,
+    readUsage: async () => undefined,
     readActiveMessages: async () => [nativeUser("u1", "hello"), nativeAssistant("a1")],
     readHistoryMessages: () => [nativeUser("u1", "hello"), nativeAssistant("a1")],
     readAgents: () => [{ id: "build", name: "Build", system: "system" }],
@@ -141,6 +153,118 @@ function deps(
     ...overrides,
   };
 }
+
+describe("Inspect evidence", () => {
+  test("requests metadata only on collection and retains no bodies, item or step labels", async () => {
+    const calls: unknown[] = [];
+    const adapter = createTuiCollectionDependencies({
+      client: {
+        experimental: {
+          session: {
+            contextUsage(input: unknown) {
+              calls.push(input);
+              return {
+                sessionID: "s",
+                prompt: {
+                  source: "live",
+                  system: [
+                    {
+                      source: "core/instructions",
+                      label: "/canary/AGENTS.md",
+                      tokens: 9,
+                      text: "canary",
+                    },
+                    { source: "core/system", label: "canary", tokens: -4 },
+                    { source: "canary", label: "canary" },
+                  ],
+                  tools: [{ tokens: 3, text: "canary" }, { tokens: 4 }],
+                },
+                buckets: [
+                  { id: "chat", tokens: 17, items: [{ label: "canary" }] },
+                  { id: "canary" },
+                ],
+                steps: [
+                  { prompt: 999 },
+                  { prompt: 13, cacheRead: 0, cacheWrite: -1, label: "canary" },
+                  { prompt: 10, delta: -3, cacheRead: "canary", cacheWrite: 2 },
+                ],
+              };
+            },
+          },
+        },
+      },
+    } as unknown as Plugin.Context);
+    expect(calls).toEqual([]);
+    const analysis = await collectContextAnalysis(
+      "s",
+      deps({
+        readUsage: adapter.readUsage,
+        inspect: async () => {
+          throw new Error("canary");
+        },
+      }),
+    );
+    expect(calls).toEqual([{ sessionID: "s", topItems: 1, includeText: false }]);
+    expect(JSON.stringify(analysis)).not.toContain("canary");
+    expect(analysis.composition).toEqual({
+      source: "live",
+      omitted: 0,
+      toolTokens: 7,
+      system: [
+        { label: "core/instructions: AGENTS.md", tokens: 9 },
+        { label: "core/system", tokens: undefined },
+        { label: "other", tokens: undefined },
+      ],
+      buckets: [{ label: "chat", tokens: 17 }],
+      steps: [
+        { prompt: 13, cacheRead: 0, cacheWrite: undefined, delta: undefined },
+        { prompt: 10, delta: -3, cacheRead: undefined, cacheWrite: 2 },
+      ],
+    });
+  });
+
+  test("keeps verified observations when usage fails, is malformed or belongs elsewhere", async () => {
+    for (const readUsage of [
+      async () => {
+        throw new Error("canary");
+      },
+      async () => ({ sessionID: "other", steps: [{ prompt: 10 }] }),
+      async () => ({ sessionID: "s", prompt: "canary", buckets: [null], steps: {} }),
+    ]) {
+      const analysis = await collectContextAnalysis(
+        "s",
+        deps({
+          readUsage,
+          inspect: async () => inspection({ request: REQUEST }),
+        }),
+      );
+      expect(analysis.composition).toBeUndefined();
+      expect(analysis.request).toEqual(REQUEST);
+      expect(JSON.stringify(analysis)).not.toContain("canary");
+    }
+  });
+
+  test("bounds fallback sources and rejects a different RPC location independently", async () => {
+    const analysis = await collectContextAnalysis(
+      "s",
+      deps({
+        readUsage: async () => ({
+          sessionID: "s",
+          prompt: {
+            source: "estimated",
+            system: Array(50).fill({ source: "core/system" }),
+            tools: [],
+          },
+        }),
+        inspect: async () => inspection({ location: { directory: "/other" }, request: REQUEST }),
+      }),
+    );
+    expect(analysis.request).toBeUndefined();
+    expect(analysis.composition?.source).toBe("estimated");
+    expect(analysis.composition?.omitted).toBe(34);
+    expect(analysis.composition?.toolTokens).toBeUndefined();
+  });
+});
 
 describe("normalizeNativeMessage", () => {
   test("normalizes native tagged content with timestamps and drops control messages", () => {

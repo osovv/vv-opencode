@@ -3,7 +3,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Define the portable, versioned context-inspection RPC contract (strict input/output JSON Schemas, allowlisted DTOs, pure projections, and a strict client decoder) shared by the native server helper and the TUI collector without importing runtime initialization or CLI code.
 //   SCOPE: RPC identity/version and schemas, bounded tool/location/provenance DTOs, explicit complete/partial/unavailable status, allowlisted policy projection (context/analytics/peak-hours with per-provider mode and bounded-but-complete schedules), value-free stable error codes, safe tool-row projection with bounded strings/schema size and server-injectable vendor schema conversion, and a strict result decoder. It never exposes raw family captures, model settings, headers, bodies, credentials, or raw error messages.
-//   DEPENDS: [@opencode/schema/rpc, src/lib/peak-hours.ts]
+//   INVARIANT: Optional primary observations expose only bounded identifiers, counters and comparison flags.
+//   DEPENDS: [@opencode/schema/rpc, src/lib/peak-hours.ts, zod]
 //   LINKS: [M-NATIVE-RUNTIME, M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: TYPES
 //   MAP_MODE: EXPORTS
@@ -26,6 +27,8 @@
 //   ContextInspectionPolicy - Allowlisted policy projection (family capture or current-runtime preview) or a value-free unavailable verdict.
 //   ContextInspectionInput - RPC input.
 //   ContextInspectionResult - Versioned bounded RPC output.
+//   requestObservationSchema - Shared strict observation producer and decoder.
+//   ContextRequestObservation - Last observed primary hook and comparison flags.
 //   ContextInspectionPolicySource - Structural vvoc toggle source accepted by the pure policy projection.
 //   ContextInspectionSchemaConverter - Server-injectable vendor schema-to-JSON-Schema converter.
 //   contextInspectionRpc - Portable RPC definition registered server-side and called client-side.
@@ -39,10 +42,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added a schema version, strict output decoder, value-free error codes, per-provider schedule mode, bounded-but-complete schedules, and server-injectable vendor schema conversion.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Add an optional bounded observation to the session report.]
 // END_CHANGE_SUMMARY
 
 import type { Rpc } from "@opencode/schema/rpc";
+import { z } from "zod";
 import { parsePeakHoursEntry, type PeakHoursMode } from "../lib/peak-hours.js";
 
 /** Stable versioned RPC id. */
@@ -163,6 +167,33 @@ export interface ContextInspectionInput {
   readonly includeCatalog?: boolean;
 }
 
+const identifier = z
+  .string()
+  .min(1)
+  .max(MAX_NAME_CHARS)
+  // OpenCode refuses JSON Schema patterns. Enforce this locally at both ends.
+  .refine((value) => !/[\p{C}\p{Z}]/u.test(value));
+const names = z.array(identifier).max(MAX_TOOLS);
+const count = z.number().int().nonnegative();
+export const requestObservationSchema = z.strictObject({
+  observedAt: count,
+  model: identifier,
+  systemChars: count,
+  toolChars: count,
+  tools: names,
+  duplicates: count,
+  changes: z
+    .strictObject({
+      model: z.boolean(),
+      system: z.boolean(),
+      tools: z.boolean(),
+      added: names,
+      removed: names,
+    })
+    .optional(),
+});
+export type ContextRequestObservation = z.infer<typeof requestObservationSchema>;
+
 /** Versioned bounded RPC output. */
 export interface ContextInspectionResult {
   readonly version: typeof CONTEXT_INSPECTION_VERSION;
@@ -170,6 +201,7 @@ export interface ContextInspectionResult {
   readonly location: ContextInspectionLocation;
   readonly observedAt: number;
   readonly catalog?: ContextInspectionCatalog;
+  readonly request?: ContextRequestObservation;
   readonly policy?: ContextInspectionPolicy;
   readonly warnings: readonly string[];
 }
@@ -302,6 +334,7 @@ const OUTPUT_SCHEMA = {
     location: LOCATION_SCHEMA,
     observedAt: { type: "number" },
     catalog: CATALOG_SCHEMA,
+    request: z.toJSONSchema(requestObservationSchema),
     policy: POLICY_SCHEMA,
     warnings: {
       type: "array",
@@ -626,6 +659,8 @@ export function isContextInspectionResult(value: unknown): value is ContextInspe
   if (!isFiniteNonNegative(value.observedAt)) return false;
   if (!isBoundedStringArray(value.warnings, MAX_WARNINGS, MAX_DESCRIPTION_CHARS)) return false;
   if (value.catalog !== undefined && !isCatalog(value.catalog)) return false;
+  if (value.request !== undefined && !requestObservationSchema.safeParse(value.request).success)
+    return false;
   if (value.policy !== undefined && !isPolicy(value.policy)) return false;
   return true;
 }

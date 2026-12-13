@@ -1,8 +1,9 @@
 // FILE: src/plugins/context-management/pressure.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Only active primary hooks update session observations.
 //   PURPOSE: Verify pressure projection and the registered context_management runtime: measured/estimated/unknown separation, destination-window recalculation, one-shot tail notices, control-only suppression, enabled/permission gates, host-admitted checkpoints and duplicate/active compaction protection.
-//   SCOPE: Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and compaction lifecycle.
+//   SCOPE: Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
 //   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -25,13 +26,15 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Check formatting, updates and visibility across request hooks.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Verify ownership and primary-only observation.]
+//   PREVIOUS: [C-STEER T-001 - Require step-boundary delivery.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext as NativeToolContext } from "@opencode/plugin/promise/tool";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
+import { RequestObservations } from "../../runtime/request-observation.js";
 import { PermissionDeniedError } from "../../runtime/permissions.js";
 import {
   CONTEXT_MANAGEMENT_TOOL_ID,
@@ -141,6 +144,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
   };
 
   const runtime = {
+    observations: new RequestObservations(),
     client: async () => client,
     permissions: {
       async request() {
@@ -417,6 +421,49 @@ describe("skill discovery request policy", () => {
 });
 
 describe("registered context_management tool", () => {
+  test("observes only enabled primary preparations", async () => {
+    const h = createHarness();
+    let enabled = true;
+    let inspect = true;
+    let unavailable = false;
+    const close = await registerPressure(
+      h.ctx,
+      async () => {
+        if (unavailable) throw Error("unbound");
+        return { enabled, inspect, compactSkillDiscovery: false };
+      },
+      h.runtime,
+    );
+    try {
+      const event = {
+        sessionID: SESSION_ID,
+        agent: "build",
+        model: { providerID: "local", id: "a" },
+        messages: [],
+        tools: { read: {} },
+        system: [{ text: "ok" }],
+      };
+      await h.hooks.get("context")!(event);
+      for (const kind of ["generate", "compaction"])
+        await h.hooks.get(kind)!({ ...event, tools: {} });
+      expect(h.runtime.observations.get(SESSION_ID)?.tools).toEqual(["read"]);
+      unavailable = true;
+      await h.hooks.get("context")!(event);
+      expect(h.runtime.observations.get(SESSION_ID)).toBeUndefined();
+      unavailable = false;
+      inspect = false;
+      await h.hooks.get("context")!(event);
+      expect(h.runtime.observations.get(SESSION_ID)).toBeUndefined();
+      inspect = true;
+      await h.hooks.get("context")!(event);
+      expect(h.runtime.observations.get(SESSION_ID)?.changes).toBeUndefined();
+      enabled = false;
+      await h.hooks.get("context")!(event);
+      expect(h.runtime.observations.get(SESSION_ID)).toBeUndefined();
+    } finally {
+      await close();
+    }
+  });
   test("foreign location hooks never remove the owner's tool regardless of hook order", async () => {
     const owner = createHarness(),
       foreign = createHarness();
@@ -438,9 +485,13 @@ describe("registered context_management tool", () => {
           agent: "build",
           messages: userMessages(),
           tools: { [CONTEXT_MANAGEMENT_TOOL_ID]: {} },
+          system: [],
+          model: { providerID: "local", id: "agent" },
         };
         for (const h of order) await h.hooks.get("context")!(event);
         expect(event.tools).toHaveProperty(CONTEXT_MANAGEMENT_TOOL_ID);
+        expect(owner.runtime.observations.get(SESSION_ID)).toBeDefined();
+        expect(foreign.runtime.observations.get(SESSION_ID)).toBeUndefined();
       }
     } finally {
       await closeOwner();
@@ -713,7 +764,7 @@ describe("checkpoint admission", () => {
       await dispose();
     }
   });
-  test("requests normal permission, admits one host queue item, and never reports completion", async () => {
+  test("requests normal permission, steers one checkpoint, and never reports completion", async () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 85_000, limit: 100_000 }),
     });
@@ -731,7 +782,7 @@ describe("checkpoint admission", () => {
         resources: [SESSION_ID],
         metadata: { tool: CONTEXT_MANAGEMENT_TOOL_ID, operation: "checkpoint" },
       });
-      expect(harness.compactCalls()).toEqual([{ sessionID: SESSION_ID, delivery: "queue" }]);
+      expect(harness.compactCalls()).toEqual([{ sessionID: SESSION_ID, delivery: "steer" }]);
     } finally {
       await dispose();
     }

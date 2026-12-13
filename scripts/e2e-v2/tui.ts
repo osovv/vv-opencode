@@ -2,6 +2,7 @@
 // FILE: scripts/e2e-v2/tui.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Inspect must show host composition even when the model-roles-only fixture has no primary observer.
 //   PURPOSE: Real-PTY acceptance for the native V2 TUI: drive the actual built TUI in an isolated standalone host and assert visible /context Overview/Tools/MCP content, tab navigation, narrow resize, key-driven scrolling, close/reopen reset, visible peak-hours banner/cache indicator/branding footer, controlled collection failure, and explicit-disabled negative controls.
 //   SCOPE: Pinned host/source/artifact identity checks, ownership-marked scratch with an allow-listed environment, a local package-directory forwarder for the actual server model-roles plugin and the actual built TUI, a minimal ANSI screen buffer, real key input via Bun.Terminal, and exact-handle cleanup. It never replaces the plugin UI with a fake marker and never claims success it did not observe.
 //   DEPENDS: [node:fs/promises, node:path, node:url, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/core.ts]
@@ -30,7 +31,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009-FULL - The PTY tier now packs and installs the declared dependency graph and drives the INSTALLED TUI export plus installed server plugin, verifying installed paths stay outside the workspace.]
+//   LAST_CHANGE: [C-INSPECT T-003 - Verify installed Inspect navigation and source report.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added scroll, visible surfaces, controlled collection failure, and explicit-disabled negative controls, plus a cache-usage loopback provider.]
 // END_CHANGE_SUMMARY
 
@@ -542,6 +543,16 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
     } else {
       pass("mcp-tab", "the MCP tab rendered native server status");
     }
+
+    // This fixture intentionally installs only model-roles on the server.
+    // Context parity tests the observation against a full aggregate instead.
+    terminal.write("4");
+    const inspected = await waitFor(view.screen, (text) =>
+      text.includes("[4 Inspect]") && text.includes("Hook observation unavailable") &&
+      text.includes("Host estimates") &&
+      (text.includes("Live host reconstruction") || text.includes("Fallback estimate")), 8_000);
+    if (!inspected) fail("inspect-tab", "Inspect did not show host metadata");
+    else pass("inspect-tab", "Inspect showed host reconstruction without a primary observer");
 
     // Narrow resize keeps the dialog readable and within the terminal width.
     view.screen = new ScreenBuffer(60, 40);

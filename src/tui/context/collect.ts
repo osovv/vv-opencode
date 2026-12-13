@@ -1,7 +1,7 @@
 // FILE: src/tui/context/collect.ts
-// VERSION: 2.1.0
+// VERSION: 2.2.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Collect bounded native session, agent, skill, model, MCP, and registered-tool data for the SELECTED session's current location and hand it to the pure analyzer.
+//   PURPOSE: Collect selected-session context, augmenting pure analysis on demand with bounded host estimates, recent step counters and a location-verified primary hook observation.
 //   SCOPE: Native tagged message normalization (timestamps, attachments, structured errors, partial token usage), selected-session location resolution and location-scoped catalogs, serving-location RPC inspection with reply-location verification, model-limit resolution, explicit unavailable states, and bounded warning capture.
 //   DEPENDS: [@opencode/plugin/tui, src/runtime/context-inspection-contract.ts, src/tui/context/analyze.ts, src/tui/context/types.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
@@ -18,7 +18,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Resolved the selected session's current location for every catalog and the RPC, verified the reply location, preserved attachments/timestamps/structured errors, and kept partial token usage unknown field-by-field.]
+//   LAST_CHANGE: [C-INSPECT T-002 - Project host metadata without item or step labels, bodies or thrown errors; degrade independently of RPC availability.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin/tui";
@@ -32,6 +32,7 @@ import type {
   ContextAgent,
   ContextAnalysis,
   ContextAttachment,
+  ContextComposition,
   ContextContent,
   ContextMcpServer,
   ContextMessage,
@@ -53,6 +54,7 @@ export interface ContextCollectionDependencies {
   readSessionLocation(sessionID: string): ContextLocationRef;
   /** Active server-reported context, or undefined when the request failed. */
   readActiveMessages(sessionID: string): Promise<readonly unknown[] | undefined>;
+  readUsage(sessionID: string): Promise<unknown>;
   /** Full known message list used to detect a compaction cutoff. */
   readHistoryMessages(sessionID: string): readonly unknown[];
   readAgents(location: ContextLocationRef): readonly unknown[];
@@ -75,7 +77,10 @@ export async function collectContextAnalysis(
   const warnings: string[] = [];
   const location = deps.readSessionLocation(sessionID);
   const history = normalizeMessages(deps.readHistoryMessages(sessionID));
-  const activeRaw = await deps.readActiveMessages(sessionID);
+  const [activeRaw, composition] = await Promise.all([
+    deps.readActiveMessages(sessionID),
+    readComposition(sessionID, deps),
+  ]);
   let activeMessages: ContextMessage[];
   if (activeRaw === undefined) {
     warnings.push(
@@ -104,8 +109,8 @@ export async function collectContextAnalysis(
   let inspection: ContextInspectionResult | undefined;
   try {
     inspection = await deps.inspect(sessionID, location);
-  } catch (error) {
-    warnings.push(`Registry inspection failed: ${boundedError(error)}`);
+  } catch {
+    warnings.push("Registry inspection failed.");
   }
   if (inspection === undefined) {
     warnings.push("Registered tool catalog and captured policy are unavailable for this session.");
@@ -126,7 +131,7 @@ export async function collectContextAnalysis(
   }
   for (const warning of inspection?.warnings ?? []) warnings.push(warning);
 
-  return analyzeContext({
+  const analysis = analyzeContext({
     sessionID,
     activeMessages,
     historyMessages: history,
@@ -138,8 +143,108 @@ export async function collectContextAnalysis(
     ...(selectedModel === undefined ? {} : { selectedModel }),
     warnings,
   });
+  if (composition) analysis.composition = composition;
+  if (inspection?.request) analysis.request = inspection.request;
+  return analysis;
 }
 // END_BLOCK_CONTEXT_COLLECTION
+
+// START_BLOCK_HOST_COMPOSITION
+const BUCKETS = new Set([
+  "codemode",
+  "files",
+  "shell",
+  "agents",
+  "media",
+  "compaction",
+  "notices",
+  "skills",
+  "agents_global",
+  "agents_local",
+  "mcp",
+  "cm_catalog",
+  "baseline",
+  "reasoning",
+  "chat",
+]);
+
+function count(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function sourceLabel(part: Record<string, unknown>): string {
+  const source = part.source;
+  if (source === "core/instructions" || source === "core/cwd-instructions") {
+    const file = typeof part.label === "string" ? part.label.slice(-256).split(/[\\/]/).pop() : "";
+    return file && /^[\w.-]{1,60}\.[\w-]{1,10}$/.test(file) ? `${source}: ${file}` : source;
+  }
+  return typeof source === "string" && /^(core|agent|plugin|api)\/[\w.-]{1,64}$/.test(source)
+    ? source
+    : "other";
+}
+
+function definitionTokens(tools: unknown, live: boolean): number | undefined {
+  // The host fallback emits [] even when tool selection was unavailable.
+  if (!Array.isArray(tools) || (!live && !tools.length) || tools.length > 4096) return undefined;
+  let total = 0;
+  for (const tool of tools) {
+    const tokens = isRecord(tool) ? count(tool.tokens) : undefined;
+    if (tokens === undefined) return undefined;
+    total += tokens;
+  }
+  return count(total);
+}
+
+async function readComposition(
+  sessionID: string,
+  deps: ContextCollectionDependencies,
+): Promise<ContextComposition | undefined> {
+  try {
+    const usage = await deps.readUsage(sessionID);
+    if (!isRecord(usage) || usage.sessionID !== sessionID) return undefined;
+    const prompt = isRecord(usage.prompt) ? usage.prompt : undefined;
+    const source =
+      prompt?.source === "live" || prompt?.source === "estimated" ? prompt.source : undefined;
+    const parts = Array.isArray(prompt?.system) ? prompt.system : [];
+    const system = parts
+      .slice(0, 16)
+      .filter(isRecord)
+      .map((part) => ({
+        label: sourceLabel(part),
+        tokens: count(part.tokens),
+      }));
+    const toolTokens = definitionTokens(prompt?.tools, source === "live");
+    const buckets: ContextComposition["buckets"][number][] = [];
+    if (Array.isArray(usage.buckets)) {
+      for (const row of usage.buckets.slice(0, BUCKETS.size)) {
+        if (isRecord(row) && typeof row.id === "string" && BUCKETS.has(row.id)) {
+          buckets.push({ label: row.id, tokens: count(row.tokens) });
+        }
+      }
+    }
+    const steps = Array.isArray(usage.steps)
+      ? usage.steps.slice(-2).map((step) => {
+          const row = isRecord(step) ? step : {};
+          return {
+            prompt: count(row.prompt),
+            cacheRead: count(row.cacheRead),
+            cacheWrite: count(row.cacheWrite),
+            delta:
+              typeof row.delta === "number" && Number.isSafeInteger(row.delta)
+                ? row.delta
+                : undefined,
+          };
+        })
+      : [];
+    if (!source && !system.length && !buckets.length && !steps.length && toolTokens === undefined) {
+      return undefined;
+    }
+    return { source, system, omitted: parts.length - system.length, toolTokens, buckets, steps };
+  } catch {
+    return undefined;
+  }
+}
+// END_BLOCK_HOST_COMPOSITION
 
 // START_BLOCK_MESSAGE_NORMALIZATION
 /** Normalize a native message list, dropping non-content control messages. */
@@ -438,6 +543,8 @@ export function createTuiCollectionDependencies(
   };
   return {
     readSessionLocation: sessionLocation,
+    readUsage: async (sessionID) =>
+      ctx.client.experimental.session.contextUsage({ sessionID, topItems: 1, includeText: false }),
     async readActiveMessages(sessionID) {
       try {
         const messages = await ctx.client.session.context({ sessionID });
@@ -541,9 +648,4 @@ function readString(value: unknown): string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function boundedError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.length > 160 ? `${message.slice(0, 157)}...` : message;
 }

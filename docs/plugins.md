@@ -107,9 +107,21 @@ New session families use `plugins["context-management"]` by default. Families wi
 
 Each session has a directory under `$XDG_DATA_HOME/vvoc/workspaces/<sessionID>/` (normally `~/.local/share/vvoc/workspaces/<sessionID>/`). Ask the agent to keep `state.md` there for long tasks or name your own file. No template is required. VVOC advertises the path through a keyed session instruction, not the contents. The agent uses ordinary file tools and permissions. Notes are not approvals. Keep secrets out of them. Files survive restarts and are not automatically deleted; remove them yourself when no longer needed. Forks and children get distinct paths, not a filesystem sandbox or a new permission grant.
 
-Use `/context` in the TUI. The agent can call `context_management` with `{"action":"inspect"}` for measured and estimated usage or `{"action":"checkpoint"}` to queue compaction subject to permission. Admission is not completion. An upward pressure transition at 70%, 90% or the reported compaction trigger can attach a reminder to the next user turn. Replays use the same reminder, not a changing counter.
+Use `/context` in the TUI. The agent can call `context_management` with `{"action":"inspect"}` for measured and estimated usage or `{"action":"checkpoint"}` to request compaction subject to permission. Admission is not completion. Tool checkpoints use native `steer` delivery between steps so an active turn can continue with the summary without a new user prompt. This does not restart a stopped turn or override step limits. Manual `/compact` and idle scheduling are unchanged. An upward pressure transition at 70%, 90% or the reported compaction trigger can attach a reminder to the next user turn. Replays use the same reminder, not a changing counter.
 
 The aggregate avoids pruning previously sent tool results as they age. This can increase window occupancy. Checkpoint guidance is appended after the transcript; OpenCode owns the summary template, retention, recovery and model selection. Text summaries are portable across model changes. Explicit provider-native settings are not overridden and do not provide that guarantee. Prefix stability cannot guarantee provider cache hits.
+
+### Inspect context
+
+Open `/context` and press `4` for **Inspect**. Reopen the dialog to refresh it. The three sections answer different questions:
+
+- **Last primary context hook:** Which model and direct tools did VVOC see after applying its request changes? Compare the ordered system text and tool definitions with the preceding observation. A schema or order change can change the tool block without adding or removing names. `execute` represents Code Mode, not every nested tool. The **Tools** tab shows the registered catalog instead. Later plugins, permissions and provider conversion can still affect delivery and execution.
+- **Reported steps:** How did prompt tokens, cache reads and cache writes change across the last two steps with usage in the current context? A delta appears only with two steps. A hook can run without a completed step. These numbers cannot identify why a provider missed its cache.
+- **Host estimates:** Which sources contribute to the context? OpenCode reconstructs the prompt from available sources, including some built-in transformations, or falls back to estimates. Source rows, tool definitions and category totals overlap. Do not sum them or equate them to the hook's UTF-16 lengths.
+
+The repeat count compares whole nonempty blocks, not meaning. Where host instruction boundaries still match the text, VVOC compares individual bodies without file headers. Otherwise it compares the intact block. The dialog shows up to 16 system sources and 32 names per tool list.
+
+The inspector does not send a model request. With both `context` and `context-management` enabled, each runtime keeps the latest observation for up to 64 sessions in memory: model and tool identifiers, counts, time, change flags and private keyed fingerprints. It does not keep copies of prompt text, message history or tool schemas for comparison. Oversized drafts, moves, deletion, eviction and restart can make comparisons unavailable. The host report can still work without the VVOC observation.
 
 ### Compact skill discovery
 

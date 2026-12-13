@@ -1,8 +1,9 @@
 // FILE: src/plugins/context-management/pressure.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Observe primary drafts only after local projections for an enabled, owned session.
 //   PURPOSE: Implement provider-neutral context-pressure inspection and agent-directed checkpoint admission: measured-versus-estimated-versus-unknown usage, destination-model window recalculation, one stable context_management tool gated by captured enablement, normal permission checks, host-admitted checkpoints with duplicate/recursion protection, and bounded one-shot transition notices that never rewrite earlier messages or start a model turn.
-//   SCOPE: Optionally compact initial skill guidance on request copies. Mark upward transitions in prompt metadata; consistently replay a static note on the corresponding message across primary, summary and warming calls. Use host permissions before compaction; never rewrite user text or invoke a new model turn for notices.
+//   SCOPE: Steer permission-gated tool checkpoints between steps. Optionally compact initial skill guidance on request copies. Replay pressure notices without rewriting user text or starting a new turn.
 //   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts, ./skill-discovery.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-AGENT-TOOL-CONTRACT, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
@@ -28,7 +29,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Share request policy between skill formatting and tool visibility.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Feed bounded primary observations into the runtime.]
+//   PREVIOUS: [C-STEER T-001 - Keep agent checkpoints inside the working turn.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
@@ -259,7 +261,9 @@ interface PressureRuntimeState {
  */
 export async function registerPressure(
   ctx: Plugin.Context,
-  policyFor: (sessionID: string) => Promise<{ enabled: boolean; compactSkillDiscovery: boolean }>,
+  policyFor: (
+    sessionID: string,
+  ) => Promise<{ enabled: boolean; compactSkillDiscovery: boolean; inspect?: boolean }>,
   runtime: NativeSnapshotRuntime,
 ): Promise<() => Promise<void>> {
   const state: PressureRuntimeState = {
@@ -323,7 +327,8 @@ export async function registerPressure(
               throw new Error("checkpoint cancelled");
             const result = await ctx.session.compact({
               sessionID,
-              delivery: "queue",
+              // Queue waits for the turn to finish, leaving no step to resume.
+              delivery: "steer",
             });
             inboxID = readInboxID(result);
           },
@@ -407,6 +412,12 @@ export async function registerPressure(
           // A location without the family cannot decide tool visibility. A
           // missing policy still fails closed at execution via isEnabled.
           const policy = await policyFor(event.sessionID).catch(() => undefined);
+          if (
+            kind === "context" &&
+            (!policy?.enabled || policy.inspect === false || isControlAgent(event.agent))
+          ) {
+            runtime.observations.delete(event.sessionID);
+          }
           if (policy === undefined) return;
           if (policy.enabled && policy.compactSkillDiscovery) {
             try {
@@ -426,6 +437,7 @@ export async function registerPressure(
               message.content.push({ type: "text", text });
             }
           }
+          if (kind === "context" && policy.inspect !== false) runtime.observations.observe(event);
         }),
       );
     }

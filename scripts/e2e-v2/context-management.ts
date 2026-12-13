@@ -1,8 +1,9 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Compare the inspected primary tool set with a real provider request in the same session.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
-//   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, distinguish allowed/denied agent checkpoint admission from host outcomes, restart and switch models. No real credentials, providers or shared server.
+//   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -15,7 +16,8 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-004 - Verify opt-in catalog stability on warming and summary requests.]
+//   LAST_CHANGE: [C-INSPECT T-003 - Check bounded observation on the installed RPC.]
+//   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -169,6 +171,20 @@ export async function runContextParity(
     await turn(s, "NEXT_CONTEXT_TURN");
     const primary = (await frames()).at(-1)!;
     requirePrefix(first, primary);
+    stage = "inspect";
+    const report = await host.api(
+      `/api/rpc/vvoc.context-inspection.v1/inspect?location[directory]=${encodeURIComponent(host.projectDir)}`,
+      { method: "POST", body: JSON.stringify({ input: { sessionID: s, includeCatalog: true } }) },
+    );
+    const observed = (report.body as {
+      output?: { request?: { tools: string[]; model: string; changes?: { tools: boolean } } };
+    })?.output?.request;
+    const names = primary.tools.map((tool) => (tool as {function:{name:string}}).function.name);
+    if (!observed || observed.changes?.tools !== false || observed.model.split("#")[0] !== `loopback/${primary.model}` ||
+      JSON.stringify([...observed.tools].sort()) !== JSON.stringify(names.sort()))
+      throw Error("request observation mismatch");
+    if (JSON.stringify(observed).includes("REAL_NOTE")) throw Error("request body leaked");
+    stage = "warm replay";
     const warm = await pollFor(
       async () =>
         (await frames()).find((b) => has(b, "NEXT_CONTEXT_TURN") && has(b, "WARM_CONTEXT_TEST")),
@@ -287,6 +303,14 @@ export async function runContextParity(
           !checkpoints[0].summary?.includes("CHECKPOINT_FIXTURE")
         )
           throw Error("checkpoint not completed");
+        const resumed = requests.filter((b) =>
+          b.model === "seam-smart" &&
+          has(b, "CHECKPOINT_FIXTURE") &&
+          !has(b, "WARM_CONTEXT_TEST") &&
+          !has(b, "Context checkpoint guidance")
+        );
+        if (resumed.length !== 1 || outcome.filter((m) => m.type === "user").length !== 1)
+          throw Error("checkpoint did not resume once");
       }
     }
     return {

@@ -1,7 +1,7 @@
 // FILE: src/runtime/context.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Verify the requester and require a readable family root. Never migrate foreign roots or target foreign auxiliary sessions.
+//   INVARIANT: Verify the requester and require a readable family root. Never migrate foreign roots or target foreign auxiliary sessions. Invalidate local request observations on moves, deletion and teardown.
 //   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location. Select the worker role from that family and preserve explicit worker and reviewer models.
 //   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
 //   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
@@ -24,7 +24,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Reject lost roots, validate auxiliary ownership and serialize guarded legacy writes.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Own the primary observation cache beside the inspection RPC.]
 //   PREVIOUS: [C-SESSION-MOVE T-001 - Verify ownership from the live requesting session on every policy lookup; cache only stable lineage.]
 //   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
 //   PREVIOUS: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
@@ -55,6 +55,7 @@ import {
   parseRoleSelections,
 } from "./snapshot-config.js";
 import { registerContextInspectionRpc } from "./context-inspection.js";
+import { RequestObservations } from "./request-observation.js";
 import {
   INTERNAL_PRIMARY_AGENTS,
   isFamilyRootView,
@@ -370,6 +371,7 @@ export interface NativeSnapshotRuntimeOptions<Client extends NativeForkClient = 
 
 /** Documented shared native runtime consumed by every later plugin. */
 export interface NativeSnapshotRuntime<Client extends NativeForkClient = OpenCodeClient> {
+  readonly observations: RequestObservations;
   /** Native runtime with lazy authenticated full client and resource permissions. */
   readonly runtime: NativeRuntime<NativeSnapshotContext, Client>;
   /** Session-owned family settings service (lazy birth, lineage resolution, projections). */
@@ -649,6 +651,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         ? (acquireRuntime(ctx) as unknown as RuntimeLease<NativeSnapshotContext, Client>)
         : acquireRuntime(ctx, options.runtimeDeps);
     const runtime = runtimeLease.runtime;
+    const observations = new RequestObservations();
     const owned: NativeRegistration[] = [];
     const lifecycle = new AbortController();
     let runtimeReleased = false;
@@ -656,6 +659,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       if (runtimeReleased) return;
       runtimeReleased = true;
       lifecycle.abort();
+      observations.clear();
       for (const registration of owned) await registration.dispose();
       await runtimeLease.release();
     };
@@ -1204,6 +1208,13 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
                 state.config = await readConfig(ctx.location.directory);
                 state.configError = undefined;
               }
+              if (
+                (event.type === "session.deleted" || event.type === "session.moved") &&
+                isRecord(event.data) &&
+                typeof event.data.sessionID === "string"
+              ) {
+                observations.delete(event.data.sessionID);
+              }
               if (event.type === "session.deleted" && isRecord(event.data)) {
                 const sessionID = event.data.sessionID;
                 if (typeof sessionID === "string") {
@@ -1241,6 +1252,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
           },
           {
             policy: (sessionID) => resolveSettings(sessionID),
+            observation: (sessionID) => observations.get(sessionID),
             currentConfig: () => state.config,
             ...(options?.now === undefined ? {} : { now: options.now }),
           },
@@ -1249,6 +1261,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
 
       return {
         runtime,
+        observations,
         settings: settingsService,
         auxiliary,
         client: () => runtime.client(),

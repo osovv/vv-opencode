@@ -1,8 +1,8 @@
 // FILE: src/tui/context/view.tsx
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Render measured usage and detailed native context attribution as a responsive host-owned tabbed dialog using the native dialog, keymap, theme, and slot APIs.
-//   SCOPE: Overview, Tools, and MCP tabs; unavailable/unknown disclosure; modal-scoped tab navigation through the native keymap layer; bounded scrolling; metric formatting; model/compaction attribution; warnings; and host dialog sizing.
+//   SCOPE: Overview, Tools, MCP and Inspect tabs; independent host and hook evidence; unavailable/unknown disclosure; modal-scoped tab navigation through the native keymap layer; bounded scrolling; metric formatting; model/compaction attribution; warnings; and host dialog sizing.
 //   DEPENDS: [@opencode/plugin/tui, @opentui/core, @opentui/solid, solid-js, src/tui/context/types.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: RUNTIME
@@ -10,19 +10,19 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   ContextTab - Stable Overview, Tools, and MCP tab identifiers.
+//   ContextTab - Stable Overview, Tools, MCP and Inspect tab identifiers.
 //   ContextThemeColors - Theme colors the dialog needs, mapped from the native resolved theme.
 //   ContextKeymapLike - Structural native keymap layer registrar accepted by the dialog.
 //   openContextDialog - Show the responsive context report through the native host dialog and select xlarge size.
 //   claimContextCommand - Claim the app slot and register the /context keymap command inside a mounted render.
-//   ContextDialogContent - Render measured usage plus component-local Overview, Tools, and MCP tabs.
+//   ContextDialogContent - Render measured usage plus component-local Overview, Tools, MCP and Inspect tabs.
 //   selectContextTabForKey - Resolve left/right and direct-number tab navigation deterministically.
 //   calculateContextBodyHeight - Bound the focused scroll region relative to terminal height.
 //   renderMetricBar - Render a percentage bar clamped visually at 100 percent.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Ported the dialog to native dialog/theme/keymap APIs with native tool, MCP, model, and compaction attribution.]
+//   LAST_CHANGE: [C-INSPECT T-002 - Add bounded Inspect report and fourth key.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin/tui";
@@ -62,7 +62,7 @@ export type ContextKeymapLike = {
   ): void;
 };
 
-const CONTEXT_TABS = ["overview", "tools", "mcp"] as const;
+const CONTEXT_TABS = ["overview", "tools", "mcp", "inspect"] as const;
 const CONTEXT_DIALOG_MAX_BODY_HEIGHT = 16;
 const CONTEXT_DIALOG_RESERVED_ROWS = 13;
 export type ContextTab = (typeof CONTEXT_TABS)[number];
@@ -141,6 +141,7 @@ export function ContextDialogContent(props: {
         { title: "Show context Overview", bind: "1", run: () => selectAndSet("1") },
         { title: "Show context Tools", bind: "2", run: () => selectAndSet("2") },
         { title: "Show context MCP", bind: "3", run: () => selectAndSet("3") },
+        { title: "Show context Inspect", bind: "4", run: () => selectAndSet("4") },
         { title: "Scroll context up", bind: "up", run: () => scrollRegion?.scrollBy(-1, "step") },
         {
           title: "Scroll context down",
@@ -213,8 +214,10 @@ export function ContextDialogContent(props: {
               />
             ) : tab() === "tools" ? (
               <ToolsTab analysis={props.analysis} theme={props.theme} narrow={narrow()} />
-            ) : (
+            ) : tab() === "mcp" ? (
               <McpTab analysis={props.analysis} theme={props.theme} narrow={narrow()} />
+            ) : (
+              <InspectTab analysis={props.analysis} theme={props.theme} />
             )
           }
         </box>
@@ -237,6 +240,7 @@ export function selectContextTabForKey(
   if (keyName === "1") return "overview";
   if (keyName === "2") return "tools";
   if (keyName === "3") return "mcp";
+  if (keyName === "4") return "inspect";
   if (keyName !== "left" && keyName !== "right") return undefined;
 
   const index = CONTEXT_TABS.indexOf(current);
@@ -455,10 +459,83 @@ function McpTab(props: { analysis: ContextAnalysis; theme: ContextThemeColors; n
 }
 // END_BLOCK_MCP_TAB
 
+// START_BLOCK_INSPECT_TAB
+function InspectTab(props: { analysis: ContextAnalysis; theme: ContextThemeColors }) {
+  const { composition, request } = props.analysis;
+  return (
+    <box flexDirection="column">
+      <text fg={props.theme.primary}>Last primary context hook · after VVOC</text>
+      <text fg={props.theme.text} wrapMode="word">
+        {formatObservation(request)}
+      </text>
+      <text fg={props.theme.primary}>Reported steps · tokens</text>
+      <text fg={props.theme.text} wrapMode="word">
+        {composition?.steps.length
+          ? composition.steps
+              .map(
+                (step, index, steps) =>
+                  `${index === steps.length - 1 ? "Latest" : "Previous"}: prompt ${step.prompt ?? "unknown"}${index ? ` (delta ${step.delta ?? "unknown"})` : ""} · cache read ${step.cacheRead ?? "unknown"} · write ${step.cacheWrite ?? "unknown"}`,
+              )
+              .join("\n")
+          : "Step usage unavailable."}
+      </text>
+      <text fg={props.theme.primary}>Host estimates · overlapping token counts, not additive</text>
+      <text fg={props.theme.text} wrapMode="word">
+        {formatComposition(composition)}
+      </text>
+    </box>
+  );
+}
+
+function formatObservation(request: ContextAnalysis["request"]): string {
+  if (!request) return "Hook observation unavailable.";
+  const time = new Date(request.observedAt);
+  const changes = request.changes;
+  const lines = [
+    `${request.model} · ${Number.isFinite(time.getTime()) ? time.toISOString() : "time unknown"} · not proof of dispatch or execution`,
+    `UTF-16 units: system ${request.systemChars} · tool definitions JSON ${request.toolChars}`,
+    `Exact repeats (nonempty system blocks or keyed instruction bodies): ${request.duplicates}`,
+    `Tools (${request.tools.length}): ${formatNames(request.tools)}`,
+  ];
+  if (changes) {
+    const changed = (["model", "system", "tools"] as const).filter((key) => changes[key]);
+    lines.push(`Changed vs previous hook: ${changed.join(", ") || "none"}`);
+    if (changes.added.length) lines.push(`Added: ${formatNames(changes.added)}`);
+    if (changes.removed.length) lines.push(`Removed: ${formatNames(changes.removed)}`);
+  } else {
+    lines.push("Previous hook comparison unavailable.");
+  }
+  lines.push("Hooks may not match steps. Changes do not explain cache misses.");
+  return lines.join("\n");
+}
+
+function formatNames(names: readonly string[]): string {
+  const visible = names.slice(0, 32).join(", ");
+  return names.length > 32 ? `${visible} (+${names.length - 32} more)` : visible || "none";
+}
+
+function formatComposition(host: ContextAnalysis["composition"]): string {
+  if (!host) return "Host composition unavailable.";
+  const mode =
+    host.source === "live"
+      ? "Live host reconstruction"
+      : host.source === "estimated"
+        ? "Fallback estimate"
+        : "Source unknown";
+  const rows = (items: typeof host.system) =>
+    items.map((item) => `${item.label} ${item.tokens ?? "unknown"}`).join(" · ") || "unavailable";
+  return [
+    `${mode} · tool definitions ${host.toolTokens ?? "unknown"}`,
+    `System: ${rows(host.system)}${host.omitted ? ` (+${host.omitted} omitted)` : ""}`,
+    `Buckets: ${rows(host.buckets)}`,
+  ].join("\n");
+}
+// END_BLOCK_INSPECT_TAB
+
 function TabBar(props: { tab: () => ContextTab; theme: ContextThemeColors }) {
   return (
     <text fg={props.theme.primary} wrapMode="word">
-      {() => `${formatTabBar(props.tab())}\n←/→ tabs · 1/2/3 select · ↑/↓ scroll · Esc close`}
+      {() => `${formatTabBar(props.tab())}\n←/→ tabs · 1/2/3/4 select · ↑/↓ scroll · Esc close`}
     </text>
   );
 }

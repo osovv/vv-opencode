@@ -1,6 +1,7 @@
 // FILE: src/runtime/context-inspection.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Compare draft metadata without exposing request content, fingerprints or another session.
 //   PURPOSE: Verify the v2 context-inspection contract projections and the read-only server handler: strict versioned decoding, value-free errors, meaningful-capture validation, current-location session checks, bounded schedules, Schema-owned Effect conversion, and canary-free payloads.
 //   SCOPE: Pure projection/decoder tests plus fake structural contexts; no live host, no RPC transport.
 //   DEPENDS: [bun:test, @opencode/schema/token-usage, src/runtime/context-inspection.ts, src/runtime/context-inspection-contract.ts]
@@ -21,11 +22,12 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added strict-decoder, value-free-error canary, location-match, meaningful-capture, schedule-bound, and Effect-conversion coverage.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Cover bounded comparison, invalidation and RPC disclosure.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import { TokenUsage } from "@opencode/schema/token-usage";
+import { RequestObservations } from "./request-observation.js";
 import {
   CONTEXT_INSPECTION_RPC_ID,
   CONTEXT_INSPECTION_VERSION,
@@ -347,6 +349,103 @@ describe("context inspection RPC registration ownership", () => {
 });
 
 describe("context inspection handler", () => {
+  test("compares visible blocks and ordered tool JSON without exporting raw inputs", async () => {
+    const observations = new RequestObservations();
+    const sessionID = "ses_1";
+    const instructions = ["a", "b"].map((path) => ({
+      key: "core/instructions",
+      text: `Instructions from: ${path}\n${CANARY}`,
+    }));
+    const draft = {
+      sessionID,
+      model: { providerID: "local", id: "chat" },
+      system: [
+        {
+          text: instructions.map((x) => x.text).join("\n\n"),
+          metadata: { experimental: { instructions } },
+        },
+      ],
+      tools: { read: { description: CANARY, input: {} } },
+    };
+    const original = structuredClone(draft);
+    observations.observe(draft);
+    expect(draft).toEqual(original);
+    expect(observations.get(sessionID)?.duplicates).toBe(1);
+    expect(observations.get(sessionID)?.changes).toBeUndefined();
+    observations.observe({ ...draft, tools: { read: { description: "different", input: {} } } });
+    expect(observations.get(sessionID)?.changes).toEqual({
+      model: false,
+      system: false,
+      tools: true,
+      added: [],
+      removed: [],
+    });
+    observations.observe({
+      ...draft,
+      model: { providerID: "local", id: "other" },
+      system: [{ ...draft.system[0]!, text: "redacted" }],
+      tools: { edit: {} },
+    });
+    const runtime = {
+      ...makeRuntime({ policy: async () => baseCapture() }),
+      observation: (id: string) => observations.get(id),
+    };
+    const inspect = createContextInspectionHandler(makeContext({}), runtime);
+    const result = await inspect({ sessionID });
+    expect(result.request).toEqual({
+      observedAt: expect.any(Number),
+      model: "local/other",
+      tools: ["edit"],
+      toolChars: 11,
+      systemChars: 8,
+      duplicates: 0,
+      changes: { model: true, system: true, tools: true, added: ["edit"], removed: ["read"] },
+    });
+    expect(isContextInspectionResult(result)).toBe(true);
+    expect(
+      isContextInspectionResult({ ...result, request: { ...result.request, text: CANARY } }),
+    ).toBe(false);
+    expect(
+      isContextInspectionResult({ ...result, request: { ...result.request, tools: ["unsafe\n"] } }),
+    ).toBe(false);
+    expect(JSON.stringify(result)).not.toContain(CANARY);
+    expect((await inspect({ sessionID: "ses_2" })).request).toBeUndefined();
+    expect((await inspect({ sessionID, includeCatalog: false })).request).toBeUndefined();
+    const foreign = createContextInspectionHandler(
+      makeContext({ session: async () => ({ location: { directory: "/other" } }) }),
+      runtime,
+    );
+    expect((await foreign({ sessionID })).request).toBeUndefined();
+    observations.observe({ ...draft, tools: { "bad\n": {} } });
+    expect(observations.get(sessionID)).toBeUndefined();
+    observations.observe({ ...draft, tools: { read: { description: "x".repeat(512_001) } } });
+    expect(observations.get(sessionID)).toBeUndefined();
+    observations.observe({ ...draft, system: [{ text: "x".repeat(512_001) }] });
+    expect(observations.get(sessionID)).toBeUndefined();
+    observations.observe({ ...draft, tools: { read: { input: Array(32_001).fill(0) } } });
+    expect(observations.get(sessionID)).toBeUndefined();
+    const wide = Object.fromEntries(Array.from({ length: 33_000 }, (_, i) => [i, true]));
+    let visitedTail = false;
+    observations.observe({
+      ...draft,
+      tools: {
+        read: {
+          input: wide,
+          get tail() {
+            visitedTail = true;
+            return true;
+          },
+        },
+      },
+    });
+    expect(visitedTail).toBe(false);
+    expect(observations.get(sessionID)).toBeUndefined();
+    for (let i = 0; i < 65; i++) observations.observe({ ...draft, sessionID: `s${i}` });
+    expect(observations.get("s0")).toBeUndefined();
+    expect(observations.get("s1")).toBeDefined();
+    observations.clear();
+    expect(observations.get("s1")).toBeUndefined();
+  });
   test("returns a complete catalog and preview policy when no session is supplied", async () => {
     const handler = createContextInspectionHandler(
       makeContext({ toolList: async () => [toolRow(), toolRow({ id: "glob", name: "glob" })] }),
