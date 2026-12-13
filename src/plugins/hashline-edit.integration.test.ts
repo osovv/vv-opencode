@@ -1,10 +1,10 @@
 // FILE: src/plugins/hashline-edit.integration.test.ts
 // VERSION: 2.2.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Both editor names refer to the same native plugin and filter the same request identically.
+//   INVARIANT: Use the shared pinned smoke owner. Both editor names refer to the same native plugin and filter the same request identically.
 //   PURPOSE: Verify request-local file profiles without tool restoration, direct dsh argument translation, native read-output anchoring, hash-anchored and explicit legacy edit execution against real temporary files, awaited permission-before-write, stale-anchor rejection, truthful reporting when metadata publication fails, and process-wide str_replace_editor target coordination with atomic publication.
 //   SCOPE: Invalidate owned session state on native deletion. Native handler seam tests using real temporary files and pinned native tool context/result shapes, including executor schema compatibility, parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
-//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts]
+//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, scripts/e2e-v2/plugin-smoke.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -24,14 +24,15 @@
 //   recordModel - Record a session model into the handler cache.
 //   REAL_HOST - Pinned host binary from VVOC_E2E_V2_HOST.
 //   realHostDescribe - describe when a real host is configured, describe.skip otherwise.
-//   HostHelpers - Structural view of the reused scripts/e2e-v2 host helpers.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Verify alias identity and equivalent editor selection.]
+//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
+//   PREVIOUS: [C-EDIT-ROUTING T-001 - Verify alias identity and equivalent editor selection.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { pluginSmoke, smokeTurn } from "../../scripts/e2e-v2/plugin-smoke.js";
 import { appendFileSync, symlinkSync } from "node:fs";
 import {
   chmod,
@@ -2107,7 +2108,7 @@ describe("pure edit primitives", () => {
 // START_BLOCK_REAL_HOST_SMOKE
 /**
  * Optional isolated real-host smoke. Runs only when `VVOC_E2E_V2_HOST` points at
- * the pinned OpenCode 2.0.18 binary. It composes the actual built
+ * the pinned OpenCode binary. It composes the actual built
  * ModelRolesPlugin.setup(ctx) and HashlineEditPlugin.setup(ctx) on ONE native
  * Context, drives genuine native write -> read -> hashline_edit through a
  * scripted loopback model, and asserts the provider observed anchored native
@@ -2117,127 +2118,84 @@ describe("pure edit primitives", () => {
 const REAL_HOST = process.env.VVOC_E2E_V2_HOST;
 const realHostDescribe = REAL_HOST ? describe : describe.skip;
 
-interface HostHelpers {
-  createOwnedScratch(base: string): Promise<{ dir: string; base: string; markerPath: string }>;
-  removeOwnedScratch(scratch: { dir: string; base: string; markerPath: string }): Promise<void>;
-  buildHostEnv(
-    base: Record<string, string>,
-    extra?: Record<string, string | undefined>,
-  ): Record<string, string>;
-  OwnedProcesses: new () => {
-    spawn(
-      command: string,
-      args: readonly string[],
-      options?: { readonly cwd?: string; readonly env?: Record<string, string> },
-    ): { readonly pid?: number };
-    stopAll(): Promise<void>;
-  };
-  waitForRegisteredService(input: { servicePath: string; timeoutMs?: number }): Promise<string>;
-  createNativeApi(input: {
-    baseUrl: string;
-    password: string;
-    directory: string;
-  }): (
-    path: string,
-    init?: RequestInit,
-  ) => Promise<{ status: number; body: unknown; text: string }>;
-  assertLoopbackHttpUrl(raw: string, label?: string): URL;
-}
-
-realHostDescribe("real OpenCode 2.0.18 hashline host smoke (built model-roles + hashline)", () => {
+realHostDescribe("real OpenCode hashline host smoke (built model-roles + hashline)", () => {
   test("native write -> read -> hashline_edit across two isolated locations with denied external access", async () => {
-    const helpers = (await import(
-      new URL("../../scripts/e2e-v2/host.ts", import.meta.url).href
-    )) as unknown as HostHelpers;
-    const core = (await import(new URL("../../scripts/e2e-v2/core.ts", import.meta.url).href)) as {
-      getFreePort(): Promise<number>;
-    };
-    const scratch = await helpers.createOwnedScratch(
-      process.env.VVOC_E2E_SCRATCH ?? "/tmp/opencode",
-    );
-    const processes = new helpers.OwnedProcesses();
-    const tracePath = join(scratch.dir, "provider.jsonl");
-    const outsideDir = join(scratch.dir, "outside");
-    const daemonCwd = join(scratch.dir, "daemon-cwd");
-    const locationA = join(scratch.dir, "location-a");
-    const locationB = join(scratch.dir, "location-b");
+    await using fixture = await pluginSmoke(REAL_HOST!);
+    const { root } = fixture;
+    const tracePath = join(root, "provider.jsonl");
+    const outsideDir = join(root, "outside");
+    const daemonCwd = join(root, "daemon-cwd");
+    const locationA = join(root, "location-a");
+    const locationB = join(root, "location-b");
     const externalTarget = join(outsideDir, "secret.txt");
-    const providerPort = await core.getFreePort();
-    const hostPort = await core.getFreePort();
-    helpers.assertLoopbackHttpUrl(`http://127.0.0.1:${providerPort}`, "provider");
     const externalAnchor = `2#${computeLineHash(2, "beta")}#${computeAnchorHash(2, "alpha", "beta", "")}`;
 
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: providerPort,
-      async fetch(request) {
-        const url = new URL(request.url);
-        const body = (await request
-          .clone()
-          .json()
-          .catch(() => ({}))) as {
-          model?: string;
-          messages?: Array<{ role?: string; content?: unknown }>;
-        };
-        appendFileSync(tracePath, `${JSON.stringify({ path: url.pathname, body })}\n`, "utf8");
-        if (url.pathname.endsWith("/models")) {
-          return Response.json({
-            object: "list",
-            data: [
-              {
-                id: "seam-smart",
-                object: "model",
-                created: 1,
-                owned_by: "loopback",
-                name: "Seam Smart",
-                context_window: 128000,
-                max_output_tokens: 8192,
-              },
-            ],
-          });
-        }
-        if (!url.pathname.endsWith("/chat/completions")) {
-          return new Response("not found", { status: 404 });
-        }
-        const messages = body.messages ?? [];
-        const model = body.model;
-        const text = (value: unknown) =>
-          typeof value === "string" ? value : JSON.stringify(value ?? "");
-        if (
-          messages.some((message) =>
-            text(message.content).includes("Generate a short, specific title"),
-          )
-        ) {
-          return sseText(model, "Title");
-        }
-        const toolMessages = messages.filter((message) => message.role === "tool");
-        const lastUser = [...messages].reverse().find((message) => message.role === "user");
-        const external = text(lastUser?.content).includes("EXTERNAL");
-        const target = external ? externalTarget : "notes.txt";
-        const step = toolMessages.length;
-        if (step === 0) {
-          return sseTool(model, "write", { path: target, content: "alpha\nbeta\n" });
-        }
-        if (step === 1) {
-          return sseTool(model, "read", { path: target });
-        }
-        if (step === 2) {
-          const readText = text(toolMessages[toolMessages.length - 1]?.content);
-          const anchor = external
-            ? externalAnchor
-            : (readText.match(/\d+#[^#\s|]+#[^#\s|]+/g) ?? []).find((candidate) =>
-                candidate.startsWith("2#"),
-              );
-          if (anchor === undefined) return sseText(model, "no-anchor");
-          return sseTool(model, "hashline_edit", {
-            filePath: target,
-            edits: [{ op: "replace", pos: anchor, lines: ["beta-updated"] }],
-          });
-        }
-        return sseText(model, "done");
-      },
+    const providerOrigin = fixture.listen(async (request) => {
+      const url = new URL(request.url);
+      const body = (await request
+        .clone()
+        .json()
+        .catch(() => ({}))) as {
+        model?: string;
+        messages?: Array<{ role?: string; content?: unknown }>;
+      };
+      appendFileSync(tracePath, `${JSON.stringify({ path: url.pathname, body })}\n`, "utf8");
+      if (url.pathname.endsWith("/models")) {
+        return Response.json({
+          object: "list",
+          data: [
+            {
+              id: "seam-smart",
+              object: "model",
+              created: 1,
+              owned_by: "loopback",
+              name: "Seam Smart",
+              context_window: 128000,
+              max_output_tokens: 8192,
+            },
+          ],
+        });
+      }
+      if (!url.pathname.endsWith("/chat/completions")) {
+        return new Response("not found", { status: 404 });
+      }
+      const messages = body.messages ?? [];
+      const model = body.model;
+      const text = (value: unknown) =>
+        typeof value === "string" ? value : JSON.stringify(value ?? "");
+      if (
+        messages.some((message) =>
+          text(message.content).includes("Generate a short, specific title"),
+        )
+      ) {
+        return sseText(model, "Title");
+      }
+      const toolMessages = messages.filter((message) => message.role === "tool");
+      const lastUser = [...messages].reverse().find((message) => message.role === "user");
+      const external = text(lastUser?.content).includes("EXTERNAL");
+      const target = external ? externalTarget : "notes.txt";
+      const step = toolMessages.length;
+      if (step === 0) {
+        return sseTool(model, "write", { path: target, content: "alpha\nbeta\n" });
+      }
+      if (step === 1) {
+        return sseTool(model, "read", { path: target });
+      }
+      if (step === 2) {
+        const readText = text(toolMessages[toolMessages.length - 1]?.content);
+        const anchor = external
+          ? externalAnchor
+          : (readText.match(/\d+#[^#\s|]+#[^#\s|]+/g) ?? []).find((candidate) =>
+              candidate.startsWith("2#"),
+            );
+        if (anchor === undefined) return sseText(model, "no-anchor");
+        return sseTool(model, "hashline_edit", {
+          filePath: target,
+          edits: [{ op: "replace", pos: anchor, lines: ["beta-updated"] }],
+        });
+      }
+      return sseText(model, "done");
     });
-
     const sseChunk = (
       model: string | undefined,
       delta: Record<string, unknown>,
@@ -2257,189 +2215,93 @@ realHostDescribe("real OpenCode 2.0.18 hashline host smoke (built model-roles + 
         { headers: { "content-type": "text/event-stream" } },
       );
 
-    try {
-      await mkdir(outsideDir, { recursive: true });
-      await mkdir(daemonCwd, { recursive: true });
-      for (const dir of ["home", "cfg", "data", "state", "cache"]) {
-        await mkdir(join(scratch.dir, dir), { recursive: true });
-      }
-      await writeFile(externalTarget, "alpha\nbeta\n", "utf8");
-      const distRoot = join(import.meta.dir, "..", "..", "dist", "plugins");
-      const compositeDir = join(scratch.dir, "composite");
-      await mkdir(compositeDir, { recursive: true });
-      // The built plugin imports the pinned native SDK packages directly (T009
-      // will declare them); the scratch package resolves them from the workspace.
-      symlinkSync(
-        join(import.meta.dir, "..", "..", "node_modules"),
-        join(compositeDir, "node_modules"),
-        "dir",
-      );
+    await mkdir(outsideDir, { recursive: true });
+    await mkdir(daemonCwd, { recursive: true });
+    await writeFile(externalTarget, "alpha\nbeta\n", "utf8");
+    const distRoot = join(import.meta.dir, "..", "..", "dist", "plugins");
+    const compositeDir = join(root, "composite");
+    await mkdir(compositeDir, { recursive: true });
+    // This built-plugin smoke resolves the native SDK from the workspace.
+    symlinkSync(
+      join(import.meta.dir, "..", "..", "node_modules"),
+      join(compositeDir, "node_modules"),
+      "dir",
+    );
+    await writeFile(
+      join(compositeDir, "package.json"),
+      JSON.stringify({ name: "vvoc-t005-hashline-composite", private: true, version: "0.0.0" }),
+      "utf8",
+    );
+    await writeFile(
+      join(compositeDir, "index.ts"),
+      `import modelRoles from "${join(distRoot, "model-roles", "index.js")}";\n` +
+        `import hashline from "${join(distRoot, "hashline-edit", "index.js")}";\n` +
+        `export default { id: "vvoc.t005.hashline-composite", async setup(ctx) {\n` +
+        `  const cleanups = [];\n` +
+        `  const roles = await modelRoles.setup(ctx);\n` +
+        `  if (roles) cleanups.push(roles);\n` +
+        `  const edits = await hashline.setup(ctx);\n` +
+        `  if (edits) cleanups.push(edits);\n` +
+        `  return async () => { for (const cleanup of cleanups.reverse()) await cleanup(); };\n` +
+        `} };\n`,
+      "utf8",
+    );
+    for (const location of [locationA, locationB]) {
+      await mkdir(join(location, ".vvoc"), { recursive: true });
       await writeFile(
-        join(compositeDir, "package.json"),
-        JSON.stringify({ name: "vvoc-t005-hashline-composite", private: true, version: "0.0.0" }),
-        "utf8",
-      );
-      await writeFile(
-        join(compositeDir, "index.ts"),
-        `import modelRoles from "${join(distRoot, "model-roles", "index.js")}";\n` +
-          `import hashline from "${join(distRoot, "hashline-edit", "index.js")}";\n` +
-          `export default { id: "vvoc.t005.hashline-composite", async setup(ctx) {\n` +
-          `  const cleanups = [];\n` +
-          `  const roles = await modelRoles.setup(ctx);\n` +
-          `  if (roles) cleanups.push(roles);\n` +
-          `  const edits = await hashline.setup(ctx);\n` +
-          `  if (edits) cleanups.push(edits);\n` +
-          `  return async () => { for (const cleanup of cleanups.reverse()) await cleanup(); };\n` +
-          `} };\n`,
-        "utf8",
-      );
-      for (const location of [locationA, locationB]) {
-        await mkdir(join(location, ".vvoc"), { recursive: true });
-        await writeFile(
-          join(location, "opencode.json"),
-          JSON.stringify({
-            model: "loopback/seam-smart",
-            providers: {
-              loopback: {
-                name: "Smoke Loopback",
-                package: "@opencode/ai/providers/openai-compatible",
-                env: ["LOOPBACK_API_KEY"],
-                settings: {
-                  baseURL: `http://127.0.0.1:${providerPort}/v1`,
-                  provider: "loopback",
-                },
-                models: { "seam-smart": { name: "Seam Smart" } },
+        join(location, "opencode.json"),
+        JSON.stringify({
+          model: "loopback/seam-smart",
+          providers: {
+            loopback: {
+              name: "Smoke Loopback",
+              package: "@opencode/ai/providers/openai-compatible",
+              env: ["LOOPBACK_API_KEY"],
+              settings: {
+                baseURL: `${providerOrigin}/v1`,
+                provider: "loopback",
               },
+              models: { "seam-smart": { name: "Seam Smart" } },
             },
-            plugins: [{ package: compositeDir }],
-          }),
-          "utf8",
-        );
-        const vvoc = createDefaultVvocConfig();
-        vvoc.roles = {
-          ...vvoc.roles,
-          default: "loopback/seam-smart",
-          smart: "loopback/seam-smart",
-          fast: "loopback/seam-smart",
-          reviewer: "loopback/seam-smart",
-        };
-        await writeFile(join(location, ".vvoc", "vvoc.json"), renderVvocConfig(vvoc), "utf8");
-      }
-
-      const env = helpers.buildHostEnv(
-        {
-          PATH: process.env.PATH ?? "/usr/bin:/bin",
-          HOME: join(scratch.dir, "home"),
-          XDG_CONFIG_HOME: join(scratch.dir, "cfg"),
-          XDG_DATA_HOME: join(scratch.dir, "data"),
-          XDG_STATE_HOME: join(scratch.dir, "state"),
-          XDG_CACHE_HOME: join(scratch.dir, "cache"),
-          LOOPBACK_API_KEY: "smoke-key",
-          OPENCODE_DISABLE_MODELS_FETCH: "1",
-        },
-        { HOME: join(scratch.dir, "home") },
+          },
+          plugins: [{ package: compositeDir }],
+        }),
+        "utf8",
       );
-      processes.spawn(
-        REAL_HOST as string,
-        [
-          "serve",
-          "--service",
-          "--hostname",
-          "127.0.0.1",
-          "--port",
-          String(hostPort),
-          "--log-level",
-          "error",
-        ],
-        { cwd: daemonCwd, env },
-      );
-      const password = await helpers.waitForRegisteredService({
-        servicePath: join(scratch.dir, "state", "opencode", "service.json"),
-      });
-      const baseUrl = `http://127.0.0.1:${hostPort}`;
-      const apiFor = (directory: string) =>
-        helpers.createNativeApi({ baseUrl, password, directory });
-
-      // Wait for the real native model registry to expose the loopback model.
-      const apiA = apiFor(locationA);
-      let ready = false;
-      for (let attempt = 0; attempt < 80; attempt += 1) {
-        const models = await apiA("/api/model");
-        if (models.status === 200 && models.text.includes("seam-smart")) {
-          ready = true;
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      expect(ready, "native model registry did not expose the loopback model").toBe(true);
-
-      const runSession = async (
-        directory: string,
-        textPrompt: string,
-        permissions?: ReadonlyArray<{ action: string; resource: string; effect: string }>,
-      ): Promise<{ outcome: string | undefined; entries: Array<Record<string, unknown>> }> => {
-        const api = apiFor(directory);
-        const created = (await api("/api/session", {
-          method: "POST",
-          body: JSON.stringify({
-            location: { directory },
-            ...(permissions === undefined ? {} : { permissions }),
-          }),
-        })) as { status: number; body?: { data?: { id?: string } } };
-        const sessionID = created.body?.data?.id;
-        expect(sessionID).toBeTruthy();
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        const prompted = await api(`/api/session/${sessionID}/prompt`, {
-          method: "POST",
-          body: JSON.stringify({ text: textPrompt }),
-        });
-        expect(prompted.status).toBeLessThan(400);
-        const deadline = Date.now() + 30000;
-        for (;;) {
-          const context = (await api(`/api/session/${sessionID}/context`)) as {
-            body?: { data?: Array<Record<string, unknown>> };
-          };
-          const entries = context.body?.data ?? [];
-          if (entries.some((entry) => entry.type === "idle")) {
-            return {
-              outcome: entries.find((entry) => entry.type === "idle")?.outcome as
-                | string
-                | undefined,
-              entries,
-            };
-          }
-          if (Date.now() > deadline) return { outcome: "timeout", entries };
-          await new Promise((resolve) => setTimeout(resolve, 400));
-        }
+      const vvoc = createDefaultVvocConfig();
+      vvoc.roles = {
+        ...vvoc.roles,
+        default: "loopback/seam-smart",
+        smart: "loopback/seam-smart",
+        fast: "loopback/seam-smart",
+        reviewer: "loopback/seam-smart",
       };
-
-      const first = await runSession(locationA, "create and update notes");
-      expect(first.outcome).toBe("succeeded");
-      expect(await readFile(join(locationA, "notes.txt"), "utf8")).toBe("alpha\nbeta-updated\n");
-      // Location B was not touched by location A's turn.
-      await expect(readFile(join(locationB, "notes.txt"), "utf8")).rejects.toThrow();
-
-      const second = await runSession(locationB, "create and update notes");
-      expect(second.outcome).toBe("succeeded");
-      expect(await readFile(join(locationB, "notes.txt"), "utf8")).toBe("alpha\nbeta-updated\n");
-      expect(await readFile(join(locationA, "notes.txt"), "utf8")).toBe("alpha\nbeta-updated\n");
-
-      const trace = await readFile(tracePath, "utf8");
-      // The provider saw actual native normalized read content with usable anchors.
-      expect(trace).toContain("notes.txt");
-      expect(/\d+#[^#\s|]+#[^#\s|]+\|/.test(trace)).toBe(true);
-
-      // Denied external_directory: native write/read/hashline_edit effect nothing.
-      const denied = await runSession(locationA, "EXTERNAL deny probe", [
-        { action: "external_directory", resource: "*", effect: "deny" },
-      ]);
-      expect(denied.outcome).toBe("succeeded");
-      expect(await readFile(externalTarget, "utf8")).toBe("alpha\nbeta\n");
-    } finally {
-      await processes.stopAll();
-      server.stop(true);
-      await helpers.removeOwnedScratch(scratch);
+      await writeFile(join(location, ".vvoc", "vvoc.json"), renderVvocConfig(vvoc), "utf8");
     }
+
+    const apiFor = await fixture.start(locationA, daemonCwd);
+    const first = await smokeTurn(apiFor(locationA), locationA, "create and update notes");
+    expect(first.idle.outcome).toBe("succeeded");
+    expect(await readFile(join(locationA, "notes.txt"), "utf8")).toBe("alpha\nbeta-updated\n");
+    // Location B was not touched by location A's turn.
+    await expect(readFile(join(locationB, "notes.txt"), "utf8")).rejects.toThrow();
+
+    const second = await smokeTurn(apiFor(locationB), locationB, "create and update notes");
+    expect(second.idle.outcome).toBe("succeeded");
+    expect(await readFile(join(locationB, "notes.txt"), "utf8")).toBe("alpha\nbeta-updated\n");
+    expect(await readFile(join(locationA, "notes.txt"), "utf8")).toBe("alpha\nbeta-updated\n");
+
+    const trace = await readFile(tracePath, "utf8");
+    // The provider saw actual native normalized read content with usable anchors.
+    expect(trace).toContain("notes.txt");
+    expect(/\d+#[^#\s|]+#[^#\s|]+\|/.test(trace)).toBe(true);
+
+    // Denied external_directory: native write/read/hashline_edit effect nothing.
+    const denied = await smokeTurn(apiFor(locationA), locationA, "EXTERNAL deny probe", {
+      permissions: [{ action: "external_directory", resource: "*", effect: "deny" }],
+    });
+    expect(denied.idle.outcome).toBe("succeeded");
+    expect(await readFile(externalTarget, "utf8")).toBe("alpha\nbeta\n");
   }, 240_000);
 });
 // END_BLOCK_REAL_HOST_SMOKE

@@ -3,7 +3,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Native-boundary behavioral tests for the SecretsRedactionPlugin handlers: context redaction including configured and placeholder-resolved web apiKey values, credential-first default policy with legacy-config preservation, media integrity across repeated provider requests, tool-part payload redaction, http.response stream restoration, strict tool-input restoration that fails closed on unresolved secret references before any side effect, keyword case sensitivity, deep-frozen host inputs, strict per-family disabled/unbound policy behavior, and per-native-session WebSocket framing lifecycle (handshake discard, abandoned-stream isolation, same-family session independence, production hook registration). An optional pinned host smoke proves the built plugin end to end: the same-context composite and the secrets-first distinct-context subpath registration (the T009 aggregate mode) both complete a turn with redact -> restore evidence and no admission failure.
 //   SCOPE: On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
-//   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts
+//   INVARIANT: Share the pinned plugin smoke owner; keep scenario-specific behavior and assertions local.
+//   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts, scripts/e2e-v2/plugin-smoke.ts
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -29,27 +30,26 @@
 //   PolicyMode - Enabled/disabled/unknown policy mode for the fixture.
 //   SMOKE_SECRET - Real-host smoke sentinel secret.
 //   SMOKE_HMAC - Real-host smoke placeholder HMAC secret.
-//   Scenario - Running real-host scenario handle.
 //   startScenario - Boot an isolated real-host scenario with a scripted provider.
-//   reserveFreePort - Reserve a free loopback port.
 //   smokePlaceholder - Deterministic smoke placeholder for the sentinel.
 //   assistantText - Extract the persisted assistant text from context entries.
 //   distPlugin - Resolve a built plugin subpath.
-//   prompt - Send one smoke prompt to a scenario session.
 //   firstPlaceholder - Produce one redacted placeholder through the handlers.
 //   deepFreeze - Recursively freeze a JSON-like fixture like the native host freezes tool input.
 //   secretsVvoc - Build a vvoc config with the smoke secrets settings.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SMOKE-STARTUP T-001 - Retry only explicit pre-handler startup responses for a bounded interval.]
+//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
+//   PREVIOUS: [C-SMOKE-STARTUP T-001 - Retry only explicit pre-handler startup responses for a bounded interval.]
 //   PREVIOUS: [C-LIFECYCLE-POLICY - Cover rotation, replay, restoration and policy loss across native hooks.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
+import { pluginSmoke, smokeTurn } from "../../../scripts/e2e-v2/plugin-smoke.js";
 import { createHmac } from "node:crypto";
 import { appendFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   createDefaultVvocConfig,
@@ -1069,7 +1069,7 @@ describe("SecretsRedactionPlugin registration", () => {
 // START_BLOCK_REAL_HOST_SMOKE
 /**
  * Optional isolated real-host smoke. Runs only when `VVOC_E2E_V2_HOST` points
- * at the pinned OpenCode 2.0.18 binary; otherwise it is skipped. The aggregate
+ * at the pinned OpenCode binary; otherwise it is skipped. The aggregate
  * scenario loads ONE composite plugin that calls the actual built
  * ModelRolesPlugin.setup(ctx) and SecretsRedactionPlugin.setup(ctx) on the same
  * ctx, proving redact -> split restore, the auxiliary title path, and explicit
@@ -1087,88 +1087,55 @@ function smokePlaceholder(): string {
   return `__VVOC_SECRET_SMOKE_${hash12}__`;
 }
 
-function reserveFreePort(): number {
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
-  const free = probe.port;
-  probe.stop(true);
-  if (free === undefined) throw new Error("could not reserve a loopback port");
-  return free;
-}
-
-interface Scenario {
-  readonly root: string;
-  readonly project: string;
-  readonly tracePath: string;
-  readonly hostLogPath: string;
-  readonly api: (path: string, init?: RequestInit) => Promise<{ status: number; body?: unknown }>;
-  readonly createSession: () => Promise<string>;
-  readonly waitForTurn: (sessionID: string) => Promise<Array<Record<string, unknown>>>;
-  readonly setSecretsDisabled: () => Promise<void>;
-  stop: () => void;
-}
-
 async function startScenario(
+  fixture: Awaited<ReturnType<typeof pluginSmoke>>,
   pluginPackages: Array<{ name: string; source: string }>,
-): Promise<Scenario> {
-  const root = join(
-    process.env.VVOC_E2E_SCRATCH ?? "/tmp/opencode",
-    `vvoc-t005-secrets-${process.pid}-${Math.random().toString(36).slice(2, 8)}`,
-  );
-  await rm(root, { recursive: true, force: true });
+) {
+  const { root } = fixture;
   const project = join(root, "project");
   await mkdir(join(project, ".vvoc"), { recursive: true });
-  for (const dir of ["home", "cfg", "data", "state", "cache"]) {
-    await mkdir(join(root, dir), { recursive: true });
-  }
-  const port = reserveFreePort();
-  const hostPort = reserveFreePort();
   const tracePath = join(root, "provider.jsonl");
   const placeholder = smokePlaceholder();
 
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port,
-    async fetch(request) {
-      const url = new URL(request.url);
-      const bodyText = await request.clone().text();
-      appendFileSync(tracePath, `${bodyText}\n`, "utf8");
-      if (url.pathname.endsWith("/models")) {
-        return Response.json({
-          object: "list",
-          data: [
-            {
-              id: "seam-smart",
-              object: "model",
-              created: 1,
-              owned_by: "loopback",
-              name: "Seam Smart",
-              context_window: 128000,
-              max_output_tokens: 8192,
-            },
-          ],
-        });
-      }
-      if (url.pathname.endsWith("/chat/completions")) {
-        const body = JSON.parse(bodyText) as { model?: string };
-        const half = Math.ceil(placeholder.length / 2);
-        const chunk = (delta: Record<string, unknown>, finish: string | null) =>
-          `data: ${JSON.stringify({
-            id: "c",
-            object: "chat.completion.chunk",
+  const providerOrigin = fixture.listen(async (request) => {
+    const url = new URL(request.url);
+    const bodyText = await request.clone().text();
+    appendFileSync(tracePath, `${bodyText}\n`, "utf8");
+    if (url.pathname.endsWith("/models")) {
+      return Response.json({
+        object: "list",
+        data: [
+          {
+            id: "seam-smart",
+            object: "model",
             created: 1,
-            model: body.model,
-            choices: [{ index: 0, delta, finish_reason: finish }],
-          })}\n\n`;
-        const usage = `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: body.model, choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`;
-        return new Response(
-          `${chunk({ role: "assistant" }, null)}${chunk({ content: placeholder.slice(0, half) }, null)}${chunk({ content: placeholder.slice(half) }, null)}${chunk({}, "stop")}${usage}data: [DONE]\n\n`,
-          { headers: { "content-type": "text/event-stream" } },
-        );
-      }
-      return new Response("not found", { status: 404 });
-    },
+            owned_by: "loopback",
+            name: "Seam Smart",
+            context_window: 128000,
+            max_output_tokens: 8192,
+          },
+        ],
+      });
+    }
+    if (url.pathname.endsWith("/chat/completions")) {
+      const body = JSON.parse(bodyText) as { model?: string };
+      const half = Math.ceil(placeholder.length / 2);
+      const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+        `data: ${JSON.stringify({
+          id: "c",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: body.model,
+          choices: [{ index: 0, delta, finish_reason: finish }],
+        })}\n\n`;
+      const usage = `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: body.model, choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`;
+      return new Response(
+        `${chunk({ role: "assistant" }, null)}${chunk({ content: placeholder.slice(0, half) }, null)}${chunk({ content: placeholder.slice(half) }, null)}${chunk({}, "stop")}${usage}data: [DONE]\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    }
+    return new Response("not found", { status: 404 });
   });
-
   const pluginEntries: Array<{ package: string }> = [];
   for (const pluginPackage of pluginPackages) {
     const dir = join(root, pluginPackage.name);
@@ -1190,7 +1157,7 @@ async function startScenario(
           name: "Smoke Loopback",
           package: "@opencode/ai/providers/openai-compatible",
           env: ["LOOPBACK_API_KEY"],
-          settings: { baseURL: `http://127.0.0.1:${port}/v1`, provider: "loopback" },
+          settings: { baseURL: `${providerOrigin}/v1`, provider: "loopback" },
           models: { "seam-smart": { name: "Seam Smart" } },
         },
       },
@@ -1224,111 +1191,16 @@ async function startScenario(
   };
   await writeVvoc(false);
 
-  const env = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
-    HOME: join(root, "home"),
-    XDG_CONFIG_HOME: join(root, "cfg"),
-    XDG_DATA_HOME: join(root, "data"),
-    XDG_STATE_HOME: join(root, "state"),
-    XDG_CACHE_HOME: join(root, "cache"),
-    LOOPBACK_API_KEY: "smoke-key",
-    OPENCODE_DISABLE_MODELS_FETCH: "1",
-  };
-  const host = Bun.spawn(
-    [
-      REAL_HOST as string,
-      "serve",
-      "--service",
-      "--hostname",
-      "127.0.0.1",
-      "--port",
-      String(hostPort),
-      "--log-level",
-      "error",
-    ],
-    { env, stdout: "ignore", stderr: "pipe" },
-  );
-  let hostStderr = "";
-  void new Response(host.stderr as ReadableStream).text().then((text) => {
-    hostStderr = text;
-  });
-  const servicePath = join(root, "state", "opencode", "service.json");
-  let password: string | undefined;
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    try {
-      password = (JSON.parse(await readFile(servicePath, "utf8")) as { password?: string })
-        .password;
-      if (password) break;
-    } catch {
-      /* not registered yet */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  if (!password) throw new Error(`host did not register; stderr: ${hostStderr}`);
-  const auth = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
-  const api = async (path: string, init: RequestInit = {}) => {
-    const response = await fetch(`http://127.0.0.1:${hostPort}${path}`, {
-      ...init,
-      headers: {
-        authorization: auth,
-        "content-type": "application/json",
-        "x-opencode-directory": project,
-        ...init.headers,
-      },
-    });
-    return { status: response.status, body: await response.json().catch(() => undefined) };
-  };
-  const createSession = async (): Promise<string> => {
-    for (let attempt = 0; ; attempt++) {
-      const { status, body } = await api("/api/session", {
-        method: "POST",
-        body: JSON.stringify({ location: { directory: project } }),
-      });
-      const result = body as { code?: string; data?: { id?: string } } | undefined;
-      if (status === 503 && result?.code === "service_starting" && attempt < 5) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        continue;
-      }
-      const id = result?.data?.id;
-      if (status !== 200 || !id) throw new Error(`session create failed: HTTP ${status}`);
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      return id;
-    }
-  };
-  const waitForTurn = async (sessionID: string): Promise<Array<Record<string, unknown>>> => {
-    const deadline = Date.now() + 25000;
-    for (;;) {
-      const context = (await api(`/api/session/${sessionID}/context`)) as {
-        body?: { data?: Array<Record<string, unknown>> };
-      };
-      const entries = context.body?.data ?? [];
-      if (entries.some((entry) => entry.type === "idle")) return entries;
-      if (Date.now() > deadline) return entries;
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    }
-  };
+  const apiFor = await fixture.start(project);
+  const api = apiFor(project);
   return {
-    root,
     project,
     tracePath,
-    hostLogPath: join(root, "data", "opencode", "log", "opencode.log"),
     api,
-    createSession,
-    waitForTurn,
+    hostLogPath: join(root, "data", "opencode", "log", "opencode.log"),
     setSecretsDisabled: () => writeVvoc(true),
-    stop: () => {
-      host.kill("SIGTERM");
-      server.stop(true);
-    },
+    turn: () => smokeTurn(api, project, `please protect ${SMOKE_SECRET} carefully`),
   };
-}
-
-async function prompt(scenario: Scenario, sessionID: string): Promise<void> {
-  const response = await scenario.api(`/api/session/${sessionID}/prompt`, {
-    method: "POST",
-    body: JSON.stringify({ text: `please protect ${SMOKE_SECRET} carefully` }),
-  });
-  if (response.status >= 400) throw new Error(`prompt failed: ${response.status}`);
 }
 
 function assistantText(entries: Array<Record<string, unknown>>): string {
@@ -1339,9 +1211,10 @@ function assistantText(entries: Array<Record<string, unknown>>): string {
 const distPlugin = (name: string) =>
   join(import.meta.dir, "..", "..", "..", "dist", "plugins", name, "index.js");
 
-realHostDescribe("real OpenCode 2.0.18 host smoke (built secrets-redaction)", () => {
+realHostDescribe("real OpenCode host smoke (built secrets-redaction)", () => {
   test("same-context composite: redact -> split restore, title, and disabled redaction", async () => {
-    const scenario = await startScenario([
+    await using fixture = await pluginSmoke(REAL_HOST!);
+    const scenario = await startScenario(fixture, [
       {
         name: "composite",
         source:
@@ -1357,54 +1230,38 @@ realHostDescribe("real OpenCode 2.0.18 host smoke (built secrets-redaction)", ()
           `} };\n`,
       },
     ]);
-    try {
-      const sessionID = await scenario.createSession();
-      await prompt(scenario, sessionID);
-      const entries = await scenario.waitForTurn(sessionID);
-      expect(entries.find((entry) => entry.type === "idle")?.outcome).toBe("succeeded");
+    const { sessionID, entries, idle } = await scenario.turn();
+    expect(idle.outcome).toBe("succeeded");
 
-      const trace = await readFile(scenario.tracePath, "utf8").catch(() => "");
-      expect(trace).toContain(smokePlaceholder());
-      expect(trace).not.toContain(SMOKE_SECRET);
-      expect(assistantText(entries)).toContain(SMOKE_SECRET);
+    const trace = await readFile(scenario.tracePath, "utf8").catch(() => "");
+    expect(trace).toContain(smokePlaceholder());
+    expect(trace).not.toContain(SMOKE_SECRET);
+    expect(assistantText(entries)).toContain(SMOKE_SECRET);
 
-      const listed = (await scenario.api(
-        `/api/session?location[directory]=${encodeURIComponent(scenario.project)}`,
-      )) as { body?: { data?: Array<{ id: string; parentID?: string; title?: string }> } };
-      const sessions = listed.body?.data ?? [];
-      expect(sessions.some((entry) => entry.parentID === sessionID)).toBe(true);
-      expect(sessions.find((entry) => entry.id === sessionID)?.title).toBe(SMOKE_SECRET);
+    const listed = (await scenario.api(
+      `/api/session?location[directory]=${encodeURIComponent(scenario.project)}`,
+    )) as { body?: { data?: Array<{ id: string; parentID?: string; title?: string }> } };
+    const sessions = listed.body?.data ?? [];
+    expect(sessions.some((entry) => entry.parentID === sessionID)).toBe(true);
+    expect(sessions.find((entry) => entry.id === sessionID)?.title).toBe(SMOKE_SECRET);
 
-      // An explicitly disabled captured policy performs no redaction or restoration.
-      await scenario.setSecretsDisabled();
-      const traceBefore = (await readFile(scenario.tracePath, "utf8").catch(() => "")).length;
-      const disabledSession = await scenario.createSession();
-      await prompt(scenario, disabledSession);
-      const disabledEntries = await scenario.waitForTurn(disabledSession);
-      expect(disabledEntries.find((entry) => entry.type === "idle")?.outcome).toBe("succeeded");
-      const disabledTrace = (await readFile(scenario.tracePath, "utf8").catch(() => "")).slice(
-        traceBefore,
-      );
-      expect(disabledTrace).toContain(SMOKE_SECRET);
-      expect(disabledTrace).not.toContain(smokePlaceholder());
-      expect(assistantText(disabledEntries)).not.toContain(SMOKE_SECRET);
-    } finally {
-      scenario.stop();
-      await rm(scenario.root, { recursive: true, force: true });
-    }
+    // An explicitly disabled captured policy performs no redaction or restoration.
+    await scenario.setSecretsDisabled();
+    const traceBefore = (await readFile(scenario.tracePath, "utf8").catch(() => "")).length;
+    const { entries: disabledEntries, idle: disabled } = await scenario.turn();
+    expect(disabled.outcome).toBe("succeeded");
+    const disabledTrace = (await readFile(scenario.tracePath, "utf8").catch(() => "")).slice(
+      traceBefore,
+    );
+    expect(disabledTrace).toContain(SMOKE_SECRET);
+    expect(disabledTrace).not.toContain(smokePlaceholder());
+    expect(assistantText(disabledEntries)).not.toContain(SMOKE_SECRET);
   }, 120_000);
 
   test("distinct-context subpath registration (secrets-first): T009 aggregate mode succeeds with redaction evidence", async () => {
-    // Distinct Plugin.Context objects (separately registered subpath packages)
-    // exercise the T009 aggregate mode across context boundaries. Drift note:
-    // an earlier revision of this test expected outcome "failed" plus a
-    // family-binding admission error, documenting the pre-coordination state
-    // where each distinct context raced its own family capture. The T-009
-    // coordination (app/location-identity coordinator plus the shared
-    // per-family publication lock) reconciled the aggregate mode, and the
-    // pinned host completes the secrets-first distinct-context turn: redaction
-    // must hold end to end.
-    const scenario = await startScenario([
+    // Separate plugin contexts must resolve the same family without sharing a runtime.
+    await using fixture = await pluginSmoke(REAL_HOST!);
+    const scenario = await startScenario(fixture, [
       {
         name: "secrets",
         source: `import p from "${distPlugin("secrets-redaction")}";\nexport default p;\n`,
@@ -1414,23 +1271,16 @@ realHostDescribe("real OpenCode 2.0.18 host smoke (built secrets-redaction)", ()
         source: `import p from "${distPlugin("model-roles")}";\nexport default p;\n`,
       },
     ]);
-    try {
-      const sessionID = await scenario.createSession();
-      await prompt(scenario, sessionID);
-      const entries = await scenario.waitForTurn(sessionID);
-      expect(entries.find((entry) => entry.type === "idle")?.outcome).toBe("succeeded");
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      const hostLog = await readFile(scenario.hostLogPath, "utf8").catch(() => "");
-      expect(hostLog).not.toContain("admission");
-      expect(hostLog).not.toContain("family binding");
-      const trace = await readFile(scenario.tracePath, "utf8").catch(() => "");
-      expect(trace).toContain(smokePlaceholder());
-      expect(trace).not.toContain(SMOKE_SECRET);
-      expect(assistantText(entries)).toContain(SMOKE_SECRET);
-    } finally {
-      scenario.stop();
-      await rm(scenario.root, { recursive: true, force: true });
-    }
+    const { entries, idle } = await scenario.turn();
+    expect(idle.outcome).toBe("succeeded");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const hostLog = await readFile(scenario.hostLogPath, "utf8");
+    expect(hostLog).not.toContain("admission");
+    expect(hostLog).not.toContain("family binding");
+    const trace = await readFile(scenario.tracePath, "utf8").catch(() => "");
+    expect(trace).toContain(smokePlaceholder());
+    expect(trace).not.toContain(SMOKE_SECRET);
+    expect(assistantText(entries)).toContain(SMOKE_SECRET);
   }, 120_000);
 });
 // END_BLOCK_REAL_HOST_SMOKE

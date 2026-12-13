@@ -3,10 +3,10 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native harness controls, scratch and process safety, parity inventory including automatic cache scheduling and installed-artifact gates.
 //   SCOPE: Argument parsing, full/TUI refusal, missing-host refusal, injected core exit codes, installed-artifact parity-row outcomes and mandatory-row failures, default evidence-path placement outside the workspace GRACE tree, loopback/scratch/cleanup guards, actual scratch creation and removal, env allow-list and redaction, live-handle owner refusal, parity.json vocabulary, packed-version semver pattern, fixture guard forwarding and failure cleanup. Prove installed native resources and independent skill discovery without artifact enforcement.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts]
+//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/plugin-smoke.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: TEST
-//   INVARIANT: Settings probes must use readOnly, never initialize policy. Fresh inventory checks reject retired agents and missing worker restrictions. Cancellation evidence rejects missing and unrelated children.
+//   INVARIANT: Use the shared pinned smoke owner. Settings probes must use readOnly, never initialize policy. Fresh inventory checks reject retired agents and missing worker restrictions. Cancellation evidence rejects missing and unrelated children.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -20,15 +20,17 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Check cancellation notification correlation.]
+//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
+//   PREVIOUS: [C-HOST-FLOOR T-002 - Check cancellation notification correlation.]
 //   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, runCli } from "./e2e-v2.js";
+import { pluginSmoke, smokeTurn } from "./e2e-v2/plugin-smoke.js";
 import { childCancellationOutcome, defaultEvidencePath, hasNativeAgentInventory, NATIVE_FINDING_MARKER } from "./e2e-v2/core.js";
 import { PACKED_SEMVER_PATTERN } from "./e2e-v2/cases.js";
 import { createHarnessPlugin } from "./e2e-v2/fixtures/plugin.js";
@@ -51,6 +53,8 @@ import {
   packedArtifactIssues,
   redactEnv,
   removeOwnedScratch,
+  runCommand,
+  sha256File,
 } from "./e2e-v2/host.js";
 
 const scratchDirs: string[] = [];
@@ -419,6 +423,62 @@ describe("isolation guards", () => {
     // The exited handle is reaped, so a reused pid can never be signalled.
     expect(owned.owns(pid)).toBe(false);
     expect(() => owned.signal(pid)).toThrow(/non-owned/);
+  });
+});
+
+describe("built-plugin smoke ownership", () => {
+  test("refuses a different executable before starting a service", async () => {
+    await expect(pluginSmoke(import.meta.path)).rejects.toThrow("unpinned smoke host");
+  });
+
+  test.skipIf(process.platform === "win32")("a relative pinned file without execute permission fails inside the cleanup scope", async () => {
+    const cwd = await scratch();
+    const file = join(cwd, "not-executable");
+    await writeFile(file, "fixture", { mode: 0o600 });
+    const base = join(cwd, "owned");
+    // Load the fixture pin only in the probe, not the test runner.
+    const probe = await runCommand(process.execPath, ["-e", `
+      import { pluginSmoke } from ${JSON.stringify(join(import.meta.dir, "e2e-v2/plugin-smoke.ts"))};
+      try {
+        await using fixture = await pluginSmoke("not-executable");
+        await fixture.start(fixture.root);
+      } catch (error) {
+        console.log(error.code);
+      }
+    `], {
+      cwd,
+      env: { VVOC_E2E_V2_HOST_SHA256: await sha256File(file), VVOC_E2E_SCRATCH: base },
+      timeoutMs: 3000,
+    });
+    expect(probe.status).toBe(0);
+    expect(probe.stdout.trim()).toBe("EACCES");
+    expect(await readdir(base)).toEqual([]);
+  });
+
+  test("observes the current turn even when an older idle record comes first", async () => {
+    const api = async (path: string) => {
+      const data = path.endsWith("/context")
+        ? [{ type: "idle", time: { created: 1 }, outcome: "succeeded" },
+           { type: "idle", time: { created: Date.now() }, outcome: "failed" }]
+        : { id: "session" };
+      return { status: 200, text: "", body: { data } };
+    };
+    expect((await smokeTurn(api, "/project", "test")).idle.outcome).toBe("failed");
+  });
+
+  test.skipIf(!process.env.VVOC_E2E_V2_HOST)("unwinds partial setup on failure", async () => {
+    let root = "";
+    let origin = "";
+    async function failSetup() {
+      await using fixture = await pluginSmoke(process.env.VVOC_E2E_V2_HOST!);
+      root = fixture.root;
+      origin = fixture.listen(async () => new Response("ready"));
+      expect(await (await fetch(origin)).text()).toBe("ready");
+      throw new Error("setup interrupted");
+    }
+    await expect(failSetup()).rejects.toThrow("setup interrupted");
+    await expect(readFile(root)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fetch(origin, { signal: AbortSignal.timeout(1000) })).rejects.toThrow();
   });
 });
 
