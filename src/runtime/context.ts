@@ -1,7 +1,7 @@
 // FILE: src/runtime/context.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Cache stable family IDs, never mutable session ownership; verify the requester before using root settings.
+//   INVARIANT: Verify the requester and require a readable family root. Never migrate foreign roots or target foreign auxiliary sessions.
 //   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location. Select the worker role from that family and preserve explicit worker and reviewer models.
 //   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
 //   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
@@ -24,7 +24,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-MOVE T-001 - Verify ownership from the live requesting session on every policy lookup; cache only stable lineage.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Reject lost roots, validate auxiliary ownership and serialize guarded legacy writes.]
+//   PREVIOUS: [C-SESSION-MOVE T-001 - Verify ownership from the live requesting session on every policy lookup; cache only stable lineage.]
 //   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
 //   PREVIOUS: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
 //   PREVIOUS: [C-INPROCESS-PERMISSIONS T-003 - The managed runtime now selects its permission service between the context's in-process permission domain and the authenticated client, so permission work never requires client acquisition on hosts that expose the domain.]
@@ -731,6 +732,12 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       }): Promise<{ readonly sessionID: string }> => {
         const client = await runtime.client();
         const parent = await ctx.session.get({ sessionID: input.parentID });
+        if (
+          !ownsDirectory(toSessionView(parent).locationDirectory) ||
+          !ownsDirectory(input.locationDirectory)
+        ) {
+          throw new Error("Auxiliary parent moved before import.");
+        }
         const projectID = parent.projectID === undefined ? "" : String(parent.projectID);
         if (projectID.length === 0) {
           throw new Error("Auxiliary child import requires the parent session project id.");
@@ -912,6 +919,46 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         }
       };
 
+      // Unknown pointer inventory blocks birth until a retry can distinguish
+      // new families from legacy ones. Other failures affect only their IDs.
+      let deferred: ReadonlySet<string> | undefined;
+      let migration: Promise<void> | undefined;
+      const migrate = async () => {
+        const outcome = await migrateFamilyBindings({
+          reader: fileLegacyBindingsReader({ scopeKey: ctx.location.project.id }),
+          readSession: async (sessionID) => {
+            try {
+              return await readSession(sessionID);
+            } catch (error) {
+              if (isRecord(error) && error._tag === "Session.NotFoundError") return undefined;
+              throw error;
+            }
+          },
+          writeSettings: (sessionID, settings) =>
+            withFamilyLock(sessionID, async () => {
+              const fresh = await readSession(sessionID);
+              if (!isFamilyRootView(fresh) || !ownsDirectory(fresh.locationDirectory)) {
+                throw new Error("Legacy migration requires a locally owned root.");
+              }
+              if (readSettingsFromMetadata(fresh.metadata) !== undefined) return;
+              const metadata = mergeSettingsIntoMetadata(fresh.metadata, settings);
+              await ctx.session.update({ sessionID, metadata });
+            }),
+        });
+        deferred = outcome.inventoryUnavailable ? undefined : new Set(outcome.failed);
+        if (!outcome.pruned) diagnostic("Legacy migration or cleanup remains pending.");
+      };
+      const ensureMigration = () =>
+        (migration ??= migrate()
+          .catch(() => {
+            deferred = undefined;
+            diagnostic("Legacy migration deferred: could not finish reading or pruning bindings.");
+          })
+          .finally(() => {
+            migration = undefined;
+          }));
+      await ensureMigration();
+
       const resolveSettings = async (
         sessionID: string,
       ): Promise<FamilySettingsView | undefined> => {
@@ -933,7 +980,9 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         try {
           root = familyId === sessionID ? requester : await readSession(familyId);
         } catch {
-          return fallbackView(familyId);
+          // A cached root ID does not authorize applying local defaults to a
+          // descendant when the host can no longer verify the family's policy.
+          return undefined;
         }
         const read = readSettingsFromMetadata(root.metadata);
         if (read !== undefined && "settings" in read) {
@@ -949,6 +998,10 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         // owning runtime performs that write when its location is active.
         if (!ownsDirectory(root.locationDirectory)) return undefined;
         if (!bornRoots.has(familyId)) {
+          if (deferred === undefined || deferred.has(familyId)) {
+            await ensureMigration();
+            if (deferred === undefined || deferred.has(familyId)) return undefined;
+          }
           const born = await birthRoot(familyId);
           if (born !== undefined) {
             const view = buildView(familyId, born, "metadata", root);
@@ -1086,6 +1139,14 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       const auxiliary = createAuxiliaryService({
         familyOf,
         policy: resolveSettings,
+        ownsChild: async (sessionID, familyId, kind) => {
+          const child = await readSession(sessionID).catch(() => undefined);
+          return (
+            child?.parentID === familyId &&
+            ownsDirectory(child.locationDirectory) &&
+            decodeAuxiliaryMetadata(child.metadata)?.kind === kind
+          );
+        },
         session: {
           create: importAuxiliaryChild,
           switchModel: async ({ sessionID, model }) => {
@@ -1146,7 +1207,8 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
               if (event.type === "session.deleted" && isRecord(event.data)) {
                 const sessionID = event.data.sessionID;
                 if (typeof sessionID === "string") {
-                  familyRoots.delete(sessionID);
+                  // A deleted intermediate can invalidate any cached descendant.
+                  familyRoots.clear();
                   bornRoots.delete(sessionID);
                   reconciledChildren.delete(sessionID);
                 }
@@ -1165,23 +1227,6 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       void pump;
 
       await ensureEagerTransforms();
-
-      // One-shot legacy migration: convert existing family bindings into root
-      // metadata, then prune the legacy directories. Fail-soft: any write
-      // failure keeps the directories for the next start.
-      try {
-        await migrateFamilyBindings({
-          reader: fileLegacyBindingsReader({ scopeKey: ctx.location.project.id }),
-          readSession,
-          writeSettings: async (sessionID, settings) => {
-            const fresh = await readSession(sessionID);
-            const merged = mergeSettingsIntoMetadata(fresh.metadata, settings);
-            await ctx.session.update({ sessionID, metadata: merged });
-          },
-        });
-      } catch (error) {
-        diagnostic(`Legacy migration deferred: ${describePumpError(error).slice(0, 160)}`);
-      }
 
       // Read-only native context-inspection RPC: projects the registered tool
       // catalog and an allowlisted family/current-runtime policy for the TUI.

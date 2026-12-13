@@ -2,7 +2,7 @@
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify settings-bound auxiliary title/generation behavior, family-rooted child creation, retained title content, recursion protection, and fail-closed unresolvable-settings refusal.
-//   SCOPE: In-memory auxiliary session double assertions for title short-circuit, resolved model selection, retained message content, memoized children, and recursion guard; no native host.
+//   SCOPE: In-memory auxiliary session double assertions for title short-circuit, resolved model selection, retained message content, child ownership, and recursion guard; no native host.
 //   DEPENDS: [bun:test, src/runtime/auxiliary.ts, src/runtime/session-settings.js, src/runtime/types.js, src/lib/vvoc-config.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-002 - Rewired the suite onto the family settings view; qualification and snapshot variants are gone.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Ensure a child that moves during model selection receives no prompt.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -92,8 +92,9 @@ function build(
   return createAuxiliaryService({
     familyOf: async () => view?.familyId ?? "ses_unresolved",
     policy: async () => view,
+    ownsChild: async (id) => session.creates.some((_, i) => id === `aux-${i + 1}`),
     session,
-    fallbackDirectory: "/runtime",
+    fallbackDirectory: "/project",
   });
 }
 
@@ -185,6 +186,20 @@ describe("createAuxiliaryService", () => {
       text: "text:aux-1",
     });
     expect(session.creates[0]?.model).toEqual({ providerID: "prov", modelID: "m-fast" });
+  });
+
+  test("a child that moves during model selection receives no prompt", async () => {
+    const session = new FakeAuxiliarySession();
+    const service = createAuxiliaryService({
+      familyOf: async () => "ses_root",
+      policy: async () => makeView(),
+      ownsChild: async () => session.switches.length === 0,
+      session,
+      fallbackDirectory: "/project",
+    });
+    expect(await service.title({ sessionID: "ses_root" })).toBeUndefined();
+    expect(session.switches).toHaveLength(1);
+    expect(session.generates).toHaveLength(0);
   });
 
   test("reuses the child across kinds and guards re-entrant titles", async () => {

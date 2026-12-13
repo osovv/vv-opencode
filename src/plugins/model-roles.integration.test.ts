@@ -2,7 +2,7 @@
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native and never overwrites an explicitly chosen creation-time model, config watching, auxiliary title children, and the one-shot legacy migration.
-//   SCOPE: Deterministic fake-native-host assertions with an isolated data home, family-specific worker routing, explicit agent choices and moves between warm locations; no real host, network, or V1 client.
+//   SCOPE: Deterministic fake-native-host assertions with isolated data, worker routing, warm location moves, root loss, auxiliary ownership and guarded migration; no real host, network, or V1 client.
 //   DEPENDS: [bun:test, node:fs/promises, node:crypto, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/lib/vvoc-config.js, src/plugins/model-roles/index.js, src/runtime/context.js, src/runtime/session-settings.js, src/runtime/types.js]
 //   LINKS: [M-PLUGIN-MODEL-ROLES, M-NATIVE-RUNTIME, V-M-PLUGIN-MODEL-ROLES]
 //   ROLE: TEST
@@ -27,7 +27,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-MOVE T-001 - Check both owners before and after moves without relying on event timing.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Check root loss, auxiliary moves and foreign legacy roots.]
+//   PREVIOUS: [C-SESSION-MOVE T-001 - Check both owners before and after moves without relying on event timing.]
 //   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Check inherited, native and explicit worker and reviewer model choices.]
 //   PREVIOUS: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
 //   PREVIOUS: [Direct fix - Added foreign-location and family-root coverage: roots keep their native model, foreign creation events and hooks never switch, birth, or generate aux work, and a fresh session model suppresses duplicate reconciliation.]
@@ -314,7 +315,7 @@ class FakeNativeContext implements NativeSnapshotContext {
   readonly session = {
     get: async ({ sessionID }: { sessionID: string }) => {
       const view = this.sessions.get(sessionID);
-      if (view === undefined) throw new Error(`unknown session ${sessionID}`);
+      if (view === undefined) throw { _tag: "Session.NotFoundError", sessionID };
       const model = this.sessionModels.get(sessionID) ?? view.model;
       return {
         id: view.id,
@@ -547,6 +548,28 @@ describe("ModelRolesPlugin native delegation", () => {
 });
 
 describe("session-owned family settings", () => {
+  test("warm and cold forks refuse an unreadable root and recover its policy", async () => {
+    await isolateDataHome();
+    const context = new FakeNativeContext(await createProject({ smart: "prov/source" }));
+    makeSession(context, "root");
+    makeSession(context, "warm", { forkSessionID: "root" });
+    makeSession(context, "cold", { forkSessionID: "root" });
+    const runtime = await acquireRuntime(context);
+    try {
+      const before = await runtime.settings.configFor("warm");
+      expect(before?.source).toBe("metadata");
+      const root = context.sessions.get("root")!;
+      context.sessions.delete("root");
+      expect(await runtime.settings.configFor("warm")).toBeUndefined();
+      expect(await runtime.settings.configFor("cold")).toBeUndefined();
+      context.sessions.set("root", root);
+      expect((await runtime.settings.configFor("warm"))?.settingsId).toBe(before?.settingsId);
+      expect(context.updateCalls).toHaveLength(1);
+    } finally {
+      await runtime.release();
+    }
+  });
+
   for (const redaction of [false, true]) {
     test(`moves preserve family policy across warm locations (redaction=${redaction})`, async () => {
       await isolateDataHome();
@@ -1063,6 +1086,38 @@ describe("creation reconciliation", () => {
 });
 
 describe("config watching and auxiliary work", () => {
+  test("title work never sends a prompt to a moved child or a foreign family root", async () => {
+    await isolateDataHome();
+    const context = new FakeNativeContext(await createProject({ fast: "prov/fast" }));
+    makeSession(context, "root");
+    makeSession(context, "fork", { forkSessionID: "root" });
+    const runtime = await acquireRuntime(context, { enabled: false });
+    const title = () => context.invoke("title", { sessionID: "fork" });
+    try {
+      await title();
+      const child = context.importCalls[0]!.id;
+      makeSession(context, child, {
+        ...context.sessions.get(child)!,
+        locationDirectory: "/other",
+      });
+      await title();
+      expect(context.importCalls).toHaveLength(2);
+      expect(context.generateCalls[1]?.sessionID).not.toBe(child);
+      context.sessions.delete(context.importCalls[1]!.id);
+      await title();
+      expect(context.importCalls).toHaveLength(3);
+      makeSession(context, "root", {
+        ...context.sessions.get("root")!,
+        locationDirectory: "/other",
+      });
+      await title();
+      expect(context.generateCalls).toHaveLength(3);
+      expect(context.switchCalls).toHaveLength(3);
+    } finally {
+      await runtime.release();
+    }
+  });
+
   test("the event pump contains an invalid config event and recovers on a fixed one", async () => {
     await isolateDataHome();
     const project = await createProject({ smart: "prov/m-x" });
@@ -1125,6 +1180,22 @@ describe("config watching and auxiliary work", () => {
 });
 
 describe("legacy binding migration", () => {
+  test("a cleanup error after reading the inventory does not block unrelated birth", async () => {
+    const dataHome = await isolateDataHome();
+    const context = new FakeNativeContext(await createProject({ smart: "prov/current" }));
+    makeSession(context, "new");
+    await mkdir(join(dataHome, "vvoc"), { recursive: true });
+    // Removing snapshots/<scope> now fails with ENOTDIR, even under root.
+    await writeFile(join(dataHome, "vvoc", "snapshots"), "not a directory");
+    const runtime = await acquireRuntime(context, { enabled: false });
+    try {
+      expect((await runtime.settings.configFor("new"))?.source).toBe("metadata");
+      expect(context.updateCalls).toHaveLength(1);
+    } finally {
+      await runtime.release();
+    }
+  });
+
   test("the first runtime start converts legacy bindings into root metadata and prunes directories", async () => {
     const dataHome = await isolateDataHome();
     const project = await createProject({ smart: "prov/m-current" });
@@ -1162,14 +1233,23 @@ describe("legacy binding migration", () => {
     await mkdir(join(dataHome, "vvoc", "snapshots", scope), { recursive: true });
     await mkdir(join(dataHome, "vvoc", "rebind"), { recursive: true });
 
+    makeSession(context, "ses_root", { locationDirectory: "/other" });
+    const foreign = await acquireRuntime(context, { enabled: false });
+    expect(context.updateCalls).toHaveLength(0);
+    await foreign.release();
+    makeSession(context, "ses_root");
+
+    const get = context.session.get;
+    let unavailable = true;
+    context.session.get = async (input) => {
+      if (unavailable && input.sessionID === "ses_root") throw new Error("temporary failure");
+      return get(input);
+    };
     const runtime = await acquireRuntime(context, { enabled: false });
-    await waitFor(
-      () =>
-        readSettingsFromMetadata(
-          context.sessions.get("ses_root")?.metadata as Record<string, unknown>,
-        ) !== undefined,
-      2000,
-    );
+    expect(context.updateCalls).toHaveLength(0);
+    unavailable = false;
+    const recovered = await runtime.settings.configFor("ses_root");
+    expect(recovered?.settings.roles.smart).toBe("prov/m-legacy");
     const stored = readSettingsFromMetadata(
       context.sessions.get("ses_root")?.metadata as Record<string, unknown>,
     );
