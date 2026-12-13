@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Inspection through redaction and tool execution uses read-only family policy. Only active primary hooks update session observations.
 //   PURPOSE: Verify pressure projection and the registered context_management runtime: measured/estimated/unknown separation, destination-window recalculation, one-shot tail notices, control-only suppression, enabled/permission gates, host-admitted checkpoints and duplicate/active compaction protection.
-//   SCOPE: Invalidate owned session state on native deletion. Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
+//   SCOPE: Prefer an explicit session or available agent model to the reported window, never an unrelated server default. Invalidate owned session state on native deletion. Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
 //   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts, ../secrets-redaction/index.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -26,7 +26,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Verify ownership and primary-only observation.]
+//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
+//   PREVIOUS: [C-INSPECT T-001 - Verify ownership and primary-only observation.]
 //   PREVIOUS: [C-STEER T-001 - Require step-boundary delivery.]
 // END_CHANGE_SUMMARY
 
@@ -55,6 +56,9 @@ interface HarnessOptions {
   readonly usage?: unknown;
   readonly usageError?: Error;
   readonly sessionModel?: unknown;
+  readonly agentModel?: unknown;
+  readonly useDefaultAgent?: boolean;
+  readonly defaultModel?: unknown;
   readonly models?: readonly unknown[];
   readonly permissionError?: Error;
 }
@@ -171,10 +175,13 @@ function createHarness(options: HarnessOptions = {}): Harness {
   const tools = new Map<string, ToolInfo>();
   const hooks = new Map<string, (event: unknown) => Promise<void> | void>();
   const events = createEventQueue();
-  const sessionModel = options.sessionModel ?? {
-    id: "model-small",
-    providerID: "provider-a",
-  };
+  const sessionModel =
+    "sessionModel" in options
+      ? options.sessionModel
+      : {
+          id: "model-small",
+          providerID: "provider-a",
+        };
 
   const client = {
     experimental: {
@@ -212,13 +219,24 @@ function createHarness(options: HarnessOptions = {}): Harness {
 
   const ctx = {
     location: { directory: "/repo" },
+    agent: {
+      get: async () => ({ data: { model: options.agentModel } }),
+      list: async () => ({
+        data: [{ id: "custom", mode: "primary", hidden: false, model: options.agentModel }],
+      }),
+    },
+    model: { default: async () => ({ data: options.defaultModel }) },
     session: {
       async compact(input: unknown) {
         compactCalls.push(input);
         return { id: `inbox_${compactCalls.length}` };
       },
       async get() {
-        return { id: SESSION_ID, model: sessionModel };
+        return {
+          id: SESSION_ID,
+          agent: options.useDefaultAgent ? undefined : "build",
+          model: sessionModel,
+        };
       },
       async hook(name: string, callback: (event: unknown) => Promise<void> | void) {
         hooks.set(name, callback);
@@ -629,8 +647,78 @@ describe("registered context_management tool", () => {
     }
   });
 
+  test("a fresh measured zero wins over an earlier estimate", async () => {
+    const harness = createHarness({ usage: { estimatedTotal: 92, window: { limit: 100 } } });
+    const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
+    try {
+      expect((await executeTool(harness, "inspect")).pressure).toMatchObject({
+        source: "estimated",
+        percentUsed: 92,
+        band: "critical",
+      });
+      harness.setUsage({ data: { estimatedTotal: 92, window: { measured: 0, limit: 100 } } });
+      expect((await executeTool(harness, "inspect")).pressure).toMatchObject({
+        source: "measured",
+        percentUsed: 0,
+        band: "normal",
+      });
+      expect(harness.usageCalls()).toBe(2);
+    } finally {
+      await dispose();
+    }
+  });
+
+  for (const route of ["named", "default", "unset", "disabled", "unavailable"] as const) {
+    test(`agent selection without session override: ${route}`, async () => {
+      const inherited = route === "named" || route === "default";
+      const selected = { providerID: "p", id: "small" };
+      const harness = createHarness({
+        sessionModel: undefined,
+        defaultModel: { providerID: "p", id: "unrelated" },
+        useDefaultAgent: route === "default",
+        agentModel: route === "unset" ? undefined : selected,
+        models: [
+          { providerID: "p", id: "large", enabled: true },
+          ...(route === "unavailable"
+            ? []
+            : [
+                {
+                  ...selected,
+                  enabled: route !== "disabled",
+                  limit: { input: 50_000, context: 80_000 },
+                },
+              ]),
+        ],
+        usage: {
+          data: {
+            window: {
+              measured: 45_000,
+              limit: 200_000,
+              model: { providerID: "p", modelID: "large" },
+            },
+          },
+        },
+      });
+      const dispose = await registerPressure(harness.ctx, defaultPolicy, harness.runtime);
+      try {
+        const { pressure } = await executeTool(harness, "inspect");
+        expect(pressure).toMatchObject({
+          model: { providerID: "p", modelID: inherited ? "small" : "large" },
+          band: inherited ? "critical" : "normal",
+          limitTokens: inherited ? 50_000 : 200_000,
+          percentUsed: inherited ? 90 : 22.5,
+        });
+        expect(harness.usageCalls()).toBe(1);
+        expect(harness.compactCalls()).toHaveLength(0);
+      } finally {
+        await dispose();
+      }
+    });
+  }
+
   test("a model switch to a smaller window recalculates pressure and band", async () => {
     const harness = createHarness({
+      agentModel: { id: "model-large", providerID: "provider-a" },
       sessionModel: { id: "model-small", providerID: "provider-a" },
       usage: {
         estimatedTotal: 40_000,

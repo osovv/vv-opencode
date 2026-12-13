@@ -117,6 +117,8 @@ The aggregate avoids pruning previously sent tool results as they age. This can 
 
 ### Inspect context
 
+`context_management inspect` uses the session's explicit model or the model of its selected agent, including the default agent. If the agent has no preference or its preferred model is unavailable, the last measured model can still supply the window. An unrelated change to the server default does not replace that measurement. For example, 45,000 measured tokens occupy 90% of a 50,000-token destination window even if the previous model allowed 200,000. Estimates can inform the indicator but never qualify a session for automatic idle compaction.
+
 Inspection reads existing family settings only. Before a family's first work, its recorded policy may be unavailable. Neither the inspection RPC nor `context_management` with `action: "inspect"` initializes or migrates that policy. The tool requires an enabled family. Requesting a checkpoint is a separate action.
 
 Run `vvoc inspect` in an OpenCode shell tool, or pass an explicit session ID from another terminal. The explicit ID wins over `OPENCODE_SESSION_ID`. The command discovers the running OpenCode service and uses the session's project directory, not the shell's working directory. It does not start a service or request the raw transcript.

@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Exercise shared family config reads during idle admission.
 //   PURPOSE: Verify verified-host eligibility, route revocation, vetoes, survival-adjusted economics, refreshed expiry, activity and cancellation.
-//   SCOPE: Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
+//   SCOPE: Check the default agent and require measured evidence for idle even when pressure can use an estimate. Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
 //   DEPENDS: [bun:test, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-config.ts, ./idle.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -29,7 +29,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Exercise shared family config reads during idle admission.]
+//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Exercise shared family config reads during idle admission.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -357,9 +358,10 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
         },
       },
       session: {
-        async contextUsage(input: { topItems: number }) {
+        async contextUsage(input: { topItems: number; includeText: boolean }) {
           state.onUsage?.();
-          if (input.topItems < 1) throw Error("invalid item count");
+          if (input.topItems !== 1 || input.includeText !== false)
+            throw Error("invalid usage query");
           if (state.errors.usage !== undefined) throw state.errors.usage;
           return state.usage;
         },
@@ -854,6 +856,27 @@ describe("idle scheduling and dispatch", () => {
     await harness.cleanup();
   });
 
+  test("a default model switch during usage collection prevents admission", async () => {
+    const h = createHarness();
+    delete h.state.session.model;
+    let selected = MODEL_REF;
+    Object.assign(h.ctx, {
+      agent: { list: async () => ({ data: [] }) },
+      model: { default: async () => ({ data: selected }) },
+    });
+    h.state.onUsage = () => {
+      selected = { ...MODEL_REF, id: "other" };
+    };
+    await h.setup();
+    try {
+      await scheduleAndRun(h);
+      expect(h.calls.compact).toHaveLength(0);
+      expect(h.skipReasons()).toContain("activity_detected");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("a model switch after scheduling skips admission", async () => {
     const harness = createHarness();
     await harness.setup();
@@ -928,6 +951,10 @@ describe("idle scheduling and dispatch", () => {
     for (const [mutate, reason] of [
       [(state: HarnessState) => (state.models = [modelInfo({ cost: [] })]), "cost_unknown"],
       [(state: HarnessState) => (state.usage = usageInfo({ measured: null })), "usage_unknown"],
+      [
+        (state: HarnessState) => (state.usage = { data: usageInfo({ measured: 0 }) }),
+        "usage_unknown",
+      ],
       [
         (state: HarnessState) => (state.usage = usageInfo({ cacheRead: 0, cacheWrite: 0 })),
         "cache_evidence_missing",
