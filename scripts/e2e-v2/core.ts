@@ -3,8 +3,8 @@
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Run isolated packed-host cases including source and worktree control discovery, native versus compact skill delivery, automatic cache scheduling and bounded evidence for the installed aggregate and subagent cancellation.
-//   SCOPE: Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, native controller delivery and custom system isolation on primary requests, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
-//   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
+//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, native controller delivery and custom system isolation on primary requests, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
+//   DEPENDS: [scripts/agent-tool-catalog.ts, node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
 //   INVARIANT: Admit real work before checking new family settings. Require native usage projections without a local telemetry log. Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
@@ -58,11 +58,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Verify installed native usage without JSONL.]
+//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
+//   PREVIOUS: [C-NATIVE-USAGE T-004 - Verify installed native usage without JSONL.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
 import { createServer } from "node:net";
+import { loadBuiltToolCatalog, validateAgentToolCatalog } from "../agent-tool-catalog.js";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -2808,18 +2810,13 @@ export async function runInstalledSurface(input: {
   );
 
   try {
-    const catalog = (await import(
-      pathToFileURL(join(input.installedDir, "dist", "lib", "agent-tool-catalog.js")).href
-    )) as {
-      AGENT_TOOL_CATALOG_TOOL_IDS?: readonly string[];
-      validateAgentToolCatalog(): { ok: boolean; checked: number; failures: string[] };
-    };
-    const ids = [...(catalog.AGENT_TOOL_CATALOG_TOOL_IDS ?? [])].sort();
+    const catalog = await loadBuiltToolCatalog(input.installedDir);
+    const ids = catalog.map(({contract})=>contract.toolId).sort();
     const expected = [...OWNED_TOOL_IDS].sort();
     const identity = await import(
       pathToFileURL(join(input.installedDir, "dist/lib/agent-tool-contract.js")).href
     );
-    const fixtures = catalog.validateAgentToolCatalog();
+    const fixtures = validateAgentToolCatalog(catalog);
     const packageMatches = identity.PACKAGE_NAME === manifest.name &&
       identity.PACKAGE_VERSION === manifest.version;
     const matches =

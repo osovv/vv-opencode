@@ -2,8 +2,8 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Prove the tool-contract completeness gate fails on independent mutations: a fake owned tool in a new plugin, a dynamic registration, a new schema-only or dispatcher-only action, a missing positive/negative/result fixture, an opaque known object, and a changed default; and that the real repository inputs pass.
-//   SCOPE: Pure checker functions over in-memory source maps and catalog mutations, including context-management actions; no repository writes or plugin execution.
-//   DEPENDS: [bun:test, scripts/check-tool-contracts, src/lib/agent-tool-catalog.ts]
+//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Pure checker functions over in-memory source maps and catalog mutations, including context-management actions; no repository writes or plugin execution.
+//   DEPENDS: [bun:test, scripts/check-tool-contracts, scripts/agent-tool-catalog.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -17,7 +17,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Check the five-tool inventory and control actions.]
+//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
+//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Check the five-tool inventory and control actions.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial self-mutation coverage for registration census, vocabularies, dispatch branches, fixtures, defaults, opaque structures, and reference currency.]
 // END_CHANGE_SUMMARY
 
@@ -26,11 +27,14 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   AGENT_TOOL_CATALOG_TOOL_IDS,
   agentToolCatalog,
+  loadBuiltToolCatalog,
+  validateAgentToolCatalog,
   type AgentToolCatalogEntry,
-} from "../src/lib/agent-tool-catalog.js";
+} from "./agent-tool-catalog.js";
 import {
   checkCatalogDefaults,
   checkClosedInputs,
@@ -62,6 +66,28 @@ function entryById(toolId: string): AgentToolCatalogEntry {
 function source(path: string, content: string): SourceFile {
   return { path, content };
 }
+
+test("artifact checks fail for a missing schema and use the selected validator, not source", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "vvoc-catalog-"));
+  try {
+    await expect(loadBuiltToolCatalog(dir)).rejects.toThrow();
+    for (const name of ["hashline-edit/schemas", "web-tools/schemas", "context-management/pressure-contract"]) {
+      const original = pathToFileURL(join(repoRoot, "src/plugins", `${name}.ts`));
+      const override = name === "web-tools/schemas"
+        ? "export function validateWebSearchToolInput() { return { ok: false }; }"
+        : "";
+      const parent = join(dir, "dist/plugins", name.split("/")[0]);
+      await mkdir(parent, { recursive: true });
+      await writeFile(join(dir, "dist/plugins", `${name}.js`), `export * from "${original}";\n${override}`);
+    }
+    const result = validateAgentToolCatalog(await loadBuiltToolCatalog(dir));
+    expect(result.ok).toBe(false);
+    expect(result.failures[0]).toMatch(/^web_search:.*expected accept, got reject/);
+    expect(result.checked).toBe(validateAgentToolCatalog(agentToolCatalog).checked);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 describe("registration census", () => {
   test("finds tool maps and fails on a fake tool in a new plugin", () => {

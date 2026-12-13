@@ -2,8 +2,8 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the five-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, and recorded baseline provenance.
-//   SCOPE: Pure catalog data only; no plugin lifecycle, host process, store, or filesystem. Check validators, operation coverage and size provenance directly.
-//   DEPENDS: [bun:test, src/lib/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
+//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Pure catalog data only; no plugin lifecycle, host process, store, or filesystem. Check validators, operation coverage and size provenance directly.
+//   DEPENDS: [bun:test, scripts/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-CONTEXT-MANAGEMENT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -15,7 +15,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management control tool to exact catalog coverage.]
+//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
+//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management control tool to exact catalog coverage.]
 //   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Check validators, operation coverage and size provenance directly. Prior: C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
 // END_CHANGE_SUMMARY
 
@@ -29,7 +30,7 @@ import {
   measureCatalogContractSize,
   resultCoverageGaps,
   validateAgentToolCatalog,
-} from "./agent-tool-catalog.js";
+} from "../../scripts/agent-tool-catalog.js";
 import { editToolContracts } from "../plugins/hashline-edit/schemas.js";
 import { webToolContracts } from "../plugins/web-tools/schemas.js";
 import { contextManagementContract } from "../plugins/context-management/pressure-contract.js";
@@ -67,7 +68,7 @@ describe("catalog coverage", () => {
 
 describe("fixtures executed through the actual validators and result schemas", () => {
   test("every positive and negative operation fixture agrees with its real validator", () => {
-    const outcome = validateAgentToolCatalog();
+    const outcome = validateAgentToolCatalog(agentToolCatalog);
     expect(outcome.failures).toEqual([]);
     expect(outcome.ok).toBe(true);
     expect(outcome.checked).toBeGreaterThan(40);
