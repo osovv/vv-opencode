@@ -165,11 +165,19 @@ Only recognized tool names and command prefixes appear; the rest are grouped und
 ```sh
 vvoc inspect --tree
 vvoc inspect "$OPENCODE_SESSION_ID" --tree --json | jq '.tree | {traversalComplete, totals}'
+vvoc inspect --tree --group-by agent
+vvoc inspect --tree --group-by model --json | jq '.tree.grouping'
 ```
 
 `--tree` is separate from `--section`. Both special reports use JSON v1 with `sessionID` and just `history` or `tree`, rather than the ordinary inspection fields. The tree starts at the selected session and follows `parentID` links including archived children, not fork links. It can include auxiliary sessions. These are cumulative session counters, not active context size. Model and agent labels are selections, not a breakdown by every model used. Reported USD is not a bill; a zero may reflect unreported usage.
 
 Cache read ratio is read tokens divided by input plus cache reads and writes. Traversal stops at 128 sessions, 256 pages or 15 seconds. Incomplete traversal withholds totals. Missing counters suppress the corresponding total; missing labels can mark a tree partial even when traversal is complete. Reads are not an atomic snapshot.
+
+For project-wide statistics, start with `opencode stats --project . --full`. For one task, plain `--tree` needs no Analytics plugin. Add `--group-by agent`, `model` or `provider` only when you need attribution by step. This reads existing local VVOC Analytics monthly files (same `VVOC_ANALYTICS_DATA_HOME` override as `vvoc analytics`). It doesn't enable collection, fetch transcripts or reconstruct earlier steps from current selections.
+
+The grouped text replaces the session listing. JSON retains the native tree and adds `tree.grouping`. It matches session and current project IDs, keeps the last local usage record per `partID`, and shows up to 50 groups by recorded USD. Shares use **all recorded USD** including omitted and unknown groups. A session can appear in several groups. A model key is `provider/model`, not a variant. Missing or unsafe labels become `null` (`(unknown)` in text); compactions can lack an agent.
+
+`recordedSessions` counts sessions with observations. `matchedSessions` requires all five token counters and USD to agree per session. `reconciled` also requires a complete traversal and matching totals (USD tolerance below $0.000001). Agreement doesn't prove complete attribution. Zero-cost records may have no price. Missing files, moves, unavailable labels, concurrent updates and different host event coverage can leave gaps. An empty store or failed read yields unavailable attribution, **not** zero spend. Native totals remain separate. See [the workflow study](workflow-evidence.md) for when the distinction matters.
 
 ### Explain a session
 

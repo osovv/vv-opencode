@@ -174,7 +174,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | Command | Purpose |
 |---|---|
 | `vvoc init` | Guided setup; pass `--non-interactive` to skip prompts |
-| `vvoc inspect [sessionID]` | Read context evidence with `--json` or `--section context\|system\|tools\|cache\|changes`. Use `--section history [--top 10]` for active tool estimates or `--tree` for reported subtree usage. |
+| `vvoc inspect [sessionID]` | Read context evidence with `--json` or `--section context\|system\|tools\|cache\|changes`. Use `--section history [--top 10]` for active tool estimates or `--tree` for native subtree usage. Add [`--group-by agent\|model\|provider`](docs/plugins.md#inspect-the-session-tree) to compare recorded steps with tree totals. |
 | `vvoc inspect diff [sessionID]` | Compare the last two reported prompts and cache counts. Show [intervening history estimates](docs/plugins.md#compare-recent-prompts) and independent hook changes. Accepts `--json`. |
 | `vvoc explain [topic]` | Compare selected, recorded and observed session settings. Topics: `model`, `agent`, `config`, `tools`, `permissions`. Accepts `--session <id>` and `--json`. |
 | `vvoc install` | Non-interactive setup and scaffolding |
