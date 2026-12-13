@@ -2,7 +2,7 @@
 // VERSION: 0.10.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify prompt loading and review contracts, including rejection of untrusted session readers and preservation of edited scripts.
-//   SCOPE: Bundled inventory and native permissions, bounded worker statuses and independent review with assigned reporting, native controller metadata and compact guidance, scoped prompt lookup and native history readers without portable skills.
+//   SCOPE: Bundled inventory and native permissions, bounded worker statuses and independent review with assigned reporting, native controller metadata, scoped prompt lookup, trusted history readers and bounded reflector coverage without portable skills.
 //   DEPENDS: [bun:test, node:child_process, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-AGENTS, V-M-CLI-MANAGED-AGENTS]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-001 - Check native controller structure and host markers without pinning paragraphs.]
+//   LAST_CHANGE: [C-REFLECTOR-PROMPT T-001 - Check the single assignment and truncation reporting independently of Markdown emphasis.]
 //   PREVIOUS: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
 // END_CHANGE_SUMMARY
 
@@ -126,7 +126,10 @@ describe("managed agent prompts", () => {
 
     expect(template).toContain("You are the vv-reflector subagent");
     expect(normalized).toContain("read-only analyst");
-    expect(normalized).toContain("session and its subagent tree");
+    expect(template.match(/<task>/g)).toHaveLength(1);
+    expect(normalized).toMatch(/<task>[^<]*session and its subagent tree/);
+    expect(normalized).toContain("dropped_children");
+    expect(normalized).toContain("truncated_nodes");
     expect(normalized).toContain("vvoc-project-session-history/scripts/session-graph.py");
     expect(normalized).toContain("session-graph.py not found");
     expect(normalized).toContain("Read-only. Never edit, write, or run mutating commands.");

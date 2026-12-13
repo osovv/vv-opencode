@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-REFLECTOR-PROMPT>
+    <Summary>Consolidate repeated instructions in the independent session reflector.</Summary>
+    <Goals><Goal>State the assignment once and keep evidence and reporting rules easy to find.</Goal></Goals>
+    <Constraints><Constraint>Preserve native permissions, trusted reader selection, bounded archive scope, failure stops and read-only proposals. No changes to managed ownership.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new dependencies, host settings or reader changes.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>The shorter template retains session-tree analysis, categories, proposal limits and coverage. Stock installs refresh; unmarked custom files remain untouched.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-CLI-MANAGED-AGENTS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/lib/managed-agents.test.ts</ExpectedCommand><ExpectedEvidence>Compare reader commands and permissions, test trusted lookup, install and repeated sync.</ExpectedEvidence></VerificationIntent>
+  </C-REFLECTOR-PROMPT>
+</GraceChangeSpec>
