@@ -2,9 +2,9 @@
 // VERSION: 2.0.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Review native OpenCode permission evaluations with a constrained, snapshot-bound Guardian auxiliary model or an optional native decision model, auto-approving only a bounded low-risk verdict and otherwise leaving the user's manual/denied decision intact.
-//   SCOPE: Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an explicit native backend with shared route selection and manual deferral for legacy selections, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/decisions.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, V-M-PLUGIN-GUARDIAN]
+//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an explicit native backend with shared route selection and manual deferral for legacy selections, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
+//   DEPENDS: [../secrets-redaction/index.ts, @opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/decisions.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
+//   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, V-M-PLUGIN-GUARDIAN]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 //   INVARIANT: Release the runtime even on hook failure. Only the runtime caches lazy client acquisition.
@@ -24,7 +24,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
+//   PREVIOUS: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
 //   PREVIOUS: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
 //   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Unwind registration and allow runtime client retry.]
 // END_CHANGE_SUMMARY
@@ -47,6 +48,7 @@ import {
 import { createGuardianConfig, type GuardianConfigOverrides } from "../../lib/vvoc-config.js";
 import type { GuardianDecisionBackend } from "../../lib/vvoc-config.js";
 import { decide, type DecisionRequest } from "../../lib/decisions.js";
+import { decisionMask } from "../secrets-redaction/index.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
 
 const GUARDIAN_AGENT = "guardian";
@@ -135,7 +137,8 @@ export interface GuardianReviewPolicy {
 /** Injectable policy, history, inference and diagnostic seam. */
 export interface GuardianReviewDependencies {
   policyFor(sessionID: string): Promise<GuardianReviewPolicy | undefined>;
-  history(sessionID: string): Promise<GuardianReviewHistory>;
+  maskFor(sessionID: string, familyId: string): Promise<(text: string) => string>;
+  history(sessionID: string, mask?: (text: string) => string): Promise<GuardianReviewHistory>;
   infer(input: {
     readonly sessionID: string;
     readonly prompt: string;
@@ -326,11 +329,26 @@ function truncateText(
   return `${value.slice(0, limit)}<${GUARDIAN_TRUNCATION_TAG} chars=${value.length - limit} />`;
 }
 
-function safeJsonStringify(value: unknown, limit = MAX_ACTION_JSON_CHARS): string {
+function safeJsonStringify(
+  value: unknown,
+  limit = MAX_ACTION_JSON_CHARS,
+  mask?: (text: string) => string,
+): string {
   try {
-    const text = JSON.stringify(value, null, 2);
+    const text = JSON.stringify(
+      value,
+      mask
+        ? (key, leaf: unknown) => {
+            // Changing an action key could change the meaning of the permission.
+            if (key && mask(key) !== key) throw Error("protected key");
+            return typeof leaf === "string" ? mask(leaf) : leaf;
+          }
+        : undefined,
+      2,
+    );
     return truncateText(text, limit) ?? "null";
   } catch (error) {
+    if (mask) throw Error("Cannot safely render decision input");
     return JSON.stringify({
       error: "guardian_json_stringify_failed",
       message: error instanceof Error ? error.message : String(error),
@@ -339,13 +357,16 @@ function safeJsonStringify(value: unknown, limit = MAX_ACTION_JSON_CHARS): strin
 }
 
 /** Render native host history entries as a bounded transcript. */
-function renderNativeHistory(messages: ReadonlyArray<unknown>): GuardianReviewHistory {
+function renderNativeHistory(
+  messages: ReadonlyArray<unknown>,
+  mask?: (text: string) => string,
+): GuardianReviewHistory {
   if (messages.length === 0) {
     return { lines: ["<no retained transcript entries>"] };
   }
   const recent = messages.slice(-MAX_TRANSCRIPT_MESSAGES);
   const lines = recent.map((message, index) => {
-    const text = truncateText(safeJsonStringify(message, MAX_TRANSCRIPT_ENTRY_CHARS));
+    const text = truncateText(safeJsonStringify(message, MAX_TRANSCRIPT_ENTRY_CHARS, mask));
     return `[${index + 1}] message: ${text}`;
   });
   return {
@@ -374,10 +395,11 @@ function buildGuardianReviewMessage(
   guardianPolicyPrompt: string,
   action: Record<string, unknown>,
   transcript: GuardianReviewHistory,
+  mask?: (text: string) => string,
 ): string {
   const omissionNote = transcript.omissionNote ? `\n${transcript.omissionNote}\n` : "\n";
-  const actionJson = safeJsonStringify(action, MAX_ACTION_JSON_CHARS);
-  const policy = guardianPolicyPrompt.trim();
+  const actionJson = safeJsonStringify(action, MAX_ACTION_JSON_CHARS, mask);
+  const policy = (mask ? mask(guardianPolicyPrompt) : guardianPolicyPrompt).trim();
 
   const prefix = `${policy}
 
@@ -527,7 +549,7 @@ function applyGuardianAssessment(
       level: "info",
       message: "guardian auto-approved low-risk permission request",
       extra: {
-        action: event.action,
+        ...(backend === "fast" ? { action: event.action } : {}),
         resources: event.resources.length,
         backend,
         riskLevel: assessment?.risk_level,
@@ -540,7 +562,7 @@ function applyGuardianAssessment(
     level: "info",
     message: "guardian deferred permission request to manual approval",
     extra: {
-      action: event.action,
+      ...(backend === "fast" ? { action: event.action } : {}),
       backend,
       riskLevel: assessment?.risk_level,
       riskScore: assessment?.risk_score,
@@ -579,10 +601,15 @@ export function createGuardianEvaluateHandler(
         });
         return;
       }
-      const action = buildPlannedAction(event);
-      const transcript = await deps.history(event.sessionID);
-      const prompt = buildGuardianReviewMessage(policy.prompt, action, transcript);
       const config = policy.config;
+      if (config.decisionBackend === "native" && config.decisionModel === false) return;
+      const mask =
+        config.decisionBackend === "native"
+          ? await deps.maskFor(event.sessionID, policy.familyId)
+          : undefined;
+      const action = buildPlannedAction(event);
+      const transcript = await deps.history(event.sessionID, mask);
+      const prompt = buildGuardianReviewMessage(policy.prompt, action, transcript, mask);
 
       if (config.decisionBackend === "native") {
         const assessment = await nativeAssessment(deps, config, prompt, event.sessionID);
@@ -591,7 +618,6 @@ export function createGuardianEvaluateHandler(
             level: "warn",
             message:
               "guardian native inference produced no usable answer; deferring to manual approval",
-            extra: { action: event.action },
           });
           return;
         }
@@ -620,10 +646,13 @@ export function createGuardianEvaluateHandler(
       deps.log({
         level: "error",
         message: "guardian review failed; deferring to manual approval",
-        extra: {
-          action: event.action,
-          error: truncateText(guardianErrorMessage(error), MAX_LOG_CHARS),
-        },
+        extra:
+          policy.config.decisionBackend === "native"
+            ? { error: "Native decision unavailable" }
+            : {
+                action: event.action,
+                error: truncateText(guardianErrorMessage(error), MAX_LOG_CHARS),
+              },
       });
     } finally {
       reviewing.delete(policy.familyId);
@@ -651,11 +680,13 @@ function createConsoleLog(): GuardianReviewDependencies["log"] {
 async function loadHistory(
   client: GuardianClient,
   sessionID: string,
+  mask?: (text: string) => string,
 ): Promise<GuardianReviewHistory> {
   try {
     const messages = await client.session.context({ sessionID });
-    return renderNativeHistory(messages);
+    return renderNativeHistory(messages, mask);
   } catch {
+    if (mask) throw Error("Native review history unavailable");
     return { lines: ["<transcript unavailable>"] };
   }
 }
@@ -726,7 +757,8 @@ export function createGuardianPlugin(options: GuardianPluginOptions = {}): Plugi
             return { familyId: view.familyId, config, prompt: prompt ?? "" };
           },
           // Authentication during setup can deadlock activation. The runtime owns retry.
-          history: async (sessionID) => loadHistory(await runtime.client(), sessionID),
+          maskFor: (id, family) => decisionMask(runtime, id, family),
+          history: async (sessionID, mask) => loadHistory(await runtime.client(), sessionID, mask),
           decisions: (input) => decide(ctx, input),
           infer: (input) => inferWithTimeout(runtime, input),
           log,

@@ -1,0 +1,19 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-DECISION-GUARDS>
+    <Summary>Resolve review findings F1–F4 before merging PR #115.</Summary>
+    <Goals><Goal>Protect decision inputs with family redaction and preserve the original checkpoint opportunity for a deferred same-thread return independently of ping delivery.</Goal></Goals>
+    <Constraints>
+      <Constraint>Reuse family policy and pattern handling. Do not send decision data on an unbound or failed policy. Only explicit redaction disable permits bypass. Keep the existing routing, timing budgets, native Guardian thresholds and economic and activity checks.</Constraint>
+      <Constraint>Do not suppress explicit warming schedules or change ordinary user prompt behavior. Document the host limitation for indistinguishable generate calls. No paid calls, real conversation data or release.</Constraint>
+    </Constraints>
+    <NonGoals><NonGoal>No new provider, retry policy, circuit breaker, or OpenCode changes.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>F1: verify captured synthetic idle and Guardian inputs for configured matches in visible text, transcript and planned action, including escaping and truncation. Verify unbound, disabled and family isolation. Do not alter source history or log raw payloads.</Criterion>
+      <Criterion>F2: a timely confirmed later forecast independently schedules the economic check against the last real request. At 5 s TTL a profitable checkpoint can queue at 4 s with no ping, late ping or slow ping hook. No phantom extension, stale admission or duplicate checkpoint.</Criterion>
+      <Criterion>F3/F4: test exact keep-alive collisions and ordinary prompt cancellation, document the remaining ambiguity, and align module contracts with automatic defaults.</Criterion>
+      <Criterion>Update PR evidence, independently re-review and accept, then merge after successful required checks.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-NATIVE-DECISIONS /><M-PLUGIN-GUARDIAN /><M-PLUGIN-CONTEXT-MANAGEMENT /><M-PLUGIN-SECRETS-REDACTION /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic regressions, pinned loopback, GRACE, scoped independent review and repository CI on the revised head.</ExpectedEvidence></VerificationIntent>
+  </C-DECISION-GUARDS>
+</GraceChangeSpec>

@@ -1,11 +1,11 @@
 // FILE: src/plugins/context-management/idle.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Share one early nonblocking idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Use the same family config operation at both admission checks.
+//   INVARIANT: Keep deferred-return checkpoints independent of ping callbacks. Share one early nonblocking idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Use the same family config operation at both admission checks.
 //   PURPOSE: Evaluate one profitable checkpoint by default per eligible root idle period, near the last confirmed cache expiry, respecting opt-outs, current family, route and activity.
-//   SCOPE: One cancellation path per idle period and one activity veto. Require measured evidence for idle even when pressure can use an estimate. One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. Bounded native idle decisions via ./disposition.ts. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
-//   DEPENDS: [./host-context.ts, src/runtime/types.ts, src/runtime/dispose.ts, @opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts, ./disposition.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-CONTEXT-MANAGEMENT]
+//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. One cancellation path per idle period and one activity veto. Require measured evidence for idle even when pressure can use an estimate. One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. Bounded native idle decisions via ./disposition.ts. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
+//   DEPENDS: [../secrets-redaction/index.ts, ./host-context.ts, src/runtime/types.ts, src/runtime/dispose.ts, @opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts, ./disposition.ts]
+//   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
@@ -29,7 +29,9 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-002 - Automatic decisions and independent deferred-return deadlines.]
+//   PREVIOUS: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
+//   PREVIOUS: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
 //   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
 //   PREVIOUS: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
 //   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
@@ -61,6 +63,7 @@ import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { cacheLifetime, cacheOverrides, type CacheOverrides } from "./cache-policy.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
 import { assessDisposition, conversationTail, type Disposition } from "./disposition.js";
+import { decisionMask } from "../secrets-redaction/index.js";
 
 // START_BLOCK_CONSTANTS
 /** Conservative expected-reuse probability when the config omits one. */
@@ -871,12 +874,17 @@ export async function registerIdle(
       candidate.warmPrompt === DEFAULT_WARM_PROMPT &&
       options.managed?.has(candidate.route)
     ) {
-      scheduleForecast(candidate, start + interval, client);
+      scheduleForecast(candidate, start + interval, client, start + idleDispatchDelayMs(ttlMs));
     }
   }
 
   // The action timer is independent. A stalled forecast cannot postpone it.
-  function scheduleForecast(candidate: IdleCandidate, due: number, warmingClient?: NativeClient) {
+  function scheduleForecast(
+    candidate: IdleCandidate,
+    due: number,
+    warmingClient?: NativeClient,
+    checkpointDue?: number,
+  ) {
     const remaining = due - now();
     if (
       !candidate.decisionModel ||
@@ -914,14 +922,31 @@ export async function registerIdle(
           async () => {
             if (!isCurrent(candidate) || now() >= due) return;
             const messages = await client.session.context({ sessionID: candidate.sessionID });
-            const text = conversationTail(messages);
+            const mask = await decisionMask(runtime, candidate.sessionID, candidate.sessionID);
+            const text = conversationTail(messages, mask);
             if (text && (await confirmDecision(candidate, client)) === model && now() < due)
               return text;
           },
           candidate.controller.signal,
           budget,
         );
-        if (isCurrent(candidate) && now() < due) candidate.forecast = result;
+        if (!isCurrent(candidate) || now() >= due) return;
+        if (result === "later" && checkpointDue !== undefined) {
+          // A 5s cache needs its check at 4s, before the first ping at 4.5s.
+          // Neither ping delivery nor its asynchronous veto owns this deadline.
+          if (
+            (await confirmDecision(candidate, client)) !== model ||
+            !isCurrent(candidate) ||
+            !options.managed?.has(candidate.route) ||
+            now() >= due ||
+            candidate.warmingSent
+          )
+            return;
+          holdVeto(candidate, candidate.warmingUntil);
+          clearTimer(candidate.timer);
+          schedule(candidate, Math.max(1, checkpointDue - now()));
+        }
+        candidate.forecast = result;
       } catch {
         // Missing history or an unavailable host leaves the original policy intact.
       }
@@ -986,6 +1011,7 @@ export async function registerIdle(
 
   function holdVeto(candidate: IdleCandidate, until: number) {
     clearSuppression(candidate.sessionID);
+    candidate.suppress = true;
     candidate.warmingUntil = until;
     suppressed.set(candidate.sessionID, candidate);
     candidate.vetoTimer = setTimer(() => {
@@ -1005,13 +1031,9 @@ export async function registerIdle(
         !options.managed?.has(candidate.route)
       )
         return false;
-      if (!candidate.suppress) {
-        candidate.suppress = true;
+      if (candidate.forecast === "closed" && !candidate.suppress) {
         holdVeto(candidate, candidate.warmingUntil);
-        clearTimer(candidate.timer);
-        // The host retries failed pings through the end of the window.
-        // Re-evaluate the summary against the last real cache read.
-        schedule(candidate, 1);
+        skip(candidate, "thread_closed");
       }
       return true;
     } catch {
@@ -1210,6 +1232,18 @@ export async function registerIdle(
     if (!result || !isCurrent(candidate)) return;
     if (typeof result === "string") return skip(candidate, result);
     const { inputs, policy, session, client, modelInfo, ttlMs, expires } = result;
+    if (
+      candidate.suppress &&
+      now() < candidate.warmingUntil &&
+      (candidate.policyKey !== JSON.stringify(policy.policy) ||
+        !options.managed?.has(candidate.route))
+    ) {
+      clearSuppression(candidate.sessionID);
+      candidate.suppress = false;
+      candidate.forecast = undefined;
+      schedule(candidate, candidate.warmingUntil - now());
+      return;
+    }
     // A confirmed ping can leave most of another lifetime after warming ends.
     const due = candidate.lastRequest + idleDispatchDelayMs(ttlMs);
     if (due > now()) {

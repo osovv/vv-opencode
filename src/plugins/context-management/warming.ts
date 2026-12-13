@@ -1,7 +1,7 @@
 // FILE: src/plugins/context-management/warming.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Share one opt-in idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping.
+//   INVARIANT: Share one automatic idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping.
 //   PURPOSE: Supply location-owned interval defaults to OpenCode's existing warming scheduler.
 //   SCOPE: Resolve effective config before prompt dispatch, avoid overriding explicit native choices, guard automatic pings for disabled families, release transforms on teardown. No additional timers, credentials, config writes or provider retention fields.
 //   DEPENDS: [@opencode/plugin, ../../runtime/context.ts, ../../lib/config-layers.ts, ../../lib/host-compat.ts, ./cache-policy.ts]
@@ -14,7 +14,8 @@
 //   registerWarming - Install the model overlay and admission hooks for one location.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-002 - Automatic decisions and independent deferred-return deadlines.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-003 - Keep scheduling estimates out of retention settings.]
 // END_CHANGE_SUMMARY
 

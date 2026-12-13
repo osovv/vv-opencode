@@ -2,7 +2,7 @@
 // VERSION: 2.3.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Redact provider requests under family policy, refreshing projected patterns while retaining prior web keys for replay and stable placeholder mappings. Restore provider responses and tool inputs, rejecting unresolved tool references even without a bound policy unless explicitly disabled.
-//   SCOPE: On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Native Plugin.define entry, strict per-family policy resolution through snapshot accept reconciliation BEFORE provider dispatch (unknown policy blocks provider-bound work with a reasoned, actionable error; only an explicit captured disabled policy is a no-redaction path), family-scoped placeholder state with TTL/max bounds and cleanup, per-native-session WebSocket framing discarded at each experimental.ws.handshake request boundary (so an abandoned stream cannot poison later frames) while family placeholder mappings stay shared, credentials-first redaction of system text and message text/reasoning/tool-call/tool-result/metadata fields with opaque media leaves preserved byte-for-byte in structured payloads, strict native tool input restoration that fails closed with a credential-safe error before any side effect when a secret reference has no mapping, SSE/non-SSE http.response restoration, experimental.ws.receive frame restoration, and credential-safe diagnostics. It never mutates the persisted user prompt, never falls back to the current or default config, never formats a fabricated host logger, and never fuzzy-matches or borrows mappings.
+//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Native Plugin.define entry, strict per-family policy resolution through snapshot accept reconciliation BEFORE provider dispatch (unknown policy blocks provider-bound work with a reasoned, actionable error; only an explicit captured disabled policy is a no-redaction path), family-scoped placeholder state with TTL/max bounds and cleanup, per-native-session WebSocket framing discarded at each experimental.ws.handshake request boundary (so an abandoned stream cannot poison later frames) while family placeholder mappings stay shared, credentials-first redaction of system text and message text/reasoning/tool-call/tool-result/metadata fields with opaque media leaves preserved byte-for-byte in structured payloads, strict native tool input restoration that fails closed with a credential-safe error before any side effect when a secret reference has no mapping, SSE/non-SSE http.response restoration, experimental.ws.receive frame restoration, and credential-safe diagnostics. It never mutates the persisted user prompt, never falls back to the current or default config, never formats a fabricated host logger, and never fuzzy-matches or borrows mappings.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/plugins/context-management/pressure-contract.ts, src/runtime/types.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/patterns.ts, src/plugins/secrets-redaction/engine.ts, src/plugins/secrets-redaction/deep.ts, src/plugins/secrets-redaction/restore.ts, src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/stream.ts]
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-SECRETS-REDACTION, DF-SECRETS-REDACTION]
 //   ROLE: RUNTIME
@@ -11,6 +11,7 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
+//   decisionMask - Resolve family patterns for a one-way native decision request.
 //   PLACEHOLDER_PREFIX - Placeholder namespace prefix for redacted secrets.
 //   SecretsPolicyResolution - Family-scoped policy key plus normalized secrets config.
 //   SecretsPolicyUnboundReason - Why no trustworthy family policy exists (lineage vs config load).
@@ -34,7 +35,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial redaction registration.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial redaction registration.]
 // END_CHANGE_SUMMARY
 
 import { CONTEXT_MANAGEMENT_TOOL_ID } from "../context-management/pressure-contract.js";
@@ -307,6 +309,7 @@ function redactContextRequest(event: SecretsContextEvent, state: FamilyState): v
 // START_BLOCK_HANDLERS
 function createHandlers(deps: SecretsRedactionDependencies): {
   registration: SecretsRedactionRegistration;
+  patternsFor: (resolved: SecretsPolicyResolution) => PatternSet;
 } {
   const states = new Map<string, FamilyState>();
   let disposed = false;
@@ -430,6 +433,7 @@ function createHandlers(deps: SecretsRedactionDependencies): {
   };
 
   return {
+    patternsFor: (resolved) => stateFromResolution(resolved, true).patternSet,
     registration: {
       handlers,
       forget(id) {
@@ -463,6 +467,7 @@ async function resolvePolicy(
   runtime: NativeSnapshotRuntime,
   sessionID: string,
   readOnly = false,
+  expectedFamily?: string,
 ): Promise<SecretsPolicyDecision> {
   let view: FamilySettingsView | undefined;
   try {
@@ -472,7 +477,8 @@ async function resolvePolicy(
   } catch {
     return { unbound: true, reason: "config-load-failed" };
   }
-  if (view === undefined) return { unbound: true, reason: "settings-lineage-unresolvable" };
+  if (view === undefined || (expectedFamily !== undefined && view.familyId !== expectedFamily))
+    return { unbound: true, reason: "settings-lineage-unresolvable" };
   if (!isVvocPluginEnabled(view.vvoc, "secrets-redaction")) return "disabled";
   const resolved = resolveSecretsRedactionRuntimeConfig({
     config: view.vvoc,
@@ -480,6 +486,33 @@ async function resolvePolicy(
     warnings: [],
   });
   return { key: view.familyId, config: resolved.config };
+}
+
+// Runtime leases share settings identity, not wrapper identity. Reuse the
+// registered pattern set (including rotated web keys), never its restore map.
+const familyPatterns = new WeakMap<
+  NativeSnapshotRuntime["settings"],
+  ReturnType<typeof createHandlers>["patternsFor"]
+>();
+
+export async function decisionMask(
+  runtime: NativeSnapshotRuntime,
+  sessionID: string,
+  familyId: string,
+) {
+  const resolved = await resolvePolicy(runtime, sessionID, false, familyId);
+  if (resolved === "disabled") return (text: string) => text;
+  if (!resolved || isUnbound(resolved)) throw new SecretsPolicyUnboundError(sessionID);
+  const { config } = resolved;
+  const patterns =
+    familyPatterns.get(runtime.settings)?.(resolved) ?? compilePatterns(config.patterns, new Set());
+  const session = new PlaceholderSession({
+    prefix: PLACEHOLDER_PREFIX,
+    secret: config.secret,
+    ttlMs: config.ttlMs,
+    maxMappings: config.maxMappings,
+  });
+  return (text: string) => redactText(text, patterns, session).text;
 }
 
 function createConsoleLog(): SecretsRedactionDependencies["log"] {
@@ -514,11 +547,18 @@ export function createSecretsRedactionPlugin(
       const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
       return withRegistrations(runtime, async (own) => {
         const log = options.log ?? createConsoleLog();
-        const registration = createSecretsRedactionRegistration({
+        const { registration, patternsFor } = createHandlers({
           configFor: (sessionID, readOnly) => resolvePolicy(runtime, sessionID, readOnly),
           log,
         });
         own(registration);
+        familyPatterns.set(runtime.settings, patternsFor);
+        own({
+          dispose() {
+            if (familyPatterns.get(runtime.settings) === patternsFor)
+              familyPatterns.delete(runtime.settings);
+          },
+        });
         own(runtime.onSessionDeleted(registration.forget));
         const h = registration.handlers;
         own(await ctx.session.hook("context", h.context));

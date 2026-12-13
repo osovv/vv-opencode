@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Run one early, non-blocking forecast with a global selector.
 //   PURPOSE: Assess explicit signals about this thread, not task completion.
-//   SCOPE: Bound recent user and assistant prose, discard non-dialogue and ambiguous answers; no persistence or diagnostics.
+//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. Bound recent user and assistant prose, discard non-dialogue and ambiguous answers; no persistence or diagnostics.
 //   DEPENDS: [@opencode/plugin, ../../lib/decisions.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-DECISIONS, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
@@ -15,7 +15,8 @@
 //   assessDisposition - Resolve explicit, uncontested signals using native predicates.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
+//   PREVIOUS: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
 //   PREVIOUS: [C-IDLE-DECISIONS T-003 - Bound and interpret idle signals.]
 // END_CHANGE_SUMMARY
 
@@ -24,7 +25,10 @@ import { decide } from "../../lib/decisions.js";
 
 export type Disposition = "closed" | "later" | "pending" | "unknown";
 
-export function conversationTail(messages: readonly unknown[]): string {
+export function conversationTail(
+  messages: readonly unknown[],
+  mask: (text: string) => string,
+): string {
   const rows: { role: string; text: string }[] = [];
   for (const raw of messages.slice(-32).reverse()) {
     if (
@@ -39,10 +43,10 @@ export function conversationTail(messages: readonly unknown[]): string {
     else if (raw.type === "assistant" && "content" in raw && Array.isArray(raw.content)) {
       for (const part of raw.content) {
         if (part?.type === "text" && !part.synthetic && typeof part.text === "string")
-          text = (text + part.text.slice(-800)).slice(-800);
+          text += part.text;
       }
     } else continue;
-    if (text.trim()) rows.push({ role: raw.type, text: text.trim().slice(-800) });
+    if (text.trim()) rows.push({ role: raw.type, text: mask(text).trim().slice(-800) });
     if (rows.length === 6) break;
   }
   return rows.length ? JSON.stringify(rows.reverse()) : "";

@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
 //   PURPOSE: Native-boundary tests for the Guardian permission review: denied/explicit-allow preservation, low/high/invalid verdict handling, missing family deferral, per-family policy switching, the captured fast-role auxiliary inference payload, the optional native decision backend with fail-closed behavior, and lifecycle teardown.
-//   SCOPE: Drive native permission.evaluate through an injected review seam; verify lazy client retry after failure, provider availability and runtime release.
+//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. Drive native permission.evaluate through an injected review seam; verify lazy client retry after failure, provider availability and runtime release.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/guardian/index.ts, src/lib/decisions.ts]
 //   LINKS: [M-PLUGIN-GUARDIAN, V-M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, M-NATIVE-DECISIONS]
 //   ROLE: TEST
@@ -21,12 +21,14 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
+//   PREVIOUS: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
 //   PREVIOUS: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
 //   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Verify lazy client recovery on the next review.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { createDefaultSecretsRedactionConfig } from "../lib/vvoc-config.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -111,6 +113,7 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
   let transport: GuardianReviewDependencies["decisions"] | undefined;
 
   const deps: GuardianReviewDependencies = {
+    maskFor: async () => (text) => text,
     async policyFor() {
       return currentPolicy;
     },
@@ -435,7 +438,7 @@ describe("Guardian native permission evaluate", () => {
         decisionBackend: "systemone",
         systemone: { lowRiskThreshold: 0.95 },
       },
-      secretsRedaction: {},
+      secretsRedaction: createDefaultSecretsRedactionConfig(),
       presets: {},
       plugins,
       systemone: {
@@ -452,15 +455,22 @@ describe("Guardian native permission evaluate", () => {
   async function runProviderHook(
     vvoc: Record<string, unknown>,
     calls: string[] = [],
+    probe?: { marker: string; inputs: string[]; unbound?: boolean },
   ): Promise<GuardianPermissionEvaluation> {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-guardian-provider-"));
     tempDirs.push(directory);
     let evaluate: ((event: GuardianPermissionEvaluation) => Promise<void>) | undefined;
+    let reads = 0;
     const fakeRuntime = {
       settings: {
-        configFor: async () => ({ familyId: "fam-provider", vvoc }),
+        configFor: async () =>
+          probe?.unbound && reads++ > 0 ? undefined : { familyId: "fam-provider", vvoc },
       },
-      client: async () => ({ session: { context: async () => [] } }),
+      client: async () => ({
+        session: {
+          context: async () => (probe ? [{ type: "user", text: `history ${probe.marker}` }] : []),
+        },
+      }),
       auxiliary: {
         generate: async () => ({ text: verdict("low", 1) }),
       },
@@ -477,7 +487,14 @@ describe("Guardian native permission evaluate", () => {
       },
       experimental: {
         generate: {
-          decisions: async ({ questions }: { questions: { type: string }[] }) => {
+          decisions: async ({
+            questions,
+            input,
+          }: {
+            questions: { type: string }[];
+            input: { text: string }[];
+          }) => {
+            probe?.inputs.push(input[0]!.text);
             calls.push(questions.map((q) => q.type).join(","));
             return {
               answers: [
@@ -495,10 +512,40 @@ describe("Guardian native permission evaluate", () => {
         },
       },
     } as never);
-    const event = makeEvent();
+    const event = makeEvent(probe ? { resources: [`action ${probe.marker}`] } : {});
     await evaluate?.(event);
+    if (probe) expect(event.resources).toEqual([`action ${probe.marker}`]);
     return event;
   }
+
+  test("native decisions mask history and action before JSON escaping, and defer on lost policy", async () => {
+    const marker = 'PRIVATE"MARKER';
+    const redaction = createDefaultSecretsRedactionConfig();
+    redaction.patterns.keywords.push({ value: marker, category: "TEST" });
+    for (const mode of ["enabled", "unbound", "disabled"]) {
+      const inputs: string[] = [];
+      const vvoc = providerVvoc({ guardian: true, "secrets-redaction": mode !== "disabled" });
+      vvoc.secretsRedaction = redaction;
+      vvoc.guardian = { decisionBackend: "native" };
+      const event = await runProviderHook(vvoc, [], {
+        marker,
+        inputs,
+        unbound: mode === "unbound",
+      });
+      if (mode === "unbound") {
+        expect(inputs).toHaveLength(0);
+        expect(event.effect).toBe("ask");
+      } else {
+        expect(inputs).toHaveLength(1);
+        if (mode === "disabled") expect(inputs[0]).toContain("PRIVATE");
+        else {
+          expect(inputs[0]).not.toContain("PRIVATE");
+          expect(inputs[0]).toContain("history __VVOC_SECRET_");
+          expect(inputs[0]).toContain("action __VVOC_SECRET_");
+        }
+      }
+    }
+  });
 
   test("legacy selections defer rather than consulting fast or resolving credentials", async () => {
     for (const systemone of [true, false]) {

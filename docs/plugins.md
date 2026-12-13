@@ -282,7 +282,7 @@ For example, to spend only direct TypeSafe credits on decisions, merge this into
 { "decisionModel": "typesafe/jev-latest" }
 ```
 
-**Privacy and cost:** auto can send recent dialogue to a different provider and incur charges. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Visible text can still contain sensitive information. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
+**Privacy and cost:** auto can send recent dialogue to a different provider and incur charges. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Before truncation and JSON encoding, idle and native Guardian apply the session family’s redaction rules. Missing policy blocks the decision request; explicitly disabling redaction allows unmasked text. Content not matched by a rule can still be sensitive. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
 
 VVOC schedules at most one assessment per eligible idle period before the first managed ping or, without one, only when a checkpoint could pay off at full reuse. It starts 60 seconds early or halfway through the remaining wait if shorter, skipping windows under one second. `idleCompaction: false` disables this assessment too.
 
@@ -295,7 +295,9 @@ OpenCode owns retries. VVOC allows up to 15 seconds, ending at least 100 ms befo
 | Waiting for user input now | Unchanged | Raise a positive reuse estimate to at least 0.8, then check savings |
 | Ambiguous, conflicting, unavailable or timed out | Unchanged | Standard policy |
 
-A signal requires probability ≥0.95 and competing signals ≤0.2. These are heuristics, not calibrated return rates. A completed task alone is not closure. VVOC never suppresses explicit OpenCode schedules. OpenCode 2.5.1 has no ping ID: VVOC checks its own schedule, time, idle session, model and exact keep-alive prompt. A declined ping can appear as a failed warming attempt in host logs.
+A signal requires probability ≥0.95 and competing signals ≤0.2. These are heuristics, not calibrated return rates. A completed task alone is not closure. VVOC never suppresses explicit OpenCode schedules. OpenCode 2.5.1 has no ping ID: VVOC checks its own schedule, time, idle session, model and exact keep-alive prompt. An ordinary prompt cancels the forecast, even with that exact text. A direct `session.generate` call identical to a scheduled ping during the same idle window is indistinguishable and may also be declined. A declined ping can appear as a failed warming attempt in host logs.
+
+For a confirmed delayed return, the economic check runs independently of the ping. With a 5-second lifetime, VVOC targets 4 seconds even if the 4.5-second ping never arrives. A veto does not refresh cache evidence.
 
 Reproduce the synthetic cases with `timeout 300 bun test src/plugins/context-management/idle.test.ts -t "native idle decisions"`. These tests inject scores; they verify policy, not provider accuracy or actual savings.
 
