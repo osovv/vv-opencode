@@ -14,7 +14,7 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | **WebToolsPlugin** | Two provider-neutral tools — `web_search` and `web_fetch` — over Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, with permission checks and normalized output. |
 | **ContextManagementPlugin** | Provides session workspaces, pressure notices and cache-stable replay with host checkpoints. |
 | **ToolHistoryCompactionPlugin** | Shrinks old tool outputs when context management is off or when loaded standalone. |
-| **AnalyticsPlugin** | Local-only token and cache telemetry per model step, a live `cache NN%` indicator in the TUI, and `vvoc analytics cache-hit-rate` for retrospective comparison. |
+| **AnalyticsPlugin** | Marks new user prompts with the VVOC version when enabled. No usage collector. |
 | **PeakHoursPlugin** | Warns or blocks models whose provider is in peak-priced hours right now, suggests connected off-peak providers, and shows a persistent orange banner in the TUI. |
 | **TelegramBridgePlugin** | Runs a single-owner Telegram bot inside the OpenCode server process: one private-chat DM topic per active session with a live status emoji in the topic title, a General control topic, manual permission and question buttons, and durable state that survives `opencode service restart`. |
 | **ContextTuiPlugin** | The `/context` inspector: an honest, scrollable TUI dialog showing context-window usage by category, tool, and MCP server. |
@@ -177,11 +177,11 @@ vvoc inspect --tree --group-by model --json | jq '.tree.grouping'
 
 Cache read ratio is read tokens divided by input plus cache reads and writes. Traversal stops at 128 sessions, 256 pages or 15 seconds. Incomplete traversal withholds totals. Missing counters suppress the corresponding total; missing labels can mark a tree partial even when traversal is complete. Reads are not an atomic snapshot.
 
-For project-wide statistics, start with `opencode stats --project . --full`. For one task, plain `--tree` needs no Analytics plugin. Add `--group-by agent`, `model` or `provider` only when you need attribution by step. This reads existing local VVOC Analytics monthly files (same `VVOC_ANALYTICS_DATA_HOME` override as `vvoc analytics`). It doesn't enable collection, fetch transcripts or reconstruct earlier steps from current selections.
+For project-wide statistics, start with `opencode stats --project . --full`. For one task, plain `--tree` needs no Analytics plugin. Add `--group-by agent`, `model` or `provider` only when you need attribution by step. This reads scalar counters from the local OpenCode database for the selected session IDs only. Use the same data home as the running server. Grouping cannot fetch a remote database.
 
-The grouped text replaces the session listing. JSON retains the native tree and adds `tree.grouping`. It matches session and current project IDs, keeps the last local usage record per `partID`, and shows up to 50 groups by recorded USD. Shares use **all recorded USD** including omitted and unknown groups. A session can appear in several groups. A model key is `provider/model`, not a variant. Missing or unsafe labels become `null` (`(unknown)` in text); compactions can lack an agent.
+The grouped text replaces the session listing. JSON retains the native tree and adds `tree.grouping`. It matches session and current project IDs, counts each native assistant or compaction message with valid usage once, and shows up to 50 groups by recorded USD. Shares use **all recorded USD** including omitted and unknown groups. A session can appear in several groups. A model key is `provider/model`, not a variant. Missing or unsafe labels become `null` (`(unknown)` in text); compactions can lack an agent.
 
-`recordedSessions` counts sessions with observations. `matchedSessions` requires all five token counters and USD to agree per session. `reconciled` also requires a complete traversal and matching totals (USD tolerance below $0.000001). Agreement doesn't prove complete attribution. Zero-cost records may have no price. Missing files, moves, unavailable labels, concurrent updates and different host event coverage can leave gaps. An empty store or failed read yields unavailable attribution, **not** zero spend. Native totals remain separate. See [the workflow study](workflow-evidence.md) for when the distinction matters.
+`recordedSessions` counts sessions with observations. `matchedSessions` requires all five token counters and USD to agree per session. `reconciled` also requires a complete traversal and matching totals (USD tolerance below $0.000001). Agreement doesn't prove complete attribution. Zero-cost records may have no price. Missing files, moves, unavailable labels, concurrent updates and different host event coverage can leave gaps. An empty query or failed read yields unavailable attribution, **not** zero spend. Native totals remain separate. See [the workflow study](workflow-evidence.md) for when the distinction matters.
 
 ### Explain a session
 
@@ -310,18 +310,22 @@ Set `outputMaxChars` to `0` to disable pruning, `protectRecentMessages` to `0` t
 
 For project usage, start with `opencode stats --project . --full`. `vvoc inspect --tree` reads native session counters. Neither needs local VVOC history. The `/context` dialog reads native session state and combines it with VVOC's current catalog and in-memory hook evidence, not the analytics files.
 
-`AnalyticsPlugin` records reported step and compaction usage and session metadata, including titles and project paths, in `$XDG_DATA_HOME/vvoc/analytics/usage-YYYY-MM.jsonl`. It associates observations with the VVOC and OpenCode versions seen by the plugin. Attribution may be missing, for example after eviction of a pending observation. For a replay of the same event, the latest counters win; empty attribution can reuse earlier labels only for the same project, session and message. The files are local; treat them as private. `"plugins": { "analytics": false }` disables collection and hides the cache indicator. It doesn't remove historical files.
+`vvoc analytics cache-hit-rate` reads the local OpenCode 2.x database in read-only mode. It includes assistant messages and compactions with complete usage, excludes inherited fork history and groups by message creation time (UTC). Without filters it spans local projects. `--project` matches a directory substring. Only `--group-by session` requests session titles. Deleted messages are not retained separately. Old VVOC analytics JSONL files are ignored and left untouched.
+
+The default database is `$XDG_DATA_HOME/opencode/opencode.db` (usually `~/.local/share/opencode/opencode.db`). An absolute `OPENCODE_DB` path takes precedence. A relative filename resolves inside `OPENCODE_DATA_HOME` or the XDG OpenCode data directory, not the current project. For isolated tests `VVOC_ANALYTICS_DATA_HOME` overrides these with a data root containing `opencode/opencode.db`. An unavailable or incompatible database fails the analytics command; a grouped tree still reports native session totals.
+
+`AnalyticsPlugin` adds only `metadata.vvocVersion` on an incoming user prompt when the family permits it and the key is absent. It doesn't change prompt text or send the field to the provider. `--group-by vvoc` uses the most recent user marker in that turn, not the current installation or a verified execution version. Idle boundaries, old or unmarked prompts and malformed labels produce `unknown`. `--group-by opencode` uses the stored session version, which may come from session creation, a fork parent or an import. It does not track upgrades within a session. Neither label proves causality. Setting `"plugins": { "analytics": false }` disables the marker and hides the indicator, not OpenCode's own accounting or read-only reports.
 
 The TUI's `cache NN%` indicator uses the latest cumulative OpenCode usage event for that session. Replaying a snapshot doesn't change the rate. It stays hidden without positive cache reads or writes. The sidebar version footer is independent of analytics.
 
-The host can charge a session for work that isn't a conversation step. For example, a warming ping uses `session.generate` and can increase native totals without adding an assistant message. The local step log doesn't count these pings. A difference between native and recorded totals isn't by itself proof of a missed event.
+The host can charge a session for work that isn't a conversation step. For example, a warming ping uses `session.generate` and can increase native totals without adding an assistant message. Message-based groups don't count these pings. A difference between native and recorded totals isn't by itself proof of a missed event.
 
 Retrospective analysis lives in the CLI:
 
 ```bash
 vvoc analytics cache-hit-rate --group-by day                       # daily trend
 vvoc analytics cache-hit-rate --group-by vvoc --since 30d         # compare vvoc releases
-vvoc analytics cache-hit-rate --group-by opencode --since 30d     # compare OpenCode upgrades
+vvoc analytics cache-hit-rate --group-by opencode --since 30d     # group by recorded session version
 vvoc analytics cache-hit-rate --group-by session                   # also: model, provider, project, week, month
 vvoc analytics cache-hit-rate --project my-repo --order hit-rate --limit 10 --json
 ```

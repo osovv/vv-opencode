@@ -96,6 +96,12 @@ Ask for the outcome you want. `vv-controller` follows the applicable approvals a
 
 ## Configuration
 
+Usage reports now read OpenCode directly. `vvoc analytics cache-hit-rate` and
+`vvoc inspect --tree --group-by model` use local OpenCode 2.x SQLite data, not a
+separate VVOC log. Old JSONL files are neither read nor removed. The optional
+`analytics` toggle controls the live cache indicator and a `vvocVersion` label
+on new user prompts, not access to existing history. See [coverage and version limits](docs/plugins.md#cache-hit-rate-analytics).
+
 `vvoc install` and `vvoc sync` default to global scope. Add `--scope project` to
 configure the current project. `vvoc status --scope effective` shows which sources
 are in use. The CLI version, OpenCode host window and `vvoc.json` schema version are
@@ -207,7 +213,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc completion` | Install shell completions |
 | `vvoc telegram status\|log` | Diagnose the Telegram bridge (config, token, topics) and print the tail of its plugin log |
 | `vvoc upgrade` | Upgrade the global package and run follow-up sync; sync failure or an out-of-window host exits non-zero with best-effort method-aware host guidance |
-| `vvoc analytics cache-hit-rate` | Report the cached share of all recorded prompt tokens, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
+| `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
 | `vvoc version` | Print installed version |
 
 Guardian duration overrides use positive whole milliseconds. Both `--timeout-ms` and `--review-toast-duration-ms` reject zero, negative, fractional, missing, or malformed values:

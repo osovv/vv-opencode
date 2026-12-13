@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | Which models or tools did a project use? | `opencode stats --project . --full` | Project and time range, not a selected delegation tree. |
 | How much did this task report? | `vvoc inspect --tree` | Native cumulative counters; a session's current selection is not its history. |
-| Which agents or models contributed? | `vvoc inspect --tree --group-by agent` or `--group-by model` | Reuses existing local observations; compare with native totals before drawing conclusions. |
+| Which agents or models contributed? | `vvoc inspect --tree --group-by agent` or `--group-by model` | Reads local OpenCode message counters; compare with native totals before drawing conclusions. |
 | What got large recently? | `vvoc inspect diff` and `vvoc inspect --section history --top 5` | Active window only. Leading shell labels don't identify which command in a pipeline produced the bytes. |
 
-No separate collector is needed for project totals or context size. There is a narrower reason to keep the existing Analytics data for now: it gives per-step attribution and version comparisons without pulling conversation bodies through a diagnostic command. The reader scans the monthly files, so use grouping on demand, not on every turn. If native metadata can answer the same questions without retrieving message bodies, revisit this dependency. No new store, background task or output filter is proposed here.
+The original study compared host messages with a separate VVOC log. The current CLI reads scalar fields directly from OpenCode SQLite without returning conversation bodies. VVOC no longer writes or reads a separate usage log. The sample below describes the earlier implementation.
 
 ## Delegation: compare sources before optimizing roles
 
@@ -19,7 +19,7 @@ The fixed sample spans 2026-12-12 17:07 UTC to 2026-12-13 10:00 UTC (exclusive),
 
 For comparison, local JSONL began on 2026-10-08, and the first root observation was on 2026-12-12 at 17:07 UTC. We allowed six seconds after the cutoff for the last in-flight step to finish; the next root step started after that allowance. The local sample had 2,109 observations and $204.85. All 2,101 assistant rows matched local observations by session and message ID, attribution, counters and cost. Six compactions had matching amounts and counters but different IDs: the native projector can keep the starting ID while Analytics derives an ID from the terminal event. Two local records had no matching native message. We did not add the two data sources together or assume why those records differed.
 
-The comparison took 222 paged reads of native messages, including empty pages. The API returns content even when only counters are wanted. One session had nonzero native cumulative cost but no priced assistant or compaction row. **Neither message history nor local events are interchangeable with native session totals.** The CLI therefore compares local observations with the native tree, not a second transcript scan. No session in the fixed sample switched models; the switching case is tested with a fixture.
+The comparison took 222 paged reads of native messages, including empty pages. The API returns content even when only counters are wanted. One session had nonzero native cumulative cost but no priced assistant or compaction row. **Neither message history nor local events are interchangeable with native session totals.** The current CLI compares message-level usage with native tree counters. No session in the fixed sample switched models; the switching case is tested with a fixture.
 
 ## Context: a cache hit can still cost more than a shorter prompt
 

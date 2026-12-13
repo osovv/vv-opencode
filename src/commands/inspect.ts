@@ -1,9 +1,8 @@
 // FILE: src/commands/inspect.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Inspect the named or current session through a running OpenCode service without loading the TUI or calling a model.
+//   PURPOSE: Inspect a native session without inference; only explicit tree grouping queries local OpenCode message counters.
 //   SCOPE: Resolve location from the session, combine independently optional host and VVOC evidence, emit bounded human or JSON v1 reports and value-free failures. Never print raw host errors, messages, schemas or settings.
-//   INVARIANT: Only --tree --group-by reads existing local analytics. History and tree never fetch the ordinary catalog.
 //   DEPENDS: [citty, @opencode/client, ./session.ts, src/lib/context-diff.ts, src/lib/context-inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/context-history.ts, src/lib/session-tree.ts, src/runtime/context-inspection-contract.ts]
 //   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
 //   ROLE: RUNTIME
@@ -16,7 +15,7 @@
 //   default - Parse arguments and print the requested evidence.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-002 - Select step-based tree grouping explicitly.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Describe native grouped attribution.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -257,7 +256,7 @@ export default defineCommand({
     },
     "group-by": {
       type: "string",
-      description: "With --tree, group local analytics steps by agent, model or provider.",
+      description: "With --tree, group OpenCode message usage by agent, model or provider.",
     },
   },
   async run({ rawArgs }) {

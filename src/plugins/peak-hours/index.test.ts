@@ -1,9 +1,9 @@
 // FILE: src/plugins/peak-hours/index.test.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify native peak-hours plugin policy gating, hard blocks, grace, kind/agent exemptions, suggestions, soft pass-through, fail-open behavior, and an optional isolated real-host smoke that loads the actual built T-006 plugins on the pinned OpenCode 2.0.18 binary.
+//   PURPOSE: Verify native peak-hours plugin policy gating, hard blocks, grace, kind/agent exemptions, suggestions, soft pass-through, fail-open behavior, and an optional isolated real-host smoke that loads the built plugins with native usage and no telemetry files on the pinned OpenCode binary.
 //   SCOPE: Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the exact user turn to prove primary dispatch, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
-//   DEPENDS: [bun:test, node:fs, node:http, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts]
+//   DEPENDS: [bun:test, node:fs, node:http, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts, src/lib/analytics/store.ts]
 //   LINKS: [M-PLUGIN-PEAK-HOURS, V-M-PLUGIN-PEAK-HOURS, M-E2E-V2-HARNESS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -29,16 +29,16 @@
 //   smokeProviderScript - Generate the loopback provider script for the smoke host.
 //   providerTraceLines - Parse the recorded provider request trace.
 //   isPrimaryTurn - Distinguish the primary request from a title quoting its user prompt.
-//   readUsageRecords - Read persisted analytics usage records from the data home.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-003 - Attribute peak-hours dispatch independently of injected agent instructions.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Assert native usage without a VVOC log on the soft path.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readAnalyticsRecords } from "../../lib/analytics/store.js";
+import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildHardBlockMessage,
@@ -430,7 +430,7 @@ describe("message builders", () => {
  * built T-006 plugins plus ModelRoles on the same native context, drives real
  * primary prompts through a loopback-only provider, and proves: the primary
  * request carries the exact user turn, real native
- * `session.step.ended` usage becomes an analytics record, and a hard peak policy
+ * usage remains in OpenCode without a separate log, and a hard peak policy
  * yields ZERO primary provider dispatches while the soft control does dispatch.
  *
  * Isolation, owned scratch/processes, allow-listed env, the loopback guard,
@@ -519,7 +519,7 @@ function withPeakPolicy(mode: PeakSmokeMode): string {
   return renderVvocConfig(config);
 }
 
-/** Generated plugin module composing the actual built T-006 plugins and ModelRoles on one context. */
+/** Generated plugin module composing the built plugins with native usage and no telemetry files and ModelRoles on one context. */
 function smokePluginSource(distRoot: string): string {
   const importLine = (name: string, local: string): string =>
     `import ${local} from ${JSON.stringify(join(distRoot, "plugins", name, "index.js"))};`;
@@ -554,7 +554,8 @@ function smokeProviderScript(port: number, tracePath: string): string {
     `const trace = ${JSON.stringify(tracePath)};`,
     `const stamp = (r) => { mkdirSync(dirname(trace), { recursive: true }); appendFileSync(trace, JSON.stringify({ at: Date.now(), ...r }) + "\\n"); };`,
     `const chunk = (model, delta, finish) => "data: " + JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] }) + "\\n\\n";`,
-    `const sseText = (model, text) => chunk(model, { role: "assistant" }, null) + chunk(model, { content: text }, null) + chunk(model, {}, "stop") + "data: [DONE]\\n\\n";`,
+    `const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };`,
+    `const sseText = (model, text) => chunk(model, { role: "assistant" }, null) + chunk(model, { content: text }, null) + chunk(model, {}, "stop") + "data: " + JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model, choices: [], usage }) + "\\n\\ndata: [DONE]\\n\\n";`,
     `Bun.serve({ hostname: "127.0.0.1", port: ${port}, async fetch(request) {`,
     `  const url = new URL(request.url);`,
     `  const body = await request.clone().json().catch(() => ({}));`,
@@ -562,7 +563,7 @@ function smokeProviderScript(port: number, tracePath: string): string {
     `  stamp({ event: "provider.request", path: url.pathname, model, body });`,
     `  if (url.pathname.endsWith("/models")) return Response.json({ object: "list", data: [{ id: "seam-smart", object: "model", created: 1, owned_by: "loopback" }] });`,
     `  if (body?.stream) return new Response(sseText(model, "t006-smoke-ok"), { headers: { "content-type": "text/event-stream" } });`,
-    `  return Response.json({ id: "c", object: "chat.completion", created: 1, model, choices: [{ index: 0, message: { role: "assistant", content: "t006-smoke-ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 } });`,
+    `  return Response.json({ id: "c", object: "chat.completion", created: 1, model, choices: [{ index: 0, message: { role: "assistant", content: "t006-smoke-ok" }, finish_reason: "stop" }], usage });`,
     `} });`,
     ``,
   ].join("\n");
@@ -588,30 +589,7 @@ function isPrimaryTurn(body: unknown, text: string): boolean {
   return tail?.role === "user" && tail.content === text;
 }
 
-function readUsageRecords(dataHome: string): Array<Record<string, unknown>> {
-  const dir = join(dataHome, "vvoc", "analytics");
-  let files: string[] = [];
-  try {
-    files = readdirSync(dir);
-  } catch {
-    return [];
-  }
-  const records: Array<Record<string, unknown>> = [];
-  for (const file of files) {
-    if (!/^usage-\d{4}-\d{2}\.jsonl$/.test(file)) continue;
-    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
-      if (line.trim().length === 0) continue;
-      try {
-        records.push(JSON.parse(line) as Record<string, unknown>);
-      } catch {
-        // Corrupt line: skip.
-      }
-    }
-  }
-  return records;
-}
-
-t006SmokeDescribe("real OpenCode 2.0.18 T-006 smoke (actual built plugins)", () => {
+t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
   type Started = {
     sessionID: string;
     providerTrace: string;
@@ -857,18 +835,16 @@ t006SmokeDescribe("real OpenCode 2.0.18 T-006 smoke (actual built plugins)", () 
       );
       expect(primary.length).toBeGreaterThan(0);
 
-      // Real native session.step.ended usage must land in the analytics store.
-      let usage: Record<string, unknown> | undefined;
-      for (let attempt = 0; attempt < 40 && usage === undefined; attempt += 1) {
-        usage = readUsageRecords(started.dataHome).find(
-          (record) => record.kind === "usage" && record.sessionID === started.sessionID,
-        );
-        if (usage === undefined) await smokeSleep(250);
-      }
-      expect(usage).toBeDefined();
-      expect(usage!.partID).toMatch(/^evt_/);
-      expect(usage!.messageID).toMatch(/^msg_/);
-      expect(usage!.tokens).toBeDefined();
+      const records = await readAnalyticsRecords({
+        dataHomeOverride: started.dataHome,
+        sessionIDs: [started.sessionID],
+        includeVersion: true,
+      });
+      const usage = records.find((r) => r.kind === "usage");
+      expect(usage?.messageID).toMatch(/^msg_/);
+      expect(usage?.tokens).toMatchObject({ input: 5, output: 3 });
+      expect(usage?.vvocVersion).not.toBe("unknown");
+      expect(existsSync(join(started.dataHome, "vvoc", "analytics"))).toBe(false);
     } finally {
       await started.stop();
     }

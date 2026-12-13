@@ -7,7 +7,7 @@
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
-//   INVARIANT: Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
+//   INVARIANT: Require native usage projections without a local telemetry log. Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -30,7 +30,7 @@
 //   bootAggregateHost - Start an installed aggregate host; discovery runs use the real prompt installer, not fixture agents.
 //   aggregatePrompt - Send one prompt through the native API and return the created session id.
 //   primarySystem - Read the system message of a specific primary loopback request.
-//   waitForAnalyticsUsage - Wait for a real analytics usage record with provider-reported non-zero tokens.
+//   checkNativeUsage - Check native prompt version, installed CLI counters, provider isolation and no JSONL.
 //   runAggregateParity - Drive installed-aggregate real-host parity: analytics usage and peak-hours PRIMARY dispatch gating.
 //   createFetchOracle - Loopback HTTP target that counts inbound fetches (web_fetch side-effect oracle).
 //   controlDelay - Promise-based millisecond delay used by control-plane permission polling.
@@ -58,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Check installed editor identity and aggregate cardinality.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Verify installed native usage without JSONL.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1410,46 +1410,30 @@ function primarySystem(records: readonly ProviderRequestRecord[], probe: string)
   return undefined;
 }
 
-/**
- * Wait for a real analytics usage record with provider-reported non-zero tokens
- * under the isolated XDG data home (`vvoc/analytics/usage-YYYY-MM.jsonl`).
- */
-async function waitForAnalyticsUsage(
+async function checkNativeUsage(
+  packageDir: string,
   dataDir: string,
-  timeoutMs: number,
+  tracePath: string,
 ): Promise<{ ok: boolean; detail: string }> {
-  const dir = join(dataDir, "vvoc", "analytics");
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      const files = (await readdir(dir)).filter((name) => name.startsWith("usage-"));
-      for (const file of files) {
-        const text = await readFile(join(dir, file), "utf8");
-        for (const line of text.split("\n")) {
-          if (!line.trim()) continue;
-          let record: unknown;
-          try {
-            record = JSON.parse(line);
-          } catch {
-            continue;
-          }
-          const tokens = (record as { tokens?: Record<string, unknown> } | undefined)?.tokens;
-          if (tokens === undefined) continue;
-          const total = ["input", "output", "reasoning", "cacheRead", "cacheWrite"].reduce(
-            (sum, key) => sum + (typeof tokens[key] === "number" ? (tokens[key] as number) : 0),
-            0,
-          );
-          if (total > 0) {
-            return { ok: true, detail: `usageFile=${file} tokens=${JSON.stringify(tokens)}` };
-          }
-        }
-      }
-    } catch {
-      // directory not created yet
-    }
-    if (Date.now() > deadline) return { ok: false, detail: "no non-zero usage record observed" };
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
-  }
+  const { version } = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"));
+  // A fresh data home contains one turn. A version group must therefore
+  // come from the first user prompt, not a stale session or a previous run.
+  const rows = await pollFor(async () => {
+    const result = await runCommand(process.execPath, [join(packageDir, "dist/cli.js"),
+      "analytics", "cache-hit-rate", "--group-by", "vvoc", "--json"], {
+      env: { XDG_DATA_HOME: dataDir }, timeoutMs: 10_000,
+    });
+    if (result.status !== 0) return undefined;
+    return JSON.parse(result.stdout) as Array<{ group: string; input: number; steps: number }>;
+  }, (items) => items.some((row) => row.input > 0), 20_000);
+  const marked = rows?.length === 1 && rows[0]?.group === version && rows[0].steps > 0;
+  const privateMarker = !(await readProviderTrace(tracePath)).some((row) =>
+    JSON.stringify(row.body ?? {}).includes("vvocVersion"));
+  const noLog = !existsSync(join(dataDir, "vvoc", "analytics"));
+  return {
+    ok: marked && privateMarker && noLog,
+    detail: `nativeInput=${rows?.[0]?.input ?? "unavailable"} promptVersion=${marked} markerOffWire=${privateMarker} noLog=${noLog}`,
+  };
 }
 
 /**
@@ -1486,7 +1470,7 @@ export async function runAggregateParity(input: {
         ok: preserved === true,
         detail: `customControllerPreserved=${preserved === true}`,
       });
-      const analytics = await waitForAnalyticsUsage(join(input.scratchDir, "sysctx-data"), 20_000);
+      const analytics = await checkNativeUsage(input.packageDir, join(input.scratchDir, "sysctx-data"), host.tracePath);
       checks.push({
         id: "plugin.analytics",
         ok: analytics.ok,

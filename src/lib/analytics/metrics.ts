@@ -1,9 +1,8 @@
 // FILE: src/lib/analytics/metrics.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Replayed terminals with empty attribution retain only a matching project, session and message's known labels. Latest counters win.
-//   PURPOSE: Pure analytics dedupe, filtering, grouping, all-step token-weighted metrics, and CLI formatting helpers with UTC-deterministic time buckets.
-//   SCOPE: Last-write-wins dedupe by partID, ISO week bucketing, group key extraction, token-weighted cache hit rate and coverage, inclusive range/project filters, relative and absolute date parsing, and compact display formatting.
+//   PURPOSE: Compute token-weighted metrics from unique OpenCode messages.
+//   SCOPE: ISO week bucketing, group key extraction, token-weighted cache hit rate and coverage, inclusive range/project filters, relative and absolute date parsing, and compact display formatting.
 //   DEPENDS: [src/lib/analytics/types.ts]
 //   LINKS: [M-ANALYTICS-TYPES, M-CLI-ANALYTICS, M-TUI-ANALYTICS-INDICATOR]
 //   ROLE: RUNTIME
@@ -11,10 +10,9 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   dedupeUsageRecords - Keeps the last occurrence of each partID in array order.
 //   isoWeekKey - ISO week key "YYYY-Wnn" for a UTC timestamp.
 //   groupKeyOf - Group key extraction for a usage record.
-//   computeGroupedMetrics - Aggregates deduped usage records into per-group metrics.
+//   computeGroupedMetrics - Aggregates native usage rows into per-group metrics.
 //   UsageFilter - Inclusive date-range and project-substring filter shape.
 //   filterUsageRecords - Applies inclusive date-range and project-substring filters.
 //   parseSinceUntil - Parses relative and absolute --since/--until values.
@@ -23,42 +21,12 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Preserve matched replay attribution and document the all-step denominator.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Remove JSONL replay handling.]
 // END_CHANGE_SUMMARY
 
 import type { AnalyticsGroupKey, GroupedMetrics, UsageRecord } from "./types.js";
 
 const DAY_MS = 86_400_000;
-
-// START_BLOCK_DEDUPE
-/** Keep the last counters; a replay may arrive after its start metadata was consumed. */
-export function dedupeUsageRecords(records: UsageRecord[]): UsageRecord[] {
-  const byPart = new Map<string, UsageRecord>();
-  for (const record of records) {
-    const earlier = byPart.get(record.partID);
-    if (
-      earlier &&
-      record.projectID &&
-      record.sessionID &&
-      record.messageID &&
-      record.projectID === earlier.projectID &&
-      record.sessionID === earlier.sessionID &&
-      record.messageID === earlier.messageID &&
-      record.agent === "" &&
-      record.providerID === "" &&
-      record.modelID === ""
-    ) {
-      byPart.set(record.partID, {
-        ...record,
-        agent: earlier.agent,
-        providerID: earlier.providerID,
-        modelID: earlier.modelID,
-      });
-    } else byPart.set(record.partID, record);
-  }
-  return [...byPart.values()];
-}
-// END_BLOCK_DEDUPE
 
 // START_BLOCK_TIME_BUCKETS
 /** ISO week key "YYYY-Wnn" for a UTC timestamp. */
@@ -86,9 +54,11 @@ export function groupKeyOf(record: UsageRecord, groupBy: AnalyticsGroupKey): str
     case "month":
       return record.ts.slice(0, 7);
     case "model":
-      return `${record.providerID}/${record.modelID}`;
+      return record.providerID && record.modelID
+        ? `${record.providerID}/${record.modelID}`
+        : "unknown";
     case "provider":
-      return record.providerID;
+      return record.providerID || "unknown";
     case "project":
       return record.projectDirectory;
     case "vvoc":

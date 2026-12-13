@@ -26,7 +26,7 @@ vvoc config              → $XDG_CONFIG_HOME/vvoc/vvoc.json
 Managed agent prompts    → $XDG_CONFIG_HOME/opencode/agents/*.md
 Managed skills           → $XDG_CONFIG_HOME/vvoc/skills/*/SKILL.md
 Persisted data           → $XDG_DATA_HOME/vvoc/
-Usage analytics          → $XDG_DATA_HOME/vvoc/analytics/usage-YYYY-MM.jsonl
+Usage reports (read only) → $XDG_DATA_HOME/opencode/opencode.db
 ```
 
 Native OpenCode 2.x discovers managed agent markdown from the `agents/` directory beside the config file, so vvoc writes `agents/*.md` there. Legacy pre-V2 `$XDG_CONFIG_HOME/vvoc/agents/*.md` files referenced by an inline `agents.<id>.system` are recognized as managed migration inputs: `vvoc sync` refreshes a managed file in place and reports user-owned inline sources without overwriting them.

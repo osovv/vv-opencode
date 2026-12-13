@@ -79,7 +79,7 @@ plugin subpath, the five-tool catalog census, presets/variants, managed
 agent/skill assets, and the installed `vvoc` CLI lifecycle. The installed
 **aggregate** tier (`--aggregate`) additionally drives the installed root
 aggregate on the real host: native controller delivery and custom prompt isolation, provider-reported
-analytics usage, peak-hours primary-dispatch gating, real WebSocket transport
+native usage, prompt-version attribution without a separate log, peak-hours primary-dispatch gating, real WebSocket transport
 observation, and a native tool control plane (scripted loopback tool calls plus
 native permission deny/allow) for permission-before-network rows. `--full` runs
 all tiers, resolves every parity row, writes `parity-evidence.json` under the

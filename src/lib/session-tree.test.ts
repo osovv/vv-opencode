@@ -1,8 +1,8 @@
 // FILE: src/lib/session-tree.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify subtree selection, counter evidence, cache ratios, privacy and bounded failure.
-//   SCOPE: Deterministic session and local observation fixtures, per-step switching, isolation, unknown groups, mismatched totals and safe defaults.
+//   PURPOSE: Verify native tree membership, opt-in database reads and reconciliation without private text.
+//   SCOPE: Deterministic session and native usage fixtures, per-step switching, isolation, unknown groups, mismatched totals and safe defaults.
 //   DEPENDS: [bun:test, @opencode/client, ./session-tree.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
 //   ROLE: TEST
@@ -15,7 +15,7 @@
 //   [test scenarios] - Verify selection, bounds, disclosure and arithmetic.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-001 - Verify opt-in observation grouping and reconciliation.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Check session filters and unavailable database behavior.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -53,18 +53,17 @@ function fixture(
   return { calls, client, read: () => readSessionTree(client, "ses_root") };
 }
 
-function usage(partID: string) {
+function usage(messageID: string) {
   return {
     kind: "usage" as const,
     sessionID: "ses_root",
-    partID,
+    messageID,
     projectID: "p",
     agent: "reviewer",
     modelID: "one",
     providerID: "local",
     cost: 0.125,
     tokens: { input: 5, output: 2, cacheRead: 4, cacheWrite: 1, reasoning: 1 },
-    messageID: "PRIVATE",
     projectDirectory: "PRIVATE",
     vvocVersion: "test",
     opencodeVersion: "test",
@@ -72,17 +71,17 @@ function usage(partID: string) {
   };
 }
 
-test("tree grouping uses recorded steps, dedupes and excludes unrelated projects and sessions", async () => {
+test("tree grouping uses native messages and excludes unrelated projects and sessions", async () => {
   const { client } = fixture({
     ...row("ses_root"),
     tokens: { input: 10, output: 4, reasoning: 2, cache: { read: 8, write: 2 } },
     cost: 0.25,
   });
   let reads = 0;
-  const load = async () => {
+  const load = async (options?: { sessionIDs?: readonly string[] | undefined }) => {
+    expect(options?.sessionIDs).toEqual(["ses_root"]);
     reads++;
     return [
-      { ...usage("a"), cost: 111, agent: "PRIVATE" },
       usage("a"),
       { ...usage("b"), modelID: "two", agent: "" },
       { ...usage("c"), projectID: "other", agent: "PRIVATE" },
@@ -93,6 +92,7 @@ test("tree grouping uses recorded steps, dedupes and excludes unrelated projects
   expect(reads).toBe(0);
   const models = (await readSessionTree(client, "ses_root", "model", load))!;
   expect(models.grouping).toMatchObject({
+    source: "opencode-db",
     reconciled: true,
     recordedSteps: 2,
     recordedSessions: 1,
