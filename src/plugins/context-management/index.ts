@@ -1,7 +1,7 @@
 // FILE: src/plugins/context-management/index.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Honor the separate session context UI toggle when collecting primary observations.
+//   INVARIANT: Share one automatic idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Honor the separate session context UI toggle when collecting primary observations.
 //   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
 //   SCOPE: Retire workspace ownership on session deletion and guard late prompt completion after shutdown. Drain all owned registrations even after failure. Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
@@ -16,7 +16,9 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-002 - Automatic decisions and independent deferred-return deadlines.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
 // END_CHANGE_SUMMARY
 
 import { disposeAll } from "../../runtime/dispose.js";
@@ -57,11 +59,13 @@ export const ContextManagementPlugin = Plugin.define({
     const enabled = async (sessionID: string) => (await policyFor(sessionID)).enabled;
     try {
       cleanups.push(await registerWorkspace(ctx, enabled, runtime.onSessionDeleted));
-      cleanups.push(await registerWarming(ctx, runtime));
+      const managed = new Set<string>();
+      cleanups.push(await registerWarming(ctx, runtime, undefined, managed));
       cleanups.push(await registerPressure(ctx, policyFor, runtime));
       cleanups.push(await registerCheckpoint(ctx, enabled));
       cleanups.push(
         await registerIdle(ctx, runtime, {
+          managed,
           report: ({ stage, reason }) =>
             console.info(`[vvoc context-management] idle ${stage}: ${reason}`),
         }),

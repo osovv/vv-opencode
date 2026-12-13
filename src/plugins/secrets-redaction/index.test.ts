@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Native-boundary behavioral tests for the SecretsRedactionPlugin handlers: context redaction including configured and placeholder-resolved web apiKey values, credential-first default policy with legacy-config preservation, media integrity across repeated provider requests, tool-part payload redaction, http.response stream restoration, strict tool-input restoration that fails closed on unresolved secret references before any side effect, keyword case sensitivity, deep-frozen host inputs, strict per-family disabled/unbound policy behavior, and per-native-session WebSocket framing lifecycle (handshake discard, abandoned-stream isolation, same-family session independence, production hook registration). An optional pinned host smoke proves the built plugin end to end: the same-context composite and the secrets-first distinct-context subpath registration (the T009 aggregate mode) both complete a turn with redact -> restore evidence and no admission failure.
 //   SCOPE: On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
-//   INVARIANT: Share the pinned plugin smoke owner; keep scenario-specific behavior and assertions local.
+//   INVARIANT: Native decisions reuse family patterns but never borrow or evict tool mappings. Share the pinned plugin smoke owner; keep scenario-specific behavior and assertions local.
 //   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts, scripts/e2e-v2/plugin-smoke.ts
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: TEST
@@ -40,7 +40,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
+//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Exercise registered family rotation and decision masking.]
+//   PREVIOUS: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
 //   PREVIOUS: [C-SMOKE-STARTUP T-001 - Retry only explicit pre-handler startup responses for a bounded interval.]
 //   PREVIOUS: [C-LIFECYCLE-POLICY - Cover rotation, replay, restoration and policy loss across native hooks.]
 // END_CHANGE_SUMMARY
@@ -65,6 +66,7 @@ import {
 import {
   createSecretsRedactionPlugin,
   createSecretsRedactionRegistration,
+  decisionMask,
   type SecretsPolicyDecision,
   type SecretsRedactionRegistration,
 } from "./index.js";
@@ -975,6 +977,49 @@ describe("SecretsRedactionPlugin WebSocket framing lifecycle", () => {
 });
 
 describe("SecretsRedactionPlugin registration", () => {
+  test("decision masking shares retained web patterns only within the runtime and family", async () => {
+    const vvoc = secretsVvoc();
+    vvoc.secretsRedaction.maxMappings = 1;
+    const marker = "test-rotated-value";
+    vvoc.secretsRedaction.patterns.keywords.push({ value: marker, category: "WEB_API_KEY" });
+    let familyId = "root";
+    const runtime = {
+      settings: { configFor: async () => ({ familyId, vvoc }) },
+      release: async () => {},
+      onSessionDeleted: () => ({ dispose() {} }),
+    };
+    const hooks = new Map<string, (input: unknown) => Promise<void>>();
+    const host = {
+      hook: async (name: string, fn: (input: unknown) => Promise<void>) => {
+        hooks.set(name, fn);
+        return { dispose() {} };
+      },
+    };
+    const cleanup = await createSecretsRedactionPlugin({
+      acquireRuntime: async () => runtime as never,
+    }).setup({ session: host, tool: host } as never);
+    try {
+      const part = { type: "text", text: EMAIL };
+      await hooks.get("context")!({
+        sessionID: "child",
+        messages: [{ role: "user", content: [part] }],
+      });
+      expect(part.text).toMatch(PLACEHOLDER_PATTERN);
+      vvoc.secretsRedaction.patterns.keywords = [];
+      const mask = await decisionMask({ ...runtime } as never, "child", "root");
+      expect(mask(marker)).not.toContain(marker);
+      const tool = { sessionID: "child", tool: "read", input: { value: part.text } };
+      await hooks.get("execute.before")!(tool);
+      expect(tool.input.value).toBe(EMAIL);
+      familyId = "other";
+      await expect(decisionMask(runtime as never, "child", "root")).rejects.toThrow(
+        "SECRETS_POLICY_UNBOUND",
+      );
+      expect((await decisionMask(runtime as never, "child", "other"))(marker)).toBe(marker);
+    } finally {
+      await cleanup?.();
+    }
+  });
   test("registered socket callbacks run the abort/retry handshake reset and every hook disposes", async () => {
     type HookCallback = (event: Record<string, unknown>) => unknown;
     const capture = { familyId: "family-shared", vvoc: secretsVvoc() };

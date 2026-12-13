@@ -1,7 +1,7 @@
 // FILE: src/lib/vvoc-config.ts
 // VERSION: 3.1.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Accept one editor spelling per document and preserve legacy routing and toggle state without seeding a second default.
+//   INVARIANT: Native decisions use one global auto, false or exact route; legacy System One settings remain readable only for migration. Accept one editor spelling per document and preserve legacy routing and toggle state without seeding a second default.
 //   PURPOSE: Define the canonical vvoc.json schema including native and dsh routing with nonempty exact selectors, sparse cache lifetime estimates, idle opt-out and opt-in compact skill discovery.
 //   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Keep read-only rejection of the obsolete guard key and direct users to sync.
 //   DEPENDS: [ajv/dist/2020, src/lib/agent-models.ts, src/lib/package.ts, src/lib/vvoc-preset-registry.ts]
@@ -54,7 +54,9 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Keep old editor profiles unambiguous and round-trippable.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Separate idle and Guardian model selection.]
+//   PREVIOUS: [C-EDIT-ROUTING T-001 - Keep old editor profiles unambiguous and round-trippable.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Accept bounded per-provider and per-model cacheTtl overrides without materializing defaults.]
 //   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed orchestration from the canonical document, presets, schema, seeding, normalization, and rendering; legacy documents with the section fail strict v3 validation and migrate only through vvoc sync.]
 //   PREVIOUS: [direct change - Added deepseek to the canonical web provider vocabularies and types without a region requirement.]
@@ -131,8 +133,8 @@ export type GuardianConfig = {
 
 export type GuardianConfigOverrides = Partial<GuardianConfig>;
 
-/** Selected Guardian assessment backend. Fast is the default; systemone is explicit opt-in. */
-export type GuardianDecisionBackend = "fast" | "systemone";
+/** Legacy systemone remains readable but cannot authorize actions. */
+export type GuardianDecisionBackend = "fast" | "systemone" | "native";
 
 /** Guardian-specific System One policy: the low-risk noul probability gate. */
 export type GuardianSystemOneConfig = {
@@ -227,6 +229,7 @@ export type VvocTelegramConfig = {
 };
 
 export type VvocConfig = {
+  decisionModel?: string | false;
   $schema: string;
   version: number;
   roles: Record<string, string>;
@@ -263,7 +266,7 @@ const GUARDIAN_CONFIG_SCHEMA = {
     timeoutMs: { type: "integer", minimum: 1 },
     approvalRiskThreshold: { type: "integer", minimum: 0, maximum: 100 },
     reviewToastDurationMs: { type: "integer", minimum: 1 },
-    decisionBackend: { type: "string", enum: ["fast", "systemone"] },
+    decisionBackend: { type: "string", enum: ["fast", "systemone", "native"] },
     systemone: GUARDIAN_SYSTEMONE_CONFIG_SCHEMA,
   },
 };
@@ -271,7 +274,7 @@ const GUARDIAN_CONFIG_SCHEMA = {
 const SYSTEMONE_CONFIG_SCHEMA = {
   type: "object",
   description:
-    "Optional provider-neutral System One connection. Any endpoint that speaks POST /v1/systemone is selected by baseUrl and model; no hosted endpoint is assumed.",
+    "Legacy connection retained for migration only. Configure decision providers in OpenCode.",
   additionalProperties: false,
   required: ["baseUrl", "model"],
   properties: {
@@ -497,6 +500,12 @@ export const VVOC_CONFIG_SCHEMA = {
     version: {
       type: "integer",
       const: VVOC_CONFIG_VERSION,
+    },
+    decisionModel: {
+      anyOf: [
+        { enum: [false, "auto"] },
+        { type: "string", pattern: "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$" },
+      ],
     },
     roles: {
       type: "object",
@@ -739,10 +748,10 @@ function normalizeGuardianDecisionBackend(
   if (value === undefined) {
     return undefined;
   }
-  if (value === "fast" || value === "systemone") {
+  if (value === "fast" || value === "systemone" || value === "native") {
     return value;
   }
-  throw new Error(`guardian: decisionBackend must be "fast" or "systemone"`);
+  throw new Error(`guardian: decisionBackend must be "fast", "native" or legacy "systemone"`);
 }
 
 export function createDefaultSecretsRedactionConfig(): SecretsRedactionConfig {
@@ -994,6 +1003,7 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
   return renderJson({
     $schema: VVOC_CONFIG_SCHEMA_URL,
     version: VVOC_CONFIG_VERSION,
+    decisionModel: config.decisionModel,
     roles: createDefaultRoleAssignments(config.roles),
     guardian: createGuardianConfig(config.guardian),
     secretsRedaction: createSecretsRedactionConfig(config.secretsRedaction),
@@ -1049,6 +1059,7 @@ function normalizeStrictVvocConfig(value: JsonObject): ParsedVvocConfig {
     config: {
       $schema: VVOC_CONFIG_SCHEMA_URL,
       version: VVOC_CONFIG_VERSION,
+      decisionModel: value.decisionModel as VvocConfig["decisionModel"],
       roles: createDefaultRoleAssignments(value.roles as VvocRoleAssignments),
       guardian: createGuardianConfig(value.guardian as GuardianConfig),
       secretsRedaction: createSecretsRedactionConfig(
