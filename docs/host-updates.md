@@ -13,7 +13,7 @@ Three levels, evaluated in order:
 | `tolerated` | Inside the supported window but without fresh evidence | One warning on install/init/sync/launch; `vvoc status` shows `tolerated` |
 | `unsupported` | Outside the window (1.x, 3.x, prereleases) | Fail closed before any config write |
 
-The window is **major-bounded**: `>=2.0.18 <3.0.0` (`src/lib/host-compat.ts`,
+The window is **major-bounded**: `>=2.5.1 <3.0.0` (`src/lib/host-compat.ts`,
 `package.json` `engines.opencode`). A 3.x host is never accepted implicitly; it needs a
 migration change like the one that produced the native v2 plugin line.
 
@@ -77,30 +77,11 @@ contract checks with OpenCode 2.5.1. The initial full run did **not** pass:
 - Both TUI rows initially failed with zero scenarios recorded. The startup
   cause was not captured. The failure did not recur in the isolated full run.
 
-After the cancellation fix, `bun run e2e:v2` passed on both 2.2.5 and 2.5.1:
-40 verified rows, one accepted offline WebSocket residual and no failed or
-unverified rows per host. Each combined run passed all 19 TUI scenarios.
-
-The stable-readiness build uses `@opencode/{ai,client,plugin,protocol,schema}` `2.5.1`
-and Effect 4.1.0. Both Linux x64 hosts passed the 26-assertion probe, 14 tool
-checks and full parity with those dependencies. OpenCode 2.5.1 is the default
-verified host; 2.2.5 remains verified. See `src/hosts.json`.
-
-## Known observations on 2.2.5
-
-Measured by `bun run contracts:host --probe` on 2026-11-04:
-
-- `schemaArgumentDescriptions=dropped` — the host converts tool input schemas through a
-  Standard Schema pass that does not carry per-argument `.describe()` text. Tool and
-  argument names still reach the model; argument descriptions do not.
-- `hostArgNormalization=host-normalized` — unknown keys are stripped and defaults are
-  applied before the plugin tool sees the arguments. Type-invalid values are still
-  rejected by the plugin contract layer (`INVALID_INPUT`), which the probe verifies.
-- The historical nine-tool matrix predates removal of the workflow plugin.
-  For VVOC 3.0.0-rc.1 the 2.2.5 matrix passed 14 checks across four owned tools
-  and 12 definitions. The isolated harness must pin the vvoc role models to the cohort model
-  and keep `./.vvoc/vvoc.json` at the host child's working directory: since 2.2 the host
-  resolves the built-in role defaults instead of falling back to the session model.
+OpenCode 2.5.1 is now the minimum and the only entry in `src/hosts.json`.
+The installed-package harness requires a cancellation notification for the exact
+active background child. An HTTP success or interruption of the parent does not count.
+Keep the role models pinned to the loopback cohort and `./.vvoc/vvoc.json` in the
+host child's working directory so the test does not use built-in role defaults.
 
 ## Where things live
 

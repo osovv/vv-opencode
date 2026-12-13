@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode.test.ts
 // VERSION: 1.6.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify scoped setup, current native agent inventory, global plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
+//   PURPOSE: Verify the stable OpenCode 2.x window from 2.5.1, scoped setup, current native agent inventory, global plugin defaults and selector precedence, external skill registration, asset ownership and idempotent sync of sparse cache overrides and legacy settings.
 //   SCOPE: Runtime/TUI plugin specifier writes and legacy migration, OpenCode host compatibility, role-reference OpenCode defaults/agent/tool rewrites, managed prompt/skill scaffolding and complete native and legacy controller delivery, canonical vvoc schema v3 writes, strict pre-role schema rejection, inspection, and scope-aware path resolution behavior. Preserve external skills and native setup boundaries.
 //   DEPENDS: [bun:test, jsonc-parser, src/lib/opencode.ts, src/lib/managed-agents.ts, src/lib/opencode/shared-utils.ts]
 //   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-001 - Compare installed and refreshed controller bodies to the current template.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Distinguish verified 2.5.1 from tolerated 2.5.2 and check version-neutral schema errors.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
@@ -197,31 +197,32 @@ describe("ensurePackageConfigText native plugins", () => {
 
 describe("OpenCode runtime compatibility", () => {
   test("exports the major-bounded supported window", () => {
-    expect(MIN_SUPPORTED_OPENCODE_VERSION).toBe("2.0.18");
+    expect(MIN_SUPPORTED_OPENCODE_VERSION).toBe("2.5.1");
     expect(MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE).toBe("3.0.0");
-    expect(SUPPORTED_OPENCODE_VERSION_RANGE).toBe(">=2.0.18 <3.0.0");
-    expect(isSupportedOpenCodeVersion("2.0.18")).toBe(true);
-    expect(isSupportedOpenCodeVersion("v2.2.5")).toBe(true);
+    expect(SUPPORTED_OPENCODE_VERSION_RANGE).toBe(">=2.5.1 <3.0.0");
+    expect(isSupportedOpenCodeVersion("2.5.1")).toBe(true);
+    expect(isSupportedOpenCodeVersion("v2.5.2")).toBe(true);
   });
 
   test("rejects older, next-major, prerelease, and malformed versions", () => {
-    expect(isSupportedOpenCodeVersion("2.0.17")).toBe(false);
+    expect(isSupportedOpenCodeVersion("2.5.0")).toBe(false);
+    expect(isSupportedOpenCodeVersion("2.2.5")).toBe(false);
     expect(isSupportedOpenCodeVersion("1.18.33")).toBe(false);
     expect(isSupportedOpenCodeVersion("3.0.0")).toBe(false);
-    expect(isSupportedOpenCodeVersion("2.0.18-beta.1")).toBe(false);
-    expect(isSupportedOpenCodeVersion("2.0.18-rc.1")).toBe(false);
+    expect(isSupportedOpenCodeVersion("2.5.1-beta.1")).toBe(false);
+    expect(isSupportedOpenCodeVersion("2.5.1-rc.1")).toBe(false);
     expect(isSupportedOpenCodeVersion("latest")).toBe(false);
   });
 
   test("inspects supported, tolerated, and unsupported command output deterministically", async () => {
     const verified = await inspectOpenCodeRuntime(async () => ({
       exitCode: 0,
-      stdout: "v2.2.5\n",
+      stdout: "v2.5.1\n",
       stderr: "",
     }));
     const tolerated = await inspectOpenCodeRuntime(async () => ({
       exitCode: 0,
-      stdout: "2.2.6\n",
+      stdout: "2.5.2\n",
       stderr: "",
     }));
     const older = await inspectOpenCodeRuntime(async () => ({
@@ -236,13 +237,13 @@ describe("OpenCode runtime compatibility", () => {
     }));
     const prerelease = await inspectOpenCodeRuntime(async () => ({
       exitCode: 0,
-      stdout: "2.0.18-rc.1\n",
+      stdout: "2.5.1-rc.1\n",
       stderr: "",
     }));
 
     expect(verified.versionSupported).toBe(true);
     expect(verified.support).toBe("verified");
-    expect(verified.verifiedHosts).toContain("2.2.5");
+    expect(verified.verifiedHosts).toContain("2.5.1");
     expect(tolerated.versionSupported).toBe(true);
     expect(tolerated.support).toBe("tolerated");
     expect(older.versionSupported).toBe(false);
@@ -253,13 +254,13 @@ describe("OpenCode runtime compatibility", () => {
 
   test("assertSupportedOpenCodeRuntime refuses out-of-window and unavailable hosts", async () => {
     const supported = await assertSupportedOpenCodeRuntime(async () => ({
-      version: "2.2.5",
+      version: "2.5.1",
       supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
       versionSupported: true,
       support: "verified",
-      verifiedHosts: ["2.2.5"],
+      verifiedHosts: ["2.5.1"],
     }));
-    expect(supported.version).toBe("2.2.5");
+    expect(supported.version).toBe("2.5.1");
 
     await expect(
       assertSupportedOpenCodeRuntime(async () => ({
@@ -267,7 +268,7 @@ describe("OpenCode runtime compatibility", () => {
         supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
         versionSupported: false,
         support: "unsupported",
-        verifiedHosts: ["2.2.5"],
+        verifiedHosts: ["2.5.1"],
       })),
     ).rejects.toThrow("OpenCode 1.18.33 is not supported");
     await expect(
@@ -276,13 +277,13 @@ describe("OpenCode runtime compatibility", () => {
         supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
         versionSupported: false,
         support: "unsupported",
-        verifiedHosts: ["2.2.5"],
+        verifiedHosts: ["2.5.1"],
       })),
     ).rejects.toThrow("OpenCode 3.0.0 is not supported");
     await expect(
       assertSupportedOpenCodeRuntime(async () => ({
         supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
-        verifiedHosts: ["2.2.5"],
+        verifiedHosts: ["2.5.1"],
         error: "opencode --version failed: ENOENT",
       })),
     ).rejects.toThrow("OpenCode host is not verifiable");
@@ -1421,7 +1422,7 @@ describe("inspectInstallation", () => {
         },
       });
       expect(incompatible.problems).toContain(
-        "OpenCode 1.18.33 is not supported; vvoc requires >=2.0.18 <3.0.0",
+        "OpenCode 1.18.33 is not supported; vvoc requires >=2.5.1 <3.0.0",
       );
     } finally {
       await rm(configHome, { recursive: true, force: true });
@@ -2170,7 +2171,7 @@ describe("native schema preflight", () => {
     test(`rejects malformed native config before writes: ${name}`, () => {
       const text = JSON.stringify(document, null, 2) + "\n";
       expect(() => ensurePackageConfigText(text)).toThrow(
-        "document does not satisfy the pinned native OpenCode 2.0.18 config schema",
+        "document does not satisfy the pinned native OpenCode config schema",
       );
     });
   }
@@ -2189,10 +2190,10 @@ describe("native schema preflight", () => {
       await writeFile(paths.opencodeConfigPath, malformedText, "utf8");
 
       await expect(syncManagedAgentRegistrations(paths)).rejects.toThrow(
-        "does not satisfy the pinned native OpenCode 2.0.18 config schema",
+        "does not satisfy the pinned native OpenCode config schema",
       );
       await expect(installManagedAgentPrompts(paths, { force: true })).rejects.toThrow(
-        "document does not satisfy the pinned native OpenCode 2.0.18 config schema",
+        "document does not satisfy the pinned native OpenCode config schema",
       );
       // Byte-unchanged config and no generated assets.
       expect(await readFile(paths.opencodeConfigPath, "utf8")).toBe(malformedText);
@@ -2219,7 +2220,7 @@ describe("native schema preflight", () => {
       } catch (error) {
         message = error instanceof Error ? error.message : String(error);
       }
-      expect(message).toContain("does not satisfy the pinned native OpenCode 2.0.18 config schema");
+      expect(message).toContain("does not satisfy the pinned native OpenCode config schema");
       expect(message).not.toContain("supersecretvalue");
 
       const paths = await resolvePaths({
@@ -2262,7 +2263,7 @@ describe("native schema preflight", () => {
       } catch (error) {
         message = error instanceof Error ? error.message : String(error);
       }
-      expect(message).toContain("does not satisfy the pinned native OpenCode 2.0.18 config schema");
+      expect(message).toContain("does not satisfy the pinned native OpenCode config schema");
       expect(message).not.toContain("anothersecret");
     } finally {
       if (prevSecret === undefined) delete process.env.VVOC_SECRET;
@@ -2275,7 +2276,7 @@ describe("native schema preflight", () => {
     delete process.env.VVOC_UNSET_MODEL;
     try {
       expect(() => ensurePackageConfigText('{ "model": "{env:VVOC_UNSET_MODEL}" }\n')).toThrow(
-        "document does not satisfy the pinned native OpenCode 2.0.18 config schema",
+        "document does not satisfy the pinned native OpenCode config schema",
       );
     } finally {
       if (prev !== undefined) process.env.VVOC_UNSET_MODEL = prev;

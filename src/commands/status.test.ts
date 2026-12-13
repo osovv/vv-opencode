@@ -1,7 +1,7 @@
 // FILE: src/commands/status.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify status command source-aware TUI registration, OpenCode compatibility, role inventory, and invalid config diagnostics.
+//   PURPOSE: Verify status command source-aware TUI registration, the OpenCode 2.5.1 floor, role inventory, and invalid config diagnostics.
 //   SCOPE: Profile-absence reporting, OpenCode version compatibility, TUI source/parse state, role ordering, source precedence, and diagnostic-only invalid config handling. Report formerly bundled skills without rewriting their contents.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/status.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-ORCHESTRATION-PROFILES, V-M-CLI-COMMANDS]
@@ -67,7 +67,7 @@ test("status prints built-in role inventory after init-style seeding", async () 
     expect(stdout).toContain("Roles:");
     expect(stdout).toContain("OpenCode source: project");
     expect(stdout).toContain("OpenCode version:");
-    expect(stdout).toContain("OpenCode supported range: >=2.0.18 <3.0.0");
+    expect(stdout).toContain("OpenCode supported range: >=2.5.1 <3.0.0");
     expect(stdout).toContain("TUI package registered: yes");
     expect(stdout).toContain("vvoc source: project");
     expect(stdout).not.toContain("Orchestration profile");

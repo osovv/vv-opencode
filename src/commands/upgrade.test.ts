@@ -1,7 +1,7 @@
 // FILE: src/commands/upgrade.test.ts
 // VERSION: 0.5.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-UPGRADE - global-only Bun upgrade, fresh subprocess sync, and partial-upgrade warnings.
+//   PURPOSE: Tests for M-CLI-UPGRADE - global-only Bun upgrade, fresh subprocess sync on the verified OpenCode host, and partial-upgrade warnings.
 //   SCOPE: Already-latest handling, registry failures, Bun install execution, post-install sync behavior, partial sync-warning messaging, jsDelivr changelog output, multi-version changelog display, graceful degradation, and prerelease version resolution. Report migration failures after a completed package install as a partial upgrade.
 //   DEPENDS: [src/commands/upgrade.ts]
 //   LINKS: [M-CLI-UPGRADE, V-M-CLI-UPGRADE]
@@ -210,7 +210,7 @@ test("runUpgradeFlow - reports a partial upgrade if the migration backup fails",
     fetchLatestVersion: async () => "0.15.0",
     fetchChangelog: async () => null,
     getCurrentVersion: async () => "0.14.0",
-    inspectHost: async () => ({ version: "2.0.18", versionSupported: true }),
+    inspectHost: async () => ({ version: "2.5.1", versionSupported: true }),
     logger,
     runSubprocess: async (command) => {
       commands.push([...command]);

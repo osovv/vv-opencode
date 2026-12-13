@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/shared-utils.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Private shared native OpenCode JSONC document, value, text, and filesystem helpers plus cross-zone constants used by every src/lib/opencode zone module.
+//   PURPOSE: Private shared native OpenCode JSONC document, value, text, and filesystem helpers, version-neutral schema diagnostics and cross-zone constants used by every src/lib/opencode zone module.
 //   SCOPE: JSONC parse/edit primitives with strict object validation, native field readers (`plugins`, `agents`, `skills`, `providers`), V1-shape refusal before mutation, shared agent value readers, managed-file markers, canonical JSON rendering, strict vvoc render-and-write, atomic-ish text IO, write-result shape, and the native OpenCode schema URL constant.
 //   DEPENDS: [jsonc-parser, node:fs/promises, node:path, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-CONFIG, M-CONFIG-LAYERS]
@@ -48,7 +48,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-007 - Migrated the shared document layer to native OpenCode 2.0.18 fields (`plugins`, `agents`, `skills`, `providers`) and added V1-shape refusal before mutation.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Describe native schema failures without naming a retired host.]
 // END_CHANGE_SUMMARY
 
 import { Config as NativeConfig } from "@opencode/schema/config";
@@ -91,7 +91,7 @@ export type OpenCodePluginEntry =
       options?: JsonObject;
     };
 
-/** Native top-level fields that V1 used but 2.0.18 removed or renamed. */
+/** Top-level fields that V1 used but native OpenCode removed or renamed. */
 const LEGACY_TOP_LEVEL_FIELDS: readonly { key: string; replacement: string }[] = [
   { key: "plugin", replacement: "plugins" },
   { key: "agent", replacement: "agents" },
@@ -223,9 +223,7 @@ function assertNativeSchema(
     getNativeConfigDecoder()(view);
   } catch {
     // Never surface decoder input/value text; it may contain user secrets.
-    throw new Error(
-      `${label}: document does not satisfy the pinned native OpenCode 2.0.18 config schema`,
-    );
+    throw new Error(`${label}: document does not satisfy the pinned native OpenCode config schema`);
   }
 }
 
@@ -278,20 +276,20 @@ export function assertNativeOpenCodeDocument(
   for (const { key, replacement } of LEGACY_TOP_LEVEL_FIELDS) {
     if (Object.hasOwn(document, key)) {
       throw new Error(
-        `${label}: unsupported V1 field "${key}"; native OpenCode 2.0.18 uses "${replacement}"`,
+        `${label}: unsupported V1 field "${key}"; native OpenCode uses "${replacement}"`,
       );
     }
   }
 
   if (Object.hasOwn(document, "small_model")) {
     throw new Error(
-      `${label}: unsupported V1 field "small_model"; native OpenCode 2.0.18 has no small-model config`,
+      `${label}: unsupported V1 field "small_model"; native OpenCode has no small-model config`,
     );
   }
 
   if (Object.hasOwn(document, "tools")) {
     throw new Error(
-      `${label}: unsupported V1 field "tools"; native OpenCode 2.0.18 configures tool access through agent permissions`,
+      `${label}: unsupported V1 field "tools"; native OpenCode configures tool access through agent permissions`,
     );
   }
 

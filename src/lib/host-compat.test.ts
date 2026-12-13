@@ -1,7 +1,7 @@
 // FILE: src/lib/host-compat.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify OpenCode 2.5.1 is primary, preserving the previous verified host and support window.
+//   PURPOSE: Verify the 2.5.1 floor, rejection of former hosts and acceptance of newer stable 2.x versions.
 //   SCOPE: Window bounds, prerelease refusal, verified-list classification, and the shipped hosts.json shape.
 //   DEPENDS: bun:test, host-compat
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-COMPAT-WINDOW T-001 - Added regression coverage for the major-bounded window, prerelease refusal, and verified/tolerated/unsupported classification.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Keep withdrawn versions out of both the support window and the verified list.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -36,24 +36,26 @@ const parse = parseOpenCodeVersion;
 
 describe("supported host window", () => {
   test("is major-bounded and starts at the documented floor", () => {
-    expect(MIN_SUPPORTED_OPENCODE_VERSION).toBe("2.0.18");
+    expect(MIN_SUPPORTED_OPENCODE_VERSION).toBe("2.5.1");
     expect(MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE).toBe("3.0.0");
-    expect(SUPPORTED_OPENCODE_VERSION_RANGE).toBe(">=2.0.18 <3.0.0");
+    expect(SUPPORTED_OPENCODE_VERSION_RANGE).toBe(">=2.5.1 <3.0.0");
   });
 
   test("accepts every stable host inside the window", () => {
-    for (const version of ["2.0.18", "v2.1.0", "2.2.5", "2.2.6", "2.9.99", "2.0.18+build.5"]) {
+    for (const version of ["2.5.1", "v2.5.2", "2.6.0", "2.10.0", "2.5.1+build.5"]) {
       expect(isSupportedOpenCodeVersion(version)).toBe(true);
     }
   });
 
   test("refuses older, next-major, prerelease, and malformed versions", () => {
     for (const version of [
-      "2.0.17",
+      "2.0.18",
+      "2.2.5",
+      "v2.5.0",
       "1.18.33",
       "3.0.0",
       "3.0.0-rc.1",
-      "2.0.18-beta.1",
+      "2.5.2-beta.1",
       "latest",
       "",
     ]) {
@@ -72,7 +74,7 @@ describe("supported host window", () => {
 describe("verified host list", () => {
   test("ships a non-empty sorted evidence list", () => {
     expect(VERIFIED_HOST_VERSION).toBe("2.5.1");
-    expect(openCodeHostSupport("2.2.5")).toBe("verified");
+    expect(isVerifiedOpenCodeVersion("2.2.5")).toBe(false);
     expect(VERIFIED_HOST_VERSIONS.length).toBeGreaterThan(0);
     expect(VERIFIED_HOST_VERSIONS).toEqual([...VERIFIED_HOST_VERSIONS].sort(compareDesc));
     expect(VERIFIED_HOST_VERSIONS[0]).toBe(VERIFIED_HOST_VERSION);
@@ -80,7 +82,8 @@ describe("verified host list", () => {
 
   test("classifies verified, tolerated, and unsupported hosts", () => {
     expect(openCodeHostSupport(VERIFIED_HOST_VERSION)).toBe("verified");
-    expect(openCodeHostSupport("2.2.6")).toBe("tolerated");
+    expect(openCodeHostSupport("2.2.5")).toBe("unsupported");
+    expect(openCodeHostSupport("2.5.2")).toBe("tolerated");
     expect(openCodeHostSupport("3.0.0")).toBe("unsupported");
     expect(openCodeHostSupport("1.18.33")).toBe("unsupported");
     expect(isVerifiedOpenCodeVersion(`v${VERIFIED_HOST_VERSION}`)).toBe(true);
@@ -99,6 +102,7 @@ describe("verified host list", () => {
     for (const version of hosts.verified) {
       expect(typeof version).toBe("string");
       expect(parse(version)).toBeDefined();
+      expect(isSupportedOpenCodeVersion(version)).toBe(true);
     }
   });
 });

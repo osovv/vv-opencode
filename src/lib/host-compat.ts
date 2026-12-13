@@ -1,7 +1,7 @@
 // FILE: src/lib/host-compat.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Classify supported hosts and safely initialize a multi-version evidence list in newest-first order.
+//   PURPOSE: Classify stable OpenCode 2.x hosts starting at 2.5.1 and distinguish exact live evidence from later compatible versions.
 //   SCOPE: Semantic-version parsing, the hard supported window (major-bounded, prereleases refused), the verified-host list read from hosts.json, and the verified/tolerated/unsupported classification used by runtime discovery, CLI inspection, and the host gates.
 //   DEPENDS: [src/hosts.json]
 //   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
@@ -23,13 +23,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-COMPAT-WINDOW T-001 - Replaced the exact 2.0.18 patch pin with a major-bounded supported window plus a data-driven verified-host list, so upstream patches are tolerated without a vvoc release while unverified minors stay visibly separated from evidenced ones.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Require the native 2.5.1 baseline without pinning later stable 2.x hosts out of the window.]
 // END_CHANGE_SUMMARY
 
 import hosts from "../hosts.json" with { type: "json" };
 
 /** Oldest native OpenCode host vvoc accepts. */
-export const MIN_SUPPORTED_OPENCODE_VERSION = "2.0.18";
+export const MIN_SUPPORTED_OPENCODE_VERSION = "2.5.1";
 
 /** First native OpenCode major version vvoc refuses: majors are never tolerated implicitly. */
 export const MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE = "3.0.0";

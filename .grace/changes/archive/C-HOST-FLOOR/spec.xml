@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-HOST-FLOOR>
+    <Summary>Support stable OpenCode 2.x starting at 2.5.1 and retire the earlier foreground cancellation path.</Summary>
+    <Goals><Goal>Use the supported native background job contract and stop advertising older hosts.</Goal></Goals>
+    <Constraints><Constraint>Keep later stable 2.x eligible with a warning until verified. Keep prereleases and other majors unsupported. Preserve config migration, permission checks and evidence requirements for automatic spending.</Constraint></Constraints>
+    <NonGoals><NonGoal>No upstream, SDK, editor, live configuration or publication changes.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>2.2.5 and 2.5.0 are refused before setup writes, 2.5.1 is verified and 2.5.2 is tolerated. The live cancellation test requires a cancelled notification for the exact active child.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-HOST-COMPAT /><M-CLI-CONFIG /><M-CLI-COMMANDS /><M-CLI-INIT /><M-CLI-UPGRADE /><M-E2E-V2-HARNESS /><M-CLI-MANAGED-SKILLS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/lib/host-compat.test.ts scripts/host-check.test.ts</ExpectedCommand><ExpectedEvidence>Exercise boundaries, CLI inspection, installed-host parity and contract checks.</ExpectedEvidence></VerificationIntent>
+  </C-HOST-FLOOR>
+</GraceChangeSpec>

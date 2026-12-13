@@ -9,9 +9,9 @@
 - (c) Recent sessions: cost and token totals
 - (d) Step-finish counts by provider/model
 
-Validated against OpenCode **1.18.x** on a real 5.7 GB database (2026-08). The supported
-host window is **2.0.18 and newer, below 3.0.0**; if a column errors out there, report the
-schema mismatch — do not improvise guesses about the new schema.
+Validated against OpenCode **1.18.x** on a real 5.7 GB database (2026-08).
+These queries require the legacy tables. If a column is missing, report the schema
+mismatch rather than guessing how to query the new schema.
 
 ## Connection — always read-only
 

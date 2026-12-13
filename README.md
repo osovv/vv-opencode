@@ -97,7 +97,9 @@ Ask for the outcome you want. `vv-controller` follows the applicable approvals a
 `vvoc install` and `vvoc sync` default to global scope. Add `--scope project` to
 configure the current project. `vvoc status --scope effective` shows which sources
 are in use. The CLI version, OpenCode host window and `vvoc.json` schema version are
-independent. VVOC 3.0 still uses schema v3 and supports stable OpenCode `>=2.0.18 <3.0.0`.
+independent. VVOC uses schema v3 and requires stable OpenCode `>=2.5.1 <3.0.0`.
+Upgrade older OpenCode installations before running setup. Newer stable 2.x versions
+outside the [verified list](src/hosts.json) run with a warning.
 
 ```text
                          Global (default)                    Project

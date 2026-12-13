@@ -1,7 +1,7 @@
 // FILE: src/commands/launch.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify deterministic vvoc launch planning, managed TUI selection, and subprocess exit behavior.
+//   PURPOSE: Verify deterministic vvoc launch planning on the verified OpenCode host, managed TUI selection, and subprocess exit behavior.
 //   SCOPE: Effective/project/global runtime/TUI source selection, env construction, passthrough argument forwarding, and exit-code preservation.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/launch.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
@@ -26,7 +26,7 @@ import { buildLaunchPlan, runLaunch } from "./launch.js";
 import { SUPPORTED_OPENCODE_VERSION_RANGE } from "../lib/opencode.js";
 
 const SUPPORTED_RUNTIME = async () => ({
-  version: "2.0.18",
+  version: "2.5.1",
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
 });

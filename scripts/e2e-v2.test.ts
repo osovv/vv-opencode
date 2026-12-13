@@ -6,7 +6,7 @@
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: TEST
-//   INVARIANT: Fresh inventory checks reject retired agents and missing worker restrictions.
+//   INVARIANT: Fresh inventory checks reject retired agents and missing worker restrictions. Cancellation evidence rejects missing and unrelated children.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Exercise the fresh host agent inventory gate.]
+//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Check cancellation notification correlation.]
 //   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
 // END_CHANGE_SUMMARY
 
@@ -29,7 +29,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, runCli } from "./e2e-v2.js";
-import { defaultEvidencePath, hasNativeAgentInventory } from "./e2e-v2/core.js";
+import { childCancellationOutcome, defaultEvidencePath, hasNativeAgentInventory, NATIVE_FINDING_MARKER } from "./e2e-v2/core.js";
 import { PACKED_SEMVER_PATTERN } from "./e2e-v2/cases.js";
 import { createHarnessPlugin } from "./e2e-v2/fixtures/plugin.js";
 import {
@@ -134,6 +134,17 @@ function fakeRuntime(calls: string[]): unknown {
   };
 }
 // END_BLOCK_FAKE_RUNTIME
+
+test("only the active child's cancelled subagent notification proves cancellation", () => {
+  const metadata = { source: "subagent", childID: "child", state: "cancelled" };
+  const notice = { type: "synthetic", metadata };
+  expect(childCancellationOutcome([notice], "child")).toBe("cancelled");
+  expect(childCancellationOutcome([], "child")).toBeUndefined();
+  expect(childCancellationOutcome([notice], "other")).toBeUndefined();
+  expect(childCancellationOutcome([{ ...notice, metadata: { ...metadata, childID: undefined } }], "child")).toBeUndefined();
+  expect(childCancellationOutcome([{ ...notice, metadata: { ...metadata, state: "completed" } }], "child")).not.toBe("cancelled");
+  expect(childCancellationOutcome([{ ...notice, text: NATIVE_FINDING_MARKER }], "child")).not.toBe("cancelled");
+});
 
 describe("harness argument and mode contract", () => {
   test("parseArgs defaults to explicit full mode and recognizes each mode", () => {
