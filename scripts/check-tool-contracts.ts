@@ -3,8 +3,8 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Independently verify registered tools including context_management, catalog schema vocabularies, dispatcher literals, validators, results, defaults, negative coverage, closed inputs and packed assets.
-//   SCOPE: Pure checker logic over injectable source maps and catalog entries, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration. Check source and built contracts without generating or reading a manual.
-//   DEPENDS: [typescript, node:fs, node:path, src/lib/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
+//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Pure checker logic over injectable source maps and catalog entries, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration. Check source and built contracts without generating or reading a manual.
+//   DEPENDS: [typescript, node:fs, node:path, scripts/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -71,7 +71,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Check the context control descriptor and runtime action vocabulary independently.]
+//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
+//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Check the context control descriptor and runtime action vocabulary independently.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Replaced the over-broad `tool:{...}` census with native `editor.add` registration resolution (helper-returned definitions and local string constants), so DTO projections are no longer flagged and the nine real native registrations are found; legacy plugin factory `tool` maps remain recognized and unresolved additions still fail closed.]
 //   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Added checkBranchNegatives: every validated positive operation family (vocabulary values plus structural delete/rename/open/includeClosed paths) must carry a reject fixture that retains its real discriminator and fails another condition; branch association is derived from parsed positives and raw rejected inputs, not catalog labels. Also descends array-element result unions with boolean/number literal discriminators. Prior: independent registration census, vocabulary/dispatch/default/result gate, generated-reference currency, --generate/--packed.]
 // END_CHANGE_SUMMARY
@@ -81,10 +82,12 @@ import { join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import {
   agentToolCatalog,
+  loadBuiltToolCatalog,
+  validateAgentToolCatalog,
   findOpaqueInputObjects,
   resultBranchGaps,
   type AgentToolCatalogEntry,
-} from "../src/lib/agent-tool-catalog.ts";
+} from "./agent-tool-catalog.ts";
 import {
   AGENT_TOOL_CONTRACT_REVISION,
   PACKAGE_NAME,
@@ -1171,11 +1174,7 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
   const { pathToFileURL } = await import("node:url");
   const failures: string[] = [];
   try {
-    const distCatalog = (await import(
-      pathToFileURL(join(repoRoot, "dist/lib/agent-tool-catalog.js")).href
-    )) as {
-      validateAgentToolCatalog: () => { ok: boolean; failures: string[] };
-    };
+    const distCatalog = await loadBuiltToolCatalog(repoRoot);
     const distContract = (await import(
       pathToFileURL(join(repoRoot, "dist/lib/agent-tool-contract.js")).href
     )) as {
@@ -1196,7 +1195,7 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
       );
     }
 
-    const fixtureOutcome = distCatalog.validateAgentToolCatalog();
+    const fixtureOutcome = validateAgentToolCatalog(distCatalog);
     if (!fixtureOutcome.ok) {
       failures.push(...fixtureOutcome.failures.map((failure) => `built fixture: ${failure}`));
     }
@@ -1231,7 +1230,13 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
     const packedPaths = (manifest[0]?.files ?? [])
       .map((file) => file.path)
       .filter((path): path is string => typeof path === "string");
+    if (packedPaths.some((path) => /(^|\/)agent-tool-catalog\./.test(path))) {
+      failures.push("npm pack includes verification-only tool catalog files");
+    }
     const requiredAssets = [
+      "dist/plugins/hashline-edit/schemas.js",
+      "dist/plugins/web-tools/schemas.js",
+      "dist/plugins/context-management/pressure-contract.js",
       "dist/index.js",
       "dist/cli.js",
       "templates/skills/vvoc-usage-analytics/SKILL.md",

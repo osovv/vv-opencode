@@ -1,7 +1,7 @@
 // FILE: src/lib/vvoc-config.ts
 // VERSION: 3.1.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Native decisions require explicit per-consumer selectors; legacy System One settings remain readable only for migration. Accept one editor spelling per document and preserve legacy routing and toggle state without seeding a second default.
+//   INVARIANT: Native decisions use one global auto, false or exact route; legacy System One settings remain readable only for migration. Accept one editor spelling per document and preserve legacy routing and toggle state without seeding a second default.
 //   PURPOSE: Define the canonical vvoc.json schema including native and dsh routing with nonempty exact selectors, sparse cache lifetime estimates, idle opt-out and opt-in compact skill discovery.
 //   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Keep read-only rejection of the obsolete guard key and direct users to sync.
 //   DEPENDS: [ajv/dist/2020, src/lib/agent-models.ts, src/lib/package.ts, src/lib/vvoc-preset-registry.ts]
@@ -54,7 +54,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-001 - Separate idle and Guardian model selection.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Separate idle and Guardian model selection.]
 //   PREVIOUS: [C-EDIT-ROUTING T-001 - Keep old editor profiles unambiguous and round-trippable.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Accept bounded per-provider and per-model cacheTtl overrides without materializing defaults.]
 //   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed orchestration from the canonical document, presets, schema, seeding, normalization, and rendering; legacy documents with the section fail strict v3 validation and migrate only through vvoc sync.]
@@ -127,7 +128,6 @@ export type GuardianConfig = {
   approvalRiskThreshold: number;
   reviewToastDurationMs: number;
   decisionBackend?: GuardianDecisionBackend;
-  decisionModel?: string;
   systemone?: GuardianSystemOneConfig;
 };
 
@@ -229,6 +229,7 @@ export type VvocTelegramConfig = {
 };
 
 export type VvocConfig = {
+  decisionModel?: string | false;
   $schema: string;
   version: number;
   roles: Record<string, string>;
@@ -266,7 +267,6 @@ const GUARDIAN_CONFIG_SCHEMA = {
     approvalRiskThreshold: { type: "integer", minimum: 0, maximum: 100 },
     reviewToastDurationMs: { type: "integer", minimum: 1 },
     decisionBackend: { type: "string", enum: ["fast", "systemone", "native"] },
-    decisionModel: { type: "string", pattern: "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$" },
     systemone: GUARDIAN_SYSTEMONE_CONFIG_SCHEMA,
   },
 };
@@ -501,6 +501,12 @@ export const VVOC_CONFIG_SCHEMA = {
       type: "integer",
       const: VVOC_CONFIG_VERSION,
     },
+    decisionModel: {
+      anyOf: [
+        { enum: [false, "auto"] },
+        { type: "string", pattern: "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$" },
+      ],
+    },
     roles: {
       type: "object",
       propertyNames: { minLength: 1, pattern: "^[a-z][a-z0-9-]*$" },
@@ -545,7 +551,6 @@ export const VVOC_CONFIG_SCHEMA = {
                   },
                 },
                 resumeProbability: { type: "number", minimum: 0, maximum: 1 },
-                decisionModel: GUARDIAN_CONFIG_SCHEMA.properties.decisionModel,
               },
               additionalProperties: false,
             },
@@ -694,7 +699,6 @@ export function createGuardianConfig(overrides: GuardianConfigOverrides = {}): G
       overrides.approvalRiskThreshold ?? DEFAULT_GUARDIAN_APPROVAL_RISK_THRESHOLD,
     reviewToastDurationMs: overrides.reviewToastDurationMs ?? timeoutMs,
     decisionBackend: normalizeGuardianDecisionBackend(overrides.decisionBackend),
-    decisionModel: overrides.decisionModel,
     systemone:
       overrides.systemone === undefined
         ? undefined
@@ -834,7 +838,6 @@ export function parseGuardianConfigText(text: string, label: string): GuardianCo
       "approvalRiskThreshold",
       "reviewToastDurationMs",
       "decisionBackend",
-      "decisionModel",
       "systemone",
     ],
     label,
@@ -859,13 +862,6 @@ export function parseGuardianConfigText(text: string, label: string): GuardianCo
       value.reviewToastDurationMs,
       `${label}: reviewToastDurationMs`,
     );
-  }
-  if (Object.hasOwn(value, "decisionModel")) {
-    const model = readNonEmptyString(value.decisionModel, `${label}: decisionModel`);
-    if (!new RegExp(GUARDIAN_CONFIG_SCHEMA.properties.decisionModel.pattern).test(model)) {
-      throw new Error(`${label}: expected provider/model`);
-    }
-    overrides.decisionModel = model;
   }
   if (Object.hasOwn(value, "decisionBackend")) {
     overrides.decisionBackend = normalizeGuardianDecisionBackend(
@@ -1007,6 +1003,7 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
   return renderJson({
     $schema: VVOC_CONFIG_SCHEMA_URL,
     version: VVOC_CONFIG_VERSION,
+    decisionModel: config.decisionModel,
     roles: createDefaultRoleAssignments(config.roles),
     guardian: createGuardianConfig(config.guardian),
     secretsRedaction: createSecretsRedactionConfig(config.secretsRedaction),
@@ -1062,6 +1059,7 @@ function normalizeStrictVvocConfig(value: JsonObject): ParsedVvocConfig {
     config: {
       $schema: VVOC_CONFIG_SCHEMA_URL,
       version: VVOC_CONFIG_VERSION,
+      decisionModel: value.decisionModel as VvocConfig["decisionModel"],
       roles: createDefaultRoleAssignments(value.roles as VvocRoleAssignments),
       guardian: createGuardianConfig(value.guardian as GuardianConfig),
       secretsRedaction: createSecretsRedactionConfig(

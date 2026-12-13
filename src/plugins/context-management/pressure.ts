@@ -3,8 +3,8 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Observe primary drafts only after local projections for an enabled, owned session.
 //   PURPOSE: Implement provider-neutral context-pressure inspection and agent-directed checkpoint admission: measured-versus-estimated-versus-unknown usage, destination-model window recalculation, one stable context_management tool gated by captured enablement, normal permission checks, host-admitted checkpoints with duplicate/recursion protection, and bounded one-shot transition notices that never rewrite earlier messages or start a model turn.
-//   SCOPE: Drain all owned registrations even after failure. Steer permission-gated tool checkpoints between steps. Optionally compact initial skill guidance on request copies. Replay pressure notices without rewriting user text or starting a new turn.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts, ./skill-discovery.ts]
+//   SCOPE: Prefer an explicit session or available agent model to the reported window, never an unrelated server default. Drain all owned registrations even after failure. Steer permission-gated tool checkpoints between steps. Optionally compact initial skill guidance on request copies. Replay pressure notices without rewriting user text or starting a new turn.
+//   DEPENDS: [./host-context.ts, src/runtime/types.ts, @opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts, ./skill-discovery.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-AGENT-TOOL-CONTRACT, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -17,22 +17,34 @@
 //   PRESSURE_NOTICE_MARKER - Stable replay marker.
 //   PressureBand - Unknown/normal/elevated/critical pressure band.
 //   PressureSource - Measured/estimated/unknown basis for the reported band.
-//   PressureModelRef - Provider/model/variant identity used for window recalculation.
-//   PressureUsageWindow - Structural host context-usage window.
-//   PressureUsage - Structural host context-usage payload.
 //   ContextPressureSnapshot - Bounded pressure observation with explicit source and unknowns.
 //   PressureProjectionInput - Pure projection inputs.
 //   projectPressure - Project a pressure snapshot from reported usage and a destination limit.
-//   samePressureModel - Identity comparison for model-switch detection.
 //   ContextManagementCheckpointState - Observed checkpoint state for inspection.
 //   registerPressure - Register the context_management tool, visibility/notice hook and compaction lifecycle watch; returns the disposer.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
+//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
 //   PREVIOUS: [C-STEER T-001 - Keep agent checkpoints inside the working turn.]
 // END_CHANGE_SUMMARY
 
+import type { ModelSelection } from "../../runtime/types.js";
+import {
+  type ContextUsage,
+  acquireClient,
+  readUsage,
+  readSession,
+  readModels,
+  findModel,
+  sameModel,
+  isControlAgent,
+  readString,
+  isRecord,
+  finitePositive,
+  finiteNonNegative,
+} from "./host-context.js";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext as NativeToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError, ownedToolResult } from "../../lib/agent-tool-contract.js";
@@ -54,7 +66,6 @@ export const PRESSURE_CRITICAL_RATIO = 0.9;
 /** Stable marker used to avoid duplicate transient notices. */
 export const PRESSURE_NOTICE_MARKER = "[vvoc context pressure]";
 
-const CONTROL_AGENT_IDS = new Set(["compaction", "summary", "title", "generate"]);
 const MAX_WARNING_CHARS = 240;
 const CHECKPOINT_PERMISSION_ACTION = "context_management";
 
@@ -63,32 +74,10 @@ export type PressureBand = "unknown" | "normal" | "elevated" | "critical";
 /** Measured/estimated/unknown basis for the reported band. */
 export type PressureSource = "measured" | "estimated" | "unknown";
 
-/** Provider/model/variant identity used for window recalculation. */
-export interface PressureModelRef {
-  readonly providerID: string;
-  readonly modelID: string;
-  readonly variant?: string;
-}
-
-/** Structural host context-usage window. */
-export interface PressureUsageWindow {
-  readonly measured?: number;
-  readonly limit?: number;
-  readonly compactionTrigger?: number;
-  readonly reserve?: number;
-  readonly model?: PressureModelRef;
-}
-
-/** Structural host context-usage payload. */
-export interface PressureUsage {
-  readonly estimatedTotal?: number;
-  readonly window?: PressureUsageWindow;
-}
-
 /** Bounded pressure observation with explicit source and unknowns. */
 export interface ContextPressureSnapshot {
   readonly sessionID: string;
-  readonly model?: PressureModelRef;
+  readonly model?: ModelSelection;
   readonly source: PressureSource;
   readonly band: PressureBand;
   readonly measuredTokens?: number;
@@ -106,8 +95,8 @@ export interface ContextPressureSnapshot {
 /** Pure projection inputs. */
 export interface PressureProjectionInput {
   readonly sessionID: string;
-  readonly model?: PressureModelRef | undefined;
-  readonly usage?: PressureUsage | undefined;
+  readonly model?: ModelSelection | undefined;
+  readonly usage?: ContextUsage | undefined;
   /** Destination-model window resolved independently of a reported old-model window. */
   readonly resolvedLimit?: number | undefined;
   readonly previousBand?: PressureBand | undefined;
@@ -129,7 +118,7 @@ export function projectPressure(input: PressureProjectionInput): ContextPressure
   const usageModel = window?.model;
   const model = input.model ?? usageModel;
   const modelSwitch =
-    usageModel !== undefined && model !== undefined && !samePressureModel(usageModel, model);
+    usageModel !== undefined && model !== undefined && !sameModel(usageModel, model);
   if (modelSwitch) {
     warnings.push(
       "usage_model_mismatch: host usage was reported for another model; pressure uses the destination model window",
@@ -190,19 +179,6 @@ export function projectPressure(input: PressureProjectionInput): ContextPressure
         : { from: previousBand, to: band },
     warnings: warnings.map((warning) => truncate(warning, MAX_WARNING_CHARS)),
   };
-}
-
-/** Identity comparison for model-switch detection. */
-export function samePressureModel(
-  left: PressureModelRef | undefined,
-  right: PressureModelRef | undefined,
-): boolean {
-  if (left === undefined || right === undefined) return left === right;
-  return (
-    left.providerID === right.providerID &&
-    left.modelID === right.modelID &&
-    normalizeVariant(left.variant) === normalizeVariant(right.variant)
-  );
 }
 
 function pressureBand(
@@ -281,8 +257,7 @@ export async function registerPressure(
     }
   };
 
-  const inspect = (sessionID: string, model?: PressureModelRef): Promise<ContextPressureSnapshot> =>
-    readPressure(ctx, runtime, sessionID, model);
+  const inspect = (sessionID: string) => readPressure(ctx, runtime, sessionID);
 
   const tools: PressureToolRuntime = {
     enabled: isEnabled,
@@ -482,10 +457,6 @@ export function applyContextManagementVisibility(
   }
 }
 
-function isControlAgent(agent: string | undefined): boolean {
-  return agent !== undefined && CONTROL_AGENT_IDS.has(agent);
-}
-
 function pressureRank(band: PressureBand): number {
   switch (band) {
     case "normal":
@@ -504,10 +475,7 @@ function pressureRank(band: PressureBand): number {
 // START_BLOCK_TOOL
 interface PressureToolRuntime {
   readonly enabled: (sessionID: string, readOnly: boolean) => Promise<boolean>;
-  readonly inspect: (
-    sessionID: string,
-    model?: PressureModelRef,
-  ) => Promise<ContextPressureSnapshot>;
+  readonly inspect: (sessionID: string) => Promise<ContextPressureSnapshot>;
   readonly checkpoint: (context: NativeToolContext) => Promise<CheckpointOutcome>;
   readonly checkpointState: (sessionID: string) => ContextManagementCheckpointState;
 }
@@ -576,127 +544,28 @@ async function readPressure(
   ctx: Plugin.Context,
   runtime: NativeSnapshotRuntime,
   sessionID: string,
-  modelHint?: PressureModelRef,
 ): Promise<ContextPressureSnapshot> {
-  let model = modelHint;
-  if (model === undefined) {
-    try {
-      model = readPressureModel((await ctx.session.get({ sessionID }))?.model);
-    } catch {
-      // Unknown session identity is surfaced through the pressure warnings below.
-    }
-  }
-
-  let client: Awaited<ReturnType<NativeSnapshotRuntime["client"]>> | undefined;
-  try {
-    client = await runtime.client();
-  } catch {
-    client = undefined;
-  }
-
-  let usage: PressureUsage | undefined;
-  if (client !== undefined) {
-    try {
-      usage = readPressureUsage(
-        await client.experimental.session.contextUsage({
-          sessionID,
-          topItems: 1,
-          includeText: false,
-        }),
-      );
-    } catch {
-      usage = undefined;
-    }
-  }
-
+  const session = await readSession(ctx, sessionID, "usage");
+  const model = session?.model;
+  const client = await acquireClient(runtime);
+  const usage = client && (await readUsage(client, sessionID));
   let resolvedLimit: number | undefined;
-  if (
-    client !== undefined &&
-    model !== undefined &&
-    usage?.window?.model !== undefined &&
-    !samePressureModel(usage.window.model, model)
-  ) {
-    // A model switch must not reuse the previous model's reported window.
-    resolvedLimit = await resolveModelLimit(ctx, client, model);
+  if (client && model && usage?.window?.model && !sameModel(usage.window.model, model)) {
+    const rows = await readModels(client, ctx);
+    const row = findModel(rows, model);
+    // An agent preference, unlike an explicit session selection, is optional.
+    if (!session.explicit && row?.enabled !== true) {
+      if (findModel(rows, usage.window.model)?.enabled === true)
+        return projectPressure({ sessionID, usage });
+      return projectPressure({ sessionID, model, usage });
+    }
+    if (isRecord(row?.limit)) {
+      const context = finitePositive(row.limit.context);
+      const input = finitePositive(row.limit.input);
+      resolvedLimit = context && input ? Math.min(context, input) : (context ?? input);
+    }
   }
-
-  return projectPressure({
-    sessionID,
-    ...(model === undefined ? {} : { model }),
-    ...(usage === undefined ? {} : { usage }),
-    ...(resolvedLimit === undefined ? {} : { resolvedLimit }),
-  });
-}
-
-function readPressureUsage(raw: unknown): PressureUsage | undefined {
-  const record = isRecord(raw) && isRecord(raw.data) ? raw.data : raw;
-  if (!isRecord(record)) return undefined;
-  const window = isRecord(record.window) ? record.window : undefined;
-  const parsedWindow =
-    window === undefined
-      ? undefined
-      : {
-          ...(finiteNonNegative(window.measured) === undefined
-            ? {}
-            : { measured: finiteNonNegative(window.measured) }),
-          ...(finitePositive(window.limit) === undefined
-            ? {}
-            : { limit: finitePositive(window.limit) }),
-          ...(finitePositive(window.compactionTrigger) === undefined
-            ? {}
-            : { compactionTrigger: finitePositive(window.compactionTrigger) }),
-          ...(finitePositive(window.reserve) === undefined
-            ? {}
-            : { reserve: finitePositive(window.reserve) }),
-          ...(readPressureModel(window.model) === undefined
-            ? {}
-            : { model: readPressureModel(window.model) }),
-        };
-  return {
-    ...(finiteNonNegative(record.estimatedTotal) === undefined
-      ? {}
-      : { estimatedTotal: finiteNonNegative(record.estimatedTotal) }),
-    ...(parsedWindow === undefined ? {} : { window: parsedWindow }),
-  };
-}
-
-async function resolveModelLimit(
-  ctx: Plugin.Context,
-  client: Awaited<ReturnType<NativeSnapshotRuntime["client"]>>,
-  model: PressureModelRef,
-): Promise<number | undefined> {
-  let rows: readonly unknown[];
-  try {
-    const locationDirectory = ctx.location?.directory;
-    const result = await client.model.list(
-      typeof locationDirectory === "string"
-        ? { location: { directory: locationDirectory } }
-        : undefined,
-    );
-    rows = Array.isArray(result.data) ? result.data : [];
-  } catch {
-    return undefined;
-  }
-  for (const row of rows) {
-    if (!isRecord(row)) continue;
-    const providerID = readString(row.providerID);
-    const modelID = readString(row.id) ?? readString(row.modelID);
-    if (providerID !== model.providerID || modelID !== model.modelID) continue;
-    if (!isRecord(row.limit)) return undefined;
-    const context = finitePositive(row.limit.context);
-    const input = finitePositive(row.limit.input);
-    return context && input ? Math.min(context, input) : (context ?? input);
-  }
-  return undefined;
-}
-
-function readPressureModel(value: unknown): PressureModelRef | undefined {
-  if (!isRecord(value)) return undefined;
-  const providerID = readString(value.providerID);
-  const modelID = readString(value.id) ?? readString(value.modelID);
-  if (providerID === undefined || modelID === undefined) return undefined;
-  const variant = readString(value.variant);
-  return { providerID, modelID, ...(variant === undefined ? {} : { variant }) };
+  return projectPressure({ sessionID, model, usage, resolvedLimit });
 }
 
 function readInboxID(value: unknown): string | undefined {
@@ -759,26 +628,6 @@ function observePressureEvent(event: PressureEvent, state: PressureRuntimeState)
 }
 // END_BLOCK_EVENTS
 
-function finiteNonNegative(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
-function finitePositive(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function normalizeVariant(value: string | undefined): string {
-  return value === undefined || value.length === 0 ? "" : value;
-}
-
 function truncate(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1))}…`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

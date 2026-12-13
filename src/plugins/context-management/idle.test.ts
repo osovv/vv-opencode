@@ -1,9 +1,9 @@
 // FILE: src/plugins/context-management/idle.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Share one opt-in idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Exercise shared family config reads during idle admission.
+//   INVARIANT: Share one early nonblocking idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Exercise shared family config reads during idle admission.
 //   PURPOSE: Verify verified-host eligibility, route revocation, vetoes, survival-adjusted economics, refreshed expiry, activity and cancellation.
-//   SCOPE: Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
+//   SCOPE: Check the default agent and require measured evidence for idle even when pressure can use an estimate. Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
 //   DEPENDS: [bun:test, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-config.ts, ./idle.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -26,11 +26,13 @@
 //   FakeClock - Deterministic clock and timer queue.
 //   createEventQueue - Controllable native event stream.
 //   createHarness - Fake plugin context, shared runtime and mutable host state.
-//   decisionHarness - Synthetic host with explicit decision target and bounded text.
+//   decisionHarness - Synthetic host with native decision catalog and bounded text.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   PREVIOUS: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
 //   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Exercise shared family config reads during idle admission.]
 // END_CHANGE_SUMMARY
 
@@ -57,16 +59,16 @@ type HookCallback = (event: unknown) => Promise<void> | void;
 function liveConfig(
   options: {
     readonly idleCompaction?: boolean;
-    readonly decisionModel?: string;
+    readonly decisionModel?: string | false;
     readonly resumeProbability?: number;
     readonly enabled?: boolean;
   } = {},
 ): VvocConfig {
   return {
+    decisionModel: options.decisionModel,
     plugins: {
       "context-management": {
         enabled: options.enabled ?? true,
-        ...(options.decisionModel ? { decisionModel: options.decisionModel } : {}),
         idleCompaction: options.idleCompaction ?? true,
         ...(options.resumeProbability === undefined
           ? {}
@@ -363,9 +365,10 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
         },
       },
       session: {
-        async contextUsage(input: { topItems: number }) {
+        async contextUsage(input: { topItems: number; includeText: boolean }) {
           state.onUsage?.();
-          if (input.topItems < 1) throw Error("invalid item count");
+          if (input.topItems !== 1 || input.includeText !== false)
+            throw Error("invalid usage query");
           if (state.errors.usage !== undefined) throw state.errors.usage;
           return state.usage;
         },
@@ -480,7 +483,7 @@ async function scheduleAndRun(harness: Harness): Promise<void> {
 
 async function decisionHarness(signals: Record<string, number>, managed = false) {
   const h = createHarness({
-    config: liveConfig({ decisionModel: "test/decision", resumeProbability: 1 }),
+    config: liveConfig({ resumeProbability: 1 }),
   });
   const requests: string[] = [];
   if (managed) {
@@ -539,6 +542,65 @@ async function decisionHarness(signals: Record<string, number>, managed = false)
 }
 
 describe("native idle decisions", () => {
+  test("short window uses half the remaining time; false avoids decision discovery", async () => {
+    for (const enabled of [true, false]) {
+      const { h, requests } = await decisionHarness({ closure: 1 });
+      h.state.models = [modelInfo({ ttl: "10s" })];
+      h.state.config = liveConfig({
+        decisionModel: enabled ? "auto" : false,
+        resumeProbability: 1,
+      });
+      await h.idle();
+      expect(h.clock.lastDelay).toBe(enabled ? 4500 : 9000);
+      if (enabled) await h.runNextTimer();
+      await h.runNextTimer();
+      expect(requests.length).toBe(enabled ? 1 : 0);
+      expect(h.calls.compact.length).toBe(enabled ? 0 : 1);
+      await h.cleanup();
+    }
+  });
+  test("unresolved classification does not delay a profitable checkpoint", async () => {
+    const { h } = await decisionHarness({});
+    const started = Promise.withResolvers<void>();
+    Object.assign(h.ctx.experimental.generate, {
+      decisions: async () => {
+        started.resolve();
+        return new Promise(() => {});
+      },
+    });
+    await h.idle();
+    const forecast = h.runNextTimer();
+    await started.promise;
+    await h.runNextTimer();
+    expect(h.calls.compact).toHaveLength(1);
+    await forecast;
+    await h.cleanup();
+  });
+  test("billing failure keeps baseline, next idle can recover on the same route", async () => {
+    const { h, requests } = await decisionHarness({ closure: 1 });
+    const generate = h.ctx.experimental.generate;
+    const decisions = generate.decisions;
+    let attempts = 0;
+    Object.assign(generate, {
+      decisions: async () => {
+        attempts++;
+        throw Error("402 insufficient funds");
+      },
+    });
+    await scheduleAndRun(h);
+    await h.runNextTimer();
+    expect(h.calls.compact).toHaveLength(1);
+    expect(attempts).toBe(1);
+    await h.hooks.get("prompt")?.({ sessionID: SESSION_ID });
+    h.state.session = sessionInfo();
+    Object.assign(generate, { decisions });
+    await scheduleAndRun(h);
+    await h.runNextTimer();
+    expect(requests).toHaveLength(1);
+    expect(h.skipReasons()).toContain("thread_closed");
+    expect(h.calls.compact).toHaveLength(1);
+    await h.cleanup();
+  });
   test("closed thread and handoff veto; ambiguity and malformed probabilities keep baseline", async () => {
     for (const [signals, expected] of [
       [{ closure: 1 }, 0],
@@ -549,6 +611,7 @@ describe("native idle decisions", () => {
     ] as const) {
       const { h, requests } = await decisionHarness(signals);
       await scheduleAndRun(h);
+      await h.runNextTimer();
       expect(h.calls.compact.length).toBe(expected);
       expect(requests).toHaveLength(1);
       expect(requests[0]).toContain("Visible question");
@@ -563,6 +626,7 @@ describe("native idle decisions", () => {
       h.state.config = liveConfig({ decisionModel: "test/decision", resumeProbability: 0.1 });
       h.state.usage = usageInfo({ measured, cacheRead: measured });
       await scheduleAndRun(h);
+      await h.runNextTimer();
       expect(requests.length).toBe(measured >= 100_000 ? 1 : 0);
       expect(h.calls.compact.length).toBe(measured === 200_000 ? 1 : 0);
       await h.cleanup();
@@ -574,7 +638,8 @@ describe("native idle decisions", () => {
       await h.idle();
       await h.runNextTimer();
       expect(requests).toHaveLength(1);
-      h.clock.jump(3000);
+      expect(h.clock.lastDelay).toBe(210000);
+      h.clock.jump(60000);
       await expect(ping()).rejects.toThrow("declined automatic warming");
       await h.runNextTimer();
       expect(h.calls.compact.length).toBe(signal === "later" ? 1 : 0);
@@ -617,8 +682,8 @@ describe("native idle decisions", () => {
       if (scenario === "explicit") h.state.managed?.clear();
       await h.idle();
       if (scenario !== "explicit") await h.runNextTimer();
-      h.clock.jump(scenario === "explicit" ? 270000 : 3000);
-      if (scenario === "revoked") h.state.config = liveConfig();
+      h.clock.jump(scenario === "explicit" ? 270000 : 60000);
+      if (scenario === "revoked") h.state.config = liveConfig({ decisionModel: false });
       await ping(scenario === "ordinary" ? "ordinary request" : DEFAULT_WARM_PROMPT);
       expect(requests.length).toBe(scenario === "explicit" ? 0 : 1);
       await h.cleanup();
@@ -1026,6 +1091,27 @@ describe("idle scheduling and dispatch", () => {
     await harness.cleanup();
   });
 
+  test("a default model switch during usage collection prevents admission", async () => {
+    const h = createHarness();
+    delete h.state.session.model;
+    let selected = MODEL_REF;
+    Object.assign(h.ctx, {
+      agent: { list: async () => ({ data: [] }) },
+      model: { default: async () => ({ data: selected }) },
+    });
+    h.state.onUsage = () => {
+      selected = { ...MODEL_REF, id: "other" };
+    };
+    await h.setup();
+    try {
+      await scheduleAndRun(h);
+      expect(h.calls.compact).toHaveLength(0);
+      expect(h.skipReasons()).toContain("activity_detected");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("a model switch after scheduling skips admission", async () => {
     const harness = createHarness();
     await harness.setup();
@@ -1100,6 +1186,10 @@ describe("idle scheduling and dispatch", () => {
     for (const [mutate, reason] of [
       [(state: HarnessState) => (state.models = [modelInfo({ cost: [] })]), "cost_unknown"],
       [(state: HarnessState) => (state.usage = usageInfo({ measured: null })), "usage_unknown"],
+      [
+        (state: HarnessState) => (state.usage = { data: usageInfo({ measured: 0 }) }),
+        "usage_unknown",
+      ],
       [
         (state: HarnessState) => (state.usage = usageInfo({ cacheRead: 0, cacheWrite: 0 })),
         "cache_evidence_missing",

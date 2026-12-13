@@ -1,6 +1,7 @@
 // FILE: src/lib/decisions.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
 //   PURPOSE: Verify native decision isolation and bounded failure.
 //   SCOPE: Synthetic catalog, typed answers, cancellation and timeout without real providers.
 //   DEPENDS: [bun:test, ./decisions.ts]
@@ -12,13 +13,15 @@
 //   fixture - Build an isolated host and request.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-001 - Cover typed decisions.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Cover typed decisions.]
 // END_CHANGE_SUMMARY
 import { expect, test } from "bun:test";
 import { decide, type DecisionRequest } from "./decisions.js";
 
 function fixture() {
   const request: DecisionRequest = {
+    sessionID: "idle",
     model: "p/m",
     text: "synthetic",
     timeoutMs: 100,
@@ -82,4 +85,38 @@ test("deadline bounds a stalled catalog; late completion cannot dispatch", async
   pending.resolve(await list({ types: ["decision"] }));
   await Promise.resolve();
   expect(state.calls).toBe(0);
+});
+
+test("auto prefers the session provider, skips disabled rows and never tries another route on billing failure", async () => {
+  const { request, ctx } = fixture();
+  const calls: string[] = [];
+  const host = {
+    ...ctx,
+    session: { get: async () => ({ model: { providerID: "current" } }) },
+    model: {
+      list: async () => ({
+        data: [
+          { providerID: "ignored", id: "a", enabled: false },
+          { providerID: "other", id: "b", enabled: true },
+          { providerID: "current", id: "c", enabled: true },
+        ],
+      }),
+    },
+    experimental: {
+      generate: {
+        decisions: async ({ model }: { model: { id: string } }) => {
+          calls.push(model.id);
+          throw Error("402");
+        },
+      },
+    },
+  };
+  request.model = "auto";
+  expect(await decide(host as never, request)).toBeUndefined();
+  expect(calls).toEqual(["c"]);
+  host.session.get = async () => ({ model: { providerID: "missing" } });
+  await decide(host as never, request);
+  expect(calls).toEqual(["c", "b"]);
+  await decide(host as never, { ...request, model: "current/c" });
+  expect(calls).toEqual(["c", "b", "c"]);
 });

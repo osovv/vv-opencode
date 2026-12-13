@@ -4,8 +4,8 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Exercise canonical edit-routing configuration while preserving the original native tool contracts.
 //   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full five-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Isolated disposable harnesses with explicit cohort editors, allowlisted child environment, built aggregate as the only tool registrar, loopback responders, outbound definition capture, scripted accept/reject calls with side-effect journaling and fail-closed compatibility evidence. No real provider traffic, host patching or recursive parent deletes.
-//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/runtime/context.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js, dist/plugins/context-management/pressure.js]
+//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Isolated disposable harnesses with explicit cohort editors, allowlisted child environment, built aggregate as the only tool registrar, loopback responders, outbound definition capture, scripted accept/reject calls with side-effect journaling and fail-closed compatibility evidence. No real provider traffic, host patching or recursive parent deletes.
+//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/plugins/context-management/pressure-contract.js, dist/runtime/context.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js, dist/plugins/context-management/pressure.js]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
 //   MAP_MODE: LOCALS
@@ -121,7 +121,7 @@
 //   NATIVE_PINNED_DEPENDENCIES - Exact OpenCode 2.5.1 and Effect 4.1.0 pins required by the live gate.
 //   NATIVE_PINNED_DEV_DEPENDENCIES - Exact native TUI pins the package manifest must declare.
 //   readManifestVersion - Read an installed package manifest version; null when missing or invalid.
-//   CLOSURE_ROOTS - Built plugin/catalog/identity roots the local closure is derived from.
+//   CLOSURE_ROOTS - Built plugin/schema/identity roots the local closure is derived from.
 //   EXTRA_FINGERPRINT_PATHS - Package/manifest, instruction, and T009 fixture paths.
 //   FingerprintEntry - Path/sha256/bytes fingerprint row.
 //   extractRelativeSpecifiers - Relative import/export/dynamic specifiers in a module.
@@ -151,7 +151,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Exercise canonical editor settings on the pinned host.]
+//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
+//   PREVIOUS: [C-EDIT-ROUTING T-001 - Exercise canonical editor settings on the pinned host.]
 //   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the owned tool inventory, the composing wrapper registration over the real shared runtime, the model-visible projection checks, the scripted live inspections, and the evidence coverage.]
 //   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Fingerprint executable inputs and host assets without the retired manual. Prior: a missing active change bundle directory fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
@@ -3650,7 +3651,7 @@ async function runNativeMatrix(
 /**
  * Roots of the local import closure: the built plugin entry points (including the
  * context-management pressure registration the aggregate imports) plus the
- * built catalog/identity modules the runner loads. The closure is derived from
+ * built schema/identity modules the runner loads. The closure is derived from
  * these roots at run time, never from a hand-picked file list.
  */
 export const CLOSURE_ROOTS: readonly string[] = [
@@ -3658,7 +3659,9 @@ export const CLOSURE_ROOTS: readonly string[] = [
   "dist/plugins/hashline-edit/index.js",
   "dist/plugins/web-tools/index.js",
   "dist/plugins/context-management/pressure.js",
-  "dist/lib/agent-tool-catalog.js",
+  "dist/plugins/hashline-edit/schemas.js",
+  "dist/plugins/web-tools/schemas.js",
+  "dist/plugins/context-management/pressure-contract.js",
   "dist/lib/agent-tool-contract.js",
 ];
 
@@ -4160,22 +4163,23 @@ export async function loadBuiltContractContext(repoRoot: string): Promise<BuiltC
     PACKAGE_VERSION: string;
     AGENT_TOOL_CONTRACT_REVISION: string;
   };
-  const catalogModule = (await import(distUrl("dist/lib/agent-tool-catalog.js"))) as {
-    agentToolCatalog: readonly {
-      toolId: string;
-      contract: { description: string; inputJsonSchema: Record<string, unknown> };
-    }[];
-  };
-  const hashlineSchemas = (await import(distUrl("dist/plugins/hashline-edit/schemas.js"))) as {
-    hashlineEditMetadataSchema: { safeParse: (value: unknown) => { success: boolean } };
-    strReplaceEditorMetadataSchema: { safeParse: (value: unknown) => { success: boolean } };
-  };
-  const webSchemas = (await import(distUrl("dist/plugins/web-tools/schemas.js"))) as {
-    webSearchResultSchema: { safeParse: (value: unknown) => { success: boolean } };
-    webFetchResultSchema: { safeParse: (value: unknown) => { success: boolean } };
-    WEB_SEARCH_DEFAULT_COUNT: number;
-    WEB_FETCH_DEFAULT_TIMEOUT_SECONDS: number;
-  };
+  const hashlineSchemas: typeof import("../src/plugins/hashline-edit/schemas.js") =
+    await import(distUrl("dist/plugins/hashline-edit/schemas.js"));
+  const webSchemas: typeof import("../src/plugins/web-tools/schemas.js") =
+    await import(distUrl("dist/plugins/web-tools/schemas.js"));
+  const pressure: typeof import("../src/plugins/context-management/pressure-contract.js") =
+    await import(distUrl("dist/plugins/context-management/pressure-contract.js"));
+  const contracts = [
+    hashlineSchemas.hashlineEditContract,
+    hashlineSchemas.strReplaceEditorContract,
+    webSchemas.webSearchContract,
+    webSchemas.webFetchContract,
+    pressure.contextManagementContract,
+  ];
+  const ids = new Set(contracts.map((contract) => contract.toolId));
+  for (const id of OWNED_TOOL_IDS) {
+    if (!ids.has(id)) throw new Error(`Missing built tool contract: ${id}`);
+  }
   return {
     origin: "dist",
     identity: {
@@ -4183,10 +4187,8 @@ export async function loadBuiltContractContext(repoRoot: string): Promise<BuiltC
       version: identityModule.PACKAGE_VERSION,
       revision: identityModule.AGENT_TOOL_CONTRACT_REVISION,
     },
-    descriptors: catalogModule.agentToolCatalog.map((entry) => ({
-      toolId: entry.toolId,
-      description: entry.contract.description,
-      inputJsonSchema: entry.contract.inputJsonSchema,
+    descriptors: contracts.map(({ toolId, description, inputJsonSchema }) => ({
+      toolId, description, inputJsonSchema,
     })),
     searchDefaultCount: webSchemas.WEB_SEARCH_DEFAULT_COUNT,
     fetchDefaultTimeoutSeconds: webSchemas.WEB_FETCH_DEFAULT_TIMEOUT_SECONDS,
@@ -4332,7 +4334,7 @@ export async function runContractsHost(options?: {
       fingerprintMeta: {
         closureRoots: CLOSURE_ROOTS,
         closureCaveat:
-          "Conservative local import/re-export closure from the three built plugin roots plus the built catalog/identity modules, paired with src counterparts and extra material paths; not an exact runtime graph.",
+          "Conservative local import/re-export closure from the three built plugin roots plus the built schema/identity modules, paired with src counterparts and extra material paths; not an exact runtime graph.",
         addedDeps,
         removedDeps,
         unresolved,

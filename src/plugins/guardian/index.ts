@@ -2,7 +2,7 @@
 // VERSION: 2.0.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Review native OpenCode permission evaluations with a constrained, snapshot-bound Guardian auxiliary model or an optional native decision model, auto-approving only a bounded low-risk verdict and otherwise leaving the user's manual/denied decision intact.
-//   SCOPE: Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an explicit native decision route with manual deferral for legacy selections, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
+//   SCOPE: Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an explicit native backend with shared route selection and manual deferral for legacy selections, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/decisions.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, V-M-PLUGIN-GUARDIAN]
 //   ROLE: RUNTIME
@@ -24,7 +24,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
 //   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Unwind registration and allow runtime client retry.]
 // END_CHANGE_SUMMARY
 
@@ -101,7 +102,7 @@ export interface GuardianRuntimeConfig {
   /** Effective authoritative backend after toggle and configuration resolution. */
   decisionBackend: GuardianDecisionBackend;
   lowRiskThreshold: number;
-  decisionModel?: string;
+  decisionModel?: string | false;
   sources: string[];
   warnings: string[];
 }
@@ -307,7 +308,7 @@ function resolveGuardianRuntimeConfig(loaded: VvocConfigSnapshot): GuardianRunti
     reviewToastDurationMs: merged.reviewToastDurationMs,
     decisionBackend: merged.decisionBackend ?? "fast",
     lowRiskThreshold: merged.systemone?.lowRiskThreshold ?? 0.95,
-    decisionModel: merged.decisionModel,
+    decisionModel: canonicalConfig.decisionModel,
     sources,
     warnings,
   };
@@ -483,11 +484,13 @@ async function nativeAssessment(
   deps: GuardianReviewDependencies,
   config: GuardianRuntimeConfig,
   text: string,
+  sessionID: string,
 ): Promise<GuardianAssessment | undefined> {
-  if (!config.decisionModel) return;
+  if (config.decisionModel === false) return;
   const values = await deps
     .decisions?.({
-      model: config.decisionModel,
+      sessionID,
+      model: config.decisionModel ?? "auto",
       text,
       timeoutMs: config.timeoutMs,
       questions: GUARDIAN_NATIVE_QUESTIONS,
@@ -572,7 +575,7 @@ export function createGuardianEvaluateHandler(
         deps.log({
           level: "warn",
           message:
-            "Legacy System One retired; configure Guardian native decisionModel. Deferring to manual approval.",
+            "Legacy System One retired; select the native Guardian backend. Deferring to manual approval.",
         });
         return;
       }
@@ -582,7 +585,7 @@ export function createGuardianEvaluateHandler(
       const config = policy.config;
 
       if (config.decisionBackend === "native") {
-        const assessment = await nativeAssessment(deps, config, prompt);
+        const assessment = await nativeAssessment(deps, config, prompt, event.sessionID);
         if (assessment === undefined) {
           deps.log({
             level: "warn",

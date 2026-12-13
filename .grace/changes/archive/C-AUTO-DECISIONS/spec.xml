@@ -1,0 +1,21 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-AUTO-DECISIONS>
+    <Summary>Use one global decisionModel and start idle assessment up to a minute ahead of the first useful action.</Summary>
+    <Goals>
+      <Goal>Default to native discovery like classify: prefer an enabled decision model of the current provider, then the first enabled decision model even across providers. Allow a strict global provider/model pin or false.</Goal>
+      <Goal>Simplify selection and timing without a separate role, retry loop or circuit breaker.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Replace the two unreleased PR-only selectors with one top-level field. Reject obsolete nested selectors rather than silently ignoring pins. Keep released v3 syntax, legacy manual deferral, default fast Guardian and explicit native backend selection.</Constraint>
+      <Constraint>Cross-provider auto may send bounded data and incur charges. Document this and false before rollout. Never switch routes on inference failure, insufficient funds or unavailable pin. No discussion data in diagnostics or paid verification.</Constraint>
+    </Constraints>
+    <NonGoals><NonGoal>No breaker, notification system, model role, own retries, host config rewrite, merge or release.</NonGoal></NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>Absent or auto resolves from native catalog; false prevents decision calls. Missing models, failed or late assessments preserve normal cache policy and native Guardian defers. The next eligible period can try again.</Criterion>
+      <Criterion>Target 60 seconds ahead for long windows; shorten the lead when time is short. Allow up to 15 seconds for idle decisions including host retries. Do not block warming or delay the economic check; preserve activity cancellation, one assessment per period and no assessment when neither managed warming nor full-reuse savings are possible.</Criterion>
+      <Criterion>Update PR #115, docs, schema, graph and verification. Cover routing, pins, cancellation, timing, budget exhaustion and recovery using synthetic inputs.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas><M-NATIVE-DECISIONS /><M-CLI-CONFIG /><M-PLUGIN-GUARDIAN /><M-PLUGIN-CONTEXT-MANAGEMENT /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic clock and decision tests, config round trips, Guardian thresholds, isolated host checks and GRACE lifecycle.</ExpectedEvidence></VerificationIntent>
+  </C-AUTO-DECISIONS>
+</GraceChangeSpec>

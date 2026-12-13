@@ -5,10 +5,10 @@
 VVOC no longer calls `/v1/systemone` or resolves its API key. Existing v3 documents remain readable. A Guardian backend of `"systemone"` leaves requests for manual review, even if the old connection or toggle is disabled. To keep automated review:
 
 1. Configure the decision provider and credentials in OpenCode. Verify that your chosen model is enabled as a decision model.
-2. Set `guardian.decisionBackend` to `"native"` and `guardian.decisionModel` to its exact `provider/model`. Keep `guardian.systemone.lowRiskThreshold` if customized. Alternatively select `"fast"` to use the normal auxiliary model.
+2. Set `guardian.decisionBackend` to `"native"` and top-level `decisionModel` to the exact `provider/model` if you want to restrict billing to that route. Keep `guardian.systemone.lowRiskThreshold` if customized. Alternatively select `"fast"` to use the normal auxiliary model.
 3. Remove the obsolete top-level `systemone` connection and `plugins.systemone` toggle from your configs. The legacy toggle does not disable native calls. Disable Guardian itself if you want manual review only.
 
-VVOC does not copy credentials or infer a new route. This migration does not enable [idle classification](plugins.md#idle-decisions).
+VVOC does not copy credentials. [Idle classification](plugins.md#idle-decisions) now runs automatically, independently of Guardian. Without a pin, the selector can send data to another enabled provider. Set top-level `decisionModel: false` to disable both native consumers; native Guardian will defer to manual approval.
 
 ## Before changing a working installation
 

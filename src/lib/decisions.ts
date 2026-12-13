@@ -1,7 +1,8 @@
 // FILE: src/lib/decisions.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Request typed decisions only from an explicitly selected native decision model.
+//   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
+//   PURPOSE: Request typed decisions from one enabled native route, preferring the current provider in auto mode.
 //   SCOPE: Abortable catalog and inference deadline, exact routing and all-or-nothing numeric validation. No fallback provider or payload logging.
 //   DEPENDS: [@opencode/plugin]
 //   LINKS: [M-NATIVE-DECISIONS, V-M-NATIVE-DECISIONS]
@@ -9,17 +10,19 @@
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
-//   DecisionRequest - Explicit target, bounded input and typed questions.
+//   DecisionRequest - Global selector and provider preference, bounded input and typed questions.
 //   decide - Return only validated numeric answers, or no assessment.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-001 - Delegate provider selection and transport to OpenCode.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Delegate provider selection and transport to OpenCode.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
 
 export interface DecisionRequest {
   model: string;
+  sessionID: string;
   text: string | (() => Promise<string | undefined>);
   timeoutMs: number;
   signal?: AbortSignal;
@@ -47,7 +50,16 @@ export async function decide(
         { types: ["decision"], location: { directory: ctx.location.directory } },
         { signal },
       );
-      const model = data.find((m) => m.enabled && `${m.providerID}/${m.id}` === request.model);
+      const available = data.filter((m) => m.enabled);
+      if (!available.length || signal.aborted) return;
+      const preferred =
+        request.model === "auto"
+          ? (await ctx.session.get({ sessionID: request.sessionID }, { signal })).model?.providerID
+          : undefined;
+      const model =
+        request.model === "auto"
+          ? (available.find((m) => m.providerID === preferred) ?? available[0])
+          : available.find((m) => `${m.providerID}/${m.id}` === request.model);
       if (!model || signal.aborted) return;
       const text = typeof request.text === "string" ? request.text : await request.text();
       if (!text || signal.aborted) return;

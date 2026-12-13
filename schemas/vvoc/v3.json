@@ -24,6 +24,20 @@
       "type": "integer",
       "const": 3
     },
+    "decisionModel": {
+      "anyOf": [
+        {
+          "enum": [
+            false,
+            "auto"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$"
+        }
+      ]
+    },
     "roles": {
       "type": "object",
       "propertyNames": {
@@ -69,10 +83,6 @@
             "systemone",
             "native"
           ]
-        },
-        "decisionModel": {
-          "type": "string",
-          "pattern": "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$"
         },
         "systemone": {
           "type": "object",
@@ -270,10 +280,6 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1
-                },
-                "decisionModel": {
-                  "type": "string",
-                  "pattern": "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$"
                 }
               },
               "additionalProperties": false

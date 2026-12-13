@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-CONTEXT-READINGS>
+    <Summary>Consolidate native context observations without sharing decisions or caching reads across hooks.</Summary>
+    <Goals><Goal>Read the effective destination model consistently in idle and pressure, including sessions whose model comes from an agent. Retire repeated host decoding and unused projections.</Goal></Goals>
+    <Constraints><Constraint>Keep fresh policy and activity rechecks, native permission and checkpoint semantics, host warming and default idle economics. No additional generation or persistent state.</Constraint></Constraints>
+    <NonGoals><NonGoal>No change to public config, host versions, credentials, publishing or model evaluation.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>An inherited smaller destination never uses the old known window. Pressure can report estimates and measured zero, idle requires positive measured tokens, matching model and cache reads. Do not copy transcript text.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-CONTEXT-MANAGEMENT /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic hook probes and installed loopback parity.</ExpectedEvidence></VerificationIntent>
+  </C-CONTEXT-READINGS>
+</GraceChangeSpec>

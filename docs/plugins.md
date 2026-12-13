@@ -117,6 +117,8 @@ The aggregate avoids pruning previously sent tool results as they age. This can 
 
 ### Inspect context
 
+`context_management inspect` uses the session's explicit model or the model of its selected agent, including the default agent. If the agent has no preference or its preferred model is unavailable, the last measured model can still supply the window. An unrelated change to the server default does not replace that measurement. For example, 45,000 measured tokens occupy 90% of a 50,000-token destination window even if the previous model allowed 200,000. Estimates can inform the indicator but never qualify a session for automatic idle compaction.
+
 Inspection reads existing family settings only. Before a family's first work, its recorded policy may be unavailable. Neither the inspection RPC nor `context_management` with `action: "inspect"` initializes or migrates that policy. The tool requires an enabled family. Requesting a checkpoint is a separate action.
 
 Run `vvoc inspect` in an OpenCode shell tool, or pass an explicit session ID from another terminal. The explicit ID wins over `OPENCODE_SESSION_ID`. The command discovers the running OpenCode service and uses the session's project directory, not the shell's working directory. It does not start a service or request the raw transcript.
@@ -266,15 +268,25 @@ Only idle root sessions with measured cache reads and known prices qualify for a
 
 ### Idle decisions
 
-To opt in, merge this setting into `vvoc.json`, substituting an enabled OpenCode decision model:
+**Automatic by default.** The top-level `decisionModel` in `vvoc.json` controls both idle decisions and [native Guardian](#native-decision-backend). It is not a chat role.
+
+| Value | Selection |
+|---|---|
+| Omitted or `"auto"` | Prefer an enabled decision model from the session's provider, then the first enabled decision model in OpenCode's catalog, even from another provider. |
+| `"provider/model"` | Only that exact route. No substitution, even if unavailable or out of credit. |
+| `false` | No native decision calls. Standard idle policy; native Guardian defers. |
+
+For example, to spend only direct TypeSafe credits on decisions, merge this into `vvoc.json`:
 
 ```json
-{ "plugins": { "context-management": { "decisionModel": "provider/model" } } }
+{ "decisionModel": "typesafe/jev-latest" }
 ```
 
-**Privacy and cost:** this permits a background request to that provider. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Visible text can still contain sensitive information. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
+**Privacy and cost:** auto can send recent dialogue to a different provider and incur charges. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Visible text can still contain sensitive information. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
 
-VVOC asks once per eligible idle period, shortly before the first managed ping or, without one, only when a checkpoint could pay off at full reuse. `idleCompaction: false` disables this assessment too. Removing `decisionModel` restores the standard policy. No fast model is substituted.
+VVOC schedules at most one assessment per eligible idle period before the first managed ping or, without one, only when a checkpoint could pay off at full reuse. It starts 60 seconds early or halfway through the remaining wait if shorter, skipping windows under one second. `idleCompaction: false` disables this assessment too.
+
+OpenCode owns retries. VVOC allows up to 15 seconds, ending at least 100 ms before the action deadline. Neither warming nor compaction waits for a decision. If discovery finds nothing, billing fails, the network drops or the reply is late, VVOC keeps the standard policy without switching providers or using a chat model. The next eligible idle period can try again.
 
 | Uncontested signal | VVOC-managed warming | Idle checkpoint |
 |---|---|---|
@@ -283,7 +295,7 @@ VVOC asks once per eligible idle period, shortly before the first managed ping o
 | Waiting for user input now | Unchanged | Raise a positive reuse estimate to at least 0.8, then check savings |
 | Ambiguous, conflicting, unavailable or timed out | Unchanged | Standard policy |
 
-A signal requires probability ≥0.95 and competing signals ≤0.2. These are heuristics, not calibrated return rates. A completed task alone is not closure. The model has at most two seconds; pings do not wait for inference. VVOC never suppresses explicit OpenCode schedules. OpenCode 2.5.1 has no ping ID: VVOC checks its own schedule, time, idle session, model and exact keep-alive prompt. A declined ping can appear as a failed warming attempt in host logs.
+A signal requires probability ≥0.95 and competing signals ≤0.2. These are heuristics, not calibrated return rates. A completed task alone is not closure. VVOC never suppresses explicit OpenCode schedules. OpenCode 2.5.1 has no ping ID: VVOC checks its own schedule, time, idle session, model and exact keep-alive prompt. A declined ping can appear as a failed warming attempt in host logs.
 
 Reproduce the synthetic cases with `timeout 300 bun test src/plugins/context-management/idle.test.ts -t "native idle decisions"`. These tests inject scores; they verify policy, not provider accuracy or actual savings.
 
@@ -498,12 +510,11 @@ OpenCode 2.5.1 evaluates rules before Guardian sees a request. Guardian can reso
 
 ## Native decision backend
 
-Guardian defaults to the captured `fast` auxiliary model. To send bounded action and history context to an OpenCode decision provider instead, merge these fields into the existing Guardian section:
+Guardian defaults to the captured `fast` auxiliary model. To send bounded action and history context to the [globally selected decision provider](#idle-decisions) instead, merge these fields into `vvoc.json`:
 
 ```json
 { "guardian": {
   "decisionBackend": "native",
-  "decisionModel": "provider/model",
   "systemone": { "lowRiskThreshold": 0.95 }
 } }
 ```

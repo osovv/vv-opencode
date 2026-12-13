@@ -1,6 +1,7 @@
 // FILE: src/plugins/guardian.integration.test.ts
 // VERSION: 2.0.1
 // START_MODULE_CONTRACT
+//   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
 //   PURPOSE: Native-boundary tests for the Guardian permission review: denied/explicit-allow preservation, low/high/invalid verdict handling, missing family deferral, per-family policy switching, the captured fast-role auxiliary inference payload, the optional native decision backend with fail-closed behavior, and lifecycle teardown.
 //   SCOPE: Drive native permission.evaluate through an injected review seam; verify lazy client retry after failure, provider availability and runtime release.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/guardian/index.ts, src/lib/decisions.ts]
@@ -20,7 +21,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
+//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
+//   PREVIOUS: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
 //   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Verify lazy client recovery on the next review.]
 // END_CHANGE_SUMMARY
 
@@ -469,6 +471,7 @@ describe("Guardian native permission evaluate", () => {
     const plugin = createGuardianPlugin({ acquireRuntime: async () => fakeRuntime as never });
     await plugin.setup({
       location: { directory, project: { id: "p", directory, canonical: directory } },
+      session: { get: async () => ({}) },
       model: {
         list: async () => ({ data: [{ providerID: "test", id: "decision", enabled: true }] }),
       },
@@ -504,22 +507,25 @@ describe("Guardian native permission evaluate", () => {
     }
   });
 
-  test("native hook requires exact route and both thresholds; never falls back to fast", async () => {
+  test("native hook honors global selection and both thresholds; never falls back to fast", async () => {
     for (const [decisionModel, threshold, effect] of [
       ["test/decision", 0.95, "allow"],
       ["test/decision", 0.99, "ask"],
       ["other/model", 0.95, "ask"],
-      [undefined, 0.95, "ask"],
+      [false, 0.95, "ask"],
+      [undefined, 0.95, "allow"],
     ] as const) {
       const calls: string[] = [];
       const vvoc = providerVvoc({ guardian: true });
+      vvoc.decisionModel = decisionModel;
       vvoc.guardian = {
-        decisionModel,
         decisionBackend: "native",
         systemone: { lowRiskThreshold: threshold },
       };
       expect((await runProviderHook(vvoc, calls)).effect).toBe(effect);
-      expect(calls).toEqual(decisionModel === "test/decision" ? ["predicate,score"] : []);
+      expect(calls).toEqual(
+        decisionModel === "test/decision" || decisionModel === undefined ? ["predicate,score"] : [],
+      );
     }
   });
 });
