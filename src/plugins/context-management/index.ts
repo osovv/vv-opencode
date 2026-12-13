@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Honor the separate session context UI toggle when collecting primary observations.
 //   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
-//   SCOPE: Drain all owned registrations even after failure. Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
+//   SCOPE: Retire workspace ownership on session deletion and guard late prompt completion after shutdown. Drain all owned registrations even after failure. Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
@@ -56,7 +56,7 @@ export const ContextManagementPlugin = Plugin.define({
     };
     const enabled = async (sessionID: string) => (await policyFor(sessionID)).enabled;
     try {
-      cleanups.push(await registerWorkspace(ctx, enabled));
+      cleanups.push(await registerWorkspace(ctx, enabled, runtime.onSessionDeleted));
       cleanups.push(await registerWarming(ctx, runtime));
       cleanups.push(await registerPressure(ctx, policyFor, runtime));
       cleanups.push(await registerCheckpoint(ctx, enabled));

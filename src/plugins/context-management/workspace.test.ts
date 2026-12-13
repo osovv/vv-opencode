@@ -2,7 +2,7 @@
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify vvoc data path validation, including symlinked note rejection, stable instruction ownership and lifecycle.
-//   SCOPE: Deterministic fake keyed-instruction store and temporary XDG data home. No real host, provider, project file or note read.
+//   SCOPE: Retire workspace ownership on session deletion and guard late prompt completion after shutdown. Deterministic fake keyed-instruction store and temporary XDG data home. No real host, provider, project file or note read.
 //   DEPENDS: [bun:test, node:fs, node:os, node:path, @opencode/plugin, ./workspace.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -52,6 +52,7 @@ interface InstructionEntry {
 }
 
 interface FakeHostOptions {
+  readonly putStarted?: () => Promise<void>;
   readonly entries?: Record<string, InstructionEntry[]>;
   readonly instructions?: boolean;
   readonly fail?: Partial<Record<"list" | "put" | "remove", Error>>;
@@ -121,6 +122,7 @@ function createFakeHost(options: FakeHostOptions = {}): FakeHost {
                   value: string;
                 }) => {
                   putCalls.push({ sessionID, key, value });
+                  await options.putStarted?.();
                   fail("put");
                   const current = entries.get(sessionID) ?? [];
                   const index = current.findIndex((entry) => entry.key === key);
@@ -216,6 +218,79 @@ describe("session identifiers and private paths", () => {
 });
 
 describe("workspace lifecycle", () => {
+  test("shutdown drains an issued put before a replacement can own the same key", async () => {
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const host = createFakeHost({
+      putStarted: () => {
+        entered.resolve();
+        return gate.promise;
+      },
+    });
+    const cleanup = await registerWorkspace(host.context, async () => true);
+    const pending = host.hooks.get("prompt")!(promptEvent("root"));
+    await entered.promise;
+    let closed = false;
+    const closing = cleanup().then(() => {
+      closed = true;
+    });
+    await Bun.sleep(0);
+    expect(closed).toBe(false);
+    gate.resolve();
+    await closing;
+    expect(host.entries.has("root")).toBe(false);
+    const next = await registerWorkspace(host.context, async () => true);
+    await host.hooks.get("prompt")!(promptEvent("root"));
+    await pending;
+    expect(host.entries.has("root")).toBe(true);
+    await next();
+  });
+
+  test("deletion forgets child ownership and cancels pending admission without removing notes", async () => {
+    const host = createFakeHost();
+    const gate = Promise.withResolvers<boolean>();
+    let deleted: ((id: string) => void) | undefined;
+    const cleanup = await registerWorkspace(
+      host.context,
+      async (id) => (id === "pending" ? gate.promise : true),
+      (forget) => {
+        deleted = forget;
+        return {
+          dispose() {
+            deleted = undefined;
+          },
+        };
+      },
+    );
+    const prompt = host.hooks.get("prompt")!;
+    await prompt(promptEvent("root"));
+    await prompt(promptEvent("child"));
+    const note = join(workspaceDirForSession("child")!, "state.md");
+    writeFileSync(note, "keep");
+    const pending = prompt(promptEvent("pending"));
+    host.entries.delete("child");
+    deleted!("child");
+    deleted!("pending");
+    gate.resolve(true);
+    await pending;
+    await cleanup();
+    expect(deleted).toBeUndefined();
+    expect(host.listCalls).toEqual(["root", "child"]);
+    expect(host.removeCalls.map(({ sessionID }) => sessionID)).toEqual(["root"]);
+    expect(readFileSync(note, "utf8")).toBe("keep");
+  });
+
+  test("a prompt waiting for policy cannot install instructions after cleanup", async () => {
+    const host = createFakeHost();
+    const gate = Promise.withResolvers<boolean>();
+    const cleanup = await registerWorkspace(host.context, () => gate.promise);
+    const pending = host.hooks.get("prompt")!(promptEvent("pending"));
+    await cleanup();
+    gate.resolve(true);
+    await pending;
+    expect(host.putCalls).toEqual([]);
+  });
+
   test("creates a private directory and establishes one owned keyed instruction", async () => {
     const host = createFakeHost({
       entries: { ses_alpha: [{ key: "foreign", value: "keep-me" }] },

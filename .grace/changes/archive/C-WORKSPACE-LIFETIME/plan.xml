@@ -1,0 +1,11 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-WORKSPACE-LIFETIME>
+    <IntentSummary>Use native deletion to retire stale workspace ownership, preserving note files and live cleanup.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/plugins/context-management/workspace.ts</File><Text>if (await establishOwnedInstruction(store, sessionID)) owned.add(sessionID);</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-PLUGIN-CONTEXT-MANAGEMENT</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/plugins/context-management/workspace.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Autonomous C1–C2 follow-up. Isolated host gauge grew from 1 to 61 after three 20-child deletion cycles.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-PLUGIN-CONTEXT-MANAGEMENT /></GraphAnchors><VerificationAnchors><V-M-PLUGIN-CONTEXT-MANAGEMENT /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/plugins/context-management/index.ts</File><File>src/plugins/context-management/workspace.ts</File><File>src/plugins/context-management/workspace.test.ts</File><File>docs/runtime-audit.md</File></ObservedWriteScope>
+    <ImplementationPlan><T-001><Title>Bind instruction ownership to session lifetime</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>No retained ownership after deletion or shutdown; notes untouched.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/plugins/context-management/workspace.test.ts</Command></Verification></T-001></ImplementationPlan>
+  </C-WORKSPACE-LIFETIME>
+</GraceChangePlan>
