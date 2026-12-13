@@ -8,8 +8,8 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 |---|---|
 | **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) instead of hardcoded model IDs in agents, subagents, and commands — resolved from the family settings recorded in the root session's metadata (with the live configuration as the fallback) each time a session or its children are created. A model chosen explicitly when a child session is created (for example the subagent tool's `model` parameter) always wins and is never rewritten by role resolution. |
 | **GuardianPlugin** | Keeps long or AFK runs moving by auto-approving routine low-risk permission requests; anything risky stays in OpenCode's normal manual approval flow. The assessment uses the captured `fast` auxiliary model by default, or an opt-in provider-neutral System One decision provider. |
-| **HashlineEditPlugin** | Routes each model to exactly one native edit tool (host `edit` for GLM/Qwen/Kimi, host `apply_patch` for GPT, `str_replace_editor` for DeepSeek, `hashline_edit` for unmatched models) and hides the other edit tools per session. |
-| **SystemContextInjectionPlugin** | Adds missing template sections to `vv-controller` requests only. It leaves every other agent's system prompt and messages unchanged. |
+| **HashlineEditPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
+| **SystemContextInjectionPlugin** | Replays a recorded legacy work policy on the final user turn of a `vv-controller` request. It does not modify the system prompt or stored messages. |
 | **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
 | **WebToolsPlugin** | Two provider-neutral tools — `web_search` and `web_fetch` — over Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, with permission checks and normalized output. |
 | **ContextManagementPlugin** | Provides session workspaces, pressure notices and cache-stable replay with host checkpoints. |
@@ -21,30 +21,47 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 
 ## Edit format routing
 
-`HashlineEditPlugin` resolves an edit mode per session model and exposes exactly one native edit tool to that model — either a host-owned tool or one of the plugin profiles:
+`HashlineEditPlugin` selects one mode for the session model. The first case-insensitive substring match in `routing.rules` wins. Rules match the session model ID, not the provider name.
 
-- `edit` — the host built-in edit (`filePath`/`oldString`/`newString`/`replaceAll`) with its native matching layers, prior-read enforcement, and unified diff output. Served to `qwen`, `kimi`, and `glm` cohorts; the plugin registers no `edit` tool, so the host runtime stays in charge.
-- `apply_patch` — the host built-in patch tool, shown by the host gate to `gpt`/`codex` models; the plugin never overrides or hides it.
-- `str_replace_editor` — the plugin's DeepSeek dsh contract (`view`/`create`/`str_replace`/`insert`) with exact-verbatim matching.
+- `edit` — OpenCode's native string replacement tool (default for `kimi`, `qwen` and `glm`).
+- `apply_patch` — OpenCode's native `patch` tool (default for `gpt` and `codex`).
+- `str_replace_editor` — VVOC's `view`/`create`/`str_replace`/`insert` tool with exact matching (default for `deepseek`).
 - `hashline_edit` — the plugin's hash-anchored tool with `LINE#HASH#ANCHOR` references and anchored read output (default for unmatched models).
 
-The default routing table sends `deepseek` to `str_replace_editor`, `kimi`, `qwen`, and `glm` to `edit`, and `gpt`/`codex` to `apply_patch`; everything else stays on `hashline_edit`. Patterns match case-insensitively as substrings of the session `modelID` only; the first matching rule wins. For every mode the plugin enforces one selected existing-file editor through the native session tool-list visibility — hiding the other existing-file editors (including the host `edit` for the `str_replace_editor`/`hashline_edit` cohorts) while leaving new-file creation available — and never modifies the host's own edit/patch contracts, so each session sees exactly one editing tool for existing files. Every plugin-tool write is gated by an awaited native resource permission before a file is touched.
+**If the editor is missing:** OpenCode 2.5.1 filters native tools before VVOC applies its rules. Selecting a missing tool does not make it executable. VVOC does not silently substitute another editor. All writes by VVOC's two editors require native permission.
 
-Initial setup with `vvoc init` and subsequent `vvoc sync` runs fill in missing routing defaults in `vvoc.json` without overwriting your edits. On an already configured profile, `vvoc init --non-interactive` leaves routing alone. Override routing in `vvoc.json` (schema v3) — the `plugins["hashline-edit"]` entry accepts a boolean or an object:
+| Model ID | OpenCode 2.5.1 with default routing | What to do |
+|---|---|---|
+| `gpt-5` | `patch` handles edits and creation. Separate `edit` and `write` tools are unavailable. | Keep `apply_patch`. Forcing `edit` leaves no editor. |
+| `gpt-4o`, `gpt-oss-20b`, `codex` | The default rule selects `apply_patch`, but only `write` remains in the edit family. | Select `edit` as shown below. |
+| `qwen` | `edit` and `write` are available. | Keep `edit`. |
+
+These examples use matching session and provider model IDs. OpenCode checks both IDs, so aliases can change the result. OpenCode 2.2.5 behaved differently in the same tests: it could execute `edit` on `gpt-5` and `patch` on `gpt-4o` when routed that way.
+
+In `vvoc.json`, place narrower rules before `gpt` and change the existing `codex` rule. Keep other rules you use: a custom `rules` object replaces the default table. This example keeps the other defaults:
 
 ```json
 "plugins": {
   "hashline-edit": {
     "enabled": true,
     "routing": {
-      "default": "hashline",
-      "rules": { "qwen": "hashline", "deepseek": "str_replace_editor" }
+      "default": "hashline_edit",
+      "rules": {
+        "deepseek": "str_replace_editor",
+        "kimi": "edit",
+        "qwen": "edit",
+        "glm": "edit",
+        "gpt-4": "edit",
+        "gpt-oss": "edit",
+        "gpt": "apply_patch",
+        "codex": "edit"
+      }
     }
   }
 }
 ```
 
-Routing changes require an OpenCode restart, like other runtime plugin settings.
+Restart OpenCode and test in a new root session so you don't reuse an existing family's saved settings. To leave native editor selection entirely to OpenCode, set `plugins["hashline-edit"]` to `false`.
 
 `hashline_edit` and `str_replace_editor` publish closed input contracts and reject conflicting or malformed fields before touching a file, without changing literal edit behavior: `replace` keeps its optional inclusive `end` (the `replace_range` alias still works), `lines` accepts a string, a string array, or `null` (an empty array or `null` deletes the range), `append`/`prepend` perform boundary insertion, `new_str` may be intentionally empty to delete, and `view_range` may end at `-1` to view to end of file. Supplying conflicting anchors, an unknown field, or a malformed range is a structural error that leaves file content, paths, freshness metadata, and the metadata sink unchanged, and the existing current-file and stale-anchor checks stay authoritative before any mutation.
 
