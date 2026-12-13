@@ -1,3 +1,13 @@
+## 3.0.0-rc.7 (2026-12-13)
+
+### Summary
+
+This release adds a new `vvoc inspect` command so you can review a session’s context from the shell, including current-session fallback, focused section filters, and versioned JSON output without requesting inference. The `/context` view now exposes primary tools, instruction sources, recent usage, and model-specific request details with clear separations between observed and estimated data. Context-management checkpoints now use step-boundary steering so an active turn can continue with the compaction summary without requiring another prompt, while manual and idle compaction behavior stays unchanged.
+
+* feat(cli): inspect session context from the shell without requesting inference ([985a595](https://github.com/osovv/vv-opencode/commit/985a595))
+* feat(context): inspect primary tools, instruction sources and recent usage ([518e3cd](https://github.com/osovv/vv-opencode/commit/518e3cd))
+* fix(context): steer tool checkpoints before the next working step ([022331c](https://github.com/osovv/vv-opencode/commit/022331c))
+
 ## 3.0.0-rc.6 (2026-12-13)
 
 ### Summary
