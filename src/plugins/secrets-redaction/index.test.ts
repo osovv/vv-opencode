@@ -2,7 +2,7 @@
 // VERSION: 2.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Native-boundary behavioral tests for the SecretsRedactionPlugin handlers: context redaction including configured and placeholder-resolved web apiKey values, credential-first default policy with legacy-config preservation, media integrity across repeated provider requests, tool-part payload redaction, http.response stream restoration, strict tool-input restoration that fails closed on unresolved secret references before any side effect, keyword case sensitivity, deep-frozen host inputs, strict per-family disabled/unbound policy behavior, and per-native-session WebSocket framing lifecycle (handshake discard, abandoned-stream isolation, same-family session independence, production hook registration). An optional pinned host smoke proves the built plugin end to end: the same-context composite and the secrets-first distinct-context subpath registration (the T009 aggregate mode) both complete a turn with redact -> restore evidence and no admission failure.
-//   SCOPE: Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
+//   SCOPE: On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
 //   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: TEST
@@ -638,6 +638,25 @@ describe("SecretsRedactionPlugin credential-first defaults", () => {
 });
 
 describe("SecretsRedactionPlugin strict tool-input restoration", () => {
+  test("a child deletion keeps family mappings; root deletion retires them", async () => {
+    const registration = makeRegistration(undefined, "enabled", () => "root");
+    try {
+      const token = await firstPlaceholder(registration);
+      const input = () => ({ sessionID: "s1", tool: "bash", input: { value: token } });
+      registration.forget("child");
+      const kept = input();
+      await registration.handlers.toolBefore(kept);
+      expect(kept.input.value).toBe(EMAIL);
+      await registration.handlers.wsReceive({ sessionID: "fork", frame: token.slice(0, 10) });
+      registration.forget("root");
+      const tail = { sessionID: "fork", frame: `${token.slice(10)} end` };
+      await registration.handlers.wsReceive(tail);
+      expect(tail.frame).toBe(`${token.slice(10)} end`);
+      await expect(registration.handlers.toolBefore(input())).rejects.toThrow();
+    } finally {
+      registration.dispose();
+    }
+  });
   test("an unresolved reference throws before side effects and never executes the tool", async () => {
     // Instance A produces the placeholder; instance B shares the family key but
     // owns fresh maps, so the reference has no mapping (expired/evicted/restart).
@@ -963,6 +982,7 @@ describe("SecretsRedactionPlugin registration", () => {
     const disposed: string[] = [];
     let released = false;
     const fakeRuntime = {
+      onSessionDeleted: () => ({ dispose() {} }),
       settings: {
         configFor: async () => capture,
       },

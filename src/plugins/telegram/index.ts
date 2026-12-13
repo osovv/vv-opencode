@@ -3,7 +3,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Assemble the TelegramBridgePlugin native server plugin: resolve the telegram section and toggle, run exactly one Telegram gateway per process behind an app-identity singleton, wire topology, delivery, session bridge, interactions, commands, and the polling gateway over the plugin context and the shared native runtime, and tear everything down in reverse on cleanup.
 //   SCOPE: Injectable config loader, environment, transport factory, and runtime acquisition for deterministic tests; structural native context and client seams with unknown-typed inputs decoded at checked boundaries; value-free disabled diagnostics; owner-scoped callback routing; a supervised background bootstrap (client acquisition, resync, General creation, pending-permission resurfacing, command registration, polling) with bounded backoff retries that never blocks plugin setup, because awaiting the native client during setup deadlocks server boot; partial-setup rollback through the returned cleanup.
-//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts, src/runtime/coordination.ts, src/runtime/context.ts, src/plugins/telegram/config.ts, src/plugins/telegram/bot-api.ts, src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts, src/plugins/telegram/sessions.ts, src/plugins/telegram/commands.ts, src/plugins/telegram/gateway.ts, src/plugins/telegram/log.ts]
+//   INVARIANT: Each holder releases once. Drain all acquired resources on retry and final stop, including leases delivered after cancellation.
+//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts, src/runtime/coordination.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/plugins/telegram/config.ts, src/plugins/telegram/bot-api.ts, src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts, src/plugins/telegram/sessions.ts, src/plugins/telegram/commands.ts, src/plugins/telegram/gateway.ts, src/plugins/telegram/log.ts]
 //   LINKS: [M-PLUGIN-TELEGRAM-BRIDGE, M-TELEGRAM-GATEWAY, M-TELEGRAM-TOPICS, M-TELEGRAM-DELIVERY, M-TELEGRAM-BOT-API, M-TELEGRAM-CONFIG, V-M-PLUGIN-TELEGRAM-BRIDGE]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -27,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-006 - Wired the maxTopics rotation cap and the bounded file log into the plugin assembly.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Drain partial and successful gateway owners even on cleanup failure.]
 //   PREVIOUS: [DIRECT-FIX - The form adapter forwards the native answer record unchanged and the event routing follows the real V2 vocabulary.]
 // END_CHANGE_SUMMARY
 
@@ -36,6 +37,7 @@ import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
 import { nativeObjectId } from "../../runtime/coordination.js";
 import { acquireNativeSnapshotRuntime } from "../../runtime/context.js";
+import { disposeAll } from "../../runtime/dispose.js";
 import { createTelegramTransport } from "./bot-api.js";
 import type { TelegramTransport } from "./bot-api.js";
 import { resolveTelegramConfig, telegramBotFingerprint } from "./config.js";
@@ -343,6 +345,19 @@ interface SharedGateway {
 
 const sharedGateways = new Map<number, SharedGateway>();
 
+function retainGateway(appKey: number, shared: SharedGateway) {
+  shared.refs += 1;
+  let released = false;
+  return async () => {
+    if (released) return;
+    released = true;
+    if (--shared.refs === 0) {
+      sharedGateways.delete(appKey);
+      await shared.stop();
+    }
+  };
+}
+
 /** Build the native Telegram bridge plugin with injectable dependencies. */
 export function createTelegramBridgePlugin(
   dependencies: TelegramBridgeDependencies = {},
@@ -395,16 +410,7 @@ export function createTelegramBridgePlugin(
 
       const appKey = ctx.app === undefined ? -1 : nativeObjectId(ctx.app);
       const existing = sharedGateways.get(appKey);
-      if (existing !== undefined) {
-        existing.refs += 1;
-        return async () => {
-          existing.refs -= 1;
-          if (existing.refs <= 0 && sharedGateways.get(appKey) === existing) {
-            sharedGateways.delete(appKey);
-            await existing.stop();
-          }
-        };
-      }
+      if (existing !== undefined) return retainGateway(appKey, existing);
 
       const ownerChatId = resolved.allowedUserIds[0] ?? 0;
       const transport = createTransport({
@@ -439,19 +445,20 @@ export function createTelegramBridgePlugin(
             throw new Error("startup aborted");
           }),
         ]);
-      let started:
-        | { gateway: TelegramGateway; bridge: SessionBridge; runtime: NativeRuntimeLike }
-        | undefined;
+      const cleanups: Array<() => Promise<void>> = [];
 
       const done = (async () => {
         const backoffMs = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
         let attempt = 0;
         while (!abort.signal.aborted) {
-          let runtime: NativeRuntimeLike | undefined;
-          let bridge: SessionBridge | undefined;
-          let gateway: TelegramGateway | undefined;
           try {
-            runtime = await raceAborted(acquireRuntime(ctx));
+            const pending = acquireRuntime(ctx);
+            const runtime = await raceAborted(pending).catch((error) => {
+              // Cancellation cannot wait for acquisition, but still owns any late lease.
+              void pending.then((lease) => lease.release()).catch(() => {});
+              throw error;
+            });
+            cleanups.push(() => runtime.release());
             const client = await raceAborted(runtime.client());
             const reads = nativeReadsAdapter(client);
             const topology = new TelegramTopology({
@@ -467,7 +474,7 @@ export function createTelegramBridgePlugin(
               clock,
               defaults: resolved.settings,
             });
-            bridge = new SessionBridge({
+            const bridge = new SessionBridge({
               topology,
               delivery,
               reads,
@@ -476,6 +483,7 @@ export function createTelegramBridgePlugin(
               clock,
               log,
             });
+            cleanups.push(() => bridge.stop());
             const interactions = new TelegramInteractions({
               transport,
               topology,
@@ -495,7 +503,7 @@ export function createTelegramBridgePlugin(
               reads,
               clock,
             });
-            gateway = new TelegramGateway({
+            const gateway = new TelegramGateway({
               transport,
               store,
               ownerIds: resolved.allowedUserIds,
@@ -515,6 +523,7 @@ export function createTelegramBridgePlugin(
               log,
             });
 
+            cleanups.push(() => gateway.stop());
             await raceAborted(topology.initialize(telegramBotFingerprint(resolved.botToken)));
             await raceAborted(delivery.initialize());
             await raceAborted(bridge.start());
@@ -535,21 +544,13 @@ export function createTelegramBridgePlugin(
               ]),
             );
             void gateway.start().catch(() => undefined);
-            started = { gateway, bridge, runtime };
             log("info", "gateway started");
-            await aborted;
             return;
           } catch (error) {
             // Contain a failed bootstrap attempt: stop partials and retry with backoff.
             const name = error instanceof Error ? error.name : typeof error;
             log("warn", `gateway bootstrap attempt ${attempt + 1} failed (${name}); retrying`);
-            try {
-              if (gateway !== undefined) await gateway.stop();
-              if (bridge !== undefined) await bridge.stop();
-              if (runtime !== undefined) await runtime.release();
-            } catch {
-              // Teardown failures during a failed attempt never block the retry.
-            }
+            await disposeAll(cleanups).catch(() => {}); // Keep retrying after teardown failures.
             if (abort.signal.aborted) return;
             await abortableSleep(backoffMs[Math.min(attempt, backoffMs.length - 1)]);
             attempt += 1;
@@ -560,26 +561,16 @@ export function createTelegramBridgePlugin(
       // END_BLOCK_BACKGROUND_STARTUP
 
       const shared: SharedGateway = {
-        refs: 1,
+        refs: 0,
         stop: async () => {
           abort.abort();
           await done.catch(() => undefined);
-          if (started !== undefined) {
-            await started.gateway.stop();
-            await started.bridge.stop();
-            await started.runtime.release();
-          }
+          await disposeAll(cleanups);
         },
       };
       sharedGateways.set(appKey, shared);
 
-      return async () => {
-        shared.refs -= 1;
-        if (shared.refs <= 0 && sharedGateways.get(appKey) === shared) {
-          sharedGateways.delete(appKey);
-          await shared.stop();
-        }
-      };
+      return retainGateway(appKey, shared);
     },
   });
 }

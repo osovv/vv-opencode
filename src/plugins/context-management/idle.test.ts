@@ -1,6 +1,7 @@
 // FILE: src/plugins/context-management/idle.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Exercise shared family config reads during idle admission.
 //   PURPOSE: Verify verified-host eligibility, route revocation, vetoes, survival-adjusted economics, refreshed expiry, activity and cancellation.
 //   SCOPE: Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
 //   DEPENDS: [bun:test, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-config.ts, ./idle.ts]
@@ -28,7 +29,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-004 - Exercise implicit evaluation, residual cache value and last confirmed expiry.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Exercise shared family config reads during idle admission.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -369,7 +370,7 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
   const runtime = {
     client: async () => client,
     settings: {
-      async resolve() {
+      async configFor() {
         if (state.errors.family !== undefined) throw state.errors.family;
         return state.family;
       },

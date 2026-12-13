@@ -1,6 +1,7 @@
 // FILE: src/plugins/context-management/idle.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Use the same family config operation at both admission checks.
 //   PURPOSE: Evaluate one profitable checkpoint by default per eligible root idle period, near the last confirmed cache expiry, respecting opt-outs, current family, route and activity.
 //   SCOPE: One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
 //   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts]
@@ -28,7 +29,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-004 - Default to evaluation; include cache survival and rearm after confirmed warm reads.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
@@ -988,9 +989,9 @@ export async function registerIdle(
     }
     if (!isCurrent(candidate)) return;
 
-    let view: Awaited<ReturnType<NativeSnapshotRuntime["settings"]["resolve"]>>;
+    let view: Awaited<ReturnType<NativeSnapshotRuntime["settings"]["configFor"]>>;
     try {
-      view = await runtime.settings.resolve(candidate.sessionID);
+      view = await runtime.settings.configFor(candidate.sessionID);
     } catch {
       skip(candidate, "family_unavailable");
       return;
@@ -1192,7 +1193,7 @@ export async function registerIdle(
       skip(candidate, "activity_detected");
       return;
     }
-    const confirmed = await runtime.settings.resolve(candidate.sessionID).catch(() => undefined);
+    const confirmed = await runtime.settings.configFor(candidate.sessionID).catch(() => undefined);
     if (
       confirmed?.familyId !== candidate.sessionID ||
       confirmed.source !== "metadata" ||

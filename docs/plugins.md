@@ -117,6 +117,8 @@ The aggregate avoids pruning previously sent tool results as they age. This can 
 
 ### Inspect context
 
+Inspection reads existing family settings only. Before a family's first work, its recorded policy may be unavailable. Neither the inspection RPC nor `context_management` with `action: "inspect"` initializes or migrates that policy. The tool requires an enabled family. Requesting a checkpoint is a separate action.
+
 Run `vvoc inspect` in an OpenCode shell tool, or pass an explicit session ID from another terminal. The explicit ID wins over `OPENCODE_SESSION_ID`. The command discovers the running OpenCode service and uses the session's project directory, not the shell's working directory. It does not start a service or request the raw transcript.
 
 ```sh

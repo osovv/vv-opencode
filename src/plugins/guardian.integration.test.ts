@@ -1,8 +1,8 @@
 // FILE: src/plugins/guardian.integration.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.0.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Native-boundary tests for the Guardian permission review: denied/explicit-allow preservation, low/high/invalid verdict handling, missing family deferral, per-family policy switching, the captured fast-role auxiliary inference payload, the optional System One backend with fail-closed behavior, and lifecycle teardown.
-//   SCOPE: Drive the native permission.evaluate handler through an injected review seam with pinned native event shapes; verify plugin setup registers an evaluate hook, resolves provider availability, and releases the shared runtime on cleanup.
+//   SCOPE: Drive native permission.evaluate through an injected review seam; verify lazy client retry after failure, provider availability and runtime release.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/guardian/index.ts, src/lib/systemone.ts]
 //   LINKS: [M-PLUGIN-GUARDIAN, V-M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, M-SYSTEMONE-PROVIDER]
 //   ROLE: TEST
@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct fix - Removed the System One shadow-calibration coverage; the backend is either authoritative when selected and available or the fast backend is used.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Verify lazy client recovery on the next review.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -378,18 +378,25 @@ describe("Guardian native permission evaluate", () => {
     expect(second.effect).toBe("ask");
   });
 
-  test("setup registers evaluate and tears down the runtime registration", async () => {
+  test("evaluate retries client acquisition on the next review and releases on cleanup", async () => {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-guardian-"));
     tempDirs.push(directory);
     let disposed = false;
     let released = false;
-    let hookName: string | undefined;
+    let attempts = 0;
+    let evaluate: ((event: GuardianPermissionEvaluation) => Promise<void>) | undefined;
     const fakeRuntime = {
       settings: {
-        configFor: async () => undefined,
+        configFor: async () => ({
+          familyId: "fam-retry",
+          vvoc: providerVvoc({ guardian: true, systemone: false }),
+        }),
       },
-      client: async () => ({ session: { context: async () => [] } }),
-      auxiliary: { generate: async () => ({ text: "{}" }) },
+      client: async () => {
+        if (++attempts === 1) throw new Error("client unavailable");
+        return { session: { context: async () => [] } };
+      },
+      auxiliary: { generate: async () => ({ text: verdict("low", 1) }) },
       permissions: {},
       effectiveConfig: () => ({ vvoc: {} }),
       release: async () => {
@@ -402,8 +409,12 @@ describe("Guardian native permission evaluate", () => {
     const cleanup = await plugin.setup({
       location: { directory, project: { id: "proj", directory, canonical: directory } },
       permission: {
-        hook: async (name: string) => {
-          hookName = name;
+        hook: async (
+          name: string,
+          callback: (event: GuardianPermissionEvaluation) => Promise<void>,
+        ) => {
+          expect(name).toBe("evaluate");
+          evaluate = callback;
           return {
             dispose: async () => {
               disposed = true;
@@ -413,7 +424,14 @@ describe("Guardian native permission evaluate", () => {
       },
     } as never);
 
-    expect(hookName).toBe("evaluate");
+    expect(attempts).toBe(0);
+    const first = makeEvent();
+    await evaluate?.(first);
+    expect(first.effect).toBe("ask");
+    const second = makeEvent();
+    await evaluate?.(second);
+    expect(second.effect).toBe("allow");
+    expect(attempts).toBe(2);
     await cleanup?.();
     expect(disposed).toBe(true);
     expect(released).toBe(true);

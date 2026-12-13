@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Both editor names refer to the same native plugin and filter the same request identically.
 //   PURPOSE: Verify request-local file profiles without tool restoration, direct dsh argument translation, native read-output anchoring, hash-anchored and explicit legacy edit execution against real temporary files, awaited permission-before-write, stale-anchor rejection, truthful reporting when metadata publication fails, and process-wide str_replace_editor target coordination with atomic publication.
-//   SCOPE: Native handler seam tests using real temporary files and pinned native tool context/result shapes, including executor schema compatibility, parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
+//   SCOPE: Invalidate owned session state on native deletion. Native handler seam tests using real temporary files and pinned native tool context/result shapes, including executor schema compatibility, parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
 //   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -1527,6 +1527,7 @@ describe("HashlineEditPlugin cold-start request inventory", () => {
     const vvoc = createDefaultVvocConfig();
     vvoc.plugins = { [key]: settings as never };
     const fakeRuntime = {
+      onSessionDeleted: () => ({ dispose() {} }),
       settings: {
         configFor: async () => ({ familyId: "fam-1", vvoc }),
       },

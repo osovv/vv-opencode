@@ -1,125 +1,88 @@
 // FILE: src/runtime/coordination.ts
-// VERSION: 1.0.0
+// VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Coordinate data and admission bookkeeping between distinct native plugin Contexts that share one host app/location object identity.
-//   SCOPE: Source-proven native object-identity keying (app + location), a shared per-family publication lock reused by every participating snapshot service, and a small shared bag for role-policy contributions, coherent admission inputs, vvoc switch/variant provenance and admission/title bookkeeping. It never shares a client, registration, hook, subscription, challenge, refcount or disposal across contexts, and it never keys on directory strings or RPC-wrapper identity.
-//   DEPENDS: []
+//   PURPOSE: Coordinate family writes across local server, CLI and TUI processes sharing the VVOC data home.
+//   SCOPE: Publish a nonempty lock directory per hashed root; reclaim a dead local PID only by its unique marker. Never expire a live writer by age. Reads need no lock. Object identity is weak and process local.
+//   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/vvoc-paths.ts]
 //   LINKS: [M-NATIVE-RUNTIME, M-PLUGIN-MODEL-ROLES]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
-//
 // START_MODULE_MAP
-//   HostSharedState - Cross-context shared bookkeeping for one host app/location identity.
-//   HostCoordination - Coordinator handle sharing only locks and admission bookkeeping.
-//   CoordinationIdentity - Native object identities used to key a coordinator.
 //   nativeObjectId - Stable process-local identity for one native object.
-//   coordinationKey - Stable coordinator key from app/location object identity.
-//   coordinateHost - Return the shared coordinator for a native app/location identity.
-//   resetCoordinationForTests - Clear the process registry (tests only).
+//   withFamilyLock - Serialize one local family's metadata writers, not their consumers.
 // END_MODULE_MAP
-//
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Added the app/location-identity coordinator and shared per-family publication lock so concurrent acceptors across distinct native contexts publish a family capture exactly once.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Replace retained coordination state with bounded writer exclusion.]
 // END_CHANGE_SUMMARY
 
-import type { ModelSelection } from "./types.js";
-
-/** Cross-context shared bookkeeping for one host app/location identity. */
-export interface HostSharedState {
-  /** Last model this plugin switched a session to, keyed by session id. */
-  readonly switches: Map<string, ModelSelection>;
-  /** Sessions whose native title dispatch the plugin already suppressed. */
-  readonly suppressedTitles: Set<string>;
-  /** Root selection contributions from participating contexts, keyed by a stable owner id. */
-  readonly rolePolicy: Map<string, Readonly<Record<string, string>>>;
-  /** Coherent admission inputs computed by participating contexts, keyed by owner id. */
-  readonly coherentInputs: Map<string, unknown>;
-}
-
-/** Coordinator handle sharing only locks and admission bookkeeping. */
-export interface HostCoordination {
-  readonly key: string;
-  readonly shared: HostSharedState;
-  /** Serialize one family's candidate/publication work across every participating service. */
-  withFamilyLock<T>(familyId: string, run: () => Promise<T>): Promise<T>;
-}
-
-/** Native object identities used to key a coordinator. */
-export interface CoordinationIdentity {
-  /** Native app object shared by every plugin copied from one host instance. */
-  readonly app?: object | undefined;
-  /** Native location object; distinct projects/locations never share a coordinator. */
-  readonly location?: object | undefined;
-}
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readdir, rename, rmdir } from "node:fs/promises";
+import { join } from "node:path";
+import { getGlobalVvocDataDir } from "../lib/vvoc-paths.js";
 
 const objectIds = new WeakMap<object, number>();
 let nextObjectId = 1;
-
-/** Stable process-local identity for one native object. */
 export function nativeObjectId(value: object): number {
   const existing = objectIds.get(value);
   if (existing !== undefined) return existing;
-  const id = nextObjectId;
-  nextObjectId += 1;
+  const id = nextObjectId++;
   objectIds.set(value, id);
   return id;
 }
 
-/**
- * Stable coordinator key from native app/location object identity. The app object
- * identifies the host instance and the location object scopes it to one project;
- * two contexts copied from the same host share an app reference, so they also
- * share the coordinator. A missing identity yields no coordinator (per-context
- * behavior) rather than a directory-string merge.
- */
-export function coordinationKey(identity: CoordinationIdentity): string | undefined {
-  const parts: string[] = [];
-  if (identity.app !== undefined && typeof identity.app === "object") {
-    parts.push(`app:${nativeObjectId(identity.app)}`);
+// The host replaces the whole metadata object. A JS mutex cannot protect a
+// CLI and a TUI in separate processes. Never steal or recursively remove a lock.
+export async function withFamilyLock<T>(familyID: string, write: () => Promise<T>): Promise<T> {
+  const home = getGlobalVvocDataDir();
+  const name = `.family-${createHash("sha256").update(familyID).digest("hex")}.lock`;
+  const path = join(home, name);
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  // Publish a nonempty directory atomically. rename cannot overwrite a
+  // nonempty directory. A stale observer can only remove the exact marker
+  // it inspected, never the marker of a successor (including a reused PID).
+  const marker = `${process.pid}-${randomUUID()}`;
+  const pending = `${path}-${marker}`;
+  await mkdir(join(pending, marker), { recursive: true, mode: 0o700 });
+  const until = performance.now() + 5000;
+  let acquired = false;
+  try {
+    while (!acquired) {
+      try {
+        await rename(pending, path);
+        acquired = true;
+      } catch (error) {
+        if (
+          !["ENOTEMPTY", "EEXIST", "EPERM", "EACCES"].includes(
+            (error as NodeJS.ErrnoException).code ?? "",
+          )
+        )
+          throw error;
+        if (performance.now() >= until)
+          throw new Error(`Family settings busy. Check ${name} in the VVOC data directory.`);
+        const entries = await readdir(path).catch(() => undefined);
+        const owner = entries?.[0];
+        if (owner && entries?.length === 1 && /^[1-9]\d{0,8}-[0-9a-f-]{36}$/.test(owner)) {
+          try {
+            process.kill(Number(owner.split("-")[0]), 0);
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code === "ESRCH") {
+              await rmdir(join(path, owner)).catch(() => {});
+              await rmdir(path).catch(() => {});
+            }
+          }
+        }
+        if (entries?.length === 0) await rmdir(path).catch(() => {});
+        await Bun.sleep(25);
+      }
+    }
+    return await write();
+  } finally {
+    const dir = acquired ? path : pending;
+    await rmdir(join(dir, marker));
+    // A waiting POSIX writer may already have renamed over our empty directory.
+    await rmdir(dir).catch((error) => {
+      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+    });
   }
-  if (identity.location !== undefined && typeof identity.location === "object") {
-    parts.push(`loc:${nativeObjectId(identity.location)}`);
-  }
-  return parts.length === 0 ? undefined : parts.join("|");
-}
-
-const coordinators = new Map<string, HostCoordination>();
-
-/** Return the shared coordinator for a native app/location identity. */
-export function coordinateHost(identity: CoordinationIdentity): HostCoordination | undefined {
-  const key = coordinationKey(identity);
-  if (key === undefined) return undefined;
-  const existing = coordinators.get(key);
-  if (existing !== undefined) return existing;
-  const familyLocks = new Map<string, Promise<unknown>>();
-  const shared: HostSharedState = {
-    switches: new Map(),
-    suppressedTitles: new Set(),
-    rolePolicy: new Map(),
-    coherentInputs: new Map(),
-  };
-  const coordinator: HostCoordination = {
-    key,
-    shared,
-    withFamilyLock<T>(familyId: string, run: () => Promise<T>): Promise<T> {
-      const previous = familyLocks.get(familyId) ?? Promise.resolve();
-      const next = previous.then(run, run);
-      familyLocks.set(
-        familyId,
-        next.then(
-          () => undefined,
-          () => undefined,
-        ),
-      );
-      return next;
-    },
-  };
-  coordinators.set(key, coordinator);
-  return coordinator;
-}
-
-/** Clear the process registry (tests only). */
-export function resetCoordinationForTests(): void {
-  coordinators.clear();
 }

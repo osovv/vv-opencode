@@ -1,12 +1,13 @@
 // FILE: src/plugins/tool-history-compaction/index.ts
-// VERSION: 2.2.1
+// VERSION: 2.2.2
 // START_MODULE_CONTRACT
 //   PURPOSE: Register the native tool-history-compaction plugin: acquire the shared snapshot runtime, register the native session context hook unconditionally, and rewrite only the in-memory provider-context copy the model is about to receive, gated per bound family by its immutable captured policy and skipped for sessions owned by an enabled context-management aggregate.
 //   SCOPE: Resolve family policy, suppress the aggregate when context management owns the session, skip fully protected short histories, and correlate eligible longer histories with fresh native timestamps. No cross-request time cache or mutation of stored session messages or user inputs.
-//   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/types.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/transform.ts]
+//   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/transform.ts]
 //   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
+//   INVARIANT: Release the runtime even if hook setup or disposal fails.
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
@@ -19,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PROTECTED-HISTORY T-001 - Avoid timestamp correlation for fully protected short histories.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind history hook registration.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Correlation is re-read per request instead of cached, and logical grouping over the pinned split multi-call representation lives in transform.ts.]
 // END_CHANGE_SUMMARY
 
@@ -30,6 +31,7 @@ import {
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import {
   parseToolHistoryCompactionEntry,
@@ -173,36 +175,33 @@ export function createToolHistoryCompactionPlugin(
   return Plugin.define({
     id: "vvoc.tool-history-compaction",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx as unknown as NativeSnapshotContext);
-      const log = options.log ?? createConsoleLog();
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
+      return withRegistrations(runtime, async (own) => {
+        const log = options.log ?? createConsoleLog();
 
-      const registration = await ctx.session.hook("context", async (event) => {
-        try {
-          const sessionID = String(event.sessionID);
-          const policy = await resolvePolicy(runtime, sessionID, log, options.aggregate);
-          if (policy === undefined || !policy.enabled) return;
-          const messages = event.messages;
-          if (!Array.isArray(messages)) return;
-          // Each row contributes at most one logical message; unknown rows are protected.
-          if (messages.length <= Math.max(1, policy.config.protectRecentMessages)) return;
-          const times = await fetchMessageTimes(runtime, sessionID);
-          compactMessages(messages, policy.config, times);
-        } catch (error) {
-          // Compaction must never fail a request; report a bounded diagnostic only.
-          log({
-            level: "warn",
-            message: "compaction pass failed",
-            extra: { error: error instanceof Error ? error.name : typeof error },
-          });
-        }
+        const registration = await ctx.session.hook("context", async (event) => {
+          try {
+            const sessionID = String(event.sessionID);
+            const policy = await resolvePolicy(runtime, sessionID, log, options.aggregate);
+            if (policy === undefined || !policy.enabled) return;
+            const messages = event.messages;
+            if (!Array.isArray(messages)) return;
+            // Each row contributes at most one logical message; unknown rows are protected.
+            if (messages.length <= Math.max(1, policy.config.protectRecentMessages)) return;
+            const times = await fetchMessageTimes(runtime, sessionID);
+            compactMessages(messages, policy.config, times);
+          } catch (error) {
+            // Compaction must never fail a request; report a bounded diagnostic only.
+            log({
+              level: "warn",
+              message: "compaction pass failed",
+              extra: { error: error instanceof Error ? error.name : typeof error },
+            });
+          }
+        });
+
+        own(registration);
       });
-
-      return async () => {
-        await registration.dispose();
-        await runtime.release();
-      };
     },
   });
 }

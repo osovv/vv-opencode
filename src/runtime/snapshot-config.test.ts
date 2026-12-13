@@ -2,7 +2,7 @@
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify effective-config extraction, optional worker fallback, role/agent binding parsing, canonical selection normalization, and native event decoding.
-//   SCOPE: vvoc snapshot policy derivation, invalid-binding failure, canonical variant handling, and session-creation location/model-selection/config-update decoding; no native host.
+//   SCOPE: vvoc snapshot policy derivation, invalid-binding failure, canonical variant handling, and session-creation location/config-update decoding; no native host.
 //   DEPENDS: [bun:test, src/lib/config-layers.js, src/lib/vvoc-config.js, src/runtime/snapshot-config.js, src/runtime/types.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Verify optional worker role resolution without a second stored default.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
 //   PREVIOUS: [Direct fix - Session-creation decoding coverage now asserts the envelope/data location directory used for ownership checks.]
 //   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Coverage narrowed to the surviving extraction, parsing, and event-decoding helpers.]
 // END_CHANGE_SUMMARY
@@ -23,14 +23,10 @@ import { describe, expect, test } from "bun:test";
 import type { VvocConfigSnapshot } from "../lib/config-layers.js";
 import { createDefaultVvocConfig } from "../lib/vvoc-config.js";
 import {
-  agentBindingsFrom,
-  agentPolicyBindings,
   canonicalModelVariant,
-  decodeModelSelectedEvent,
   decodeSessionCreatedEvent,
   effectiveRuntimeConfig,
   isConfigUpdateEvent,
-  normalizeModelSelection,
   parseRoleSelections,
 } from "./snapshot-config.js";
 
@@ -58,11 +54,7 @@ describe("effectiveRuntimeConfig", () => {
   test("uses the snapshot's worker role without seeding a second default", () => {
     const fallback = effectiveRuntimeConfig(makeSnapshot({ default: "prov/A#high" }));
     expect(fallback.roles).not.toHaveProperty("implementer");
-    expect(agentPolicyBindings(fallback)).toContainEqual({
-      agentID: "vv-implementer",
-      role: "default",
-      selection: { providerID: "prov", modelID: "A", variant: "high" },
-    });
+    expect(fallback.agentRoles["vv-implementer"]).toBe("default");
     const custom = effectiveRuntimeConfig(makeSnapshot({ implementer: "prov/B" }));
     expect(custom.agentRoles["vv-implementer"]).toBe("implementer");
     expect(custom.agentRoles["vv-reviewer"]).toBe("reviewer");
@@ -75,24 +67,6 @@ describe("effectiveRuntimeConfig", () => {
     });
     expect(() => parseRoleSelections({ smart: "nope" })).toThrow(/invalid model binding/);
   });
-
-  test("derives agent bindings with resolved selections", () => {
-    const effective = effectiveRuntimeConfig(makeSnapshot({ fast: "prov/m2" }));
-    const bindings = agentPolicyBindings(effective);
-    expect(bindings.find((binding) => binding.agentID === "guardian")?.selection).toEqual({
-      providerID: "prov",
-      modelID: "m2",
-    });
-    expect(bindings.find((binding) => binding.agentID === "build")?.role).toBe("default");
-
-    const explicit = agentBindingsFrom(
-      { custom: "fast" },
-      { fast: { providerID: "prov", modelID: "m2" } },
-    );
-    expect(explicit).toEqual([
-      { agentID: "custom", role: "fast", selection: { providerID: "prov", modelID: "m2" } },
-    ]);
-  });
 });
 
 describe("canonical selection normalization", () => {
@@ -100,9 +74,6 @@ describe("canonical selection normalization", () => {
     expect(canonicalModelVariant(undefined)).toBeUndefined();
     expect(canonicalModelVariant("default")).toBeUndefined();
     expect(canonicalModelVariant("thinking")).toBe("thinking");
-    expect(
-      normalizeModelSelection({ providerID: "prov", modelID: "m1", variant: "default" }),
-    ).toEqual({ providerID: "prov", modelID: "m1" });
   });
 });
 
@@ -127,18 +98,6 @@ describe("event decoding", () => {
     ).toEqual({ sessionID: "ses_1" });
     expect(
       decodeSessionCreatedEvent({ type: "session.created", data: { sessionID: 42 } }),
-    ).toBeUndefined();
-  });
-
-  test("model.selected decodes explicit switches only", () => {
-    expect(
-      decodeModelSelectedEvent({
-        type: "session.model.selected",
-        data: { sessionID: "ses_1", model: { id: "m2", providerID: "prov" } },
-      }),
-    ).toEqual({ sessionID: "ses_1", model: { providerID: "prov", modelID: "m2" } });
-    expect(
-      decodeModelSelectedEvent({ type: "session.model.selected", data: { sessionID: "ses_1" } }),
     ).toBeUndefined();
   });
 

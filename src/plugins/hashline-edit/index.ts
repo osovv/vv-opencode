@@ -1,10 +1,10 @@
 // FILE: src/plugins/hashline-edit/index.ts
-// VERSION: 2.1.0
+// VERSION: 2.1.1
 // START_MODULE_CONTRACT
-//   INVARIANT: Both editor plugin exports refer to a single native identity. Config spelling does not change editor selection, permissions or tool names.
+//   INVARIANT: Both editor plugin exports refer to a single native identity. Config spelling does not change editor selection, permissions or tool names. Drain hooks, tools and editor state before releasing the runtime, including on setup failure.
 //   PURPOSE: Select a file profile from family settings and session model, filtering only the current tool inventory. Register hashline_edit and str_replace_editor and adapt direct dsh fields only for compatible native executors.
-//   SCOPE: Native session and tool hooks, primary model tracking, request-local schemas, input guards, trusted session location, native permissions before mutation, cancellation, read anchors and freshness, process-wide target serialization, staged UTF-8 str_replace_editor writes, bounded metadata and editMode telemetry. Exported schema helpers remain available independently of routing.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect, zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/dsh.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts]
+//   SCOPE: Invalidate owned session state on native deletion. Native session and tool hooks, primary model tracking, request-local schemas, input guards, trusted session location, native permissions before mutation, cancellation, read anchors and freshness, process-wide target serialization, staged UTF-8 str_replace_editor writes, bounded metadata and editMode telemetry. Exported schema helpers remain available independently of routing.
+//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect, zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/dsh.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts, src/runtime/dispose.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -26,7 +26,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Name editor selection independently of hashline_edit.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial editor registration.]
 //   PREVIOUS: [Direct fix - Serialize str_replace_editor target cycles, share canonical freshness across live handlers and aliases, and publish staged UTF-8 writes atomically with pre-commit cancellation.]
 // END_CHANGE_SUMMARY
 
@@ -44,6 +44,7 @@ import {
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import { storedPluginName } from "../../lib/plugin-toggle-config.js";
 import { ContractInputError, formatContractIssues } from "../../lib/agent-tool-contract.js";
@@ -386,6 +387,7 @@ export interface HashlineEditHandlers {
 /** Handlers plus cleanup-owning dispose. */
 export interface HashlineEditRegistration {
   readonly handlers: HashlineEditHandlers;
+  forget(id: string): void;
   dispose(): void;
 }
 
@@ -1271,6 +1273,10 @@ export function createHashlineEditHandlers(
 
   return {
     handlers,
+    forget(id) {
+      modelCache.delete(id);
+      fileCache.delete(id);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -1324,68 +1330,49 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
   return Plugin.define({
     id: "vvoc.hashline-edit",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx as unknown as NativeSnapshotContext);
-      // The trusted invocation location is the host session's location, read
-      // through the in-process session domain so it works in every host shape
-      // (including private one-off servers where no authenticated client can
-      // exist); the plugin's own location is only a fallback when the session
-      // cannot be read.
-      const locationFor = async (sessionID: string): Promise<string | undefined> => {
-        try {
-          const info = (await ctx.session.get({ sessionID })) as {
-            location?: { directory?: unknown };
-          };
-          const directory = info?.location?.directory;
-          if (typeof directory === "string" && directory.length > 0) return directory;
-        } catch {
-          // fall through to the plugin location
-        }
-        return ctx.location?.directory;
-      };
-      const registration = createHashlineEditHandlers({
-        settingsFor: (sessionID) => resolveSettings(runtime, sessionID),
-        locationFor,
-        projectRootFor: async () => ctx.location?.project?.directory ?? ctx.location?.directory,
-        hostHome: () => process.env.OPENCODE_TEST_HOME ?? homedir(),
-        permission: runtime.permissions,
-        log: createConsoleLog(),
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
+      return withRegistrations(runtime, async (own) => {
+        // The trusted invocation location is the host session's location, read
+        // through the in-process session domain so it works in every host shape
+        // (including private one-off servers where no authenticated client can
+        // exist); the plugin's own location is only a fallback when the session
+        // cannot be read.
+        const locationFor = async (sessionID: string): Promise<string | undefined> => {
+          try {
+            const info = (await ctx.session.get({ sessionID })) as {
+              location?: { directory?: unknown };
+            };
+            const directory = info?.location?.directory;
+            if (typeof directory === "string" && directory.length > 0) return directory;
+          } catch {
+            // fall through to the plugin location
+          }
+          return ctx.location?.directory;
+        };
+        const registration = createHashlineEditHandlers({
+          settingsFor: (sessionID) => resolveSettings(runtime, sessionID),
+          locationFor,
+          projectRootFor: async () => ctx.location?.project?.directory ?? ctx.location?.directory,
+          hostHome: () => process.env.OPENCODE_TEST_HOME ?? homedir(),
+          permission: runtime.permissions,
+          log: createConsoleLog(),
+        });
+        own(registration);
+        own(runtime.onSessionDeleted(registration.forget));
+        const h = registration.handlers;
+        own(
+          await ctx.tool.transform((editor) => {
+            editor.add(h.tools.hashline_edit);
+            editor.add(h.tools.str_replace_editor);
+          }),
+        );
+        own(await ctx.tool.hook("execute.before", (event) => h.before(event)));
+        own(await ctx.tool.hook("execute.after", (event) => h.after(event)));
+        own(await ctx.session.hook("context", (event) => h.sessionContext(event)));
+        own(await ctx.session.hook("compaction", (event) => h.sessionContext(event, true)));
+        own(await ctx.session.hook("generate", (event) => h.sessionContext(event, true)));
+        own(await ctx.session.hook("model.request", (event) => h.recordModelRequest(event)));
       });
-      const h = registration.handlers;
-      const toolRegistration = await ctx.tool.transform((editor) => {
-        editor.add(h.tools.hashline_edit);
-        editor.add(h.tools.str_replace_editor);
-      });
-      const beforeRegistration = await ctx.tool.hook("execute.before", (event) =>
-        h.before(event as never),
-      );
-      const afterRegistration = await ctx.tool.hook("execute.after", (event) =>
-        h.after(event as never),
-      );
-      const contextRegistration = await ctx.session.hook("context", (event) =>
-        h.sessionContext(event as never),
-      );
-      const compactionRegistration = await ctx.session.hook("compaction", (event) =>
-        h.sessionContext(event as never, true),
-      );
-      const generateRegistration = await ctx.session.hook("generate", (event) =>
-        h.sessionContext(event as never, true),
-      );
-      const modelRegistration = await ctx.session.hook("model.request", (event) =>
-        h.recordModelRequest(event as never),
-      );
-      return async () => {
-        await modelRegistration.dispose();
-        await generateRegistration.dispose();
-        await compactionRegistration.dispose();
-        await contextRegistration.dispose();
-        await afterRegistration.dispose();
-        await beforeRegistration.dispose();
-        await toolRegistration.dispose();
-        registration.dispose();
-        await runtime.release();
-      };
     },
   });
 }

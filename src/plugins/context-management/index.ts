@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Honor the separate session context UI toggle when collecting primary observations.
 //   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
-//   SCOPE: Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
+//   SCOPE: Drain all owned registrations even after failure. Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
@@ -16,9 +16,10 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Pass the captured context UI toggle alongside context management.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
 // END_CHANGE_SUMMARY
 
+import { disposeAll } from "../../runtime/dispose.js";
 import { Plugin } from "@opencode/plugin";
 import { acquireNativeSnapshotRuntime } from "../../runtime/context.js";
 import { registerWorkspace } from "./workspace.js";
@@ -34,17 +35,12 @@ export const ContextManagementPlugin = Plugin.define({
   async setup(ctx) {
     const runtime = await acquireNativeSnapshotRuntime(ctx);
     const cleanups: Array<() => Promise<void>> = [() => runtime.release()];
-    const dispose = async () => {
-      for (const cleanup of cleanups.splice(0).reverse()) {
-        try {
-          await cleanup();
-        } catch {
-          console.warn("[vvoc context-management] cleanup failed");
-        }
-      }
-    };
-    const policyFor = async (sessionID: string) => {
-      const family = await runtime.settings.configFor(sessionID);
+    const dispose = () =>
+      disposeAll(cleanups).catch(() => console.warn("[vvoc context-management] cleanup failed"));
+    const policyFor = async (sessionID: string, readOnly = false) => {
+      const family = readOnly
+        ? await runtime.settings.readOnly(sessionID)
+        : await runtime.settings.configFor(sessionID);
       // Unknown/foreign session: do not remove another location's instruction.
       if (!family) throw new Error("Session policy unavailable");
       const entry = family.vvoc.plugins["context-management"];

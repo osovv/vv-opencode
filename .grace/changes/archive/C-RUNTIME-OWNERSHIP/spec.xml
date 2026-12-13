@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-RUNTIME-OWNERSHIP>
+    <Summary>Reduce VVOC code and coordination costs. Audit state, effects, lifetimes, boundaries, type seams, runtime work and test oracles. Fix the observed failures.</Summary>
+    <Goals><Goal>Pure inspection, serialized family changes, one ancestry rule, complete teardown and narrower runtime assembly with fewer repeated reads.</Goal></Goals>
+    <Constraints><Constraint>Preserve plugin exports, CLI/TUI actions, v1 family semantics, ownership checks and metadata. No permanent telemetry, deployment or model trials.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new user features, host fork, or global caching of current session policy.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>No diagnostic settings writes; preserve parallel independent edits from local processes; drain cleanup on error; retire unused coordination state. Verify isolated lifecycle, load, refresh and move scenarios.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-NATIVE-RUNTIME /><M-CLI-COMMANDS /><M-PLUGIN-CONTEXT-TUI /><M-PLUGIN-CONTEXT-MANAGEMENT /><M-PLUGIN-MODEL-ROLES /><M-E2E-V2-HARNESS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic regressions, local loopback and native checks with no paid requests.</ExpectedEvidence></VerificationIntent>
+  </C-RUNTIME-OWNERSHIP>
+</GraceChangeSpec>

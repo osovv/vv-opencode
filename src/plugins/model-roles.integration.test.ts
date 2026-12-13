@@ -1,8 +1,9 @@
 // FILE: src/plugins/model-roles.integration.test.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Exercise registered read-only diagnostics, fresh shared reads, native failures and repeated acquisition and teardown.
 //   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native and never overwrites an explicitly chosen creation-time model, config watching, auxiliary title children, and the one-shot legacy migration.
-//   SCOPE: Deterministic fake-native-host assertions with isolated data, worker routing, warm location moves, root loss, auxiliary ownership and guarded migration; no real host, network, or V1 client.
+//   SCOPE: Invalidate owned session state on native deletion. Deterministic fake-native-host assertions with isolated data, worker routing, warm location moves, root loss, auxiliary ownership and guarded migration; no real host, network, or V1 client.
 //   DEPENDS: [bun:test, node:fs/promises, node:crypto, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/lib/vvoc-config.js, src/plugins/model-roles/index.js, src/runtime/context.js, src/runtime/session-settings.js, src/runtime/types.js]
 //   LINKS: [M-PLUGIN-MODEL-ROLES, M-NATIVE-RUNTIME, V-M-PLUGIN-MODEL-ROLES]
 //   ROLE: TEST
@@ -27,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Check root loss, auxiliary moves and foreign legacy roots.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Exercise registered read-only diagnostics, fresh shared reads, native failures and teardown.]
 //   PREVIOUS: [C-SESSION-MOVE T-001 - Check both owners before and after moves without relying on event timing.]
 //   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Check inherited, native and explicit worker and reviewer model choices.]
 //   PREVIOUS: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
@@ -47,7 +48,7 @@ import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js
 import { ModelRolesPlugin, registerModelRoles } from "./model-roles/index.js";
 import {
   acquireNativeSnapshotRuntime,
-  type NativeForkClient,
+  type NativeImportClient,
   type NativeHookEvents,
   type NativeRegistration,
   type NativeSnapshotContext,
@@ -181,7 +182,6 @@ class FakeNativeContext implements NativeSnapshotContext {
     permissions?: ReadonlyArray<{ action: string; resource: string; effect: string }>;
     location?: { directory: string };
   }> = [];
-  readonly forkCalls: string[] = [];
   readonly events = new EventQueue();
   modelReloads = 0;
   agentReloads = 0;
@@ -334,7 +334,7 @@ class FakeNativeContext implements NativeSnapshotContext {
                 ...(model.variant === undefined ? {} : { variant: model.variant }),
               },
             }),
-        time: { created: 0, ...(view.hasActivity === true ? { idle: 1 } : {}) },
+        time: { created: 0 },
         tokens: { input: 0, output: 0 },
       };
     },
@@ -411,7 +411,7 @@ class FakeRuntimeHost {
 
   constructor(private readonly context: FakeNativeContext) {}
 
-  createDeps(): RuntimeDeps<NativeForkClient> {
+  createDeps(): RuntimeDeps<NativeImportClient> {
     return {
       serviceVersion: "2.0.18",
       discoverService: async () => this.endpoints,
@@ -420,7 +420,7 @@ class FakeRuntimeHost {
     };
   }
 
-  private createClient(): NativeForkClient {
+  private createClient(): NativeImportClient {
     const rpc = ((definition: { id: string; methods: Record<string, unknown> }) => {
       const methods: Record<string, (input: unknown) => Promise<unknown>> = {};
       for (const name of Object.keys(definition.methods)) {
@@ -447,13 +447,8 @@ class FakeRuntimeHost {
         subscribe: () => ({ async *[Symbol.asyncIterator]() {} }),
       },
       session: {
-        fork: async ({ sessionID }: { sessionID: string }) => {
-          this.context.forkCalls.push(sessionID);
-          return { id: `fork-${this.context.forkCalls.length}` };
-        },
         import: async (input: unknown) =>
           this.context.importSession(input as NativeSessionImportPayload),
-        log: () => ({ async *[Symbol.asyncIterator]() {} }),
       },
     };
   }
@@ -488,6 +483,176 @@ async function acquireRuntime(context: FakeNativeContext, options: { enabled?: b
 }
 
 describe("ModelRolesPlugin native delegation", () => {
+  test("late first-hook registrations are released, never appended to a drained owner", async () => {
+    await isolateDataHome();
+    const ctx = new FakeNativeContext(await createProject({ default: "prov/m" }));
+    const runtime = await acquireRuntime(ctx);
+    const pending = Promise.withResolvers<NativeRegistration>();
+    let disposed = 0;
+    ctx.model.transform = () => pending.promise;
+    const turn = ctx.invoke("context", { sessionID: "root" });
+    await runtime.release();
+    pending.resolve({
+      dispose() {
+        disposed++;
+      },
+    });
+    await turn;
+    expect(disposed).toBe(1);
+    expect(ctx.updateCalls).toHaveLength(0);
+  });
+
+  test("verified birth write failure keeps live policy for this turn and retries", async () => {
+    await isolateDataHome();
+    const ctx = new FakeNativeContext(await createProject({ default: "prov/m" }));
+    makeSession(ctx, "root");
+    const runtime = await acquireRuntime(ctx);
+    try {
+      const update = ctx.session.update;
+      ctx.session.update = async () => {
+        throw Error("write failed");
+      };
+      expect((await runtime.settings.configFor("root"))?.source).toBe("config");
+      expect(await runtime.settings.readOnly("root")).toBeUndefined();
+      ctx.session.update = update;
+      expect((await runtime.settings.configFor("root"))?.source).toBe("metadata");
+      expect(ctx.updateCalls).toHaveLength(1);
+    } finally {
+      await runtime.release();
+    }
+  });
+
+  for (const change of ["move", "explicit model"]) {
+    test(`child ${change} while resolving its root prevents reconciliation`, async () => {
+      await isolateDataHome();
+      const ctx = new FakeNativeContext(await createProject({ smart: "prov/live" }));
+      ctx.addAgent("vv-controller");
+      makeSession(ctx, "root", {
+        metadata: { "vvoc:settings": { version: 1, roles: { smart: "prov/family" }, plugins: {} } },
+      });
+      makeSession(ctx, "child", { parentID: "root", agent: "vv-controller" });
+      ctx.sessionModels.set("child", { providerID: "prov", modelID: "live" });
+      const runtime = await acquireRuntime(ctx);
+      try {
+        const get = ctx.session.get;
+        let changed = false;
+        ctx.session.get = async (input) => {
+          if (input.sessionID === "root") {
+            changed = true;
+            if (change === "move")
+              makeSession(ctx, "child", {
+                parentID: "root",
+                agent: "vv-controller",
+                locationDirectory: "/elsewhere",
+              });
+            else ctx.sessionModels.set("child", { providerID: "prov", modelID: "manual" });
+          }
+          return get(input);
+        };
+        ctx.events.push({ type: "session.created", data: { sessionID: "child" } });
+        await writeVvoc(ctx.location.directory, { smart: "prov/next" });
+        ctx.events.push({ type: "config.updated" });
+        await waitFor(() => runtime.effectiveConfig().roles.smart === "prov/next");
+        expect(runtime.effectiveConfig().roles.smart).toBe("prov/next");
+        expect(changed).toBe(true);
+        expect(ctx.switchCalls).toEqual([]);
+      } finally {
+        await runtime.release();
+      }
+    });
+  }
+  test("inspection never initializes a family, including through a child", async () => {
+    await isolateDataHome();
+    const project = await createProject({ default: "prov/old" });
+    const ctx = new FakeNativeContext(project);
+    makeSession(ctx, "ses_root");
+    makeSession(ctx, "ses_child", { parentID: "ses_root" });
+    const runtime = await acquireRuntime(ctx);
+    try {
+      const inspect = ctx.handlers.get("vvoc.context-inspection.v1")!.inspect!;
+      for (const sessionID of ["ses_root", "ses_child"]) {
+        expect(await inspect({ sessionID, includeCatalog: true })).toMatchObject({
+          policy: { status: "unavailable" },
+        });
+      }
+      expect(ctx.updateCalls).toHaveLength(0);
+      await writeVvoc(project, { default: "prov/new" });
+      expect((await runtime.settings.configFor("ses_child"))?.settings.roles.default).toBe(
+        "prov/new",
+      );
+      expect(await inspect({ sessionID: "ses_child" })).toMatchObject({
+        policy: { status: "available" },
+      });
+      expect(ctx.updateCalls.map((c) => c.sessionID)).toEqual(["ses_root"]);
+    } finally {
+      await runtime.release();
+    }
+  });
+
+  test("concurrent consumers share pending reads, never a previous location or writable projection", async () => {
+    await isolateDataHome();
+    const ctx = new FakeNativeContext(await createProject({ default: "prov/m" }));
+    makeSession(ctx, "root");
+    makeSession(ctx, "child", { parentID: "root" });
+    const runtime = await acquireRuntime(ctx);
+    try {
+      await runtime.settings.configFor("root");
+      const get = ctx.session.get;
+      const reads: string[] = [];
+      ctx.session.get = async (input) => {
+        reads.push(input.sessionID);
+        return get(input);
+      };
+      const results = await Promise.all(
+        Array.from({ length: 20 }, () => runtime.settings.configFor("child")),
+      );
+      expect(results.every((v) => v?.familyId === "root")).toBe(true);
+      expect(results[0]!.vvoc).not.toBe(results[1]!.vvoc);
+      expect(reads).toEqual(["child", "root"]);
+      makeSession(ctx, "child", { parentID: "root", locationDirectory: "/other" });
+      expect(await runtime.settings.configFor("child")).toBeUndefined();
+    } finally {
+      await runtime.release();
+    }
+  });
+
+  test("a failed native cleanup still releases the underlying lease", async () => {
+    await isolateDataHome();
+    const ctx = new FakeNativeContext(await createProject({ default: "prov/m" }));
+    const runtimeDeps = new FakeRuntimeHost(ctx).createDeps();
+    const original = ctx.agent.transform;
+    ctx.agent.transform = async () => ({
+      dispose: () => {
+        throw Error("broken registration");
+      },
+    });
+    const runtime = await acquireNativeSnapshotRuntime(ctx, { runtimeDeps });
+    await expect(runtime.release()).rejects.toThrow("broken registration");
+    expect(ctx.handlers.size).toBe(0);
+    await runtime.release();
+    ctx.agent.transform = original;
+    const again = await acquireNativeSnapshotRuntime(ctx, { runtimeDeps });
+    try {
+      expect(again.runtime.instanceId).not.toBe(runtime.runtime.instanceId);
+    } finally {
+      await again.release();
+    }
+  });
+
+  test("failed role activation does not strand a runtime", async () => {
+    await isolateDataHome();
+    const ctx = new FakeNativeContext(await createProject({ default: "prov/m" }));
+    const runtimeDeps = new FakeRuntimeHost(ctx).createDeps();
+    const reload = ctx.model.reload;
+    ctx.model.reload = async () => {
+      if (ctx.modelReloads) throw Error("activation failed");
+      await reload();
+    };
+    await expect(registerModelRoles(ctx, { enabled: true, runtimeDeps })).rejects.toThrow(
+      "activation failed",
+    );
+    expect(ctx.handlers.size).toBe(0);
+  });
   test("exposes a native Plugin.define object", () => {
     expect(typeof ModelRolesPlugin).toBe("object");
     expect(typeof ModelRolesPlugin.setup).toBe("function");
@@ -501,11 +666,20 @@ describe("ModelRolesPlugin native delegation", () => {
     const host = new FakeRuntimeHost(context);
     const runtimeDeps = host.createDeps();
 
-    const first = await acquireNativeSnapshotRuntime(context, { runtimeDeps });
-    const second = await acquireNativeSnapshotRuntime(context, { runtimeDeps });
-    expect(second.settings).toBe(first.settings);
-    await first.release();
-    await second.release();
+    const instances = new Set<string>();
+    for (let cycle = 0; cycle < 20; cycle++) {
+      const [first, second] = await Promise.all([
+        acquireNativeSnapshotRuntime(context, { runtimeDeps }),
+        acquireNativeSnapshotRuntime(context, { runtimeDeps }),
+      ]);
+      instances.add(first.runtime.instanceId);
+      expect(second.settings).toBe(first.settings);
+      await first.release();
+      expect(context.handlers.has("vvoc.context-inspection.v1")).toBe(true);
+      await second.release();
+      expect(context.handlers.size).toBe(0);
+    }
+    expect(instances.size).toBe(20);
   });
 
   test("disabled role override leaves agent models untouched", async () => {
@@ -624,7 +798,7 @@ describe("session-owned family settings", () => {
     );
     // The birth record carries the FULL resolved role map (seeded defaults
     // included), so the family is immune to later config edits.
-    expect(stored && "settings" in stored ? stored.settings.roles : undefined).toEqual({
+    expect(stored?.settings?.roles).toEqual({
       default: "openai/gpt-5.6-terra#high",
       fast: "openai/gpt-6-luna#low",
       reflector: "openai/gpt-6-luna#low",
@@ -1170,8 +1344,12 @@ describe("config watching and auxiliary work", () => {
     await context.invoke("context", { sessionID: "ses_root" });
     await waitFor(() => context.updateCalls.length > 0);
 
+    const deleted: string[] = [];
+    const remove = runtime.onSessionDeleted((id) => deleted.push(id));
     context.events.push({ type: "session.deleted", data: { sessionID: "ses_root" } });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => deleted.length > 0);
+    expect(deleted).toEqual(["ses_root"]);
+    await remove.dispose();
     // The family still resolves; the host is the source of truth for lineage.
     const view = await runtime.settings.configFor("ses_root");
     expect(view?.familyId).toBe("ses_root");
@@ -1253,13 +1431,11 @@ describe("legacy binding migration", () => {
     const stored = readSettingsFromMetadata(
       context.sessions.get("ses_root")?.metadata as Record<string, unknown>,
     );
-    expect(stored && "settings" in stored ? stored.settings.roles : undefined).toEqual({
+    expect(stored?.settings?.roles).toEqual({
       smart: "prov/m-legacy",
     });
     // The migrated family keeps the profile it was previously bound to.
-    expect(stored && "settings" in stored ? stored.settings.profile : undefined).toBe(
-      "orchestrated",
-    );
+    expect(stored?.settings?.profile).toBe("orchestrated");
     // The runtime itself resolves the converted record after a restart too.
     const view = await runtime.settings.configFor("ses_root");
     expect(view?.settings.roles.smart).toBe("prov/m-legacy");

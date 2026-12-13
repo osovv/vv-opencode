@@ -1,12 +1,13 @@
 // FILE: src/plugins/web-tools/index.ts
-// VERSION: 2.1.0
+// VERSION: 2.1.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Register web_search and web_fetch and select per family without mutating permissions or restoring native tools absent from the current request.
 //   SCOPE: Native Plugin.define entry, stable registration of exactly the two owned tools, per-session context/compaction/generate visibility selection driven by the immutable captured policy (enabled publishes the owned contract; an explicit disabled capture publishes the genuine native builtin definitions; unknown policy exposes neither), strict owned validation, per-session provider-config resolution at execute time, credential-safe diagnostics, and no interception of unrelated host or MCP tools. No V1 config-permission mutation, no fabricated client logger, no startup-global toggle that could hijack another family.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/types.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/search-service.ts, src/plugins/web-tools/fetch-service.ts]
+//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/search-service.ts, src/plugins/web-tools/fetch-service.ts]
 //   LINKS: M-PLUGIN-WEB-TOOLS, M-WEB-CONFIG, M-WEB-SEARCH-SERVICE, M-WEB-FETCH-SERVICE, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-WEB-TOOLS, DF-WEB-SEARCH, DF-WEB-FETCH
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
+//   INVARIANT: Drain hooks and tools before releasing the runtime, including on setup failure.
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
@@ -26,7 +27,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WEB-VISIBILITY T-001 - Defer disabled native inventory to the current request.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial web tool registration.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -37,6 +38,7 @@ import {
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import { resolveWebRuntimeConfig, warnIfSecretBearingProjectConfigTracked } from "./config.js";
 import { createWebFetchTool } from "./fetch-service.js";
@@ -200,61 +202,50 @@ export function createWebToolsPlugin(options: WebToolsPluginOptions = {}): Plugi
   return Plugin.define({
     id: "vvoc.web-tools",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx as unknown as NativeSnapshotContext);
-      const log = options.log ?? createWebToolsLog();
-      // Diagnostic only: inspect the selected current config source read-only to
-      // warn about a git-tracked literal apiKey. This never influences provider
-      // selection or the captured policy, and never logs a key value.
-      try {
-        const effective = runtime.effectiveConfig();
-        if (effective.sourcePath !== undefined) {
-          const warning = warnIfSecretBearingProjectConfigTracked({
-            config: effective.vvoc,
-            source: { kind: "project", path: effective.sourcePath },
-          });
-          if (warning !== undefined) log({ level: "warn", message: warning });
-        } else if (effective.vvoc.web?.search?.apiKey || effective.vvoc.web?.fetch?.apiKey) {
-          log({
-            level: "info",
-            message:
-              "web-tools config source unknown; cannot determine whether a literal apiKey is git-tracked.",
-          });
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
+      return withRegistrations(runtime, async (own) => {
+        const log = options.log ?? createWebToolsLog();
+        // Diagnostic only: inspect the selected current config source read-only to
+        // warn about a git-tracked literal apiKey. This never influences provider
+        // selection or the captured policy, and never logs a key value.
+        try {
+          const effective = runtime.effectiveConfig();
+          if (effective.sourcePath !== undefined) {
+            const warning = warnIfSecretBearingProjectConfigTracked({
+              config: effective.vvoc,
+              source: { kind: "project", path: effective.sourcePath },
+            });
+            if (warning !== undefined) log({ level: "warn", message: warning });
+          } else if (effective.vvoc.web?.search?.apiKey || effective.vvoc.web?.fetch?.apiKey) {
+            log({
+              level: "info",
+              message:
+                "web-tools config source unknown; cannot determine whether a literal apiKey is git-tracked.",
+            });
+          }
+        } catch {
+          // Best-effort diagnostic; a failure never affects registration or execution.
         }
-      } catch {
-        // Best-effort diagnostic; a failure never affects registration or execution.
-      }
-      const runtimeSurface: WebToolsRuntime = {
-        resolve: (sessionID) => resolvePolicy(runtime, sessionID, log),
-      };
-      const toolRegistration = await ctx.tool.transform((editor) =>
-        registerWebTools(editor, { runtime: runtimeSurface }),
-      );
-      const selectVisibility = async (event: {
-        sessionID: string;
-        tools?: Record<string, unknown>;
-      }): Promise<void> => {
-        const decision = await resolvePolicy(runtime, event.sessionID, log);
-        if (event.tools === undefined) return;
-        applyWebToolVisibility(decision, event.tools);
-      };
-      const contextRegistration = await ctx.session.hook("context", (event) =>
-        selectVisibility(event as never),
-      );
-      const compactionRegistration = await ctx.session.hook("compaction", (event) =>
-        selectVisibility(event as never),
-      );
-      const generateRegistration = await ctx.session.hook("generate", (event) =>
-        selectVisibility(event as never),
-      );
-      return async () => {
-        await generateRegistration.dispose();
-        await compactionRegistration.dispose();
-        await contextRegistration.dispose();
-        await toolRegistration.dispose();
-        await runtime.release();
-      };
+        const runtimeSurface: WebToolsRuntime = {
+          resolve: (sessionID) => resolvePolicy(runtime, sessionID, log),
+        };
+        own(
+          await ctx.tool.transform((editor) =>
+            registerWebTools(editor, { runtime: runtimeSurface }),
+          ),
+        );
+        const selectVisibility = async (event: {
+          sessionID: string;
+          tools?: Record<string, unknown>;
+        }): Promise<void> => {
+          const decision = await resolvePolicy(runtime, event.sessionID, log);
+          if (event.tools === undefined) return;
+          applyWebToolVisibility(decision, event.tools);
+        };
+        own(await ctx.session.hook("context", selectVisibility));
+        own(await ctx.session.hook("compaction", selectVisibility));
+        own(await ctx.session.hook("generate", selectVisibility));
+      });
     },
   });
 }

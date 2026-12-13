@@ -1,12 +1,13 @@
 // FILE: src/plugins/secrets-redaction/index.ts
-// VERSION: 2.3.0
+// VERSION: 2.3.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Redact provider requests under family policy, refreshing projected patterns while retaining prior web keys for replay and stable placeholder mappings. Restore provider responses and tool inputs, rejecting unresolved tool references even without a bound policy unless explicitly disabled.
-//   SCOPE: Native Plugin.define entry, strict per-family policy resolution through snapshot accept reconciliation BEFORE provider dispatch (unknown policy blocks provider-bound work with a reasoned, actionable error; only an explicit captured disabled policy is a no-redaction path), family-scoped placeholder state with TTL/max bounds and cleanup, per-native-session WebSocket framing discarded at each experimental.ws.handshake request boundary (so an abandoned stream cannot poison later frames) while family placeholder mappings stay shared, credentials-first redaction of system text and message text/reasoning/tool-call/tool-result/metadata fields with opaque media leaves preserved byte-for-byte in structured payloads, strict native tool input restoration that fails closed with a credential-safe error before any side effect when a secret reference has no mapping, SSE/non-SSE http.response restoration, experimental.ws.receive frame restoration, and credential-safe diagnostics. It never mutates the persisted user prompt, never falls back to the current or default config, never formats a fabricated host logger, and never fuzzy-matches or borrows mappings.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/types.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/patterns.ts, src/plugins/secrets-redaction/engine.ts, src/plugins/secrets-redaction/deep.ts, src/plugins/secrets-redaction/restore.ts, src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/stream.ts]
+//   SCOPE: On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Native Plugin.define entry, strict per-family policy resolution through snapshot accept reconciliation BEFORE provider dispatch (unknown policy blocks provider-bound work with a reasoned, actionable error; only an explicit captured disabled policy is a no-redaction path), family-scoped placeholder state with TTL/max bounds and cleanup, per-native-session WebSocket framing discarded at each experimental.ws.handshake request boundary (so an abandoned stream cannot poison later frames) while family placeholder mappings stay shared, credentials-first redaction of system text and message text/reasoning/tool-call/tool-result/metadata fields with opaque media leaves preserved byte-for-byte in structured payloads, strict native tool input restoration that fails closed with a credential-safe error before any side effect when a secret reference has no mapping, SSE/non-SSE http.response restoration, experimental.ws.receive frame restoration, and credential-safe diagnostics. It never mutates the persisted user prompt, never falls back to the current or default config, never formats a fabricated host logger, and never fuzzy-matches or borrows mappings.
+//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/plugins/context-management/pressure-contract.ts, src/runtime/types.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/patterns.ts, src/plugins/secrets-redaction/engine.ts, src/plugins/secrets-redaction/deep.ts, src/plugins/secrets-redaction/restore.ts, src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/stream.ts]
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-SECRETS-REDACTION, DF-SECRETS-REDACTION]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
+//   INVARIANT: Do not initialize policy for the context diagnostic tool. Acquire hooks sequentially and unwind hooks, redaction state and runtime on failure or teardown.
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
@@ -33,15 +34,17 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY - Refresh projected credentials without losing replay protection or mappings, isolate family cleanup, and enforce strict unbound tool restoration.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial redaction registration.]
 // END_CHANGE_SUMMARY
 
+import { CONTEXT_MANAGEMENT_TOOL_ID } from "../context-management/pressure-contract.js";
 import { Plugin } from "@opencode/plugin";
 import {
   acquireNativeSnapshotRuntime,
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
 import { resolveSecretsRedactionRuntimeConfig, type SecretsRedactionConfig } from "./config.js";
@@ -122,7 +125,7 @@ interface NativeSystemPart {
 
 interface NativeContentPart {
   type?: string;
-  text?: string;
+  text?: string | null;
   thinking?: string;
   input?: unknown;
   result?: { type?: string; value?: unknown };
@@ -131,7 +134,7 @@ interface NativeContentPart {
 
 interface NativeMessage {
   role?: string;
-  content?: NativeContentPart[];
+  content?: readonly NativeContentPart[];
 }
 
 export interface SecretsContextEvent {
@@ -180,17 +183,19 @@ export interface SecretsRedactionHandlers {
 /** Handlers plus cleanup-owning dispose. */
 export interface SecretsRedactionRegistration {
   readonly handlers: SecretsRedactionHandlers;
+  forget(id: string): void;
   dispose(): void;
 }
 
 /** Injectable strict policy resolver and diagnostic sink. */
 export interface SecretsRedactionDependencies {
-  configFor(sessionID: string): Promise<SecretsPolicyDecision>;
+  configFor(sessionID: string, readOnly?: boolean): Promise<SecretsPolicyDecision>;
   log(event: { readonly level: "info" | "warn" | "debug"; readonly message: string }): void;
 }
 
 interface FamilyState {
   readonly session: PlaceholderSession;
+  interval?: ReturnType<typeof setInterval>;
   readonly webKeys: Set<string>;
   patternSource: string;
   patternSet: PatternSet;
@@ -256,7 +261,7 @@ function redactContentPart(part: NativeContentPart, state: FamilyState): void {
     }
     case "tool-result": {
       if (part.result !== undefined && part.result !== null && typeof part.result === "object") {
-        const result = part.result as { type?: string; value?: unknown };
+        const result = part.result;
         // Media-aware: tool results carry image/PDF/audio/video payloads as
         // base64 or data URLs; rewriting those into placeholders corrupts
         // every subsequent provider request. Textual values still redact.
@@ -304,8 +309,8 @@ function createHandlers(deps: SecretsRedactionDependencies): {
   registration: SecretsRedactionRegistration;
 } {
   const states = new Map<string, FamilyState>();
-  const frameState = new Map<string, FrameRestoreState>();
-  const intervals: ReturnType<typeof setInterval>[] = [];
+  let disposed = false;
+  const frameState = new Map<string, { session: PlaceholderSession; frames: FrameRestoreState }>();
   // Read-only restoration against an empty map rejects references without borrowing a family.
   const unboundSession = new PlaceholderSession({
     prefix: PLACEHOLDER_PREFIX,
@@ -318,6 +323,7 @@ function createHandlers(deps: SecretsRedactionDependencies): {
     resolved: SecretsPolicyResolution,
     refreshPatterns = false,
   ): FamilyState => {
+    if (disposed) throw new Error("Redaction registration has been disposed.");
     let state = states.get(resolved.key);
     if (state === undefined) {
       state = buildState(resolved.config);
@@ -329,7 +335,7 @@ function createHandlers(deps: SecretsRedactionDependencies): {
           Math.min(resolved.config.ttlMs, 60_000),
         );
         interval.unref?.();
-        intervals.push(interval);
+        state.interval = interval;
       }
     } else if (refreshPatterns) {
       const source = JSON.stringify(resolved.config.patterns);
@@ -359,11 +365,10 @@ function createHandlers(deps: SecretsRedactionDependencies): {
    * must never cross a session boundary.
    */
   const frameStateFor = (sessionID: string, session: PlaceholderSession): FrameRestoreState => {
-    let frames = frameState.get(sessionID);
-    if (frames === undefined) {
-      frames = createFrameRestoreState(session);
-      frameState.set(sessionID, frames);
-    }
+    const previous = frameState.get(sessionID);
+    if (previous?.session === session) return previous.frames;
+    const frames = createFrameRestoreState(session);
+    frameState.set(sessionID, { session, frames });
     return frames;
   };
 
@@ -408,7 +413,10 @@ function createHandlers(deps: SecretsRedactionDependencies): {
       event.frame = restoreProviderFrame(state.session, event.frame, frames);
     },
     async toolBefore(event) {
-      const resolved = await deps.configFor(event.sessionID);
+      const resolved = await deps.configFor(
+        event.sessionID,
+        event.tool === CONTEXT_MANAGEMENT_TOOL_ID,
+      );
       if (resolved === "disabled" || event.input === undefined) return;
       const session =
         resolved === undefined || isUnbound(resolved)
@@ -424,9 +432,19 @@ function createHandlers(deps: SecretsRedactionDependencies): {
   return {
     registration: {
       handlers,
+      forget(id) {
+        frameState.delete(id);
+        const family = states.get(id);
+        if (!family) return;
+        for (const [child, stream] of frameState) {
+          if (stream.session === family.session) frameState.delete(child);
+        }
+        clearInterval(family.interval);
+        states.delete(id);
+      },
       dispose() {
-        for (const interval of intervals) clearInterval(interval);
-        intervals.length = 0;
+        disposed = true;
+        for (const family of states.values()) clearInterval(family.interval);
         states.clear();
         frameState.clear();
       },
@@ -444,10 +462,13 @@ function createHandlers(deps: SecretsRedactionDependencies): {
 async function resolvePolicy(
   runtime: NativeSnapshotRuntime,
   sessionID: string,
+  readOnly = false,
 ): Promise<SecretsPolicyDecision> {
   let view: FamilySettingsView | undefined;
   try {
-    view = await runtime.settings.configFor(sessionID);
+    view = readOnly
+      ? await runtime.settings.readOnly(sessionID)
+      : await runtime.settings.configFor(sessionID);
   } catch {
     return { unbound: true, reason: "config-load-failed" };
   }
@@ -490,30 +511,25 @@ export function createSecretsRedactionPlugin(
   return Plugin.define({
     id: "vvoc.secrets-redaction",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx as unknown as NativeSnapshotContext);
-      const log = options.log ?? createConsoleLog();
-      const registration = createSecretsRedactionRegistration({
-        configFor: (sessionID) => resolvePolicy(runtime, sessionID),
-        log,
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
+      return withRegistrations(runtime, async (own) => {
+        const log = options.log ?? createConsoleLog();
+        const registration = createSecretsRedactionRegistration({
+          configFor: (sessionID, readOnly) => resolvePolicy(runtime, sessionID, readOnly),
+          log,
+        });
+        own(registration);
+        own(runtime.onSessionDeleted(registration.forget));
+        const h = registration.handlers;
+        own(await ctx.session.hook("context", h.context));
+        own(await ctx.session.hook("generate", h.generate));
+        own(await ctx.session.hook("compaction", h.compaction));
+        own(await ctx.session.hook("title", h.title));
+        own(await ctx.session.hook("http.response", h.httpResponse));
+        own(await ctx.session.hook("experimental.ws.handshake", h.wsHandshake));
+        own(await ctx.session.hook("experimental.ws.receive", h.wsReceive));
+        own(await ctx.tool.hook("execute.before", h.toolBefore));
       });
-      const h = registration.handlers;
-      const hooks = await Promise.all([
-        ctx.session.hook("context", (event) => h.context(event as never)),
-        ctx.session.hook("generate", (event) => h.generate(event as never)),
-        ctx.session.hook("compaction", (event) => h.compaction(event as never)),
-        ctx.session.hook("title", (event) => h.title(event as never)),
-        ctx.session.hook("http.response", (event) => h.httpResponse(event as never)),
-        ctx.session.hook("experimental.ws.handshake", (event) => h.wsHandshake(event as never)),
-        ctx.session.hook("experimental.ws.receive", (event) => h.wsReceive(event as never)),
-        ctx.tool.hook("execute.before", (event) => h.toolBefore(event as never)),
-      ]);
-      return async () => {
-        for (const hook of hooks) await hook.dispose();
-        registration.dispose();
-        await runtime.release();
-      };
     },
   });
 }

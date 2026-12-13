@@ -1,6 +1,7 @@
 // FILE: src/runtime/session-settings.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Check returned root evidence and fail closed on invalid ancestry.
 //   PURPOSE: Verify the session-owned settings record codec, config birth values, live-config projection, RMW metadata merging with foreign-key preservation, lineage resolution guards, and the one-shot legacy-binding migration.
 //   SCOPE: Family projections across editor aliases, migration retries including disposable unreadable file fixtures and context toggles; no real host or network.
 //   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/runtime/session-settings.js, src/lib/vvoc-config.js]
@@ -14,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Cover v1 aliases and projection across profile moves.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Check returned root evidence and fail closed on invalid ancestry.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -270,14 +271,14 @@ describe("lineage resolution", () => {
   const readSession = async (sessionID: string) => sessions.get(sessionID);
 
   test("walks parentID and fork links to the root", async () => {
-    await expect(resolveSessionFamily({ sessionID: "ses_grand", readSession })).resolves.toBe(
-      "ses_root",
+    await expect(resolveSessionFamily({ sessionID: "ses_grand", readSession })).resolves.toEqual(
+      sessions.get("ses_root")!,
     );
-    await expect(resolveSessionFamily({ sessionID: "ses_child", readSession })).resolves.toBe(
-      "ses_root",
+    await expect(resolveSessionFamily({ sessionID: "ses_child", readSession })).resolves.toEqual(
+      sessions.get("ses_root")!,
     );
-    await expect(resolveSessionFamily({ sessionID: "ses_root", readSession })).resolves.toBe(
-      "ses_root",
+    await expect(resolveSessionFamily({ sessionID: "ses_root", readSession })).resolves.toEqual(
+      sessions.get("ses_root")!,
     );
   });
 

@@ -2,9 +2,9 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify lineage-rooted session settings changes including canonical editor display and v1 storage.
-//   SCOPE: Shared action parsing, family isolation (only the named family changes), foreign-metadata preservation on every write, preset/role/plugin/pull-defaults application, legacy profile read/clear behavior, and summary rendering.
+//   SCOPE: Shared action parsing, concurrent edits through independent clients with isolated data homes, family isolation, foreign metadata preservation, preset/role/plugin/pull-defaults application, legacy profile read/clear behavior, and summary rendering.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/session.ts, src/lib/vvoc-config.ts, src/runtime/session-settings.ts]
-//   LINKS: [M-CLI-SESSION, V-M-CLI-SESSION]
+//   LINKS: [M-CLI-COMMANDS, M-NATIVE-RUNTIME, V-M-CLI-COMMANDS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
@@ -16,13 +16,14 @@
 //   writeProjectConfig - Write the fixture project's vvoc.json through the canonical renderer.
 //   makeProject - Create an isolated fixture project directory.
 //   tempDirs - Temporary directories removed after each test.
+//   previousDataHome - Restore the environment after each settings test.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Exercise both editor commands against one legacy family.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Verify concurrent edits survive metadata replacement at one family root.]
 // END_CHANGE_SUMMARY
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +39,16 @@ import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js
 
 // START_BLOCK_FAKE_HOST
 const tempDirs: string[] = [];
+let previousDataHome: string | undefined;
+beforeEach(async () => {
+  previousDataHome = process.env.XDG_DATA_HOME;
+  const dataHome = await makeProject();
+  tempDirs.push(dataHome);
+  process.env.XDG_DATA_HOME = dataHome;
+});
 afterEach(async () => {
+  if (previousDataHome === undefined) delete process.env.XDG_DATA_HOME;
+  else process.env.XDG_DATA_HOME = previousDataHome;
   for (const dir of tempDirs.splice(0)) {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -143,6 +153,35 @@ describe("parseSessionSettingsAction", () => {
 });
 
 describe("applySessionSettingsAction", () => {
+  test("independent clients editing siblings concurrently retain both changes", async () => {
+    const host = new FakeHost();
+    host.add({
+      id: "root",
+      metadata: { "vvoc:settings": { version: 1, roles: {}, plugins: {} } },
+    });
+    host.add({ id: "left", parentID: "root" });
+    host.add({ id: "right", parentID: "root" });
+
+    await Promise.all([
+      applySessionSettingsAction({
+        client: host.client(),
+        sessionID: "left",
+        action: { kind: "role-set", roleId: "smart", model: "prov/m2" },
+      }),
+      applySessionSettingsAction({
+        client: host.client(),
+        sessionID: "right",
+        action: parseSessionSettingsAction("plugin secrets-redaction off"),
+      }),
+    ]);
+
+    expect(host.sessions.get("root")?.metadata?.["vvoc:settings"]).toMatchObject({
+      version: 1,
+      roles: { smart: "prov/m2" },
+      plugins: { "secrets-redaction": false },
+    });
+  });
+
   test("CLI and TUI aliases update one legacy toggle on disk", async () => {
     const host = new FakeHost();
     const record = { version: 1, roles: {}, plugins: { "hashline-edit": false } };

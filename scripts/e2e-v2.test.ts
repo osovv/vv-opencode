@@ -6,7 +6,7 @@
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: TEST
-//   INVARIANT: Fresh inventory checks reject retired agents and missing worker restrictions. Cancellation evidence rejects missing and unrelated children.
+//   INVARIANT: Settings probes must use readOnly, never initialize policy. Fresh inventory checks reject retired agents and missing worker restrictions. Cancellation evidence rejects missing and unrelated children.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -98,15 +98,14 @@ function fakeRuntime(calls: string[]): unknown {
     runtime: {
       instanceId: "test-instance",
       location: { directory: "/tmp/vvoc-e2e-project" },
-      identity: { directory: "/tmp/vvoc-e2e-project" },
     },
     settings: {
       async familyOf(id: string) {
         calls.push("familyOf");
         return id;
       },
-      async resolve() {
-        calls.push("resolve");
+      async readOnly() {
+        calls.push("readOnly");
         return undefined;
       },
     },
@@ -522,7 +521,7 @@ describe("fixture plugin forwarding", () => {
     expect(settingsBody.familyId).toBe("ses_x");
     expect(settingsBody.settings).toBeNull();
     expect(calls).toContain("familyOf");
-    expect(calls).toContain("resolve");
+    expect(calls).toContain("readOnly");
 
     const guard = hookHandlers.get("model.request");
     expect(guard).toBeDefined();

@@ -2,7 +2,7 @@
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify session model cache and session file cache behavior used by edit-mode routing.
-//   SCOPE: Model cache set/get/delete, file cache unread/fresh/drifted verdicts, and per-session isolation.
+//   SCOPE: Invalidate owned session state on native deletion. Model cache set/get/delete, file cache unread/fresh/drifted verdicts, and per-session isolation.
 //   DEPENDS: [bun:test, src/plugins/hashline-edit/session-state.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: TEST
@@ -43,6 +43,14 @@ describe("session model cache", () => {
 });
 
 describe("session file cache", () => {
+  test("session deletion leaves another session's read proof intact", () => {
+    const cache = new SessionFileCache();
+    const snap = { mtimeMs: 5, size: 2 };
+    for (const id of ["one", "two"]) cache.record(id, "file", snap);
+    cache.delete("one");
+    expect(cache.check("one", "file", snap)).toBe("unread");
+    expect(cache.check("two", "file", snap)).toBe("fresh");
+  });
   test("reports unread for files never recorded in the session", () => {
     const cache = new SessionFileCache();
     expect(cache.check("ses_1", "/tmp/a.ts", { mtimeMs: 1, size: 2 })).toBe("unread");

@@ -185,6 +185,7 @@ refresh package pins, agents, routing defaults and managed files.
 - [Model roles and presets](docs/model-roles.md)
 - [Editing, secrets, analytics, Telegram, web tools and TUI](docs/plugins.md)
 - [OpenCode host compatibility](docs/host-updates.md)
+- [Session family settings](docs/configuration.md#session-families) · [Runtime audit and measurements](docs/runtime-audit.md)
 - [Development and verification](CONTRIBUTING.md) · [Releases](docs/releases.md)
 
 Reading the npm package offline? The [full guides on GitHub](https://github.com/osovv/vv-opencode/tree/main/docs) are maintained separately from the installed runtime.
@@ -205,7 +206,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc config validate` | Validate canonical `vvoc.json` |
 | `vvoc role list\|set\|unset` | Manage model role assignments |
 | `vvoc preset list\|show\|<name>` | Inspect or apply named presets |
-| `vvoc session set` | Change one session family's recorded settings (preset, role, plugin toggle, or pull current defaults) through the running host |
+| `vvoc session set` | Change a family’s preset, role or plugin toggle, or pull defaults. Local writers coordinate through the [shared data home](docs/configuration.md#session-families). |
 | `vvoc guardian config` | Print or write the guardian section |
 | `vvoc plugin list` | List configured OpenCode package entries, removal selectors and VVOC toggles |
 | `vvoc plugin enable\|disable` | Toggle a vvoc-managed plugin on or off |

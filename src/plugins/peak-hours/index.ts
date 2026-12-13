@@ -1,12 +1,13 @@
 // FILE: src/plugins/peak-hours/index.ts
-// VERSION: 2.0.0
+// VERSION: 2.0.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Hard-block native primary model requests whose provider is in configured peak hours before any provider call, with dynamic off-peak provider suggestions and session-age plus subagent grace; soft mode never mutates the request.
-//   SCOPE: Native Plugin.define entry, native session model.request hook after prompt admission, per-bound-family policy resolution from the immutable captured config (never a startup-global toggle), internal-kind and subagent-like agent exemptions read fresh from the native registry, persisted-session grace through the native client, authenticated native provider registry enumeration, hard blocking by throwing before dispatch, soft pass-through with no prompt mutation, and fail-open degradation. No raw unauthenticated provider HTTP fallback, no V1 chat.params facade, and no cross-request agent-mode cache.
-//   DEPENDS: [@opencode/plugin, src/lib/managed-agents.ts, src/runtime/context.ts, src/runtime/types.ts, src/lib/peak-hours.ts]
+//   SCOPE: Check current family policy on every primary request, including after a toggle or move. Native Plugin.define entry, native session model.request hook after prompt admission, per-bound-family policy resolution from the immutable captured config (never a startup-global toggle), internal-kind and subagent-like agent exemptions read fresh from the native registry, persisted-session grace through the native client, authenticated native provider registry enumeration, hard blocking by throwing before dispatch, soft pass-through with no prompt mutation, and fail-open degradation. No raw unauthenticated provider HTTP fallback, no V1 chat.params facade, and no cross-request agent-mode cache.
+//   DEPENDS: [@opencode/plugin, src/lib/managed-agents.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/peak-hours.ts]
 //   LINKS: [M-PLUGIN-PEAK-HOURS, M-PEAK-HOURS-SCHEDULES, M-NATIVE-RUNTIME, V-M-PLUGIN-PEAK-HOURS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
+//   INVARIANT: Release the runtime even if hook setup or disposal fails.
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
@@ -20,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Native agent mode is read fresh per query (no poisoning cache); added default session/provider adapter coverage and the loopback real-host smoke.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind peak-hours hook registration.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -31,6 +32,7 @@ import {
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import {
   findActivePeak,
@@ -229,157 +231,139 @@ export function createPeakHoursPlugin(options: PeakHoursPluginOptions = {}): Plu
   return Plugin.define({
     id: "vvoc.peak-hours",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx);
-      const knownSubagents = createKnownSubagentSet();
-      const entryCache = new Map<
-        string,
-        { entry: PeakHoursEntryConfig; warnings: string[] } | undefined
-      >();
-      const alerted = new Set<string>();
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
+      return withRegistrations(runtime, async (own) => {
+        const knownSubagents = createKnownSubagentSet();
+        let lastWarning: string | undefined;
 
-      /**
-       * Read one agent's native registry mode. The read is intentionally fresh on
-       * every query so a transient registry failure never poisons later requests
-       * and a changed mode or newly configured subagent takes effect without a
-       * restart. Returns undefined when the agent is unknown or unavailable.
-       */
-      const defaultAgentMode: PeakHoursPluginDependencies["agentMode"] = async (agent) => {
-        try {
-          const result = (await ctx.agent.list()) as unknown;
-          const data = Array.isArray(result)
-            ? result
-            : ((result as { data?: unknown } | undefined)?.data ?? undefined);
-          if (!Array.isArray(data)) return undefined;
-          for (const item of data) {
-            if (typeof item !== "object" || item === null) continue;
-            const record = item as { id?: unknown; mode?: unknown };
-            if (String(record.id) !== agent) continue;
-            if (record.mode === "subagent" || record.mode === "primary" || record.mode === "all") {
-              return record.mode;
+        /**
+         * Read one agent's native registry mode. The read is intentionally fresh on
+         * every query so a transient registry failure never poisons later requests
+         * and a changed mode or newly configured subagent takes effect without a
+         * restart. Returns undefined when the agent is unknown or unavailable.
+         */
+        const defaultAgentMode: PeakHoursPluginDependencies["agentMode"] = async (agent) => {
+          try {
+            const result = (await ctx.agent.list()) as unknown;
+            const data = Array.isArray(result)
+              ? result
+              : ((result as { data?: unknown } | undefined)?.data ?? undefined);
+            if (!Array.isArray(data)) return undefined;
+            for (const item of data) {
+              if (typeof item !== "object" || item === null) continue;
+              const record = item as { id?: unknown; mode?: unknown };
+              if (String(record.id) !== agent) continue;
+              if (
+                record.mode === "subagent" ||
+                record.mode === "primary" ||
+                record.mode === "all"
+              ) {
+                return record.mode;
+              }
+              return undefined;
             }
             return undefined;
+          } catch {
+            return undefined;
           }
-          return undefined;
-        } catch {
-          return undefined;
-        }
-      };
+        };
 
-      const deps: PeakHoursPluginDependencies = {
-        now: options.now ?? (() => new Date()),
-        session: options.session ?? ((sessionID) => lookupSessionGrace(ctx, sessionID)),
-        agentMode: options.agentMode ?? defaultAgentMode,
-        connectedProviders: options.connectedProviders ?? (() => listConnectedProviders(ctx)),
-        log: options.log ?? createConsoleLog(),
-      };
+        const deps: PeakHoursPluginDependencies = {
+          now: options.now ?? (() => new Date()),
+          session: options.session ?? ((sessionID) => lookupSessionGrace(ctx, sessionID)),
+          agentMode: options.agentMode ?? defaultAgentMode,
+          connectedProviders: options.connectedProviders ?? (() => listConnectedProviders(ctx)),
+          log: options.log ?? createConsoleLog(),
+        };
 
-      const entryFor = async (sessionID: string) => {
-        if (entryCache.has(sessionID)) return entryCache.get(sessionID);
-        const resolved = await resolveEntry(runtime, sessionID);
-        if (resolved === undefined) return undefined;
-        entryCache.set(sessionID, resolved);
-        if (!alerted.has(sessionID)) {
-          alerted.add(sessionID);
-          deps.log("info", "peak-hours policy bound", {
-            mode: resolved.entry.mode,
-            graceActiveSessions: resolved.entry.graceActiveSessions,
-            scheduledProviders: Object.keys(resolved.entry.schedules),
-            warningCount: resolved.warnings.length,
-          });
-          for (const warning of resolved.warnings) {
-            deps.log("warn", `peak-hours config warning: ${warning}`);
+        // Resolves the effective peak decision for one request: peak hit plus the
+        // mode after provider overrides, kind/agent exemptions, and persisted-session
+        // grace. Returns undefined when the provider is not in peak, the request is
+        // not the primary loop, or the agent is internal OpenCode infrastructure.
+        const resolvePeakDecision = async (input: {
+          agent: string | undefined;
+          providerID: string;
+          sessionID: string;
+          kind: string;
+        }): Promise<PeakDecision | undefined> => {
+          if (input.kind !== HARD_GATED_KIND) return undefined;
+          if (isInternalAgent(input.agent)) return undefined;
+          const resolved = await resolveEntry(runtime, input.sessionID);
+          for (const warning of resolved?.warnings ?? []) {
+            if (warning !== lastWarning) deps.log("warn", `peak-hours config warning: ${warning}`);
+            lastWarning = warning;
           }
-        }
-        return resolved;
-      };
+          if (resolved === undefined || !resolved.entry.enabled) return undefined;
+          const entry = resolved.entry;
 
-      // Resolves the effective peak decision for one request: peak hit plus the
-      // mode after provider overrides, kind/agent exemptions, and persisted-session
-      // grace. Returns undefined when the provider is not in peak, the request is
-      // not the primary loop, or the agent is internal OpenCode infrastructure.
-      const resolvePeakDecision = async (input: {
-        agent: string | undefined;
-        providerID: string;
-        sessionID: string;
-        kind: string;
-      }): Promise<PeakDecision | undefined> => {
-        if (input.kind !== HARD_GATED_KIND) return undefined;
-        if (isInternalAgent(input.agent)) return undefined;
-        const resolved = await entryFor(input.sessionID);
-        if (resolved === undefined || !resolved.entry.enabled) return undefined;
-        const entry = resolved.entry;
+          const now = deps.now();
+          const peak = findActivePeak(now, entry.schedules, input.providerID);
+          if (!peak) return undefined;
 
-        const now = deps.now();
-        const peak = findActivePeak(now, entry.schedules, input.providerID);
-        if (!peak) return undefined;
+          const override = entry.schedules[peak.providerKey]?.mode;
+          let mode: PeakHoursMode = override ?? entry.mode;
 
-        const override = entry.schedules[peak.providerKey]?.mode;
-        let mode: PeakHoursMode = override ?? entry.mode;
-
-        // Subagent-like agents are continuation of already-admitted work.
-        if (await isSubagentLike(input.agent, knownSubagents, deps.agentMode)) {
-          mode = "soft";
-        }
-
-        if (mode === "hard") {
-          const session = await deps.session(input.sessionID);
-          if (!session) {
-            // Fail-open: unknown session state never blocks.
+          // Subagent-like agents are continuation of already-admitted work.
+          if (await isSubagentLike(input.agent, knownSubagents, deps.agentMode)) {
             mode = "soft";
-          } else {
-            if (session.parentID) {
+          }
+
+          if (mode === "hard") {
+            const session = await deps.session(input.sessionID);
+            if (!session) {
+              // Fail-open: unknown session state never blocks.
               mode = "soft";
-            }
-            if (
-              entry.graceActiveSessions &&
-              session.createdMs !== undefined &&
-              session.createdMs < peak.startedAt.getTime()
-            ) {
-              mode = "soft";
+            } else {
+              if (session.parentID) {
+                mode = "soft";
+              }
+              if (
+                entry.graceActiveSessions &&
+                session.createdMs !== undefined &&
+                session.createdMs < peak.startedAt.getTime()
+              ) {
+                mode = "soft";
+              }
             }
           }
-        }
 
-        return { peak, mode, schedules: entry.schedules };
-      };
+          return { peak, mode, schedules: entry.schedules };
+        };
 
-      const registration = await ctx.session.hook("model.request", async (event) => {
-        const providerID = event.model?.providerID;
-        if (providerID === undefined) return;
-        const decision = await resolvePeakDecision({
-          agent: event.agent === undefined ? undefined : String(event.agent),
-          providerID: String(providerID),
-          sessionID: String(event.sessionID),
-          kind: String(event.kind),
+        const registration = await ctx.session.hook("model.request", async (event) => {
+          const providerID = event.model?.providerID;
+          if (providerID === undefined) return;
+          const decision = await resolvePeakDecision({
+            agent: event.agent === undefined ? undefined : String(event.agent),
+            providerID: String(providerID),
+            sessionID: String(event.sessionID),
+            kind: String(event.kind),
+          });
+          if (!decision || decision.mode !== "hard") return;
+
+          const now = deps.now();
+          const connected = await deps.connectedProviders();
+          const suggestions = suggestOffPeakProviders(now, decision.schedules, connected).filter(
+            (candidate) =>
+              normalizeProviderId(candidate) !== normalizeProviderId(String(providerID)),
+          );
+          const message = buildHardBlockMessage(String(providerID), decision.peak, suggestions);
+          deps.log("info", "peak-hours hard block applied", {
+            providerID: String(providerID),
+            providerKey: decision.peak.providerKey,
+            until: formatPeakEndTime(decision.peak.endsAt),
+            waitMinutes: decision.peak.minutesRemaining,
+            suggestions,
+            sessionID: String(event.sessionID),
+          });
+          // Throwing here fails the model request before any provider call, after the
+          // user message was already persisted, so OpenCode renders the block as a
+          // standard error instead of dropping the message.
+          throw new Error(message);
         });
-        if (!decision || decision.mode !== "hard") return;
 
-        const now = deps.now();
-        const connected = await deps.connectedProviders();
-        const suggestions = suggestOffPeakProviders(now, decision.schedules, connected).filter(
-          (candidate) => normalizeProviderId(candidate) !== normalizeProviderId(String(providerID)),
-        );
-        const message = buildHardBlockMessage(String(providerID), decision.peak, suggestions);
-        deps.log("info", "peak-hours hard block applied", {
-          providerID: String(providerID),
-          providerKey: decision.peak.providerKey,
-          until: formatPeakEndTime(decision.peak.endsAt),
-          waitMinutes: decision.peak.minutesRemaining,
-          suggestions,
-          sessionID: String(event.sessionID),
-        });
-        // Throwing here fails the model request before any provider call, after the
-        // user message was already persisted, so OpenCode renders the block as a
-        // standard error instead of dropping the message.
-        throw new Error(message);
+        own(registration);
       });
-
-      return async () => {
-        await registration.dispose();
-        await runtime.release();
-      };
     },
   });
 }

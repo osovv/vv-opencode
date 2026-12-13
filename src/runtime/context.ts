@@ -1,10 +1,10 @@
 // FILE: src/runtime/context.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Verify the requester and require a readable family root. Never migrate foreign roots or target foreign auxiliary sessions. Invalidate local request observations on moves, deletion and teardown.
+//   INVARIANT: Assemble native resources, family policy and hooks. Drain every registration before releasing the lease, even on failure. Verify the requester and require a readable family root. Never migrate foreign roots or target foreign auxiliary sessions. Invalidate local request observations on moves, deletion and teardown.
 //   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location. Select the worker role from that family and preserve explicit worker and reviewer models.
-//   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
-//   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
+//   SCOPE: Invalidate owned session state on native deletion. Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
+//   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/dispose.ts, src/runtime/family-policy.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -16,7 +16,7 @@
 //   NativeHookEvents - Structural native hook event map used by the shared runtime.
 //   NativeSnapshotContext - Narrow structural native Plugin.Context used to acquire the shared runtime.
 //   NativeRegistration - Releasable native registration handle.
-//   NativeForkClient - Structural full client for forks and parented imports.
+//   NativeImportClient - Native client seam for parented imports.
 //   NativeSnapshotRuntimeOptions - Optional injectable native boundaries for the shared runtime.
 //   NativeSnapshotRuntime - Documented shared native runtime: client, permissions, family settings, auxiliary work, effective config, role override, refresh.
 //   acquireNativeSnapshotRuntime - Acquire the shared native runtime for an actual Plugin.Context.
@@ -24,7 +24,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Own the primary observation cache beside the inspection RPC.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Initialize policy on real context or generate work, never inspection. Drain every owned registration.]
 //   PREVIOUS: [C-SESSION-MOVE T-001 - Verify ownership from the live requesting session on every policy lookup; cache only stable lineage.]
 //   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
 //   PREVIOUS: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
@@ -44,7 +44,9 @@ import {
   ROLE_REFERENCE_PREFIX,
 } from "../lib/model-roles.js";
 import { acquireNativeClient, nativeRuntimeDeps, type NativeClientAcquisition } from "./client.js";
-import { coordinateHost, type HostCoordination } from "./coordination.js";
+import { nativeObjectId } from "./coordination.js";
+import { createFamilyPolicy } from "./family-policy.js";
+import { disposeAll } from "./dispose.js";
 import { applyAgentPolicies } from "./model-registry.js";
 import { resolvePermissionService } from "./permissions.js";
 import {
@@ -59,24 +61,15 @@ import { RequestObservations } from "./request-observation.js";
 import {
   INTERNAL_PRIMARY_AGENTS,
   isFamilyRootView,
-  mergeSettingsIntoMetadata,
-  migrateFamilyBindings,
-  fileLegacyBindingsReader,
-  projectFamilyConfig,
-  readSettingsFromMetadata,
-  resolveSessionFamily,
-  settingsFromConfig,
-  settingsId,
-  type FamilySettings,
   type FamilySettingsService,
-  type FamilySettingsView,
+  decodeClientSession,
+  resolveSessionFamily,
 } from "./session-settings.js";
 import { createAuxiliaryService } from "./auxiliary.js";
 import {
   RuntimeDisposedError,
   decodeAuxiliaryMetadata,
   decodeImportedSessionID,
-  runtimeIdentity,
   type AgentEditorLike,
   type AgentPolicyBinding,
   type AuxiliaryService,
@@ -90,26 +83,12 @@ import {
   type RuntimeContext,
   type RuntimeDeps,
   type RuntimeEvent,
-  type RuntimeIdentity,
   type RuntimeLease,
   type RuntimeLocation,
 } from "./types.js";
 
 // START_BLOCK_RUNTIME_REGISTRY
 const runtimes = new Map<string, ManagedNativeRuntime<RuntimeContext, RuntimeClient>>();
-const contextIds = new WeakMap<object, number>();
-const depsIds = new WeakMap<object, number>();
-let nextInstance = 1;
-
-function objectId(ids: WeakMap<object, number>, value: object): number {
-  const existing = ids.get(value);
-  if (existing !== undefined) return existing;
-  const id = nextInstance;
-  nextInstance += 1;
-  ids.set(value, id);
-  return id;
-}
-
 /**
  * Registry key scopes sharing to one dependency instance and one exact plugin
  * context object. Same location is not the same plugin instance, so distinct
@@ -117,7 +96,7 @@ function objectId(ids: WeakMap<object, number>, value: object): number {
  * naturally because it passes the same context object.
  */
 function registryKey(context: RuntimeContext, deps: object): string {
-  return `${objectId(contextIds, context)}:${objectId(depsIds, deps)}`;
+  return `${nativeObjectId(context)}:${nativeObjectId(deps)}`;
 }
 // END_BLOCK_RUNTIME_REGISTRY
 
@@ -128,7 +107,6 @@ class ManagedNativeRuntime<
 > implements NativeRuntime<Context, Client> {
   readonly context: Context;
   readonly location: RuntimeLocation;
-  readonly identity: RuntimeIdentity;
   readonly instanceId: string;
   readonly permissions: PermissionService;
 
@@ -140,10 +118,9 @@ class ManagedNativeRuntime<
   private clientPromise: Promise<Client> | undefined;
   private clientHandle: NativeClientAcquisition<Client> | undefined;
 
-  constructor(context: Context, deps: RuntimeDeps<Client>, identity: RuntimeIdentity, key: string) {
+  constructor(context: Context, deps: RuntimeDeps<Client>, key: string) {
     this.context = context;
     this.location = context.location;
-    this.identity = identity;
     this.instanceId = randomBytes(16).toString("hex");
     this.deps = deps;
     this.key = key;
@@ -231,7 +208,6 @@ export function acquireRuntime<Context extends RuntimeContext, Client extends Ru
     existing = new ManagedNativeRuntime(
       context,
       resolvedDeps,
-      runtimeIdentity(context.location),
       key,
     ) as unknown as ManagedNativeRuntime<RuntimeContext, RuntimeClient>;
     runtimes.set(key, existing);
@@ -267,14 +243,11 @@ export interface NativeSessionInfoLike {
   readonly agent?: unknown;
   /** Host-persisted metadata; auxiliary children record their intended role here. */
   readonly metadata?: unknown;
-  readonly time?: { readonly idle?: number | undefined } | undefined;
-  readonly tokens?:
-    | { readonly input?: number | undefined; readonly output?: number | undefined }
-    | undefined;
 }
 
 /** Structural native hook events used by the shared runtime. */
 export interface NativeHookEvents {
+  generate: { readonly sessionID: string };
   context: { readonly sessionID: string; readonly agent?: string | undefined };
   title: { readonly sessionID: string; result?: string | undefined; messages?: unknown };
 }
@@ -345,32 +318,24 @@ type PluginContextSatisfiesNativeSnapshotContext = Plugin.Context extends Native
 const pluginContextSeam: PluginContextSatisfiesNativeSnapshotContext = true;
 void pluginContextSeam;
 
-/**
- * Structural full client needed for real native auxiliary/family work: forked
- * children, imported parented children, and durable session-log reconciliation.
- * The `import`/`log` parameters are intentionally `unknown` so the real
- * authenticated `OpenCodeClient` (whose generated parameter types are not a
- * faithful wire shape) satisfies this seam without a cast; callers pass a typed
- * payload and decode the `unknown` result at the checked boundary.
- */
-export interface NativeForkClient extends RuntimeClient {
+/** Only parented import requires the authenticated session client here. */
+export interface NativeImportClient extends RuntimeClient {
   readonly session: {
-    fork(input: { readonly sessionID: string }): Promise<{ readonly id: string }>;
     /** Import a parented session; returns the created native session info. */
     import(input: unknown, options?: unknown): Promise<unknown>;
-    /** Durable per-session event log ending in a `log.synced` marker. */
-    log(input: unknown, options?: unknown): AsyncIterable<unknown>;
   };
 }
 
 /** Optional injectable native boundaries for the shared runtime (tests only). */
-export interface NativeSnapshotRuntimeOptions<Client extends NativeForkClient = OpenCodeClient> {
+export interface NativeSnapshotRuntimeOptions<Client extends NativeImportClient = OpenCodeClient> {
   readonly runtimeDeps?: RuntimeDeps<Client> | undefined;
   readonly now?: (() => number) | undefined;
 }
 
 /** Documented shared native runtime consumed by every later plugin. */
-export interface NativeSnapshotRuntime<Client extends NativeForkClient = OpenCodeClient> {
+export interface NativeSnapshotRuntime<Client extends NativeImportClient = OpenCodeClient> {
+  /** Forget session-local data without registering another host event pump. */
+  onSessionDeleted(forget: (sessionID: string) => void): NativeRegistration;
   readonly observations: RequestObservations;
   /** Native runtime with lazy authenticated full client and resource permissions. */
   readonly runtime: NativeRuntime<NativeSnapshotContext, Client>;
@@ -397,8 +362,7 @@ export interface NativeSnapshotRuntime<Client extends NativeForkClient = OpenCod
 interface NativeRuntimeEntry {
   refs: number;
   disposed: boolean;
-  readonly init: Promise<NativeSnapshotRuntime<NativeForkClient>>;
-  runtime?: NativeSnapshotRuntime<NativeForkClient>;
+  readonly init: Promise<NativeSnapshotRuntime<NativeImportClient>>;
 }
 
 const nativeRuntimes = new Map<string, NativeRuntimeEntry>();
@@ -441,11 +405,6 @@ function toRef(selection: ModelSelection): {
   };
 }
 
-function readDefaultModel(editor: ModelEditorLike): ModelSelection | undefined {
-  const ref = editor.default.get();
-  return ref === undefined ? undefined : { providerID: ref.providerID, modelID: ref.modelID };
-}
-
 function toSessionView(info: NativeSessionInfoLike): import("./types.js").NativeSessionView {
   const model = toSelection(info.model);
   const parentID = info.parentID === undefined ? undefined : String(info.parentID);
@@ -454,9 +413,6 @@ function toSessionView(info: NativeSessionInfoLike): import("./types.js").Native
     info.location === undefined ? undefined : String(info.location.directory);
   const agent = info.agent === undefined ? undefined : String(info.agent);
   const metadata = isRecord(info.metadata) ? info.metadata : undefined;
-  const hasActivity =
-    info.time?.idle !== undefined ||
-    (info.tokens !== undefined && (info.tokens.input ?? 0) + (info.tokens.output ?? 0) > 0);
   return {
     id: info.id,
     ...(parentID === undefined ? {} : { parentID }),
@@ -465,7 +421,6 @@ function toSessionView(info: NativeSessionInfoLike): import("./types.js").Native
     ...(agent === undefined ? {} : { agent }),
     ...(metadata === undefined ? {} : { metadata }),
     ...(model === undefined ? {} : { model }),
-    ...(hasActivity ? { hasActivity: true } : {}),
   };
 }
 
@@ -641,7 +596,7 @@ export function rebuildAgentBindings(
 // END_BLOCK_NATIVE_RUNTIME
 
 // START_BLOCK_RUNTIME_INITIALIZATION
-function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
+function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
   ctx: NativeSnapshotContext,
   options: NativeSnapshotRuntimeOptions<Client> | undefined,
 ): Promise<NativeSnapshotRuntime<Client>> {
@@ -652,6 +607,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         : acquireRuntime(ctx, options.runtimeDeps);
     const runtime = runtimeLease.runtime;
     const observations = new RequestObservations();
+    const onDelete = new Set<(id: string) => void>();
     const owned: NativeRegistration[] = [];
     const lifecycle = new AbortController();
     let runtimeReleased = false;
@@ -660,28 +616,14 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       runtimeReleased = true;
       lifecycle.abort();
       observations.clear();
-      for (const registration of owned) await registration.dispose();
-      await runtimeLease.release();
+      onDelete.clear();
+      await disposeAll([
+        () => runtimeLease.release(),
+        ...owned.splice(0).map((registration) => () => registration.dispose()),
+      ]);
     };
 
     try {
-      const base = effectiveRuntimeConfig(
-        await loadEffectiveVvocConfig({ cwd: ctx.location.directory }),
-      );
-      const state: {
-        config: EffectiveRuntimeConfig;
-        agentBindings: AgentPolicyBinding[];
-        nativeDefault: ModelSelection | undefined;
-        roleOverride: boolean;
-        configError: string | undefined;
-      } = {
-        config: base,
-        agentBindings: [],
-        nativeDefault: undefined,
-        roleOverride: false,
-        configError: undefined,
-      };
-
       /**
        * Structural host session read used by lineage resolution, birth, and
        * migration. Returns the checked session view shape.
@@ -694,30 +636,33 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       const ownsDirectory = (directory: string | undefined): boolean =>
         directory === undefined || directory === ctx.location.directory;
 
-      const readConfig = async (directory: string): Promise<EffectiveRuntimeConfig> => {
+      const readConfig = async (
+        directory: string,
+        previous: AgentPolicyBinding[],
+      ): Promise<EffectiveRuntimeConfig> => {
         const vvoc = effectiveRuntimeConfig(await loadEffectiveVvocConfig({ cwd: directory }));
         const rawIntent = await readRawOpenCodeModelIntent(directory);
-        const roleModels = parseRoleSelections(vvoc.roles);
-        const rootRaw = rawIntent?.model;
-        const rootResolved =
-          rootRaw === undefined ? undefined : resolveRawIntent(rootRaw, roleModels).selection;
         // Bindings are recomputed from THIS read's roles + raw intent + the cached
         // genuine native literals, so a fresh vvoc role is reflected without trusting
         // a selection vvoc previously applied to the native agent entry.
-        const agentBindings = rebuildAgentBindings(state.agentBindings, {
+        const agentBindings = rebuildAgentBindings(previous, {
           ...vvoc,
           ...(rawIntent === undefined ? {} : { rawIntent }),
         });
         return {
           ...vvoc,
           ...(rawIntent === undefined ? {} : { rawIntent }),
-          ...(rootResolved === undefined ? {} : { rootDefault: rootResolved }),
           agentBindings,
         };
       };
 
       // Initialize the live config with raw OpenCode intent before any transform runs.
-      state.config = await readConfig(ctx.location.directory);
+      const state = {
+        config: await readConfig(ctx.location.directory, []),
+        agentBindings: [] as AgentPolicyBinding[],
+        roleOverride: false,
+        configError: undefined as string | undefined,
+      };
 
       /**
        * Create a real parented auxiliary child through the authenticated full
@@ -790,243 +735,18 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         throw new Error("Imported auxiliary child did not persist its parent lineage.");
       };
 
-      // START_BLOCK_SETTINGS_SERVICE
-      /**
-       * Per-family RMW serialization. Distinct plugin contexts copied from one
-       * host share the native app/location object identity, so their settings
-       * services share one per-family lock without sharing any client,
-       * registration, or disposal.
-       */
-      const coordination: HostCoordination | undefined = coordinateHost({
-        app: ctx.app,
-        location: ctx.location,
-      });
-      const familyLocks = new Map<string, Promise<unknown>>();
-      const withFamilyLock = <T>(familyId: string, run: () => Promise<T>): Promise<T> => {
-        if (coordination !== undefined) return coordination.withFamilyLock(familyId, run);
-        const previous = familyLocks.get(familyId) ?? Promise.resolve();
-        const next = previous.then(run, run);
-        familyLocks.set(
-          familyId,
-          next.then(
-            () => undefined,
-            () => undefined,
-          ),
-        );
-        return next;
-      };
-
-      // Lineage and birth caches: lineage is stable for a session's lifetime,
-      // and the born fact is cached per process so the birth check stays one
-      // read per session ever.
-      const familyRoots = new Map<string, string>();
-      const bornRoots = new Set<string>();
-      const birthInFlight = new Map<string, Promise<FamilySettings | undefined>>();
-      const reconciledChildren = new Set<string>();
-
-      const diagnostic = (message: string): void => {
-        // Messages are static and bounded: never include paths, parsed state, or credentials.
-        state.configError = message.slice(0, 240);
-      };
-
-      const resolveRoot = async (sessionID: string, reader = readSession): Promise<string> => {
-        const cached = familyRoots.get(sessionID);
-        if (cached !== undefined) return cached;
-        const root = await resolveSessionFamily({ sessionID, readSession: reader });
-        familyRoots.set(sessionID, root);
-        return root;
-      };
-      const familyOf = (sessionID: string) => resolveRoot(sessionID);
-
-      const buildView = (
-        familyId: string,
-        settings: FamilySettings,
-        source: FamilySettingsView["source"],
-        root: import("./types.js").NativeSessionView,
-      ): FamilySettingsView | undefined => {
-        let roleModels;
-        try {
-          roleModels = parseRoleSelections(settings.roles);
-        } catch {
-          // A corrupt role binding must not fail the request path; the live
-          // configuration resolves instead, with a bounded diagnostic.
-          diagnostic("Family settings roles are invalid; resolving the live configuration.");
-          return undefined;
-        }
-        return {
-          familyId,
-          locationDirectory: root.locationDirectory,
-          ...(root.model === undefined ? {} : { rootModel: root.model }),
-          settings,
-          vvoc: projectFamilyConfig(settings, state.config.vvoc),
-          roleModels,
-          source,
-          settingsId: settingsId(settings),
-        };
-      };
-
-      const fallbackView = (familyId: string): FamilySettingsView | undefined =>
-        buildView(familyId, settingsFromConfig(state.config.vvoc), "config", { id: familyId });
-
-      /**
-       * Birth a root family record under the per-family lock: re-read the
-       * fresh metadata, skip when another writer won the race, otherwise
-       * resolve the current effective configuration and read-modify-write only
-       * the settings key. The current request keeps using the in-memory value.
-       */
-      const birthRoot = async (familyId: string): Promise<FamilySettings | undefined> => {
-        const pending = birthInFlight.get(familyId);
-        if (pending !== undefined) return pending;
-        const run = withFamilyLock(familyId, async () => {
-          const fresh = await readSession(familyId);
-          // Only the runtime that owns the family root's directory may birth
-          // its settings. A host-wide hook fan-out can deliver a foreign root
-          // here; writing it would apply this location's config to that family.
-          if (!ownsDirectory(fresh.locationDirectory)) return undefined;
-          const existing = readSettingsFromMetadata(fresh.metadata);
-          if (existing !== undefined && "settings" in existing) {
-            bornRoots.add(familyId);
-            return existing.settings;
-          }
-          if (existing !== undefined && "error" in existing) {
-            diagnostic("Existing family settings are invalid; rebirthing from the live config.");
-          }
-          // The birth record must reflect the CURRENT effective configuration:
-          // vvoc.json edits emit no host config.updated event, so the cached
-          // config can be stale exactly when a family is born right after a
-          // config change. The read is once per family and under the family
-          // lock; a failed fresh read falls back to the last fully read config.
-          let effective = state.config;
-          try {
-            effective = await readConfig(fresh.locationDirectory ?? ctx.location.directory);
-          } catch {
-            diagnostic("Fresh config read failed at birth; using the cached effective config.");
-          }
-          const settings = settingsFromConfig(effective.vvoc);
-          const merged = mergeSettingsIntoMetadata(fresh.metadata, settings);
-          try {
-            await ctx.session.update({ sessionID: familyId, metadata: merged });
-            bornRoots.add(familyId);
-            return settings;
-          } catch (error) {
-            // Fail soft: the family keeps resolving the live configuration and
-            // the next request retries the birth.
-            diagnostic(`Family settings birth failed: ${describePumpError(error).slice(0, 160)}`);
-            return undefined;
-          }
-        });
-        birthInFlight.set(familyId, run);
-        try {
-          return await run;
-        } finally {
-          birthInFlight.delete(familyId);
-        }
-      };
-
-      // Unknown pointer inventory blocks birth until a retry can distinguish
-      // new families from legacy ones. Other failures affect only their IDs.
-      let deferred: ReadonlySet<string> | undefined;
-      let migration: Promise<void> | undefined;
-      const migrate = async () => {
-        const outcome = await migrateFamilyBindings({
-          reader: fileLegacyBindingsReader({ scopeKey: ctx.location.project.id }),
-          readSession: async (sessionID) => {
-            try {
-              return await readSession(sessionID);
-            } catch (error) {
-              if (isRecord(error) && error._tag === "Session.NotFoundError") return undefined;
-              throw error;
-            }
-          },
-          writeSettings: (sessionID, settings) =>
-            withFamilyLock(sessionID, async () => {
-              const fresh = await readSession(sessionID);
-              if (!isFamilyRootView(fresh) || !ownsDirectory(fresh.locationDirectory)) {
-                throw new Error("Legacy migration requires a locally owned root.");
-              }
-              if (readSettingsFromMetadata(fresh.metadata) !== undefined) return;
-              const metadata = mergeSettingsIntoMetadata(fresh.metadata, settings);
-              await ctx.session.update({ sessionID, metadata });
-            }),
-        });
-        deferred = outcome.inventoryUnavailable ? undefined : new Set(outcome.failed);
-        if (!outcome.pruned) diagnostic("Legacy migration or cleanup remains pending.");
-      };
-      const ensureMigration = () =>
-        (migration ??= migrate()
-          .catch(() => {
-            deferred = undefined;
-            diagnostic("Legacy migration deferred: could not finish reading or pruning bindings.");
-          })
-          .finally(() => {
-            migration = undefined;
-          }));
-      await ensureMigration();
-
-      const resolveSettings = async (
-        sessionID: string,
-      ): Promise<FamilySettingsView | undefined> => {
-        let familyId: string;
-        let requester: import("./types.js").NativeSessionView;
-        try {
-          // A move can precede event delivery. The requester, not its family
-          // root, determines ownership; a fork may live in another project.
-          requester = await readSession(sessionID);
-          if (!ownsDirectory(requester.locationDirectory)) return undefined;
-          familyId = await resolveRoot(sessionID, async (id) =>
-            id === sessionID ? requester : readSession(id),
-          );
-        } catch (error) {
-          diagnostic(`Family resolution failed: ${describePumpError(error).slice(0, 160)}`);
-          return undefined;
-        }
-        let root: import("./types.js").NativeSessionView;
-        try {
-          root = familyId === sessionID ? requester : await readSession(familyId);
-        } catch {
-          // A cached root ID does not authorize applying local defaults to a
-          // descendant when the host can no longer verify the family's policy.
-          return undefined;
-        }
-        const read = readSettingsFromMetadata(root.metadata);
-        if (read !== undefined && "settings" in read) {
-          bornRoots.add(familyId);
-          const view = buildView(familyId, read.settings, "metadata", root);
-          return view ?? fallbackView(familyId);
-        }
-        if (read !== undefined && "error" in read) {
-          diagnostic("Family settings are invalid; resolving the live configuration.");
-        }
-        if (!isFamilyRootView(root)) return fallbackView(familyId);
-        // A foreign root without a settings record cannot be birthed here; the
-        // owning runtime performs that write when its location is active.
-        if (!ownsDirectory(root.locationDirectory)) return undefined;
-        if (!bornRoots.has(familyId)) {
-          if (deferred === undefined || deferred.has(familyId)) {
-            await ensureMigration();
-            if (deferred === undefined || deferred.has(familyId)) return undefined;
-          }
-          const born = await birthRoot(familyId);
-          if (born !== undefined) {
-            const view = buildView(familyId, born, "metadata", root);
-            return view ?? fallbackView(familyId);
-          }
-        }
-        return fallbackView(familyId);
-      };
-
-      const settingsService: FamilySettingsService = {
-        familyOf,
-        resolve: resolveSettings,
-        configFor: resolveSettings,
-        dispose() {
-          familyRoots.clear();
-          bornRoots.clear();
-          birthInFlight.clear();
-          reconciledChildren.clear();
-          familyLocks.clear();
+      const { configFor, inspect, readOnly } = await createFamilyPolicy({
+        projectID: ctx.location.project.id,
+        readSession,
+        ownsDirectory,
+        config: () => state.config,
+        freshConfig: () => readConfig(ctx.location.directory, state.agentBindings),
+        update: (sessionID, metadata) => ctx.session.update({ sessionID, metadata }),
+        diagnostic: (message) => {
+          state.configError = message;
         },
-      };
+      });
+      const reconciledChildren = new Set<string>();
 
       /**
        * One-shot creation reconciliation: a host-created child of a role-managed
@@ -1062,7 +782,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
           const native = state.agentBindings.find((binding) => binding.agentID === view.agent);
           if (native?.selection && native.role === undefined) return;
         }
-        const settings = await resolveSettings(created.sessionID);
+        const settings = await configFor(created.sessionID);
         if (settings === undefined) return;
         const role =
           view.agent === "vv-implementer"
@@ -1088,12 +808,23 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
           return;
         }
         reconciledChildren.add(created.sessionID);
+        // Resolving policy may have waited for a concurrent family writer.
+        const latest = await readSession(created.sessionID);
+        if (
+          lifecycle.signal.aborted ||
+          latest.id !== created.sessionID ||
+          !ownsDirectory(latest.locationDirectory) ||
+          latest.agent !== view.agent ||
+          latest.parentID !== view.parentID ||
+          latest.forkSessionID !== view.forkSessionID ||
+          !sameModelSelection(latest.model, view.model) ||
+          decodeAuxiliaryMetadata(latest.metadata)
+        )
+          return;
         await ctx.session.switchModel({ sessionID: created.sessionID, model: toRef(expected) });
       };
-      // END_BLOCK_SETTINGS_SERVICE
 
       const modelTransform = (editor: ModelEditorLike): void => {
-        state.nativeDefault = readDefaultModel(editor) ?? state.nativeDefault;
         if (!state.roleOverride) return;
         const defaultRole = parseRoleSelections(state.config.roles).default;
         if (defaultRole !== undefined) {
@@ -1109,31 +840,28 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         }
       };
 
-      let eagerTransformsRegistered = false;
-      let suffixTransformsRegistered = false;
-      const registerTransforms = async (): Promise<void> => {
-        owned.push(await ctx.model.transform(modelTransform));
-        owned.push(await ctx.agent.transform(agentTransform));
-      };
-      /**
-       * Eager registration gives the role toggle an immediate visible effect during
-       * setup; post config plugins register after it, so it also needs a suffix
-       * registration after activation that appends last.
-       */
-      const ensureEagerTransforms = async (): Promise<void> => {
-        if (eagerTransformsRegistered) return;
-        eagerTransformsRegistered = true;
-        await registerTransforms();
+      // Eager transforms support setup. Register a second pair after activation
+      // so later plugins cannot inadvertently replace the selected role.
+      const reload = async () => {
         await ctx.model.reload();
         await ctx.agent.reload();
       };
-      const ensureTransforms = async (): Promise<void> => {
-        if (suffixTransformsRegistered) return;
-        suffixTransformsRegistered = true;
-        await registerTransforms();
-        await ctx.model.reload();
-        await ctx.agent.reload();
+      const registerTransforms = async () => {
+        for (const acquire of [
+          () => ctx.model.transform(modelTransform),
+          () => ctx.agent.transform(agentTransform),
+        ]) {
+          if (runtimeReleased) return;
+          const registration = await acquire();
+          if (runtimeReleased) {
+            await registration.dispose();
+            return;
+          }
+          owned.push(registration);
+        }
+        await reload();
       };
+      let suffix: Promise<void> | undefined;
 
       const rawSmallModel = state.config.rawIntent?.smallModel;
       const smallModelRole =
@@ -1141,8 +869,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
           ? rawSmallModel.trim().slice(ROLE_REFERENCE_PREFIX.length)
           : getBuiltInRoleBindings().opencodeDefaults.smallModel;
       const auxiliary = createAuxiliaryService({
-        familyOf,
-        policy: resolveSettings,
+        policy: configFor,
         ownsChild: async (sessionID, familyId, kind) => {
           const child = await readSession(sessionID).catch(() => undefined);
           return (
@@ -1175,14 +902,20 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         }),
       );
 
+      // Native generate skips the normal context hook. It is work, not a probe.
+      owned.push(
+        await ctx.session.hook("generate", async ({ sessionID }) => {
+          if (!runtimeReleased) await configFor(sessionID);
+        }),
+      );
       // Lazy settings birth on the first context hook of a session. The hook is
       // fail-soft: resolution problems never fail a model request, and plugin
       // consumers resolve independently anyway.
       owned.push(
         await ctx.session.hook("context", async (event) => {
           try {
-            await ensureTransforms();
-            await resolveSettings(event.sessionID);
+            await (suffix ??= registerTransforms());
+            if (!runtimeReleased) await configFor(event.sessionID);
           } catch {
             // Never fail a model request from settings work.
           }
@@ -1205,7 +938,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
                 // invalid config never becomes the mutable current config that
                 // consumers consult; a successful read also clears the last
                 // contained failure.
-                state.config = await readConfig(ctx.location.directory);
+                state.config = await readConfig(ctx.location.directory, state.agentBindings);
                 state.configError = undefined;
               }
               if (
@@ -1218,10 +951,9 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
               if (event.type === "session.deleted" && isRecord(event.data)) {
                 const sessionID = event.data.sessionID;
                 if (typeof sessionID === "string") {
-                  // A deleted intermediate can invalidate any cached descendant.
-                  familyRoots.clear();
-                  bornRoots.delete(sessionID);
                   reconciledChildren.delete(sessionID);
+                  auxiliary.forgetFamily(sessionID);
+                  for (const forget of onDelete) forget(sessionID);
                 }
               }
             } catch (error) {
@@ -1237,7 +969,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       })();
       void pump;
 
-      await ensureEagerTransforms();
+      await registerTransforms();
 
       // Read-only native context-inspection RPC: projects the registered tool
       // catalog and an allowlisted family/current-runtime policy for the TUI.
@@ -1251,7 +983,10 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
             session: { get: (input) => ctx.session.get(input) },
           },
           {
-            policy: (sessionID) => resolveSettings(sessionID),
+            policy: async (sessionID, raw) => {
+              const requester = decodeClientSession(raw);
+              return requester?.id === sessionID ? inspect(requester) : undefined;
+            },
             observation: (sessionID) => observations.get(sessionID),
             currentConfig: () => state.config,
             ...(options?.now === undefined ? {} : { now: options.now }),
@@ -1262,24 +997,29 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       return {
         runtime,
         observations,
-        settings: settingsService,
+        onSessionDeleted(forget) {
+          onDelete.add(forget);
+          return {
+            dispose() {
+              onDelete.delete(forget);
+            },
+          };
+        },
+        settings: {
+          configFor,
+          readOnly,
+          familyOf: async (sessionID) =>
+            (await resolveSessionFamily({ sessionID, readSession })).id,
+        },
         auxiliary,
         client: () => runtime.client(),
         permissions: runtime.permissions,
         effectiveConfig: () => state.config,
         async setRoleOverride(enabled) {
           state.roleOverride = enabled;
-          // Immediate visible override: re-run the already-registered
-          // transforms with the new state instead of waiting for the first
-          // request, without stacking duplicate registrations.
-          await ensureEagerTransforms();
-          await ctx.model.reload();
-          await ctx.agent.reload();
+          await reload();
         },
-        refresh: async () => {
-          await ctx.model.reload();
-          await ctx.agent.reload();
-        },
+        refresh: reload,
         lastConfigError: () => state.configError,
         release: releaseRuntime,
       };
@@ -1293,21 +1033,18 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
 
 /** Acquire the shared native runtime for an actual `Plugin.Context`. */
 export async function acquireNativeSnapshotRuntime<
-  Client extends NativeForkClient = OpenCodeClient,
+  Client extends NativeImportClient = OpenCodeClient,
 >(
   ctx: NativeSnapshotContext,
   options?: NativeSnapshotRuntimeOptions<Client>,
 ): Promise<NativeSnapshotRuntime<Client>> {
-  const key =
-    options?.runtimeDeps === undefined
-      ? String(objectId(contextIds, ctx))
-      : `${objectId(contextIds, ctx)}:${objectId(depsIds, options.runtimeDeps)}`;
+  const key = registryKey(ctx, options?.runtimeDeps ?? nativeRuntimeDeps);
   let entry = nativeRuntimes.get(key);
   if (entry === undefined) {
     const init = initializeNativeSnapshotRuntime(
       ctx,
-      options as unknown as NativeSnapshotRuntimeOptions<NativeForkClient> | undefined,
-    ) as Promise<NativeSnapshotRuntime<NativeForkClient>>;
+      options as unknown as NativeSnapshotRuntimeOptions<NativeImportClient> | undefined,
+    ) as Promise<NativeSnapshotRuntime<NativeImportClient>>;
     entry = { refs: 0, disposed: false, init };
     nativeRuntimes.set(key, entry);
     void init.catch(() => {
@@ -1318,7 +1055,6 @@ export async function acquireNativeSnapshotRuntime<
   entry.refs += 1;
   const owned = entry;
   const runtime = await owned.init;
-  owned.runtime = runtime;
   // The registry erases the client type; the key includes the injected dependency identity.
   const typed = runtime as unknown as NativeSnapshotRuntime<Client>;
   let released = false;
@@ -1338,7 +1074,7 @@ async function releaseNativeSnapshotRuntime(key: string, entry: NativeRuntimeEnt
   if (entry.refs > 0) return;
   entry.disposed = true;
   nativeRuntimes.delete(key);
-  const runtime = entry.runtime ?? (await entry.init);
+  const runtime = await entry.init;
   await runtime.release();
 }
 // END_BLOCK_RUNTIME_INITIALIZATION

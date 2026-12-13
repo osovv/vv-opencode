@@ -3,7 +3,7 @@
 // START_MODULE_CONTRACT
 //   INVARIANT: Observe primary drafts only after local projections for an enabled, owned session.
 //   PURPOSE: Implement provider-neutral context-pressure inspection and agent-directed checkpoint admission: measured-versus-estimated-versus-unknown usage, destination-model window recalculation, one stable context_management tool gated by captured enablement, normal permission checks, host-admitted checkpoints with duplicate/recursion protection, and bounded one-shot transition notices that never rewrite earlier messages or start a model turn.
-//   SCOPE: Steer permission-gated tool checkpoints between steps. Optionally compact initial skill guidance on request copies. Replay pressure notices without rewriting user text or starting a new turn.
+//   SCOPE: Drain all owned registrations even after failure. Steer permission-gated tool checkpoints between steps. Optionally compact initial skill guidance on request copies. Replay pressure notices without rewriting user text or starting a new turn.
 //   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts, ./skill-discovery.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-AGENT-TOOL-CONTRACT, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
@@ -29,13 +29,14 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Feed bounded primary observations into the runtime.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
 //   PREVIOUS: [C-STEER T-001 - Keep agent checkpoints inside the working turn.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext as NativeToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError, ownedToolResult } from "../../lib/agent-tool-contract.js";
+import { disposeAll } from "../../runtime/dispose.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { PermissionAbortedError, PermissionDeniedError } from "../../runtime/permissions.js";
 import {
@@ -263,6 +264,7 @@ export async function registerPressure(
   ctx: Plugin.Context,
   policyFor: (
     sessionID: string,
+    readOnly?: boolean,
   ) => Promise<{ enabled: boolean; compactSkillDiscovery: boolean; inspect?: boolean }>,
   runtime: NativeSnapshotRuntime,
 ): Promise<() => Promise<void>> {
@@ -271,9 +273,9 @@ export async function registerPressure(
     pending: new Map(),
     compacting: new Set(),
   };
-  const isEnabled = async (sessionID: string): Promise<boolean> => {
+  const isEnabled = async (sessionID: string, readOnly = false): Promise<boolean> => {
     try {
-      return (await policyFor(sessionID)).enabled === true;
+      return (await policyFor(sessionID, readOnly)).enabled === true;
     } catch {
       return false;
     }
@@ -443,22 +445,22 @@ export async function registerPressure(
     }
     eventLoop = consumePressureEvents(ctx, state, controller.signal);
   } catch (error) {
-    controller.abort();
-    await eventLoop?.catch(() => undefined);
-    for (const r of registrations.reverse()) await r.dispose();
-    await toolRegistration?.dispose();
+    await dispose().catch(() => {});
     throw error;
   }
-
-  return async () => {
+  return dispose;
+  async function dispose() {
+    if (controller.signal.aborted) return;
     controller.abort();
     await eventLoop?.catch(() => undefined);
-    for (const r of registrations.reverse()) await r.dispose();
-    await toolRegistration?.dispose();
     state.bands.clear();
     state.pending.clear();
     state.compacting.clear();
-  };
+    await disposeAll([
+      () => toolRegistration?.dispose(),
+      ...registrations.map((r) => () => r.dispose()),
+    ]);
+  }
 }
 // END_BLOCK_REGISTRATION
 
@@ -501,7 +503,7 @@ function pressureRank(band: PressureBand): number {
 
 // START_BLOCK_TOOL
 interface PressureToolRuntime {
-  readonly enabled: (sessionID: string) => Promise<boolean>;
+  readonly enabled: (sessionID: string, readOnly: boolean) => Promise<boolean>;
   readonly inspect: (
     sessionID: string,
     model?: PressureModelRef,
@@ -537,7 +539,7 @@ function createContextManagementTool(tools: PressureToolRuntime) {
       if (!validation.ok) {
         throw new ContractInputError(CONTEXT_MANAGEMENT_TOOL_ID, validation.issues ?? []);
       }
-      if (!(await tools.enabled(context.sessionID))) {
+      if (!(await tools.enabled(context.sessionID, validation.data?.action === "inspect"))) {
         throw new Error(
           "context_management is disabled by the captured policy bound to this session.",
         );

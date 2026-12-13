@@ -1,110 +1,92 @@
 // FILE: src/runtime/coordination.test.ts
-// VERSION: 1.0.0
+// VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native app/location-identity coordinator: identity keying (never directory strings or RPC wrappers), shared per-family lock serialization, and shared bookkeeping isolation across distinct hosts/locations.
-//   SCOPE: Deterministic pure assertions over in-memory object identities; no real host, network, or client.
-//   DEPENDS: [bun:test, src/runtime/coordination.js]
+//   PURPOSE: Verify cross-process exclusion and cleanup, including failed writes and process termination.
+//   SCOPE: Isolated local child process and synthetic family IDs, no live host.
+//   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/runtime/coordination.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
-//
 // START_MODULE_MAP
-//   delay - Promise delay helper for interleaving assertions.
+//   isolate - Run writer tests under a private data home.
 // END_MODULE_MAP
-//
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for app/location-identity coordination and shared family-lock serialization.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Assert behavior instead of bookkeeping objects.]
 // END_CHANGE_SUMMARY
 
-import { afterEach, describe, expect, test } from "bun:test";
-import {
-  coordinationKey,
-  coordinateHost,
-  nativeObjectId,
-  resetCoordinationForTests,
-} from "./coordination.js";
+import { test, expect } from "bun:test";
+import { mkdtemp, rm, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { withFamilyLock } from "./coordination.js";
 
-afterEach(() => resetCoordinationForTests());
+async function isolate(run: (home: string) => Promise<void>) {
+  const previous = process.env.XDG_DATA_HOME;
+  const home = await mkdtemp(join(tmpdir(), "vvoc-writer-"));
+  process.env.XDG_DATA_HOME = home;
+  try {
+    await run(home);
+    expect(await readdir(join(home, "vvoc"))).toEqual([]);
+  } finally {
+    if (previous === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = previous;
+    await rm(home, { recursive: true, force: true });
+  }
+}
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+test("another process can write another family but must wait for the same root", () =>
+  isolate(async (home) => {
+    const ready = join(home, "ready");
+    const entered = join(home, "entered");
+    const child = await withFamilyLock("a", async () => {
+      const proc = Bun.spawn(
+        [
+          process.execPath,
+          "-e",
+          `import {withFamilyLock} from './coordination.ts';
+   await withFamilyLock('b',()=>Bun.write(${JSON.stringify(ready)},'ok'));
+   await withFamilyLock('a',()=>Bun.write(${JSON.stringify(entered)},'ok'));`,
+        ],
+        { cwd: import.meta.dir, env: { XDG_DATA_HOME: home, HOME: home }, stderr: "inherit" },
+      );
+      try {
+        for (let i = 0; i < 200 && !(await Bun.file(ready).exists()); i++) await Bun.sleep(10);
+        expect(await Bun.file(ready).exists()).toBe(true);
+        await Bun.sleep(80);
+        expect(await Bun.file(entered).exists()).toBe(false);
+        return proc;
+      } catch (error) {
+        proc.kill();
+        await proc.exited;
+        throw error;
+      }
+    });
+    expect(await child.exited).toBe(0);
+    expect(await Bun.file(entered).exists()).toBe(true);
+  }));
 
-describe("coordination identity", () => {
-  test("keys on app/location object identity, not directory strings", () => {
-    const app = {};
-    const locationA = { directory: "/project" };
-    const locationB = { directory: "/project" };
-    expect(coordinateHost({ app, location: locationA })).toBe(
-      coordinateHost({ app, location: locationA }),
-    );
-    // Same directory string, different location object: never merged.
-    expect(coordinateHost({ app, location: locationA })).not.toBe(
-      coordinateHost({ app, location: locationB }),
-    );
-    // Same location object, different app: never merged.
-    expect(coordinateHost({ app: {}, location: locationA })).not.toBe(
-      coordinateHost({ app: {}, location: locationA }),
-    );
-    expect(coordinationKey({ location: locationA })).toContain(`loc:${nativeObjectId(locationA)}`);
-  });
-
-  test("returns no coordinator without a native object identity", () => {
-    expect(coordinateHost({})).toBeUndefined();
-    expect(coordinateHost({ location: { directory: "/x" } })).toBeDefined();
-  });
-});
-
-describe("shared family lock", () => {
-  test("serializes work for one family across coordinator consumers", async () => {
-    const app = {};
-    const location = {};
-    const first = coordinateHost({ app, location });
-    const second = coordinateHost({ app, location });
-    expect(first).toBe(second);
-    if (first === undefined) throw new Error("expected coordinator");
-
-    const order: string[] = [];
-    const run = (label: string, wait: number) =>
-      first.withFamilyLock("fam", async () => {
-        order.push(`${label}:start`);
-        await delay(wait);
-        order.push(`${label}:end`);
-      });
-    await Promise.all([run("a", 20), run("b", 1)]);
-    // The shared lock serializes even though b would finish first if it ran concurrently.
-    expect(order).toEqual(["a:start", "a:end", "b:start", "b:end"]);
-  });
-
-  test("different families are not serialized against each other", async () => {
-    const coordinator = coordinateHost({ app: {}, location: {} });
-    if (coordinator === undefined) throw new Error("expected coordinator");
-    const order: string[] = [];
-    await Promise.all([
-      coordinator.withFamilyLock("one", async () => {
-        order.push("one:start");
-        await delay(15);
-        order.push("one:end");
+test("a rejected write leaves no lock or retained failure", () =>
+  isolate(async () => {
+    await expect(
+      withFamilyLock("a", async () => {
+        throw Error("failure");
       }),
-      coordinator.withFamilyLock("two", async () => {
-        order.push("two:start");
-        await delay(1);
-        order.push("two:end");
-      }),
-    ]);
-    expect(order[0]).toBe("one:start");
-    expect(order).toContain("two:end");
-    expect(order.indexOf("two:end")).toBeLessThan(order.indexOf("one:end"));
-  });
+    ).rejects.toThrow("failure");
+    expect(await withFamilyLock("a", async () => 42)).toBe(42);
+  }));
 
-  test("shares bookkeeping across participating contexts", () => {
-    const app = {};
-    const location = {};
-    const a = coordinateHost({ app, location });
-    const b = coordinateHost({ app, location });
-    if (a === undefined || b === undefined) throw new Error("expected coordinator");
-    a.shared.switches.set("ses_1", { providerID: "p", modelID: "m" });
-    expect(b.shared.switches.get("ses_1")).toEqual({ providerID: "p", modelID: "m" });
-    a.shared.suppressedTitles.add("ses_1");
-    expect(b.shared.suppressedTitles.has("ses_1")).toBe(true);
-  });
-});
+test("an abruptly terminated writer does not strand a family", () =>
+  isolate(async (home) => {
+    const proc = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import {withFamilyLock} from './coordination.ts';
+    await withFamilyLock('abandoned',async()=>process.exit(17));`,
+      ],
+      { cwd: import.meta.dir, env: { XDG_DATA_HOME: home, HOME: home }, stderr: "inherit" },
+    );
+    expect(await proc.exited).toBe(17);
+    expect(await withFamilyLock("abandoned", async () => 42)).toBe(42);
+  }));

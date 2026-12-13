@@ -2,16 +2,15 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   INVARIANT: Share discovery of an already running service with the read-only inspector.
-//   PURPOSE: Share family settings actions and summaries between `vvoc session set` and TUI /vv-settings. Accept editor aliases, store v1 names and display canonical names.
-//   SCOPE: Discovery of the running native service, lineage-rooted read-modify-write metadata updates (preset, role, plugin toggle, pull-defaults), and human-readable summaries. Config reads follow the scoped layering; credentials are never written into settings. A legacy recorded profile is displayed but never written; every explicit rewrite drops it.
-//   DEPENDS: [citty, @opencode/client, @opencode/client/service, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/plugin-toggle-config.ts, src/runtime/session-settings.ts, src/runtime/types.ts]
-//   LINKS: [M-CLI-SESSION, M-NATIVE-RUNTIME, M-PLUGIN-CONTEXT-TUI, V-M-CLI-SESSION]
+//   PURPOSE: Adapt `vvoc session set` to the runtime family settings actions.
+//   SCOPE: Discover the running service, translate flags into exactly one action and print its summary.
+//   DEPENDS: [citty, @opencode/client, @opencode/client/service, src/runtime/session-actions.ts, src/runtime/types.ts]
+//   LINKS: [M-CLI-COMMANDS, M-NATIVE-RUNTIME, V-M-CLI-COMMANDS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   SessionSettingsAction - One explicit settings change requested by name.
 //   parseSessionSettingsAction - Parse the shared text action syntax used by the TUI.
 //   applySessionSettingsAction - Resolve the family root and read-modify-write its settings key.
 //   describeFamilySettings - Render a settings record as bounded summary lines.
@@ -21,247 +20,25 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Resolve CLI and TUI aliases to one v1 family toggle.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Delegate settings operations to the runtime and retain existing consumer exports.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import { OpenCode } from "@opencode/client";
 import { Service } from "@opencode/client/service";
-import { loadVvocConfigForRead } from "../lib/config-layers.js";
-import { parseModelSelection } from "../lib/model-roles.js";
 import {
-  canonicalPluginName,
-  familyPluginName,
-  PLUGIN_TOGGLE_NAMES,
-} from "../lib/plugin-toggle-config.js";
-import {
-  readSettingsFromMetadata,
-  resolveFamilyRootViaClient,
-  settingsFromConfig,
-  updateFamilySettingsViaClient,
-  type FamilySettings,
-  type SessionSettingsClient,
-} from "../runtime/session-settings.js";
+  applySessionSettingsAction,
+  describeFamilySettings,
+  type SessionSettingsAction,
+} from "../runtime/session-actions.js";
 import { isSupportedServiceVersion } from "../runtime/types.js";
 
-const ROLE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
-
-/** One explicit settings change requested by name. */
-export type SessionSettingsAction =
-  | { readonly kind: "preset"; readonly name: string }
-  | { readonly kind: "role-set"; readonly roleId: string; readonly model: string }
-  | { readonly kind: "role-unset"; readonly roleId: string }
-  | { readonly kind: "plugin"; readonly plugin: string; readonly enabled: boolean }
-  | { readonly kind: "pull-defaults" };
-
-/**
- * Parse the shared text action syntax behind `/vv-settings`: an empty input is
- * a read (undefined), otherwise the first word selects the action. Unknown
- * actions throw with the accepted syntax so the caller can surface it.
- */
-export function parseSessionSettingsAction(raw: string | undefined): SessionSettingsAction {
-  const text = (raw ?? "").trim();
-  if (text.length === 0) throw new Error("settings action required");
-  const [head, ...rest] = text.split(/\s+/);
-  switch (head) {
-    case "preset": {
-      const name = rest.join(" ").trim();
-      if (!name) throw new Error("usage: preset <name>");
-      return { kind: "preset", name };
-    }
-    case "role": {
-      const roleId = rest[0]?.trim() ?? "";
-      const model = rest.slice(1).join(" ").trim();
-      if (!roleId) throw new Error("usage: role <id> <model> | role unset <id>");
-      if (roleId === "unset") {
-        const unsetId = rest[1]?.trim() ?? "";
-        if (!unsetId) throw new Error("usage: role unset <id>");
-        return { kind: "role-unset", roleId: unsetId };
-      }
-      if (!model) throw new Error("usage: role <id> <model>");
-      return { kind: "role-set", roleId, model };
-    }
-    case "plugin": {
-      const plugin = rest[0]?.trim() ?? "";
-      const state = rest[1]?.trim().toLowerCase() ?? "";
-      if (!plugin || (state !== "on" && state !== "off")) {
-        throw new Error("usage: plugin <name> on|off");
-      }
-      return { kind: "plugin", plugin, enabled: state === "on" };
-    }
-    case "pull-defaults":
-      return { kind: "pull-defaults" };
-    default:
-      throw new Error(
-        "unknown settings action; accepted: preset <name> | role <id> <model> | role unset <id> | plugin <name> on|off | pull-defaults",
-      );
-  }
-}
-
-function normalizeRoleId(roleId: string): string {
-  const normalized = roleId.trim();
-  if (!ROLE_ID_PATTERN.test(normalized)) {
-    throw new Error(
-      `invalid role id \`${roleId}\`; expected lowercase letters, digits, and hyphens`,
-    );
-  }
-  return normalized;
-}
-
-function assertToggleName(input: string): string {
-  const plugin = canonicalPluginName(input);
-  if (!PLUGIN_TOGGLE_NAMES.includes(plugin as (typeof PLUGIN_TOGGLE_NAMES)[number])) {
-    throw new Error(
-      `unknown plugin "${plugin}"; available plugins: ${PLUGIN_TOGGLE_NAMES.join(", ")}`,
-    );
-  }
-  return familyPluginName(plugin);
-}
-
-/** Read-modify-write the settings key of a session's family root. */
-export async function applySessionSettingsAction(input: {
-  readonly client: SessionSettingsClient;
-  readonly sessionID: string;
-  readonly action: SessionSettingsAction;
-  readonly cwd?: string;
-  readonly configDir?: string;
-}): Promise<{ readonly rootID: string; readonly settings: FamilySettings }> {
-  const action = input.action;
-  if (action.kind === "pull-defaults") {
-    const { config } = await loadVvocConfigForRead({
-      scope: "effective",
-      cwd: input.cwd ?? process.cwd(),
-      configDir: input.configDir,
-      allowDefault: true,
-    });
-    return updateFamilySettingsViaClient({
-      client: input.client,
-      sessionID: input.sessionID,
-      apply: () => settingsFromConfig(config),
-    });
-  }
-  return updateFamilySettingsViaClient({
-    client: input.client,
-    sessionID: input.sessionID,
-    apply: (current) => applyToSettings(current, action, input),
-  });
-}
-
-async function applyToSettings(
-  current: FamilySettings | undefined,
-  action: SessionSettingsAction,
-  input: { readonly cwd?: string; readonly configDir?: string },
-): Promise<FamilySettings> {
-  const base: FamilySettings = current ?? (await settingsFromCurrentConfig(input));
-  // Every explicit rewrite drops a legacy recorded profile: the boundary marker
-  // is cleared by any session-settings change, including pull-defaults.
-  const baseRecord: FamilySettings = {
-    version: base.version,
-    roles: base.roles,
-    plugins: base.plugins,
-    ...(base.preset === undefined ? {} : { preset: base.preset }),
-  };
-  switch (action.kind) {
-    case "preset": {
-      const { config } = await loadVvocConfigForRead({
-        scope: "effective",
-        cwd: input.cwd ?? process.cwd(),
-        configDir: input.configDir,
-        allowDefault: true,
-      });
-      const presetName = action.name.trim();
-      const preset = config.presets[presetName];
-      if (preset === undefined) {
-        const available = Object.keys(config.presets).sort().join(", ");
-        throw new Error(
-          `unknown preset: ${presetName}. Available presets: ${available || "<none>"}`,
-        );
-      }
-      const roles: Record<string, string> = {};
-      for (const [roleId, rawModel] of Object.entries(preset.agents)) {
-        roles[normalizeRoleId(roleId)] = parseModelSelection(
-          typeof rawModel === "string" ? rawModel : String(rawModel),
-        ).normalized;
-      }
-      return {
-        version: 1,
-        preset: presetName,
-        roles,
-        plugins: base.plugins,
-      };
-    }
-    case "role-set":
-      return {
-        ...baseRecord,
-        preset: baseRecord.preset,
-        roles: {
-          ...baseRecord.roles,
-          [normalizeRoleId(action.roleId)]: parseModelSelection(action.model).normalized,
-        },
-      };
-    case "role-unset": {
-      const roleId = normalizeRoleId(action.roleId);
-      const { [roleId]: _removed, ...remaining } = baseRecord.roles;
-      return { ...baseRecord, preset: baseRecord.preset, roles: remaining };
-    }
-    case "plugin":
-      return {
-        ...baseRecord,
-        preset: baseRecord.preset,
-        plugins: {
-          ...baseRecord.plugins,
-          [assertToggleName(action.plugin)]: action.enabled,
-        },
-      };
-    case "pull-defaults":
-      // Handled before apply; unreachable here.
-      return baseRecord;
-  }
-}
-
-async function settingsFromCurrentConfig(input: {
-  readonly cwd?: string;
-  readonly configDir?: string;
-}): Promise<FamilySettings> {
-  const { config } = await loadVvocConfigForRead({
-    scope: "effective",
-    cwd: input.cwd ?? process.cwd(),
-    configDir: input.configDir,
-    allowDefault: true,
-  });
-  return settingsFromConfig(config);
-}
-
-/** Render a settings record as bounded summary lines. */
-export function describeFamilySettings(settings: FamilySettings): string[] {
-  const lines: string[] = [];
-  if (settings.preset !== undefined) lines.push(`preset: ${settings.preset}`);
-  const roles = Object.entries(settings.roles)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([roleId, model]) => `${roleId}=${model}`);
-  lines.push(roles.length === 0 ? "roles: (none)" : `roles: ${roles.join(", ")}`);
-  if (settings.profile !== undefined) lines.push(`profile: ${settings.profile}`);
-  const plugins = Object.entries(settings.plugins)
-    .map(([name, enabled]) => [canonicalPluginName(name), enabled] as const)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([name, enabled]) => `${name}=${enabled ? "on" : "off"}`);
-  lines.push(plugins.length === 0 ? "plugins: (defaults)" : `plugins: ${plugins.join(", ")}`);
-  return lines;
-}
-
-/** Read the current settings of a session's family root (undefined when unborn). */
-export async function readFamilySettingsViaClient(input: {
-  readonly client: SessionSettingsClient;
-  readonly sessionID: string;
-}): Promise<FamilySettings | undefined> {
-  const root = await resolveFamilyRootViaClient(input.client, input.sessionID);
-  const read = readSettingsFromMetadata(root.metadata);
-  if (read === undefined) return undefined;
-  if ("error" in read) {
-    throw new Error(`Family settings for ${root.id} are invalid: ${read.error}`);
-  }
-  return read.settings;
-}
+export {
+  applySessionSettingsAction,
+  describeFamilySettings,
+  parseSessionSettingsAction,
+  readFamilySettingsViaClient,
+} from "../runtime/session-actions.js";
 
 /** Discover the running native service and build an authenticated client. */
 export async function acquireSessionClient() {

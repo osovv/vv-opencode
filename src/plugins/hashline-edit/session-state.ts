@@ -2,7 +2,7 @@
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Track per-session model identity and per-session file snapshots for edit-mode routing and stale-write protection.
-//   SCOPE: Session model cache keyed by sessionID and session file cache comparing recorded mtime/size snapshots against current file state.
+//   SCOPE: Invalidate owned session state on native deletion. Session model cache keyed by sessionID and session file cache comparing recorded mtime/size snapshots against current file state.
 //   DEPENDS: [none]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: RUNTIME
@@ -57,21 +57,19 @@ export interface FileSnapshot {
 export type FileCacheVerdict = "unread" | "fresh" | "drifted";
 
 export class SessionFileCache {
-  readonly #files = new Map<string, FileSnapshot>();
-
-  #key(sessionID: string, filePath: string): string {
-    return `${sessionID}\u0000${filePath}`;
-  }
+  readonly #files = new Map<string, Map<string, FileSnapshot>>();
 
   record(sessionID: string, filePath: string, snapshot: FileSnapshot): void {
-    this.#files.set(this.#key(sessionID, filePath), {
+    let session = this.#files.get(sessionID);
+    if (!session) this.#files.set(sessionID, (session = new Map()));
+    session.set(filePath, {
       mtimeMs: snapshot.mtimeMs,
       size: snapshot.size,
     });
   }
 
   check(sessionID: string, filePath: string, current: FileSnapshot | undefined): FileCacheVerdict {
-    const recorded = this.#files.get(this.#key(sessionID, filePath));
+    const recorded = this.#files.get(sessionID)?.get(filePath);
     if (recorded === undefined) {
       return "unread";
     }
@@ -85,7 +83,10 @@ export class SessionFileCache {
   }
 
   forget(sessionID: string, filePath: string): void {
-    this.#files.delete(this.#key(sessionID, filePath));
+    this.#files.get(sessionID)?.delete(filePath);
+  }
+  delete(sessionID: string) {
+    this.#files.delete(sessionID);
   }
 
   clear(): void {
