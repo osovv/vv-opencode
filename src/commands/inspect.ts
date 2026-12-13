@@ -4,7 +4,7 @@
 //   PURPOSE: Inspect the named or current session through a running OpenCode service without loading the TUI or calling a model.
 //   SCOPE: Resolve location from the session, combine independently optional host and VVOC evidence, emit bounded human or JSON v1 reports and value-free failures. Never print raw host errors, messages, schemas or settings.
 //   INVARIANT: History and delegation tree are opt-in, mutually exclusive reads; neither fetches the ordinary catalog.
-//   DEPENDS: [citty, @opencode/client, ./session.ts, src/lib/context-inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/context-history.ts, src/lib/session-tree.ts, src/runtime/context-inspection-contract.ts]
+//   DEPENDS: [citty, @opencode/client, ./session.ts, src/lib/context-diff.ts, src/lib/context-inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/context-history.ts, src/lib/session-tree.ts, src/runtime/context-inspection-contract.ts]
 //   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -16,13 +16,14 @@
 //   default - Parse arguments and print the requested evidence.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Route opt-in tool history and session tree reports.]
+//   LAST_CHANGE: [C-INSPECT-DIFF T-002 - Opt-in last step comparison with separate hook evidence.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import type { OpenCodeClient } from "@opencode/client";
 import { acquireSessionClient } from "./session.js";
 import { readInspectUsage } from "../lib/context-inspect.js";
+import { readContextDiff, formatContextDiff } from "../lib/context-diff.js";
 import { diagnosticSessionID } from "../lib/diagnostic-identifier.js";
 import { readContextHistory, formatContextHistory } from "../lib/context-history.js";
 import { readSessionTree, formatSessionTree } from "../lib/session-tree.js";
@@ -194,16 +195,18 @@ function render(report: Report, section: Section | undefined) {
 
 export function parseInspect(rawArgs: string[], environmentID?: string) {
   const usage = {
-    error: `usage: vvoc inspect [sessionID] [--json] [--section ${sections.join("|")} | --section history [--top 1..50] | --tree]`,
+    error: `usage: vvoc inspect [sessionID] [--json] [--section ${sections.join("|")} | --section history [--top 1..50] | --tree] or vvoc inspect diff [sessionID] [--json]`,
   };
   let explicit: string | undefined;
   let section: Section | "history" | undefined;
   let top: number | undefined;
   let tree = false;
   let json = false;
+  let diff = false;
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
     if (arg === "--json" && !json) json = true;
+    else if (arg === "diff" && !diff && explicit === undefined) diff = true;
     else if (arg === "--tree" && !tree) tree = true;
     else if ((arg === "--top" || arg.startsWith("--top=")) && top === undefined) {
       const value = arg === "--top" ? rawArgs[++i] : arg.slice(6);
@@ -216,17 +219,22 @@ export function parseInspect(rawArgs: string[], environmentID?: string) {
     } else if (!arg.startsWith("-") && explicit === undefined) explicit = arg;
     else return usage;
   }
-  if ((tree && section) || (top !== undefined && section !== "history")) return usage;
+  if (
+    (diff && (tree || section)) ||
+    (tree && section) ||
+    (top !== undefined && section !== "history")
+  )
+    return usage;
   const sessionID = explicit ?? environmentID;
   if (!diagnosticSessionID(sessionID))
     return { error: "pass a session ID or set OPENCODE_SESSION_ID." };
-  return { sessionID, section, top: top ?? 10, tree, json };
+  return { sessionID, section, top: top ?? 10, tree, json, diff };
 }
 
 export default defineCommand({
   meta: {
     name: "inspect",
-    description: "Inspect a running session's context without calling a model.",
+    description: "Inspect a running session or compare steps with inspect diff [sessionID].",
   },
   args: {
     sessionID: {
@@ -252,6 +260,23 @@ export default defineCommand({
     const { sessionID, section } = args;
     const client = await acquireSessionClient().catch(() => undefined);
     if (!client) return fail("no supported running OpenCode service found.");
+    if (args.diff) {
+      const session = await client.session
+        .get({ sessionID }, { signal: AbortSignal.timeout(15000) })
+        .catch(() => undefined);
+      if (session?.id !== sessionID) return fail("session unavailable.");
+      const hook = await inspectCatalog(client, session, AbortSignal.timeout(15000));
+      const diff = await readContextDiff(client, sessionID, hook?.request?.changes).catch(
+        () => undefined,
+      );
+      if (!diff) return fail("context comparison unavailable.");
+      console.log(
+        args.json
+          ? JSON.stringify({ version: 1, sessionID, diff })
+          : `Session  ${sessionID}\n${formatContextDiff(diff)}`,
+      );
+      return;
+    }
     if (section === "history") {
       const history = await readContextHistory(client, sessionID, args.top).catch(() => undefined);
       if (!history) return fail("active tool history unavailable.");

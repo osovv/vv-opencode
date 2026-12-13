@@ -136,6 +136,19 @@ The repeat count compares whole nonempty blocks, not meaning. Where host instruc
 
 The inspector does not send a model request. With both `context` and `context-management` enabled, each runtime keeps the latest observation for up to 64 sessions in memory: model and tool identifiers, counts, time, change flags and private keyed fingerprints. It does not keep copies of prompt text, message history or tool schemas for comparison. Oversized drafts, moves, deletion, eviction and restart can make comparisons unavailable. The host report can still work without the VVOC observation.
 
+### Compare recent prompts
+
+```sh
+vvoc inspect diff
+vvoc inspect diff "$OPENCODE_SESSION_ID" --json | jq '.diff | {delta, history, hookChanges}'
+```
+
+`diff` compares the last two steps with reported prompt usage in the active window. It takes an optional session ID and `--json`, not `--section`, `--top` or `--tree`. The JSON v1 envelope contains `sessionID` and `diff`. Compare the three sources separately:
+
+- `previous`, `latest` and `delta` use the host's reported prompt and cache counts. Deltas can be negative. A new window after compaction might have only one reported step. In that case `previous` and `delta` are `null`, not a comparison with zero.
+- `history` estimates the indexed parts between those prompts, including the previous assistant answer and tool results but excluding the latest answer. It is `null` if the index changed between reads or either boundary cannot be identified. The estimates need not add up to the measured delta. `window` compares the most recent measurement with a current reconstruction, which may include newer activity.
+- `hookChanges` compares model, system and tool definitions at the last two VVOC primary hooks. These aren't necessarily the same requests as the two reported steps. An unavailable observation is `null`; a change doesn't prove a cache miss.
+
 ### Profile active tool history
 
 ```sh
