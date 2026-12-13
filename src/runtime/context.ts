@@ -1,6 +1,7 @@
 // FILE: src/runtime/context.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Cache stable family IDs, never mutable session ownership; verify the requester before using root settings.
 //   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location. Select the worker role from that family and preserve explicit worker and reviewer models.
 //   SCOPE: Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
 //   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
@@ -23,7 +24,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
+//   LAST_CHANGE: [C-SESSION-MOVE T-001 - Verify ownership from the live requesting session on every policy lookup; cache only stable lineage.]
+//   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
 //   PREVIOUS: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
 //   PREVIOUS: [C-INPROCESS-PERMISSIONS T-003 - The managed runtime now selects its permission service between the context's in-process permission domain and the authenticated client, so permission work never requires client acquisition on hosts that expose the domain.]
 //   PREVIOUS: [Direct fix - Session mutation, settings birth, and auxiliary work are now limited to sessions whose location matches this runtime; family roots stay native, and creation reconciliation compares the freshly read session model.]
@@ -684,18 +686,6 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
       ): Promise<import("./types.js").NativeSessionView> =>
         toSessionView(await ctx.session.get({ sessionID }));
 
-      // A host-wide event/hook fan-out can present sessions from other
-      // locations to this runtime. The session's location directory is cached
-      // on every read so settings resolution can enforce one ownership test
-      // without a second host round trip.
-      const sessionDirectories = new Map<string, string | undefined>();
-      const readSessionTracked = async (
-        sessionID: string,
-      ): Promise<import("./types.js").NativeSessionView> => {
-        const view = await readSession(sessionID);
-        sessionDirectories.set(sessionID, view.locationDirectory);
-        return view;
-      };
       const ownsDirectory = (directory: string | undefined): boolean =>
         directory === undefined || directory === ctx.location.directory;
 
@@ -828,13 +818,14 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         state.configError = message.slice(0, 240);
       };
 
-      const familyOf = async (sessionID: string): Promise<string> => {
+      const resolveRoot = async (sessionID: string, reader = readSession): Promise<string> => {
         const cached = familyRoots.get(sessionID);
         if (cached !== undefined) return cached;
-        const root = await resolveSessionFamily({ sessionID, readSession: readSessionTracked });
+        const root = await resolveSessionFamily({ sessionID, readSession: reader });
         familyRoots.set(sessionID, root);
         return root;
       };
+      const familyOf = (sessionID: string) => resolveRoot(sessionID);
 
       const buildView = (
         familyId: string,
@@ -876,7 +867,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         const pending = birthInFlight.get(familyId);
         if (pending !== undefined) return pending;
         const run = withFamilyLock(familyId, async () => {
-          const fresh = await readSessionTracked(familyId);
+          const fresh = await readSession(familyId);
           // Only the runtime that owns the family root's directory may birth
           // its settings. A host-wide hook fan-out can deliver a foreign root
           // here; writing it would apply this location's config to that family.
@@ -925,19 +916,22 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         sessionID: string,
       ): Promise<FamilySettingsView | undefined> => {
         let familyId: string;
+        let requester: import("./types.js").NativeSessionView;
         try {
-          familyId = await familyOf(sessionID);
+          // A move can precede event delivery. The requester, not its family
+          // root, determines ownership; a fork may live in another project.
+          requester = await readSession(sessionID);
+          if (!ownsDirectory(requester.locationDirectory)) return undefined;
+          familyId = await resolveRoot(sessionID, async (id) =>
+            id === sessionID ? requester : readSession(id),
+          );
         } catch (error) {
           diagnostic(`Family resolution failed: ${describePumpError(error).slice(0, 160)}`);
           return undefined;
         }
-        // Only the location that owns the requesting session resolves its
-        // behavior. Host-wide hooks deliver foreign sessions to every runtime;
-        // resolving them here would apply this location's config to them.
-        if (!ownsDirectory(sessionDirectories.get(sessionID))) return undefined;
         let root: import("./types.js").NativeSessionView;
         try {
-          root = await readSessionTracked(familyId);
+          root = familyId === sessionID ? requester : await readSession(familyId);
         } catch {
           return fallbackView(familyId);
         }
@@ -973,7 +967,6 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
           bornRoots.clear();
           birthInFlight.clear();
           reconciledChildren.clear();
-          sessionDirectories.clear();
           familyLocks.clear();
         },
       };
@@ -995,7 +988,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
         // The host delivers every location's creation event to every runtime.
         // Only the runtime that owns the session's directory may touch it.
         if (!ownsDirectory(created.locationDirectory)) return;
-        const view = await readSessionTracked(created.sessionID).catch(() => undefined);
+        const view = await readSession(created.sessionID).catch(() => undefined);
         if (view === undefined) return;
         if (!ownsDirectory(view.locationDirectory)) return;
         // A family root's model is native and is never switched or validated;
@@ -1156,7 +1149,6 @@ function initializeNativeSnapshotRuntime<Client extends NativeForkClient>(
                   familyRoots.delete(sessionID);
                   bornRoots.delete(sessionID);
                   reconciledChildren.delete(sessionID);
-                  sessionDirectories.delete(sessionID);
                 }
               }
             } catch (error) {
