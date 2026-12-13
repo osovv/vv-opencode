@@ -1,7 +1,7 @@
 // FILE: src/plugins/analytics/index.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native analytics plugin: per-family gating, bounded title refresh, step attribution and usage/session record emission, missing-usage non-fabrication, fail-soft handling and cleanup.
+//   PURPOSE: Verify the native analytics plugin: live ownership and per-family gating, bounded title refresh, step attribution and usage/session record emission, missing-usage non-fabrication, fail-soft handling and cleanup.
 //   SCOPE: Native event envelope handling, step.started attribution, step.ended token/cost normalization, session.created/renamed records, unknown/disabled policy, malformed tokens, transient append failure, and runtime release.
 //   DEPENDS: [bun:test, src/plugins/analytics/index.ts, src/lib/analytics/types.ts, src/lib/package.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-ANALYTICS, V-M-PLUGIN-ANALYTICS]
@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Verify that empty titles stop refreshing after three attempts.]
+//   LAST_CHANGE: [C-MOVE-ANALYTICS T-001 - Cover sessions leaving and returning to a warm runtime and policy changes.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -491,6 +491,31 @@ describe("AnalyticsPlugin", () => {
     await harness.emit(stepStarted());
     await harness.emit(stepEnded());
     expect(harness.records).toEqual([]);
+  });
+
+  test("a warm collector stops on move or disable and resumes on return", async () => {
+    const config = createDefaultVvocConfig();
+    let local = true;
+    const harness = await makeHarness({
+      resolve: () => (local ? { familyId: "root", vvoc: config } : undefined),
+    });
+    await harness.emit(sessionCreated());
+    await harness.emit(stepEnded({ id: "local" }));
+    local = false;
+    await harness.emit(stepEnded({ id: "foreign" }));
+    await harness.emit(compactionEvent("session.compaction.ended"));
+    await harness.emit({ type: "session.renamed", data: { sessionID: "ses_1", title: "away" } });
+    expect(harness.records).toHaveLength(2);
+    local = true;
+    config.plugins.analytics = false;
+    await harness.emit(stepFailed({ id: "disabled" }));
+    config.plugins.analytics = true;
+    await harness.emit(compactionEvent("session.compaction.ended", { id: "back" }));
+    expect(harness.records.filter((r) => r.kind === "usage").map((r) => r.partID)).toEqual([
+      "local",
+      "back",
+    ]);
+    await harness.cleanup();
   });
 
   test("mixed captured families record only the enabled family", async () => {

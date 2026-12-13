@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-MOVE-ANALYTICS>
+    <Summary>Stop stale analytics writes after a session moves or its family disables collection.</Summary>
+    <Goals><Goal>Use current runtime ownership and policy for each native telemetry event.</Goal></Goals>
+    <Constraints><Constraint>Preserve attribution, bounded title refresh and fail-soft collection.</Constraint></Constraints>
+    <NonGoals><NonGoal>No historical rewrites, storage schema changes or billing claims.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Previous owners stop writing both step and compaction usage. Re-enabled owners resume without restarting. No policy caching across events.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-ANALYTICS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/plugins/analytics</ExpectedCommand><ExpectedEvidence>Move a warm fork twice and compare usage IDs across both projects.</ExpectedEvidence></VerificationIntent>
+  </C-MOVE-ANALYTICS>
+</GraceChangeSpec>

@@ -1,7 +1,7 @@
 // FILE: src/plugins/analytics/index.ts
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Collect native usage serially with bounded title refresh and running host version attribution, gated by bound family policy.
+//   PURPOSE: Collect native usage serially with bounded title refresh and running host version attribution, gated by current session ownership and family policy on every event.
 //   SCOPE: Native Plugin.define entry, one native event subscription with per-event fail-soft handling, native session/step/renamed decoding, assistant-message attribution from session.step.started, usage records from session.step.ended/session.step.failed and session.compaction.ended/session.compaction.failed, buffered session records emitted once a session's family is bound, and lifecycle cleanup. No V1 event.properties.* shapes, no startup-global toggle, no fabricated zero tokens for unreported usage, and no double counting of internal session.usage.recorded or aggregate session.usage.updated. Disclosed native telemetry gap: session.generate is stateless and emits no durable usage event, so direct generate usage is not recordable from the native stream.
 //   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/lib/package.ts, src/runtime/context.ts, src/runtime/types.ts, src/lib/analytics/store.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-PLUGIN-ANALYTICS, M-ANALYTICS-STORE, M-ANALYTICS-TYPES, M-NATIVE-RUNTIME, V-M-PLUGIN-ANALYTICS]
@@ -17,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Keep only title state needed by the serial event pump.]
+//   LAST_CHANGE: [C-MOVE-ANALYTICS T-001 - Do not reuse stale ownership or collection decisions across events.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -132,11 +132,10 @@ export function createAnalyticsPlugin(
 
       const messageAttribution = new Map<string, MessageAttribution>();
       const sessionMetadata = new Map<string, SessionMetadata>();
-      const sessionPolicy = new Map<string, boolean>();
 
+      // Events fan out across projects. An enabled family can move between
+      // events, so the runtime must also confirm ownership each time.
       const resolveEnabled = async (sessionID: string): Promise<boolean | undefined> => {
-        const cached = sessionPolicy.get(sessionID);
-        if (cached !== undefined) return cached;
         let view: FamilySettingsView | undefined;
         try {
           view = await runtime.settings.configFor(sessionID);
@@ -144,9 +143,7 @@ export function createAnalyticsPlugin(
           return undefined;
         }
         if (view === undefined) return undefined;
-        const enabled = isVvocPluginEnabled(view.vvoc, "analytics");
-        sessionPolicy.set(sessionID, enabled);
-        return enabled;
+        return isVvocPluginEnabled(view.vvoc, "analytics");
       };
 
       // The event pump awaits each handler. Retry late native titles on up to
@@ -173,10 +170,9 @@ export function createAnalyticsPlugin(
 
       const emitSessionRecord = async (sessionID: string): Promise<void> => {
         const meta = sessionMetadata.get(sessionID);
-        if (meta === undefined) return;
+        if (meta === undefined || meta.emittedTitle === meta.title) return;
         const enabled = await resolveEnabled(sessionID);
         if (enabled !== true) return;
-        if (meta.emittedTitle === meta.title) return;
         const record = {
           kind: "session",
           ts: deps.now().toISOString(),
