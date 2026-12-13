@@ -3,7 +3,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full five-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Isolated disposable harnesses, allowlisted child environment, built aggregate as the only tool registrar, loopback responders, outbound definition capture, scripted accept/reject calls with side-effect journaling and fail-closed compatibility evidence. No real provider traffic, host patching or recursive parent deletes.
+//   SCOPE: Isolated disposable harnesses with explicit cohort editors, allowlisted child environment, built aggregate as the only tool registrar, loopback responders, outbound definition capture, scripted accept/reject calls with side-effect journaling and fail-closed compatibility evidence. No real provider traffic, host patching or recursive parent deletes.
 //   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/lib/agent-tool-catalog.js, dist/runtime/context.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js, dist/plugins/context-management/pressure.js]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: SCRIPT
@@ -150,7 +150,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the owned tool inventory, the composing wrapper registration over the real shared runtime, the model-visible projection checks, the scripted live inspections, and the evidence coverage.]
+//   LAST_CHANGE: [C-FILE-PROFILES T-003 - Pin cohort editors independently of fresh family defaults.]
+//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the owned tool inventory, the composing wrapper registration over the real shared runtime, the model-visible projection checks, the scripted live inspections, and the evidence coverage.]
 //   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Fingerprint executable inputs and host assets without the retired manual. Prior: a missing active change bundle directory fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-HOST - Ported the live harness to native 2.0.18: pinned-binary SHA/version gating, native probe and composing-aggregate plugins (native tool domain + hooks), native cohorts/config/pins/provenance, current-bundle evidence, and a bounded native matrix that verifies the nine owned registrations, native projections, accept/reject diagnostics and side-effect isolation.]
@@ -2368,6 +2369,13 @@ export function buildCohortHostConfig(
  */
 export function buildHostVvocConfig(model: string): string {
   const config = createDefaultVvocConfig();
+  config.plugins["hashline-edit"] = {
+    enabled: true,
+    routing: {
+      default: "hashline_edit",
+      rules: Object.fromEntries(HOST_COHORTS.map((c) => [`=${c.modelId}`, c.editorTool])),
+    },
+  };
   config.web = {
     search: { provider: "exa", apiKey: SYNTHETIC_EXA_API_KEY },
     fetch: { provider: "native" },

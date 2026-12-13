@@ -1,8 +1,8 @@
 // FILE: src/plugins/hashline-edit/routing.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify edit-mode routing config parsing and provider-then-model resolution.
-//   SCOPE: Default table shape, strict parsing failures, plugin entry union resolution, rule precedence, provider-before-model matching, case-insensitivity, and unknown-model default.
+//   PURPOSE: Verify edit-mode routing config parsing and model-only resolution.
+//   SCOPE: Fresh defaults, strict parsing failures, aliases, plugin entries, case-insensitive exact exceptions before ordered substrings, provider exclusion and unknown-model fallback.
 //   DEPENDS: [bun:test, src/plugins/hashline-edit/routing.ts]
 //   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
 //   ROLE: TEST
@@ -33,7 +33,7 @@ describe("hashline routing config", () => {
         providerID: "deepseek",
         modelID: "deepseek-v4-flash",
       }),
-    ).toBe("str_replace_editor");
+    ).toBe("dsh");
     expect(
       resolveEditMode(DEFAULT_ROUTING_CONFIG, {
         providerID: "kimi-for-coding",
@@ -48,10 +48,10 @@ describe("hashline routing config", () => {
     ).toBe("edit");
     expect(
       resolveEditMode(DEFAULT_ROUTING_CONFIG, { providerID: "openai", modelID: "gpt-5.4" }),
-    ).toBe("apply_patch");
+    ).toBe("native");
     expect(
-      resolveEditMode(DEFAULT_ROUTING_CONFIG, { providerID: "openai", modelID: "gpt-5.3-codex" }),
-    ).toBe("apply_patch");
+      resolveEditMode(DEFAULT_ROUTING_CONFIG, { providerID: "openai", modelID: "codex-mini" }),
+    ).toBe("native");
     expect(
       resolveEditMode(DEFAULT_ROUTING_CONFIG, {
         providerID: "zai-coding-plan",
@@ -87,6 +87,13 @@ describe("hashline routing config", () => {
     expect(() => parseRoutingConfig({ default: "patch" })).toThrow(/must be one of/);
     expect(() => parseRoutingConfig({ rules: ["deepseek"] })).toThrow(/rules must be an object/);
     expect(() => parseRoutingConfig({ rules: { "": "edit" } })).toThrow(/non-empty/);
+    for (const pattern of ["=", "=  ", " "]) {
+      expect(() => parseRoutingConfig({ rules: { [pattern]: "native" } })).toThrow(/non-empty/);
+    }
+    for (const mode of ["constructor", "toString", "__proto__", "DSH"]) {
+      expect(() => parseRoutingConfig({ default: mode })).toThrow(/must be one of/);
+      expect(() => parseRoutingConfig({ rules: { glm: mode } })).toThrow(/must be one of/);
+    }
     expect(() => parseRoutingConfig({ rules: { deepseek: "patch" } })).toThrow(/must be one of/);
     expect(() => parseRoutingConfig("hashline_edit")).toThrow(/must be an object/);
   });
@@ -138,6 +145,17 @@ describe("hashline routing config", () => {
 });
 
 describe("hashline routing resolution", () => {
+  test("an exact model exception overrides an earlier family but never matches a fragment or provider", () => {
+    const config = parseRoutingConfig({
+      default: "native",
+      rules: { deepseek: "dsh", "=DeepSeek-V4": "edit" },
+    });
+    expect(resolveEditMode(config, { modelID: "DEEPSEEK-v4" })).toBe("edit");
+    expect(resolveEditMode(config, { modelID: "deepseek-v4-flash" })).toBe("dsh");
+    expect(resolveEditMode(config, { providerID: "deepseek-v4", modelID: "other" })).toBe("native");
+    expect(resolveEditMode(parseRoutingConfig({ default: "dsh" }), undefined)).toBe("dsh");
+  });
+
   test("matches modelID only; providerID never participates", () => {
     const config = parseRoutingConfig({
       rules: { specialmodel: "edit", zai: "str_replace_editor" },
@@ -167,7 +185,7 @@ describe("hashline routing resolution", () => {
         providerID: "DeepSeek",
         modelID: "DEEPSEEK-V4-FLASH",
       }),
-    ).toBe("str_replace_editor");
+    ).toBe("dsh");
     expect(
       resolveEditMode(DEFAULT_ROUTING_CONFIG, { providerID: "MOONSHOTAI", modelID: "Kimi-K3" }),
     ).toBe("edit");

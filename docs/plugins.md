@@ -21,24 +21,20 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 
 ## Edit format routing
 
-`HashlineEditPlugin` selects one mode for the session model. The first case-insensitive substring match in `routing.rules` wins. Rules match the session model ID, not the provider name.
+`HashlineEditPlugin` matches the session model ID, not the provider name. Matching ignores case. An exact `=model-id` rule wins regardless of position. Otherwise the first matching substring wins, then `routing.default`.
 
-- `edit` — OpenCode's native string replacement tool (default for `kimi`, `qwen` and `glm`).
-- `apply_patch` — OpenCode's native `patch` tool (default for `gpt` and `codex`).
-- `str_replace_editor` — VVOC's `view`/`create`/`str_replace`/`insert` tool with exact matching (default for `deepseek`).
+- `native` — leave OpenCode in charge of native editor selection (default for `gpt` and `codex`).
+- `dsh` — expose DeepSeek-style fields on compatible direct `read`, `write` and `edit` tools (default for `deepseek`).
+- `edit` — select OpenCode's native string replacement tool (default for `kimi`, `qwen` and `glm`).
+- `apply_patch` — select OpenCode's native `patch` tool.
+- `str_replace_editor` — VVOC's `view`/`create`/`str_replace`/`insert` tool with exact matching.
 - `hashline_edit` — the plugin's hash-anchored tool with `LINE#HASH#ANCHOR` references and anchored read output (default for unmatched models).
 
-**If the editor is missing:** OpenCode 2.5.1 filters native tools before VVOC applies its rules. Selecting a missing tool does not make it executable. VVOC does not silently substitute another editor. All writes by VVOC's two editors require native permission.
+The `dsh` profile adapts [DeepSeek Harness argument names](https://github.com/deepseek-ai/deepseek-harness/blob/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87/packages/fs/tool-fs/README.md): `file_path` instead of `path`, and `old_string`, `new_string`, `replace_all` instead of `oldString`, `newString`, `replaceAll`. VVOC translates these fields before native execution. OpenCode still performs matching, permission checks, writes and result formatting. This is not a full DSH implementation. Code Mode's internal catalog and incompatible schemas keep their native fields.
 
-| Model ID | OpenCode 2.5.1 with default routing | What to do |
-|---|---|---|
-| `gpt-5` | `patch` handles edits and creation. Separate `edit` and `write` tools are unavailable. | Keep `apply_patch`. Forcing `edit` leaves no editor. |
-| `gpt-4o`, `gpt-oss-20b`, `codex` | The default rule selects `apply_patch`, but only `write` remains in the edit family. | Select `edit` as shown below. |
-| `qwen` | `edit` and `write` are available. | Keep `edit`. |
+**If the editor is missing:** OpenCode filters tools before VVOC runs. VVOC never restores a missing tool from another request. On OpenCode 2.5.1 with matching session and provider model IDs, `native` gives `gpt-5` the `patch` tool, but `gpt-4o`, `gpt-oss-20b` and bare `codex` get `edit` and `write`. Forcing `apply_patch` for those last three leaves only `write`; forcing `edit` on `gpt-5` leaves no editor. Model aliases can change the host's decision.
 
-These examples use matching session and provider model IDs. OpenCode checks both IDs, so aliases can change the result.
-
-In `vvoc.json`, place narrower rules before `gpt` and change the existing `codex` rule. Keep other rules you use: a custom `rules` object replaces the default table. This example keeps the other defaults:
+**Existing installations:** sync does not rewrite a saved routing table. Change previous `gpt` and `codex` entries to `native` and `deepseek` to `dsh` to adopt the new defaults. A custom table replaces the built-in rules. This `vvoc.json` example keeps `str_replace_editor` for just `deepseek-v4-flash`:
 
 ```json
 "plugins": {
@@ -47,14 +43,13 @@ In `vvoc.json`, place narrower rules before `gpt` and change the existing `codex
     "routing": {
       "default": "hashline_edit",
       "rules": {
-        "deepseek": "str_replace_editor",
+        "deepseek": "dsh",
+        "=deepseek-v4-flash": "str_replace_editor",
         "kimi": "edit",
         "qwen": "edit",
         "glm": "edit",
-        "gpt-4": "edit",
-        "gpt-oss": "edit",
-        "gpt": "apply_patch",
-        "codex": "edit"
+        "gpt": "native",
+        "codex": "native"
       }
     }
   }

@@ -2,7 +2,7 @@
 // VERSION: 1.5.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Define canonical default-on plugin toggles including context management; enabling a plugin never grants idle billing.
-//   SCOPE: Plugin name constants, default config builder, default hashline edit-routing table, default tool-history-compaction entry, revision-dated default peak-hours schedules and entry, conservative plugin entry materialization, pure toggle checks, and the toggle config type. Remove the obsolete toggle and keep materialized compaction keys stable across sync.
+//   SCOPE: Plugin name constants, default config builder, fresh edit routing (DeepSeek dsh, GPT/Codex native), default tool-history-compaction entry, revision-dated default peak-hours schedules and entry, conservative plugin entry materialization, pure toggle checks, and the toggle config type. Remove the obsolete toggle and keep materialized compaction keys stable across sync.
 //   DEPENDS: [none]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, M-CLI-CONFIG, M-PEAK-HOURS-SCHEDULES]
 //   ROLE: RUNTIME
@@ -63,12 +63,12 @@ export type VvocPluginToggleConfig = Record<string, boolean | VvocPluginEntryCon
 export const DEFAULT_HASHLINE_EDIT_ROUTING = {
   default: "hashline_edit",
   rules: {
-    deepseek: "str_replace_editor",
+    deepseek: "dsh",
     kimi: "edit",
     qwen: "edit",
     glm: "edit",
-    gpt: "apply_patch",
-    codex: "apply_patch",
+    gpt: "native",
+    codex: "native",
   },
 } as const;
 // END_BLOCK_CONSTANTS

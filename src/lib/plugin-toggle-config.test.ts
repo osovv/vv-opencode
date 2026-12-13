@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the managed inventory including context management and default toggle behavior.
-//   SCOPE: Deterministic assertions for the utility module. Prevent defaults from restoring the retired guard.
+//   SCOPE: Deterministic assertions for the utility module, including idempotent fresh and user-owned edit routing. Prevent defaults from restoring the retired guard.
 //   DEPENDS: [bun:test, src/lib/plugin-toggle-config.js]
 //   LINKS: [M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-TOGGLE-CONFIG]
 //   ROLE: TEST
@@ -182,6 +182,20 @@ describe("materializeHashlineEditEntry", () => {
       enabled: false,
       routing: DEFAULT_HASHLINE_EDIT_ROUTING,
     });
+  });
+
+  test("repeated materialization keeps fresh profiles and previously stored modes intact", () => {
+    const fresh = materializeHashlineEditEntry(undefined);
+    expect(fresh.routing?.rules).toMatchObject({ deepseek: "dsh", gpt: "native", codex: "native" });
+    expect(materializeHashlineEditEntry(fresh)).toEqual(fresh);
+    const stored = {
+      enabled: true,
+      routing: {
+        default: "hashline",
+        rules: { deepseek: "str_replace_editor", gpt: "apply_patch", "=GPT-X": "passthrough" },
+      },
+    };
+    expect(materializeHashlineEditEntry(materializeHashlineEditEntry(stored))).toEqual(stored);
   });
 
   test("preserves a user routing block that differs from the default", () => {

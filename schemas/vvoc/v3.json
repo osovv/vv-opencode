@@ -309,6 +309,8 @@
                       "edit",
                       "str_replace_editor",
                       "hashline_edit",
+                      "native",
+                      "dsh",
                       "hashline",
                       "replace",
                       "passthrough"
@@ -317,7 +319,9 @@
                   "rules": {
                     "type": "object",
                     "propertyNames": {
-                      "minLength": 1
+                      "not": {
+                        "pattern": "^=?\\s*$"
+                      }
                     },
                     "additionalProperties": {
                       "type": "string",
@@ -326,6 +330,8 @@
                         "edit",
                         "str_replace_editor",
                         "hashline_edit",
+                        "native",
+                        "dsh",
                         "hashline",
                         "replace",
                         "passthrough"
