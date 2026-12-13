@@ -66,8 +66,13 @@
           "type": "string",
           "enum": [
             "fast",
-            "systemone"
+            "systemone",
+            "native"
           ]
+        },
+        "decisionModel": {
+          "type": "string",
+          "pattern": "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$"
         },
         "systemone": {
           "type": "object",
@@ -265,6 +270,10 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1
+                },
+                "decisionModel": {
+                  "type": "string",
+                  "pattern": "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$"
                 }
               },
               "additionalProperties": false
@@ -571,7 +580,7 @@
     },
     "systemone": {
       "type": "object",
-      "description": "Optional provider-neutral System One connection. Any endpoint that speaks POST /v1/systemone is selected by baseUrl and model; no hosted endpoint is assumed.",
+      "description": "Legacy connection retained for migration only. Configure decision providers in OpenCode.",
       "additionalProperties": false,
       "required": [
         "baseUrl",

@@ -1,6 +1,7 @@
 // FILE: src/plugins/context-management/warming.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Share one opt-in idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping.
 //   PURPOSE: Supply location-owned interval defaults to OpenCode's existing warming scheduler.
 //   SCOPE: Resolve effective config before prompt dispatch, avoid overriding explicit native choices, guard automatic pings for disabled families, release transforms on teardown. No additional timers, credentials, config writes or provider retention fields.
 //   DEPENDS: [@opencode/plugin, ../../runtime/context.ts, ../../lib/config-layers.ts, ../../lib/host-compat.ts, ./cache-policy.ts]
@@ -13,7 +14,8 @@
 //   registerWarming - Install the model overlay and admission hooks for one location.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-003 - Keep scheduling estimates out of retention settings.]
+//   LAST_CHANGE: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-003 - Keep scheduling estimates out of retention settings.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
@@ -36,6 +38,7 @@ export async function registerWarming(
   runtime: NativeSnapshotRuntime,
   readEntry: (cwd: string) => Promise<unknown> = async (cwd) =>
     (await loadEffectiveVvocConfig({ cwd })).config.plugins["context-management"],
+  managed = new Set<string>(),
 ) {
   if (ctx.app?.version !== VERIFIED_HOST_VERSION || !ctx.model?.transform || !ctx.model.reload)
     return async () => {};
@@ -43,7 +46,6 @@ export async function registerWarming(
   const registrations: Array<{ dispose(): Promise<void> }> = [];
   let overrides: CacheOverrides | undefined;
   let disposed = false;
-  const managed = new Set<string>();
   const key = (provider: string, model: string) => `${provider}/${model}`;
   const read = async () => {
     const entry = await readEntry(directory);
@@ -62,6 +64,7 @@ export async function registerWarming(
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
+    managed.clear();
     const changed = overrides !== undefined;
     overrides = undefined;
     for (const r of registrations.reverse()) await r.dispose().catch(() => {});

@@ -1,5 +1,15 @@
 # Upgrading to VVOC 3.0
 
+## System One
+
+VVOC no longer calls `/v1/systemone` or resolves its API key. Existing v3 documents remain readable. A Guardian backend of `"systemone"` leaves requests for manual review, even if the old connection or toggle is disabled. To keep automated review:
+
+1. Configure the decision provider and credentials in OpenCode. Verify that your chosen model is enabled as a decision model.
+2. Set `guardian.decisionBackend` to `"native"` and `guardian.decisionModel` to its exact `provider/model`. Keep `guardian.systemone.lowRiskThreshold` if customized. Alternatively select `"fast"` to use the normal auxiliary model.
+3. Remove the obsolete top-level `systemone` connection and `plugins.systemone` toggle from your configs. The legacy toggle does not disable native calls. Disable Guardian itself if you want manual review only.
+
+VVOC does not copy credentials or infer a new route. This migration does not enable [idle classification](plugins.md#idle-decisions).
+
 ## Before changing a working installation
 
 ```bash

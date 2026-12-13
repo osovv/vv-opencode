@@ -1,7 +1,7 @@
 // FILE: src/plugins/context-management/idle.test.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Exercise shared family config reads during idle admission.
+//   INVARIANT: Share one opt-in idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Exercise shared family config reads during idle admission.
 //   PURPOSE: Verify verified-host eligibility, route revocation, vetoes, survival-adjusted economics, refreshed expiry, activity and cancellation.
 //   SCOPE: Deterministic fake clock and timers, scripted native hook/event/client/settings boundaries, injectable config reader and bounded outcome sink. No real host, provider, filesystem, network or paid work.
 //   DEPENDS: [bun:test, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-config.ts, ./idle.ts]
@@ -26,16 +26,19 @@
 //   FakeClock - Deterministic clock and timer queue.
 //   createEventQueue - Controllable native event stream.
 //   createHarness - Fake plugin context, shared runtime and mutable host state.
+//   decisionHarness - Synthetic host with explicit decision target and bounded text.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Exercise shared family config reads during idle admission.]
+//   LAST_CHANGE: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Exercise shared family config reads during idle admission.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
 import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
+import { DEFAULT_WARM_PROMPT } from "./warming.js";
 import {
   IDLE_DEFAULT_RESUME_PROBABILITY,
   evaluateIdleCompaction,
@@ -54,6 +57,7 @@ type HookCallback = (event: unknown) => Promise<void> | void;
 function liveConfig(
   options: {
     readonly idleCompaction?: boolean;
+    readonly decisionModel?: string;
     readonly resumeProbability?: number;
     readonly enabled?: boolean;
   } = {},
@@ -62,6 +66,7 @@ function liveConfig(
     plugins: {
       "context-management": {
         enabled: options.enabled ?? true,
+        ...(options.decisionModel ? { decisionModel: options.decisionModel } : {}),
         idleCompaction: options.idleCompaction ?? true,
         ...(options.resumeProbability === undefined
           ? {}
@@ -253,6 +258,7 @@ function createEventQueue(): {
 }
 
 interface HarnessState {
+  managed?: Set<string>;
   onUsage?: () => void;
   parents?: Record<string, string | undefined>;
   config: VvocConfig;
@@ -422,6 +428,7 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
     events,
     async setup() {
       cleanup = await registerIdle(ctx, runtime, {
+        managed: state.managed,
         now: clock.now,
         setTimer: clock.setTimer,
         clearTimer: clock.clearTimer,
@@ -470,6 +477,171 @@ async function scheduleAndRun(harness: Harness): Promise<void> {
   await harness.idle();
   await harness.runNextTimer();
 }
+
+async function decisionHarness(signals: Record<string, number>, managed = false) {
+  const h = createHarness({
+    config: liveConfig({ decisionModel: "test/decision", resumeProbability: 1 }),
+  });
+  const requests: string[] = [];
+  if (managed) {
+    h.state.managed = new Set(["provider-a/model-a"]);
+    h.state.models = [modelInfo({ warming: { interval: "270s", duration: "600s" } })];
+  }
+  const client = await h.runtime.client();
+  Object.assign(client.session, {
+    context: async () => [
+      { type: "user", text: "Visible question", files: [{ data: "SECRET" }] },
+      { type: "synthetic", text: "SECRET" },
+      {
+        type: "assistant",
+        content: [
+          { type: "reasoning", text: "SECRET" },
+          { type: "tool", text: "SECRET" },
+          { type: "text", synthetic: true, text: "SECRET" },
+          { type: "text", text: "SECRET" + "a".repeat(900) + "ending" },
+        ],
+      },
+    ],
+  });
+  Object.assign(h.ctx, {
+    model: {
+      list: async () => ({ data: [{ providerID: "test", id: "decision", enabled: true }] }),
+    },
+    experimental: {
+      generate: {
+        decisions: async ({
+          input,
+          questions,
+        }: {
+          input: { text: string }[];
+          questions: { name: string }[];
+        }) => {
+          requests.push(input[0]!.text);
+          return {
+            answers: questions.map(({ name }) => ({
+              type: "predicate",
+              name,
+              probability: signals[name] ?? 0,
+            })),
+          };
+        },
+      },
+    },
+  });
+  await h.setup();
+  const ping = async (text = DEFAULT_WARM_PROMPT) =>
+    h.hooks.get("generate")?.({
+      sessionID: SESSION_ID,
+      model: MODEL_REF,
+      messages: [{ role: "user", content: [{ type: "text", text }] }],
+    });
+  return { h, requests, ping };
+}
+
+describe("native idle decisions", () => {
+  test("closed thread and handoff veto; ambiguity and malformed probabilities keep baseline", async () => {
+    for (const [signals, expected] of [
+      [{ closure: 1 }, 0],
+      [{ handoff: 0.99 }, 0],
+      [{ closure: 1, pending: 1 }, 1],
+      [{ closure: 2 }, 1],
+      [{ closure: 0.7 }, 1],
+    ] as const) {
+      const { h, requests } = await decisionHarness(signals);
+      await scheduleAndRun(h);
+      expect(h.calls.compact.length).toBe(expected);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toContain("Visible question");
+      expect(requests[0]).toContain("ending");
+      expect(requests[0]).not.toContain("SECRET");
+      await h.cleanup();
+    }
+  });
+  test("pending feedback raises reuse, but cannot overcome unprofitable full reuse", async () => {
+    for (const measured of [200_000, 100_000, 10_000]) {
+      const { h, requests } = await decisionHarness({ pending: 1 });
+      h.state.config = liveConfig({ decisionModel: "test/decision", resumeProbability: 0.1 });
+      h.state.usage = usageInfo({ measured, cacheRead: measured });
+      await scheduleAndRun(h);
+      expect(requests.length).toBe(measured >= 100_000 ? 1 : 0);
+      expect(h.calls.compact.length).toBe(measured === 200_000 ? 1 : 0);
+      await h.cleanup();
+    }
+  });
+  test("managed warming and summary share one assessment without extending a suppressed ping", async () => {
+    for (const signal of ["closure", "later"]) {
+      const { h, requests, ping } = await decisionHarness({ [signal]: 1 }, true);
+      await h.idle();
+      await h.runNextTimer();
+      expect(requests).toHaveLength(1);
+      h.clock.jump(3000);
+      await expect(ping()).rejects.toThrow("declined automatic warming");
+      await h.runNextTimer();
+      expect(h.calls.compact.length).toBe(signal === "later" ? 1 : 0);
+      if (signal === "later") {
+        h.events.push({ type: "session.compaction.ended", data: { sessionID: SESSION_ID } });
+        await h.flushEvents();
+        // The native compaction hook starts a fresh warming window.
+        h.clock.jump(540000);
+        h.state.session.time.idle = h.clock.now() - 540000;
+        await expect(ping()).rejects.toThrow("declined automatic warming");
+        await h.hooks.get("prompt")?.({ sessionID: SESSION_ID });
+        await ping();
+      }
+      expect(requests).toHaveLength(1);
+      await h.cleanup();
+      expect(h.clock.pending()).toBe(0);
+    }
+  });
+  test("disabled route does not read the tail; inactive family does not classify", async () => {
+    for (const disabled of ["route", "family"]) {
+      const { h, requests } = await decisionHarness({ closure: 1 }, true);
+      let reads = 0;
+      Object.assign((await h.runtime.client()).session, {
+        context: async () => {
+          reads++;
+          return [];
+        },
+      });
+      if (disabled === "route") Object.assign(h.ctx.model, { list: async () => ({ data: [] }) });
+      else h.state.family = familyView({ plugins: { "context-management": false } });
+      await scheduleAndRun(h);
+      expect(reads).toBe(0);
+      expect(requests).toHaveLength(0);
+      await h.cleanup();
+    }
+  });
+  test("explicit schedules, ordinary requests and revoked selectors are never vetoed", async () => {
+    for (const scenario of ["explicit", "ordinary", "revoked"]) {
+      const { h, requests, ping } = await decisionHarness({ closure: 1 }, true);
+      if (scenario === "explicit") h.state.managed?.clear();
+      await h.idle();
+      if (scenario !== "explicit") await h.runNextTimer();
+      h.clock.jump(scenario === "explicit" ? 270000 : 3000);
+      if (scenario === "revoked") h.state.config = liveConfig();
+      await ping(scenario === "ordinary" ? "ordinary request" : DEFAULT_WARM_PROMPT);
+      expect(requests.length).toBe(scenario === "explicit" ? 0 : 1);
+      await h.cleanup();
+    }
+  });
+  test("resume cancels in-flight decisions and prevents late admission", async () => {
+    const { h } = await decisionHarness({});
+    const started = Promise.withResolvers<void>();
+    Object.assign(h.ctx.experimental.generate, {
+      decisions: async () => {
+        started.resolve();
+        return new Promise(() => {});
+      },
+    });
+    await h.idle();
+    const pending = h.runNextTimer();
+    await started.promise;
+    await h.hooks.get("prompt")?.({ sessionID: SESSION_ID });
+    await pending;
+    expect(h.calls.compact).toHaveLength(0);
+    await h.cleanup();
+  });
+});
 
 describe("idle policy and duration parsing", () => {
   test("enabled RC.4 profiles evaluate idle by default without overriding a veto", () => {

@@ -7,7 +7,7 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | Plugin | What it does |
 |---|---|
 | **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) instead of hardcoded model IDs in agents, subagents, and commands — resolved from the family settings recorded in the root session's metadata (with the live configuration as the fallback) each time a session or its children are created. A model chosen explicitly when a child session is created (for example the subagent tool's `model` parameter) always wins and is never rewritten by role resolution. |
-| **GuardianPlugin** | Keeps long or AFK runs moving by auto-approving routine low-risk permission requests; anything risky stays in OpenCode's normal manual approval flow. The assessment uses the captured `fast` auxiliary model by default, or an opt-in provider-neutral System One decision provider. |
+| **GuardianPlugin** | Auto-approves bounded low-risk requests using the captured `fast` auxiliary model by default or an explicitly selected [native decision model](#native-decision-backend). |
 | **EditRoutingPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
 | **SystemContextInjectionPlugin** | Replays a recorded legacy work policy on the final user turn of a `vv-controller` request. It does not modify the system prompt or stored messages. |
 | **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
@@ -264,6 +264,29 @@ Only idle root sessions with measured cache reads and known prices qualify for a
 
 `resumeProbability` (0–1, default 0.5) estimates the chance of returning. Separately, the forecast assumes an even chance of a warm or cold return, not guaranteed eviction at expiry. It compares that baseline with a summary plus a later cold read of the shortened context. Nonpositive savings skip the request. This is a heuristic, not measured savings. Normal host compaction remains independent.
 
+### Idle decisions
+
+To opt in, merge this setting into `vvoc.json`, substituting an enabled OpenCode decision model:
+
+```json
+{ "plugins": { "context-management": { "decisionModel": "provider/model" } } }
+```
+
+**Privacy and cost:** this permits a background request to that provider. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Visible text can still contain sensitive information. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
+
+VVOC asks once per eligible idle period, shortly before the first managed ping or, without one, only when a checkpoint could pay off at full reuse. `idleCompaction: false` disables this assessment too. Removing `decisionModel` restores the standard policy. No fast model is substituted.
+
+| Uncontested signal | VVOC-managed warming | Idle checkpoint |
+|---|---|---|
+| Explicit closure or handoff to another thread | Skip | Skip |
+| Same thread, explicitly returning hours or days later | Skip | Evaluate against the last real cache read |
+| Waiting for user input now | Unchanged | Raise a positive reuse estimate to at least 0.8, then check savings |
+| Ambiguous, conflicting, unavailable or timed out | Unchanged | Standard policy |
+
+A signal requires probability ≥0.95 and competing signals ≤0.2. These are heuristics, not calibrated return rates. A completed task alone is not closure. The model has at most two seconds; pings do not wait for inference. VVOC never suppresses explicit OpenCode schedules. OpenCode 2.5.1 has no ping ID: VVOC checks its own schedule, time, idle session, model and exact keep-alive prompt. A declined ping can appear as a failed warming attempt in host logs.
+
+Reproduce the synthetic cases with `timeout 300 bun test src/plugins/context-management/idle.test.ts -t "native idle decisions"`. These tests inject scores; they verify policy, not provider accuracy or actual savings.
+
 ## Tool history compaction
 
 `ToolHistoryCompactionPlugin` can shorten old completed tool results in the outgoing request. It does not rewrite the stored conversation. Saved-output recovery can write a separate local copy. The native session `context` hook changes only `output`, not inputs, call IDs, types or order.
@@ -473,32 +496,19 @@ OpenCode 2.5.1 evaluates rules before Guardian sees a request. Guardian can reso
 
 `vvoc explain permissions` reports static session rule counts only. To reduce a recurring prompt, start from an action and resource you actually observed. Check the applicable agent, session and project policies. Review a narrowly scoped change with the user, including a neighboring action that must remain protected. Don't infer consent from successful calls. VVOC doesn't record a second permission history.
 
-## System One decision backend
+## Native decision backend
 
-Guardian can derive its bounded low-risk assessment either from the captured `fast` auxiliary model (the default) or from a provider-neutral System One decision provider that speaks the de-facto `POST /v1/systemone` protocol (`noul`, `choice`, and `score` questions returning typed probabilities instead of generated text). The client is vendor-neutral: any compliant endpoint — a hosted provider, a gateway, or a local server — is selected by `baseUrl` and `model` alone, and no hosted endpoint is assumed.
+Guardian defaults to the captured `fast` auxiliary model. To send bounded action and history context to an OpenCode decision provider instead, merge these fields into the existing Guardian section:
 
 ```json
-"systemone": {
-  "enabled": true,
-  "baseUrl": "http://localhost:8790",
-  "model": "example",
-  "apiKey": "${SYSTEMONE_API_KEY}",
-  "timeoutMs": 5000,
-  "maxRetries": 1
-},
-"guardian": {
-  "decisionBackend": "systemone",
+{ "guardian": {
+  "decisionBackend": "native",
+  "decisionModel": "provider/model",
   "systemone": { "lowRiskThreshold": 0.95 }
-}
+} }
 ```
 
-- `decisionBackend` is `"fast"` (default) or `"systemone"`; the default keeps today's behavior unchanged.
-- With `"systemone"`, Guardian asks one `noul` ("the action is low-risk") and one `score` (risk rubric) over the same bounded review input and reuses the existing `risk_level === "low" && risk_score < approvalRiskThreshold` rule. `lowRiskThreshold` is the noul probability gate.
-- Fail-closed: an unavailable, unreachable, timed-out, or malformed provider defers to manual approval and never auto-approves from a provider answer. A disabled section, a disabled `systemone` plugin toggle, or an unresolved `${VAR}` key keeps the `fast` backend.
-- The `systemone` plugin toggle is a kill switch: `vvoc plugin disable systemone` constructs no provider and forces the fast backend.
-- `apiKey` may be a literal or a `${VAR}` placeholder resolved from the OpenCode process environment at startup, like web provider credentials. The resolved value is never logged or written to persisted config snapshots.
-
-Switching between a hosted endpoint and a local endpoint is a `baseUrl` and `model` change only, with no code change. OpenAI Decisions API and other vendor products that do not speak `/v1/systemone` are out of scope.
+Both checks must pass: the low-risk predicate meets `lowRiskThreshold` (default 0.95) and the ordered risk score scaled to 0–100 is below `approvalRiskThreshold`. An unavailable route, timeout or malformed verdict leaves the request for manual review. Neither Guardian nor idle decisions require enabling the agent-facing `classify` tool. See [System One migration](migration.md#system-one) for legacy settings.
 
 ## `/context` inspector
 

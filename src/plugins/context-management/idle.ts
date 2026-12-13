@@ -1,10 +1,10 @@
 // FILE: src/plugins/context-management/idle.ts
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Use the same family config operation at both admission checks.
+//   INVARIANT: Share one opt-in idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Use the same family config operation at both admission checks.
 //   PURPOSE: Evaluate one profitable checkpoint by default per eligible root idle period, near the last confirmed cache expiry, respecting opt-outs, current family, route and activity.
-//   SCOPE: One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
-//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts]
+//   SCOPE: One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. Bounded native idle decisions via ./disposition.ts. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
+//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts, ./disposition.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -29,7 +29,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
+//   LAST_CHANGE: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin";
@@ -39,6 +40,7 @@ import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { cacheLifetime, cacheOverrides, type CacheOverrides } from "./cache-policy.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
+import { assessDisposition, conversationTail, type Disposition } from "./disposition.js";
 
 // START_BLOCK_CONSTANTS
 /** Conservative expected-reuse probability when the config omits one. */
@@ -119,6 +121,7 @@ export type IdleReason =
   | "cache_evidence_missing"
   | "warming_horizon_unknown"
   | "not_beneficial"
+  | "thread_closed"
   | "duplicate_candidate"
   | "admitted"
   | "admission_failed"
@@ -138,6 +141,7 @@ export interface IdleOutcome {
 
 /** The live policy; expiry is an estimate, not guaranteed eviction. */
 export interface IdlePolicy {
+  readonly decisionModel?: string;
   readonly resumeProbability: number;
   readonly overrides?: CacheOverrides;
 }
@@ -193,6 +197,7 @@ export interface IdleEconomics {
 
 /** Injectable clock, timer, config reader and bounded outcome sink. */
 export interface IdleOptions {
+  readonly managed?: ReadonlySet<string>;
   readonly now?: (() => number) | undefined;
   readonly setTimer?:
     | ((callback: () => void | Promise<void>, delayMs: number) => unknown)
@@ -252,6 +257,7 @@ export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
     ok: true,
     policy: {
       resumeProbability: rawProbability,
+      ...(typeof entry.decisionModel === "string" ? { decisionModel: entry.decisionModel } : {}),
       ...(entry.cacheTtl === undefined ? {} : { overrides: cacheOverrides(entry) }),
     },
   };
@@ -391,10 +397,22 @@ interface IdleSessionSnapshot {
 }
 
 interface IdleCandidate {
+  readonly controller: AbortController;
+  readonly policyKey: string;
+  readonly warmInterval: number;
+  readonly ttlMs: number;
+  assessment?: Promise<Disposition>;
+  suppress?: boolean;
+  vetoTimer?: unknown;
+  readonly decisionModel?: string;
   readonly sessionID: string;
   readonly modelKey: string;
   readonly scheduledAt: number;
-  readonly warmingUntil: number;
+  warmingUntil: number;
+  readonly horizon: number;
+  readonly route: string;
+  forecast?: Disposition;
+  forecastTimer?: unknown;
   readonly warmPrompt?: string;
   readonly timing: string;
   warmingSent?: { at: number; read: number; write: number };
@@ -671,6 +689,7 @@ export async function registerIdle(
   };
   const controller = new AbortController();
   const sent = new Map<string, number>();
+  const suppressed = new Map<string, IdleCandidate>();
   const registrations: Array<{ dispose: () => Promise<void> | void }> = [];
 
   const emit = (outcome: IdleOutcome): void => {
@@ -687,11 +706,20 @@ export async function registerIdle(
   const cancelCandidate = (sessionID: string): void => {
     const candidate = state.candidates.get(sessionID);
     if (candidate === undefined) return;
+    candidate.controller.abort();
+    if (candidate.forecastTimer !== undefined) clearTimer(candidate.forecastTimer);
     if (candidate.timer !== undefined) clearTimer(candidate.timer);
     state.candidates.delete(sessionID);
   };
 
+  const clearSuppression = (id: string) => {
+    const veto = suppressed.get(id);
+    if (veto?.vetoTimer !== undefined) clearTimer(veto.vetoTimer);
+    suppressed.delete(id);
+  };
+
   const clearPeriod = (sessionID: string): void => {
+    clearSuppression(sessionID);
     sent.delete(sessionID);
     cancelCandidate(sessionID);
     state.admitted.delete(sessionID);
@@ -706,6 +734,7 @@ export async function registerIdle(
 
   const finishCandidate = (candidate: IdleCandidate): void => {
     if (state.candidates.get(candidate.sessionID) !== candidate) return;
+    if (candidate.forecastTimer !== undefined) clearTimer(candidate.forecastTimer);
     if (candidate.timer !== undefined) clearTimer(candidate.timer);
     state.candidates.delete(candidate.sessionID);
   };
@@ -726,6 +755,8 @@ export async function registerIdle(
 
   const eventLoop = consumeEvents(ctx, state, controller.signal, {
     onPeriodEnded: (sessionID, reason) => {
+      const veto = suppressed.get(sessionID);
+      if (veto && reason === "compaction_completed") holdVeto(veto, now() + veto.horizon);
       state.admitted.delete(sessionID);
       state.completed.add(sessionID);
       emit({
@@ -741,6 +772,7 @@ export async function registerIdle(
       clearPeriod(sessionID);
     },
     onExecutionStarted: (sessionID) => {
+      if (!state.admitted.has(sessionID)) clearSuppression(sessionID);
       cancelCandidate(sessionID);
       state.completed.delete(sessionID);
     },
@@ -779,6 +811,26 @@ export async function registerIdle(
         if (hookName === "generate" && "messages" in event) {
           const current = state.candidates.get(sessionID);
           const last = event.messages.at(-1)?.content.at(-1);
+          const ping = suppressed.get(sessionID) ?? current;
+          const tail = event.messages.at(-1);
+          if (
+            ping?.decisionModel &&
+            ping.warmPrompt === DEFAULT_WARM_PROMPT &&
+            tail?.role === "user" &&
+            tail.content.length === 1 &&
+            last?.type === "text" &&
+            last.text === DEFAULT_WARM_PROMPT &&
+            event.model &&
+            options.managed?.has(`${event.model.providerID}/${event.model.id}`) &&
+            now() >= ping.lastRequest + ping.warmInterval - 100 &&
+            now() < ping.warmingUntil &&
+            (modelKey(event.model) === ping.modelKey ||
+              (event.model.variant === "default" &&
+                modelKey({ ...event.model, variant: undefined }) === ping.modelKey)) &&
+            (await suppressPing(ping))
+          ) {
+            throw new Error("VVOC idle policy declined automatic warming");
+          }
           if (
             current?.warmPrompt &&
             now() <= current.warmingUntil &&
@@ -906,6 +958,13 @@ export async function registerIdle(
     const delay = start + (expectWarm ? horizon : idleDispatchDelayMs(ttlMs)) - now();
     if (delay <= 0 || delay > 2147483647) return;
     const candidate: IdleCandidate = {
+      controller: new AbortController(),
+      decisionModel: policy.policy.decisionModel,
+      policyKey: JSON.stringify(policy.policy),
+      ttlMs,
+      warmInterval: interval,
+      horizon,
+      route: `${session.model.providerID}/${session.model.id}`,
       sessionID,
       timing: JSON.stringify([
         ttlMs,
@@ -923,7 +982,25 @@ export async function registerIdle(
       timer: undefined,
     };
     state.candidates.set(sessionID, candidate);
+    sent.delete(sessionID);
     schedule(candidate, delay);
+    // Never hold a keep-alive request open while the decision model runs.
+    if (
+      candidate.decisionModel &&
+      candidate.warmPrompt === DEFAULT_WARM_PROMPT &&
+      options.managed?.has(candidate.route)
+    ) {
+      const due = start + interval;
+      if (due > now() + 100)
+        candidate.forecastTimer = setTimer(
+          async () => {
+            if (!isCurrent(candidate) || !options.managed?.has(candidate.route) || now() >= due)
+              return;
+            candidate.forecast = await assessment(candidate, client);
+          },
+          Math.max(50, due - now() - 3000),
+        );
+    }
   }
 
   function schedule(candidate: IdleCandidate, delay: number) {
@@ -946,6 +1023,98 @@ export async function registerIdle(
       return readIdlePolicy(await loadConfig(ctx.location.directory));
     } catch {
       return { ok: false, reason: "config_unavailable" };
+    }
+  }
+
+  async function confirmDecision(candidate: IdleCandidate, client: NativeClient) {
+    const id = candidate.sessionID;
+    const policy = await readLivePolicy();
+    if (
+      !policy.ok ||
+      !policy.policy.decisionModel ||
+      JSON.stringify(policy.policy) !== candidate.policyKey
+    )
+      return;
+    const session = await readSession(ctx, id);
+    if (
+      !session?.model ||
+      !isRootSession(session) ||
+      session.idleAt === undefined ||
+      session.idleAt < candidate.scheduledAt ||
+      (!candidate.suppress &&
+        session.idleAt - candidate.scheduledAt > IDLE_IDLE_CONFIRM_TOLERANCE_MS) ||
+      modelKey(session.model) !== candidate.modelKey
+    )
+      return;
+    const family = await runtime.settings.configFor(id);
+    if (
+      family?.source !== "metadata" ||
+      family.familyId !== id ||
+      family.settings.plugins["context-management"] !== true ||
+      !(await readActivity(client, id)).ok ||
+      candidate.controller.signal.aborted ||
+      (!isCurrent(candidate) && suppressed.get(id) !== candidate)
+    )
+      return;
+    return policy.policy.decisionModel;
+  }
+
+  async function assessment(candidate: IdleCandidate, client: NativeClient): Promise<Disposition> {
+    candidate.assessment ??= (async (): Promise<Disposition> => {
+      const model = await confirmDecision(candidate, client);
+      if (!model || now() >= candidate.lastRequest + candidate.ttlMs) return "unknown";
+      const expires = candidate.lastRequest + candidate.ttlMs;
+      const budget = Math.min(2000, expires - now() - 250);
+      if (budget <= 0) return "unknown";
+      return assessDisposition(
+        ctx,
+        model,
+        async () => {
+          if (!isCurrent(candidate)) return;
+          const messages = await client.session.context({ sessionID: candidate.sessionID });
+          const text = conversationTail(messages);
+          if (text && (await confirmDecision(candidate, client)) === model && now() < expires)
+            return text;
+        },
+        candidate.controller.signal,
+        budget,
+      );
+    })().catch(() => "unknown" as const);
+    return candidate.assessment;
+  }
+
+  function holdVeto(candidate: IdleCandidate, until: number) {
+    clearSuppression(candidate.sessionID);
+    candidate.warmingUntil = until;
+    suppressed.set(candidate.sessionID, candidate);
+    candidate.vetoTimer = setTimer(() => {
+      if (suppressed.get(candidate.sessionID) === candidate) suppressed.delete(candidate.sessionID);
+    }, until - now());
+  }
+
+  async function suppressPing(candidate: IdleCandidate): Promise<boolean> {
+    if (candidate.forecast !== "closed" && candidate.forecast !== "later") return false;
+    try {
+      const client = await acquireClient(runtime);
+      if (!client) return false;
+
+      if (
+        !(await confirmDecision(candidate, client)) ||
+        now() >= candidate.warmingUntil ||
+        !options.managed?.has(candidate.route)
+      )
+        return false;
+      if (!candidate.suppress) {
+        candidate.suppress = true;
+        holdVeto(candidate, candidate.warmingUntil);
+        clearTimer(candidate.timer);
+        // The host retries failed pings through the end of the window.
+        // Re-evaluate the summary against the last real cache read.
+        schedule(candidate, 1);
+      }
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -1061,7 +1230,11 @@ export async function registerIdle(
       return;
     }
     const expires = candidate.lastRequest + ttlMs;
-    if (candidate.warmingSent !== undefined || now() >= expires || now() < candidate.warmingUntil) {
+    if (
+      candidate.warmingSent !== undefined ||
+      now() >= expires ||
+      (!candidate.suppress && now() < candidate.warmingUntil)
+    ) {
       skip(candidate, "cache_expired");
       return;
     }
@@ -1137,7 +1310,7 @@ export async function registerIdle(
       usage.contextTokens,
       configuredRetainedTail ?? DEFAULT_KEEP_TOKENS,
     );
-    const economics = evaluateIdleCompaction({
+    const inputs: IdleEconomicsInput = {
       contextTokens: usage.contextTokens,
       measuredCacheTokens: usage.cacheReadTokens,
       cacheTtlMs: ttlMs,
@@ -1152,7 +1325,22 @@ export async function registerIdle(
         enabled: warmingTiming.enabled,
         ...(warmingTiming.horizonMs === undefined ? {} : { horizonMs: warmingTiming.horizonMs }),
       },
-    });
+    };
+    let probability = inputs.resumeProbability;
+    if (
+      policy.policy.decisionModel &&
+      candidate.policyKey === JSON.stringify(policy.policy) &&
+      evaluateIdleCompaction({ ...inputs, resumeProbability: 1 }).admitted
+    ) {
+      const disposition = await assessment(candidate, client);
+      if (!isCurrent(candidate)) return;
+      if (disposition === "closed" && (await confirmDecision(candidate, client))) {
+        skip(candidate, "thread_closed");
+        return;
+      }
+      if (disposition === "pending" && probability > 0) probability = Math.max(probability, 0.8);
+    }
+    const economics = evaluateIdleCompaction({ ...inputs, resumeProbability: probability });
     if (!economics.admitted) {
       skip(candidate, economics.reason, {
         estimatedSavingsUsd: economics.estimatedSavingsUsd,
@@ -1170,7 +1358,7 @@ export async function registerIdle(
     if (!isCurrent(candidate)) return;
 
     if (
-      finalPolicy.policy.resumeProbability !== policy.policy.resumeProbability ||
+      JSON.stringify(finalPolicy.policy) !== JSON.stringify(policy.policy) ||
       cacheLifetime(
         session.model.providerID,
         session.model.id,
@@ -1242,9 +1430,12 @@ export async function registerIdle(
     controller.abort();
     await eventLoop.catch(() => undefined);
     for (const candidate of state.candidates.values()) {
+      candidate.controller.abort();
+      if (candidate.forecastTimer !== undefined) clearTimer(candidate.forecastTimer);
       if (candidate.timer !== undefined) clearTimer(candidate.timer);
     }
     state.candidates.clear();
+    for (const id of suppressed.keys()) clearSuppression(id);
     sent.clear();
     state.admitted.clear();
     state.completed.clear();

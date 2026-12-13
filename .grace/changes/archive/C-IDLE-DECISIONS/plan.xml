@@ -1,0 +1,47 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-IDLE-DECISIONS>
+    <IntentSummary>Replace direct decision transport with a shared native adapter, integrate bounded idle predictions and migrate Guardian without implicit authorization.</IntentSummary>
+    <BaselineAssertions>
+      <MustContain><File>src/lib/systemone.ts</File><Text>/v1/systemone</Text></MustContain>
+      <MustContain><File>src/plugins/guardian/index.ts</File><Text>assessmentFromSystemOneAnswers</Text></MustContain>
+      <MustContain><File>src/plugins/context-management/idle.ts</File><Text>resumeProbability: policy.policy.resumeProbability</Text></MustContain>
+      <MustContain><File>src/plugins/context-management/warming.ts</File><Text>VVOC automatic warming is no longer eligible</Text></MustContain>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-PLUGIN-GUARDIAN</Module></MustVerify>
+      <MustVerify><Module>M-PLUGIN-CONTEXT-MANAGEMENT</Module></MustVerify>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/lib/decisions.test.ts src/lib/vvoc-config.test.ts src/plugins/guardian.integration.test.ts src/plugins/context-management src/plugins/context-management.integration.test.ts src/plugins/tool-history-compaction.integration.test.ts</Command></MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GD-MAIN /><VD-MAIN />
+      <GraphAnchors><M-CLI-CONFIG /><M-PLUGIN-TOGGLE-CONFIG /><M-PLUGIN-GUARDIAN /><M-SYSTEMONE-PROVIDER /><M-NATIVE-DECISIONS /><M-PLUGIN-CONTEXT-MANAGEMENT /><DF-GUARDIAN-REVIEW /></GraphAnchors>
+      <VerificationAnchors><V-M-CLI-CONFIG /><V-M-PLUGIN-TOGGLE-CONFIG /><V-M-PLUGIN-GUARDIAN /><V-M-SYSTEMONE-PROVIDER /><V-M-NATIVE-DECISIONS /><V-M-PLUGIN-CONTEXT-MANAGEMENT /></VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <Glob>src/lib/decisions*.ts</Glob><Glob>src/lib/systemone*.ts</Glob><Glob>src/lib/vvoc-config*.ts</Glob>
+      <Glob>src/lib/plugin-toggle-config*.ts</Glob><Glob>src/lib/config-layers*.ts</Glob>
+      <File>src/commands/plugin-toggle.test.ts</File><File>schemas/vvoc/v3.json</File>
+      <Glob>src/plugins/context-management/*.ts</Glob><File>src/plugins/context-management.integration.test.ts</File>
+      <File>src/plugins/guardian/index.ts</File><File>src/plugins/guardian.integration.test.ts</File>
+      <File>README.md</File><File>docs/plugins.md</File><File>docs/migration.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Native decision adapter and explicit selectors</Title><DependsOn></DependsOn>
+        <AcceptanceCriteria><Criterion>Strict v3 decisionModel selectors per consumer; resolve only exact enabled decision models. Validate typed answers, time out and contain failures without payload logging. Preserve legacy parsing.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/lib/decisions.test.ts src/lib/vvoc-config.test.ts</Command></Verification>
+      </T-001>
+      <T-002><Title>Migrate Guardian and remove standalone client</Title><DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria><Criterion>Keep fast default and shadow behavior; require explicit native mode and model for authoritative native review. Preserve both threshold gates, defer on malformed or unmigrated authoritative decisions, retire old transport and direct key resolution.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/guardian.integration.test.ts src/lib/plugin-toggle-config.test.ts src/commands/plugin-toggle.test.ts</Command></Verification>
+      </T-002>
+      <T-003><Title>Share a cancellable idle assessment and prove warming isolation</Title><DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria><Criterion>Bound tail extraction and semantic predicates, preflight profitability or managed ping eligibility, gate and deduplicate per idle period, invalidate stale results. Simulate closure, handoff, delay, pending feedback, contradictions and failures. Check host ping identification and cancellation with synthetic data before relying on suppression; do not extend TTL without confirmed usage.</Criterion></AcceptanceCriteria>
+        <Verification><Command>timeout 300 bun test src/plugins/context-management src/plugins/context-management.integration.test.ts src/plugins/tool-history-compaction.integration.test.ts</Command></Verification>
+      </T-003>
+      <T-004><Title>Document migration and reconcile shared contracts</Title><DependsOn>T-002, T-003</DependsOn>
+        <AcceptanceCriteria><Criterion>Update user guidance, graph and verification for native decisions; document synthetic evidence and limitations. Verify gates and review permission and data isolation before PR.</Criterion></AcceptanceCriteria>
+        <Verification><Command>bun run check</Command><Command>bun run build</Command><Command>bun run release:check</Command></Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-IDLE-DECISIONS>
+</GraceChangePlan>

@@ -1,10 +1,10 @@
 // FILE: src/plugins/guardian.integration.test.ts
 // VERSION: 2.0.1
 // START_MODULE_CONTRACT
-//   PURPOSE: Native-boundary tests for the Guardian permission review: denied/explicit-allow preservation, low/high/invalid verdict handling, missing family deferral, per-family policy switching, the captured fast-role auxiliary inference payload, the optional System One backend with fail-closed behavior, and lifecycle teardown.
+//   PURPOSE: Native-boundary tests for the Guardian permission review: denied/explicit-allow preservation, low/high/invalid verdict handling, missing family deferral, per-family policy switching, the captured fast-role auxiliary inference payload, the optional native decision backend with fail-closed behavior, and lifecycle teardown.
 //   SCOPE: Drive native permission.evaluate through an injected review seam; verify lazy client retry after failure, provider availability and runtime release.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/guardian/index.ts, src/lib/systemone.ts]
-//   LINKS: [M-PLUGIN-GUARDIAN, V-M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, M-SYSTEMONE-PROVIDER]
+//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/guardian/index.ts, src/lib/decisions.ts]
+//   LINKS: [M-PLUGIN-GUARDIAN, V-M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, M-NATIVE-DECISIONS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
@@ -16,12 +16,12 @@
 //   Harness - Guardian handler test harness surface.
 //   createHarness - Build handler dependencies with recording history/inference/log and an injectable transport.
 //   verdict - Serialize a risk assessment verdict.
-//   systemoneTransport - Build a System One transport returning fixed noul and score answers.
-//   SYSTEMONE_CONNECTION - Fixed System One connection fixture.
+//   nativeAnswers - Synthetic numeric verdicts.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Verify lazy client recovery on the next review.]
+//   LAST_CHANGE: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Verify lazy client recovery on the next review.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -36,8 +36,6 @@ import {
   type GuardianReviewPolicy,
   type GuardianRuntimeConfig,
 } from "./guardian/index.js";
-import type { SystemOneTransport } from "../lib/systemone.js";
-
 const tempDirs: string[] = [];
 
 afterEach(async () => {
@@ -74,7 +72,7 @@ function policy(
       approvalRiskThreshold: threshold,
       reviewToastDurationMs: 4_000,
       decisionBackend: "fast",
-      systemoneLowRiskThreshold: 0.95,
+      lowRiskThreshold: 0.95,
       sources: [],
       warnings: [],
       ...overrides,
@@ -83,24 +81,8 @@ function policy(
   };
 }
 
-const SYSTEMONE_CONNECTION = {
-  baseUrl: "http://localhost:8790",
-  model: "example",
-  timeoutMs: 50,
-  maxRetries: 0,
-};
-
-function systemoneTransport(noul: number, score: number): SystemOneTransport {
-  return async () => ({
-    status: 200,
-    body: JSON.stringify({
-      model: "example",
-      answers: {
-        low_risk: { type: "noul", noul },
-        risk: { type: "score", score, probabilities: {} },
-      },
-    }),
-  });
+function nativeAnswers(low_risk: number, risk: number) {
+  return async () => ({ low_risk, risk });
 }
 
 interface Harness {
@@ -115,7 +97,7 @@ interface Harness {
   setVerdict(text: string | undefined): void;
   setPolicy(p: GuardianReviewPolicy | undefined): void;
   setInferError(error: Error | undefined): void;
-  setTransport(transport: SystemOneTransport | undefined): void;
+  setTransport(transport: GuardianReviewDependencies["decisions"] | undefined): void;
 }
 
 function createHarness(initial?: GuardianReviewPolicy): Harness {
@@ -124,7 +106,7 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
   let currentPolicy = initial;
   let verdict: string | undefined = undefined;
   let inferError: Error | undefined;
-  let transport: SystemOneTransport | undefined;
+  let transport: GuardianReviewDependencies["decisions"] | undefined;
 
   const deps: GuardianReviewDependencies = {
     async policyFor() {
@@ -138,7 +120,7 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
       if (inferError) throw inferError;
       return verdict;
     },
-    get transport() {
+    get decisions() {
       return transport;
     },
     log(event) {
@@ -298,15 +280,15 @@ describe("Guardian native permission evaluate", () => {
     expect(relaxed.effect).toBe("allow");
   });
 
-  test("systemone backend derives the assessment and auto-approves a low-risk answer", async () => {
+  test("native backend derives the assessment and auto-approves a low-risk answer", async () => {
     const harness = createHarness(
       policy(80, "fam-s1", {
-        decisionBackend: "systemone",
-        systemoneLowRiskThreshold: 0.95,
-        systemone: SYSTEMONE_CONNECTION,
+        decisionBackend: "native",
+        lowRiskThreshold: 0.95,
+        decisionModel: "p/m",
       }),
     );
-    harness.setTransport(systemoneTransport(0.99, 0));
+    harness.setTransport(nativeAnswers(0.99, 0));
     const handler = createGuardianEvaluateHandler(harness.deps);
 
     const event = makeEvent();
@@ -315,15 +297,15 @@ describe("Guardian native permission evaluate", () => {
     expect(harness.inferCalls).toEqual([]);
   });
 
-  test("systemone backend defers when the low-risk probability misses the gate", async () => {
+  test("native backend defers when the low-risk probability misses the gate", async () => {
     const harness = createHarness(
       policy(80, "fam-s2", {
-        decisionBackend: "systemone",
-        systemoneLowRiskThreshold: 0.95,
-        systemone: SYSTEMONE_CONNECTION,
+        decisionBackend: "native",
+        lowRiskThreshold: 0.95,
+        decisionModel: "p/m",
       }),
     );
-    harness.setTransport(systemoneTransport(0.5, 0));
+    harness.setTransport(nativeAnswers(0.5, 0));
     const handler = createGuardianEvaluateHandler(harness.deps);
 
     const event = makeEvent();
@@ -331,15 +313,15 @@ describe("Guardian native permission evaluate", () => {
     expect(event.effect).toBe("ask");
   });
 
-  test("systemone backend defers when the score reaches the approval threshold", async () => {
+  test("native backend defers when the score reaches the approval threshold", async () => {
     const harness = createHarness(
       policy(80, "fam-s3", {
-        decisionBackend: "systemone",
-        systemoneLowRiskThreshold: 0.95,
-        systemone: SYSTEMONE_CONNECTION,
+        decisionBackend: "native",
+        lowRiskThreshold: 0.95,
+        decisionModel: "p/m",
       }),
     );
-    harness.setTransport(systemoneTransport(0.99, 4));
+    harness.setTransport(nativeAnswers(0.99, 4));
     const handler = createGuardianEvaluateHandler(harness.deps);
 
     const event = makeEvent();
@@ -347,11 +329,11 @@ describe("Guardian native permission evaluate", () => {
     expect(event.effect).toBe("ask");
   });
 
-  test("systemone backend defers on provider failure or a malformed answer and never falls through to fast", async () => {
+  test("native backend defers on provider failure or a malformed answer and never falls through to fast", async () => {
     const failing = createHarness(
       policy(80, "fam-s4", {
-        decisionBackend: "systemone",
-        systemone: SYSTEMONE_CONNECTION,
+        decisionBackend: "native",
+        decisionModel: "p/m",
       }),
     );
     failing.setTransport(async () => {
@@ -365,14 +347,11 @@ describe("Guardian native permission evaluate", () => {
 
     const malformed = createHarness(
       policy(80, "fam-s5", {
-        decisionBackend: "systemone",
-        systemone: SYSTEMONE_CONNECTION,
+        decisionBackend: "native",
+        decisionModel: "p/m",
       }),
     );
-    malformed.setTransport(async () => ({
-      status: 200,
-      body: JSON.stringify({ answers: { low_risk: { type: "noul", noul: 0.99 } } }),
-    }));
+    malformed.setTransport(async () => ({ low_risk: 0.99 }));
     const second = makeEvent();
     await createGuardianEvaluateHandler(malformed.deps)(second);
     expect(second.effect).toBe("ask");
@@ -389,7 +368,7 @@ describe("Guardian native permission evaluate", () => {
       settings: {
         configFor: async () => ({
           familyId: "fam-retry",
-          vvoc: providerVvoc({ guardian: true, systemone: false }),
+          vvoc: { ...providerVvoc({ guardian: true }), guardian: { decisionBackend: "fast" } },
         }),
       },
       client: async () => {
@@ -470,6 +449,7 @@ describe("Guardian native permission evaluate", () => {
 
   async function runProviderHook(
     vvoc: Record<string, unknown>,
+    calls: string[] = [],
   ): Promise<GuardianPermissionEvaluation> {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-guardian-provider-"));
     tempDirs.push(directory);
@@ -489,6 +469,22 @@ describe("Guardian native permission evaluate", () => {
     const plugin = createGuardianPlugin({ acquireRuntime: async () => fakeRuntime as never });
     await plugin.setup({
       location: { directory, project: { id: "p", directory, canonical: directory } },
+      model: {
+        list: async () => ({ data: [{ providerID: "test", id: "decision", enabled: true }] }),
+      },
+      experimental: {
+        generate: {
+          decisions: async ({ questions }: { questions: { type: string }[] }) => {
+            calls.push(questions.map((q) => q.type).join(","));
+            return {
+              answers: [
+                { type: "predicate", name: "low_risk", probability: 0.98 },
+                { type: "score", name: "risk", score: 0.5 },
+              ],
+            };
+          },
+        },
+      },
       permission: {
         hook: async (_name: string, cb: (event: GuardianPermissionEvaluation) => Promise<void>) => {
           evaluate = cb;
@@ -501,19 +497,29 @@ describe("Guardian native permission evaluate", () => {
     return event;
   }
 
-  test("an unresolved systemone apiKey disables the provider and keeps the fast backend", async () => {
-    delete process.env.VVOC_TEST_MISSING_KEY;
-    const event = await runProviderHook(providerVvoc({ guardian: true, systemone: true }));
-    expect(event.effect).toBe("allow");
+  test("legacy selections defer rather than consulting fast or resolving credentials", async () => {
+    for (const systemone of [true, false]) {
+      const event = await runProviderHook(providerVvoc({ guardian: true, systemone }));
+      expect(event.effect).toBe("ask");
+    }
   });
 
-  test("the systemone plugin toggle off forces the fast backend", async () => {
-    process.env.VVOC_TEST_MISSING_KEY = "resolved-key";
-    try {
-      const event = await runProviderHook(providerVvoc({ guardian: true, systemone: false }));
-      expect(event.effect).toBe("allow");
-    } finally {
-      delete process.env.VVOC_TEST_MISSING_KEY;
+  test("native hook requires exact route and both thresholds; never falls back to fast", async () => {
+    for (const [decisionModel, threshold, effect] of [
+      ["test/decision", 0.95, "allow"],
+      ["test/decision", 0.99, "ask"],
+      ["other/model", 0.95, "ask"],
+      [undefined, 0.95, "ask"],
+    ] as const) {
+      const calls: string[] = [];
+      const vvoc = providerVvoc({ guardian: true });
+      vvoc.guardian = {
+        decisionModel,
+        decisionBackend: "native",
+        systemone: { lowRiskThreshold: threshold },
+      };
+      expect((await runProviderHook(vvoc, calls)).effect).toBe(effect);
+      expect(calls).toEqual(decisionModel === "test/decision" ? ["predicate,score"] : []);
     }
   });
 });

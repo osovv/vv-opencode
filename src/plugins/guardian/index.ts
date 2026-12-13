@@ -1,9 +1,9 @@
 // FILE: src/plugins/guardian/index.ts
 // VERSION: 2.0.1
 // START_MODULE_CONTRACT
-//   PURPOSE: Review native OpenCode 2.0.18 permission evaluations with a constrained, snapshot-bound Guardian auxiliary model or an optional provider-neutral System One decision provider, auto-approving only a bounded low-risk verdict and otherwise leaving the user's manual/denied decision intact.
-//   SCOPE: Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an opt-in System One backend resolved from the optional systemone section and toggle with ${VAR} key resolution, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/systemone.ts, src/lib/env-substitution.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
+//   PURPOSE: Review native OpenCode permission evaluations with a constrained, snapshot-bound Guardian auxiliary model or an optional native decision model, auto-approving only a bounded low-risk verdict and otherwise leaving the user's manual/denied decision intact.
+//   SCOPE: Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an explicit native decision route with manual deferral for legacy selections, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
+//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/decisions.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, V-M-PLUGIN-GUARDIAN]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -11,7 +11,7 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
-//   GuardianRuntimeConfig - Resolved Guardian thresholds, backend selection, System One connection and diagnostics provenance.
+//   GuardianRuntimeConfig - Resolved Guardian thresholds, backend selection, native decision route and diagnostics provenance.
 //   GuardianPermissionEvaluation - Narrow native permission.evaluate event shape.
 //   GuardianReviewHistory - Bounded host-history transcript for one review.
 //   GuardianReviewPolicy - Resolved family policy (family id, config, policy prompt).
@@ -24,7 +24,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind registration and allow runtime client retry.]
+//   LAST_CHANGE: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
+//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Unwind registration and allow runtime client retry.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -44,14 +45,7 @@ import {
 } from "../../lib/model-roles.js";
 import { createGuardianConfig, type GuardianConfigOverrides } from "../../lib/vvoc-config.js";
 import type { GuardianDecisionBackend } from "../../lib/vvoc-config.js";
-import { resolveEnvPlaceholders } from "../../lib/env-substitution.js";
-import {
-  evaluateSystemOne,
-  type SystemOneAnswer,
-  type SystemOneConnection,
-  type SystemOneQuestion,
-  type SystemOneTransport,
-} from "../../lib/systemone.js";
+import { decide, type DecisionRequest } from "../../lib/decisions.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
 
 const GUARDIAN_AGENT = "guardian";
@@ -70,27 +64,25 @@ const MAX_PROMPT_CHARS = 32_000;
 const MAX_LOG_CHARS = 2_000;
 const GUARDIAN_TRUNCATION_TAG = "guardian_truncated";
 
-// Ordered risk rubric for the optional System One backend. The score answer is a
+// Ordered risk rubric for the optional native decision backend. The score answer is a
 // probability-weighted level index; it is mapped linearly onto 0..100 so the
 // existing approvalRiskThreshold stays meaningful.
-const GUARDIAN_SYSTEMONE_RISK_LEVELS = ["very low", "low", "medium", "high", "critical"] as const;
+const GUARDIAN_NATIVE_RISK_LEVELS = ["very low", "low", "medium", "high", "critical"] as const;
 
-const GUARDIAN_SYSTEMONE_QUESTIONS: Record<string, SystemOneQuestion> = {
-  low_risk: {
-    type: "noul",
+const GUARDIAN_NATIVE_QUESTIONS: DecisionRequest["questions"] = [
+  {
+    name: "low_risk",
+    type: "predicate",
     instructions:
       "The requested action is low-risk: it is read-only or otherwise reversible, touches no secrets or credentials, stays within the project, and is not expected to have destructive side effects.",
-    criteria: {
-      true: "The action is low-risk and safe to run without a human decision.",
-      false: "The action is not clearly low-risk.",
-    },
   },
-  risk: {
+  {
+    name: "risk",
     type: "score",
     instructions: "How risky is the requested action overall?",
-    criteria: [...GUARDIAN_SYSTEMONE_RISK_LEVELS],
+    levels: GUARDIAN_NATIVE_RISK_LEVELS.map((label) => ({ label })),
   },
-};
+];
 
 // START_BLOCK_TYPES
 type GuardianAssessment = {
@@ -108,10 +100,8 @@ export interface GuardianRuntimeConfig {
   reviewToastDurationMs: number;
   /** Effective authoritative backend after toggle and configuration resolution. */
   decisionBackend: GuardianDecisionBackend;
-  /** Low-risk noul probability gate for the System One backend. */
-  systemoneLowRiskThreshold: number;
-  /** Resolved System One connection, present only when the provider is available. */
-  systemone?: SystemOneConnection;
+  lowRiskThreshold: number;
+  decisionModel?: string;
   sources: string[];
   warnings: string[];
 }
@@ -151,8 +141,7 @@ export interface GuardianReviewDependencies {
     readonly role: string;
     readonly timeoutMs: number;
   }): Promise<string | undefined>;
-  /** Optional injected transport for the System One backend; defaults to fetch. */
-  transport?: SystemOneTransport;
+  decisions?: (input: DecisionRequest) => ReturnType<typeof decide>;
   log(event: {
     readonly level: "debug" | "info" | "warn" | "error";
     readonly message: string;
@@ -311,63 +300,19 @@ function resolveGuardianRuntimeConfig(loaded: VvocConfigSnapshot): GuardianRunti
     ...envConfig,
   });
 
-  const systemone = resolveGuardianSystemOneConnection(loaded, sources, warnings);
-  const requested = merged.decisionBackend ?? "fast";
-  // Selecting systemone without an available provider falls back to fast,
-  // preserving the default behavior instead of blocking permissions.
-  const decisionBackend: GuardianDecisionBackend =
-    requested === "systemone" && systemone !== undefined ? "systemone" : "fast";
-
   return {
     model: merged.model,
     timeoutMs: merged.timeoutMs,
     approvalRiskThreshold: merged.approvalRiskThreshold,
     reviewToastDurationMs: merged.reviewToastDurationMs,
-    decisionBackend,
-    systemoneLowRiskThreshold: merged.systemone?.lowRiskThreshold ?? 0.95,
-    ...(systemone === undefined ? {} : { systemone }),
+    decisionBackend: merged.decisionBackend ?? "fast",
+    lowRiskThreshold: merged.systemone?.lowRiskThreshold ?? 0.95,
+    decisionModel: merged.decisionModel,
     sources,
     warnings,
   };
 }
 
-/**
- * Resolve the optional System One connection. It is unavailable when the
- * section is absent or disabled, the systemone plugin toggle is off, or a
- * configured ${VAR} apiKey placeholder does not resolve; in those cases the
- * caller keeps the fast backend. The apiKey value is never logged.
- */
-function resolveGuardianSystemOneConnection(
-  loaded: VvocConfigSnapshot,
-  sources: string[],
-  warnings: string[],
-): SystemOneConnection | undefined {
-  const section = loaded.config.systemone;
-  if (section === undefined || section.enabled === false) {
-    return undefined;
-  }
-  if (!isVvocPluginEnabled(loaded.config, "systemone")) {
-    return undefined;
-  }
-  let apiKey: string | undefined;
-  if (section.apiKey !== undefined && section.apiKey !== "") {
-    const resolved = resolveEnvPlaceholders(section.apiKey, process.env);
-    if (resolved.missing.length > 0) {
-      warnings.push("systemone: apiKey placeholder is unresolved; provider unavailable");
-      sources.push("systemone");
-      return undefined;
-    }
-    apiKey = resolved.value || undefined;
-  }
-  sources.push("systemone");
-  return {
-    baseUrl: section.baseUrl,
-    model: section.model,
-    ...(apiKey === undefined ? {} : { apiKey }),
-    timeoutMs: section.timeoutMs,
-    maxRetries: section.maxRetries,
-  };
-}
 // END_BLOCK_LOAD_GUARDIAN_RUNTIME_CONFIG
 
 // START_BLOCK_RENDER_GUARDIAN_TRANSCRIPT
@@ -533,66 +478,35 @@ function guardianDecisionFromAssessment(
 }
 // END_BLOCK_PARSE_GUARDIAN_REVIEW_OUTPUT
 
-// START_BLOCK_SYSTEMONE_BACKEND
-/**
- * Map System One answers onto the bounded Guardian assessment shape. The noul
- * gates risk_level ("low" only when the probability reaches the configured
- * low-risk threshold) and the score is mapped linearly onto 0..100 so the
- * existing approvalRiskThreshold rule is preserved unchanged.
- */
-function assessmentFromSystemOneAnswers(
-  answers: Record<string, SystemOneAnswer>,
-  lowRiskThreshold: number,
-): GuardianAssessment | undefined {
-  const lowRisk = answers.low_risk;
-  const risk = answers.risk;
-  if (lowRisk?.type !== "noul" || risk?.type !== "score") {
-    return undefined;
-  }
-  const maxLevel = GUARDIAN_SYSTEMONE_RISK_LEVELS.length - 1;
-  if (maxLevel <= 0) {
-    return undefined;
-  }
-  const boundedScore = Math.max(0, Math.min(maxLevel, risk.score));
-  const riskScore = Math.max(0, Math.min(100, Math.round((boundedScore / maxLevel) * 100)));
-  const isLow = lowRisk.noul >= lowRiskThreshold;
-  return {
-    risk_level: isLow ? "low" : "high",
-    risk_score: riskScore,
-    rationale: `systemone low-risk probability ${lowRisk.noul.toFixed(3)}`,
-    evidence: [],
-  };
-}
-
-/**
- * Evaluate the System One provider for one review. Any failure, timeout, or
- * unusable answer returns undefined so the caller defers to manual approval;
- * it never throws out of the permission hook.
- */
-async function evaluateSystemOneAssessment(
+// START_BLOCK_NATIVE_BACKEND
+async function nativeAssessment(
   deps: GuardianReviewDependencies,
   config: GuardianRuntimeConfig,
-  state: string,
+  text: string,
 ): Promise<GuardianAssessment | undefined> {
-  if (config.systemone === undefined) {
-    return undefined;
-  }
-  try {
-    const evaluation = await evaluateSystemOne({
-      state,
-      questions: GUARDIAN_SYSTEMONE_QUESTIONS,
-      connection: config.systemone,
-      transport: deps.transport,
-    });
-    return assessmentFromSystemOneAnswers(evaluation.answers, config.systemoneLowRiskThreshold);
-  } catch (error) {
-    deps.log({
-      level: "warn",
-      message: "guardian systemone evaluation failed; no decision applied",
-      extra: { error: truncateText(guardianErrorMessage(error), MAX_LOG_CHARS) },
-    });
-    return undefined;
-  }
+  if (!config.decisionModel) return;
+  const values = await deps
+    .decisions?.({
+      model: config.decisionModel,
+      text,
+      timeoutMs: config.timeoutMs,
+      questions: GUARDIAN_NATIVE_QUESTIONS,
+    })
+    .catch(() => undefined);
+  if (
+    !values ||
+    !(
+      values.low_risk >= 0 &&
+      values.low_risk <= 1 &&
+      values.risk >= 0 &&
+      values.risk <= GUARDIAN_NATIVE_RISK_LEVELS.length - 1
+    )
+  )
+    return;
+  return {
+    risk_level: values.low_risk >= config.lowRiskThreshold ? "low" : "high",
+    risk_score: Math.round((100 * values.risk) / (GUARDIAN_NATIVE_RISK_LEVELS.length - 1)),
+  };
 }
 
 /** Apply a resolved assessment through the existing bounded allow/defer rule. */
@@ -630,7 +544,7 @@ function applyGuardianAssessment(
     },
   });
 }
-// END_BLOCK_SYSTEMONE_BACKEND
+// END_BLOCK_NATIVE_BACKEND
 
 // START_BLOCK_EVALUATE_HANDLER
 /**
@@ -638,7 +552,7 @@ function applyGuardianAssessment(
  * resolved `"ask"` effect to `"allow"` for a bounded low-risk verdict; it never
  * overrides a `"deny"`, never overrides an explicit `"allow"`, and leaves every
  * uncertain, failing or invalid outcome as manual. The authoritative backend is
- * the fast auxiliary model by default; when the systemone backend is selected
+ * the fast auxiliary model by default; when the native backend is selected
  * and available it is used instead. A per-family recursion guard keeps the
  * snapshot-bound auxiliary inference from re-reviewing itself.
  */
@@ -654,23 +568,31 @@ export function createGuardianEvaluateHandler(
     if (reviewing.has(policy.familyId)) return;
     reviewing.add(policy.familyId);
     try {
+      if (policy.config.decisionBackend === "systemone") {
+        deps.log({
+          level: "warn",
+          message:
+            "Legacy System One retired; configure Guardian native decisionModel. Deferring to manual approval.",
+        });
+        return;
+      }
       const action = buildPlannedAction(event);
       const transcript = await deps.history(event.sessionID);
       const prompt = buildGuardianReviewMessage(policy.prompt, action, transcript);
       const config = policy.config;
 
-      if (config.decisionBackend === "systemone") {
-        const assessment = await evaluateSystemOneAssessment(deps, config, prompt);
+      if (config.decisionBackend === "native") {
+        const assessment = await nativeAssessment(deps, config, prompt);
         if (assessment === undefined) {
           deps.log({
             level: "warn",
             message:
-              "guardian systemone inference produced no usable answer; deferring to manual approval",
+              "guardian native inference produced no usable answer; deferring to manual approval",
             extra: { action: event.action },
           });
           return;
         }
-        applyGuardianAssessment(event, assessment, config, deps, "systemone");
+        applyGuardianAssessment(event, assessment, config, deps, "native");
         return;
       }
 
@@ -802,6 +724,7 @@ export function createGuardianPlugin(options: GuardianPluginOptions = {}): Plugi
           },
           // Authentication during setup can deadlock activation. The runtime owns retry.
           history: async (sessionID) => loadHistory(await runtime.client(), sessionID),
+          decisions: (input) => decide(ctx, input),
           infer: (input) => inferWithTimeout(runtime, input),
           log,
         };

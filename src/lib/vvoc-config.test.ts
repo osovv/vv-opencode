@@ -1,7 +1,7 @@
 // FILE: src/lib/vvoc-config.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Old and new editor settings round-trip without duplicate keys, and ambiguous input is refused.
+//   INVARIANT: Decision selectors are opt-in and require a provider and model. Old and new editor settings round-trip without duplicate keys, and ambiguous input is refused.
 //   PURPOSE: Verify strict web and context settings including TTL rows and optional compact skill discovery, parsing, rejection, normalization, rendering and schema-file parity.
 //   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, edit routing modes and selectors, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
 //   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
@@ -17,7 +17,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Check routing alias validation and round trips.]
+//   LAST_CHANGE: [C-IDLE-DECISIONS T-001 - Exercise per-consumer selectors.]
+//   PREVIOUS: [C-EDIT-ROUTING T-001 - Check routing alias validation and round trips.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Verify TTL map shape and duration bounds.]
 //   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered the optional telegram section: acceptance, required fields, connectivity exclusivity, rejection cases, round-trip, and file schema parity.]
 // END_CHANGE_SUMMARY
@@ -63,6 +64,7 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
     enabled: false,
     idleCompaction: true,
     resumeProbability: 0.6,
+    decisionModel: "provider/group/model",
     cacheTtl: { openai: "30m", "openai/gpt-6.3-astra-fast": "12h", deepseek: false },
   };
   config.plugins["context-management"] = entry;
@@ -78,6 +80,7 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
       cacheTtl: { [key]: "5m" },
     })),
     { resumeProbability: 1.1 },
+    { decisionModel: "bare" },
     { mode: "warn" },
   ]) {
     config.plugins["context-management"] = invalid;
@@ -350,6 +353,14 @@ describe("createWebConfig normalization", () => {
 });
 
 describe("optional systemone section and guardian decision backend", () => {
+  test("native Guardian selection survives rendering independently of idle", () => {
+    const config = createDefaultVvocConfig();
+    config.guardian.decisionBackend = "native";
+    config.guardian.decisionModel = "p/m";
+    expect(parseVvocConfigText(renderVvocConfig(config), "test").guardian).toEqual(config.guardian);
+    config.guardian.decisionModel = "p/";
+    expect(validateVvocConfigDocument(config).length).toBeGreaterThan(0);
+  });
   function docWithSystemone(systemone: unknown, guardian?: Record<string, unknown>): string {
     const base = createDefaultVvocConfig();
     return JSON.stringify(

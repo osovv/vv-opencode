@@ -217,6 +217,8 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
 | `vvoc version` | Print installed version |
 
+**Native decision models are opt-in.** Set `plugins["context-management"].decisionModel` to an enabled OpenCode `provider/model` to assess [idle conversations](docs/plugins.md#idle-decisions). This can send recent dialogue to that provider and incur charges. [Guardian](docs/plugins.md#native-decision-backend) uses a separate `guardian.decisionModel` and requires `guardian.decisionBackend: "native"`. Legacy `"systemone"` selections now defer to manual approval [until migrated](docs/migration.md#system-one).
+
 Guardian duration overrides use positive whole milliseconds. Both `--timeout-ms` and `--review-toast-duration-ms` reject zero, negative, fractional, missing, or malformed values:
 
 ```bash
