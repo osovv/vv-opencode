@@ -1,8 +1,9 @@
 // FILE: src/commands/inspect.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Reject ambiguous or out-of-range history and tree requests before service discovery.
 //   PURPOSE: Verify metadata-only CLI inspection, current session routing, location checks, partial reports and safe errors.
-//   SCOPE: Scripted client and individually time-bounded asynchronous CLI subprocesses; no service startup or live credentials.
+//   SCOPE: Scripted client and the command's raw option parser; installed stdout and failure exits covered by isolated host parity.
 //   DEPENDS: [bun:test, @opencode/client, ./inspect.ts]
 //   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
 //   ROLE: TEST
@@ -13,12 +14,12 @@
 //   [test scenarios] - CLI projection and failure behavior.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Verify separate evidence and exclude host payloads.]
+//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Exercise conflicting and repeated flags.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
 import type { OpenCodeClient } from "@opencode/client";
-import { inspectSession } from "./inspect.js";
+import { inspectSession, parseInspect } from "./inspect.js";
 import { readInspectUsage } from "../lib/context-inspect.js";
 
 function fixture() {
@@ -195,30 +196,37 @@ test("reports only available evidence, never another session's usage or default 
   }
 });
 
+test("valid history limits, independent targeting and opt-in tree", () => {
+  expect(
+    parseInspect(["--section=history", "--top", "50", "ses_explicit"], "ses_env"),
+  ).toMatchObject({ sessionID: "ses_explicit", section: "history", top: 50 });
+  expect(parseInspect(["--section", "history"], "ses_env")).toMatchObject({
+    sessionID: "ses_env",
+    top: 10,
+  });
+  expect(parseInspect(["--tree", "--json"], "ses_env")).toMatchObject({ tree: true, json: true });
+});
+
 for (const args of [
   [],
   ["ses_invalid/../CANARY"],
+  ["ses_glpat-CANARY"],
   ["--section", "CANARY"],
   ["ses_a", "ses_b"],
   ["--section", "ses_other", "--section=tools"],
+  ["--section", "history", "--top", "0"],
+  ["--section", "history", "--top=51"],
+  ["--section", "history", "--top=1.5"],
+  ["--section", "history", "--top=2", "--top", "5"],
+  ["--top", "5", "ses_a"],
+  ["--tree", "--section", "history"],
+  ["--tree", "--tree", "ses_a"],
+  ["--section=history", "--top"],
+  ["--tree", "--json"],
 ]) {
-  test(`invalid inspect arguments keep stdout clean: ${args.join(" ") || "no ID"}`, async () => {
-    const child = Bun.spawn([process.execPath, "src/cli.ts", "inspect", "--json", ...args], {
-      env: { OPENCODE_SESSION_ID: "" },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 8000,
-    });
-    const [exit, out, err] = await Promise.all([
-      child.exited,
-      child.stdout.text(),
-      child.stderr.text(),
-    ]);
-    expect(exit).toBe(1);
-    expect(out).toBe("");
-    expect(err).toContain("vvoc inspect:");
-    if (args.length > 2) expect(err).toContain("usage:");
-    expect(err).not.toContain("CANARY");
-  }, 10000);
+  test(`invalid inspect arguments: ${args.join(" ") || "no ID"}`, () => {
+    const result = parseInspect(["--json", ...args], args.length ? "ses_env" : undefined);
+    expect(result).toHaveProperty("error");
+    expect(JSON.stringify(result)).not.toContain("CANARY");
+  });
 }

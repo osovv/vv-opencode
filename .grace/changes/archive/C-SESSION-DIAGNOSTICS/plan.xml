@@ -1,0 +1,21 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-SESSION-DIAGNOSTICS>
+    <IntentSummary>Use native context index, session family metadata and bounded parent-child enumeration for on-demand reports.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/commands/inspect.ts</File><Text>export async function inspectSession</Text></MustContain><MustContain><File>src/cli.ts</File><Text>import inspect from "./commands/inspect.js";</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-CLI-COMMANDS</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/commands/inspect.test.ts src/commands/explain.test.ts src/lib/context-history-profile.test.ts src/lib/session-tree.test.ts src/commands/completion.test.ts scripts/e2e-v2.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated authority. Use host includePrompt false; label statistics never imply wasted work or duplicate content. Read-only diagnostics only.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-CLI-COMMANDS /><M-CLI-COMPLETION /><M-E2E-V2-HARNESS /><DF-CONTEXT-INSPECTION /></GraphAnchors><VerificationAnchors><V-M-CLI-COMMANDS /><V-M-CLI-COMPLETION /><V-M-E2E-V2-HARNESS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope>
+      <File>src/lib/diagnostic-identifier.ts</File>
+      <File>src/lib/context-history.ts</File><File>src/lib/context-history-profile.test.ts</File><File>src/lib/session-tree.ts</File><File>src/lib/session-tree.test.ts</File>
+      <File>src/commands/explain.ts</File><File>src/commands/explain.test.ts</File><File>src/commands/inspect.ts</File><File>src/commands/inspect.test.ts</File>
+      <File>src/cli.ts</File><File>src/commands/completion.ts</File><File>src/commands/completion.test.ts</File><File>scripts/e2e-v2/context-management.ts</File><File>README.md</File><File>docs/plugins.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Profile active tool history</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Bounded operation groups and top calls without raw labels.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/lib/context-history-profile.test.ts</Command></Verification></T-001>
+      <T-002><Title>Explain session evidence</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Separate facts and unavailable provenance.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/commands/explain.test.ts</Command></Verification></T-002>
+      <T-003><Title>Report subtree economics</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Bounded traversal and explicit incomplete totals.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/lib/session-tree.test.ts</Command></Verification></T-003>
+      <T-004><Title>Integrate and exercise commands</Title><DependsOn><Task>T-001</Task><Task>T-002</Task><Task>T-003</Task></DependsOn><AcceptanceCriteria><Criterion>CLI, completion, docs and installed evidence agree.</Criterion></AcceptanceCriteria><Verification><Command>bun run e2e:v2</Command></Verification></T-004>
+    </ImplementationPlan>
+  </C-SESSION-DIAGNOSTICS>
+</GraceChangePlan>

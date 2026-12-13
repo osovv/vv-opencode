@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-SESSION-DIAGNOSTICS>
+    <Summary>Explain tool context consumption, session settings and the economics of delegation.</Summary>
+    <Goals><Goal>Read-only CLI reports for active history, effective session evidence and the selected subtree.</Goal></Goals>
+    <Constraints><Constraint>Never alter commands, results, policy or prompts. No provider dispatch. No raw command, free-form title, transcript, file content, secrets or diagnostic storage. Separate estimates, observed facts, candidate causes and unavailable data.</Constraint></Constraints>
+    <NonGoals><NonGoal>No output compression, hidden rewriting, model evals, architecture audit, installation change or release.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>History ranks estimated active tool costs with bounded top N. Explain distinguishes recorded settings, selected model and last observation. Tree aggregates reported usage and cost without forks as delegated children, flags missing data. Text and JSON support explicit and environment IDs.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-CLI-COMMANDS /><M-CLI-COMPLETION /><M-E2E-V2-HARNESS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic fixtures, hostile data, installed-host loopback.</ExpectedEvidence></VerificationIntent>
+  </C-SESSION-DIAGNOSTICS>
+</GraceChangeSpec>

@@ -1,7 +1,7 @@
 // FILE: src/commands/completion.ts
 // VERSION: 0.5.15
 // START_MODULE_CONTRACT
-//   INVARIANT: Offer inspect in each generated shell completion.
+//   INVARIANT: Offer inspect and explain in each generated shell completion.
 //   PURPOSE: Auto-detect shell and install vvoc completions idempotently.
 //   SCOPE: Shell detection, completion file writing, nested config/plugin/patch-provider/preset and role flow generation, and rc file patching.
 //   DEPENDS: [citty, node:fs/promises, node:path, node:os, src/lib/model-roles.ts, src/lib/vvoc-preset-registry.ts]
@@ -19,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Offer session inspection.]
+//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Offer session explanation.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -33,6 +33,7 @@ const VVOC_TOP_LEVEL_COMMANDS = [
   "completion",
   "config",
   "doctor",
+  "explain",
   "guardian",
   "init",
   "inspect",

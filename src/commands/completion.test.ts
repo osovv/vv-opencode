@@ -1,7 +1,7 @@
 // FILE: src/commands/completion.test.ts
 // VERSION: 0.4.14
 // START_MODULE_CONTRACT
-//   INVARIANT: Ensure the inspect command is discoverable in all supported shells.
+//   INVARIANT: Ensure inspect and explain are discoverable in all supported shells.
 //   PURPOSE: Tests for M-CLI-COMPLETION - shell completion generation.
 //   SCOPE: Bash, zsh, and fish completion generation including retired-surface absence, patch-provider presets, preset names, and role flows. Retire XML validation from the native integration.
 //   DEPENDS: [bun:test, src/commands/completion.ts]
@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Check inspect completions.]
+//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Check explain completions.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -84,10 +84,12 @@ test("generateBashCompletion - contains config subcommand", () => {
 test("generateBashCompletion - top-level commands match CLI", () => {
   const output = generateBashCompletion();
   expect(output).toContain(
-    'local commands="completion config doctor guardian init inspect install launch patch-provider preset plugin role status sync upgrade version"',
+    'local commands="completion config doctor explain guardian init inspect install launch patch-provider preset plugin role status sync upgrade version"',
   );
   expect(generateZshCompletion()).toContain('"inspect"');
   expect(generateFishCompletion()).toContain("inspect");
+  expect(generateZshCompletion()).toContain('"explain"');
+  expect(generateFishCompletion()).toContain("explain");
 });
 
 test("generateZshCompletion - contains plugin subcommand", () => {
