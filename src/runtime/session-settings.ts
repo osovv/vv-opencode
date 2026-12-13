@@ -1,7 +1,7 @@
 // FILE: src/runtime/session-settings.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and migration. Do not opt old families into new context behavior.
+//   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and retry-safe migration. Preserve existing settings.
 //   SCOPE: Pure record/projection/lineage helpers plus the file-backed legacy bindings reader and migration converter. Family settings are resolved values only (roles, optional legacy orchestration profile, plugin toggle booleans, optional preset name) and never carry credential values. A profile is decoded only when a legacy record still carries one and is never written by new or rewritten records. No host session access of its own: callers supply session reads and metadata writes, so this module never talks to the host client and never persists anything except through injected write callbacks.
 //   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
@@ -38,7 +38,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Keep old families on their recorded replay policy.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Distinguish missing roots from transient read failures and preserve converted records.]
 // END_CHANGE_SUMMARY
 
 import { createHash } from "node:crypto";
@@ -453,17 +453,19 @@ export interface LegacyFamilyBinding {
  */
 export interface LegacyBindingsReader {
   listFamilies(): Promise<readonly LegacyFamilyBinding[]>;
-  /** Decoded legacy behaviour-projection snapshot, or undefined when unreadable. */
+  /** Missing or malformed snapshots return undefined. Other I/O errors must propagate. */
   readSnapshot(hash: string): Promise<unknown>;
 }
 
 /** Bounded migration summary for one scope. */
 export interface MigrationOutcome {
+  /** No family inventory could be read. Unlike cleanup failure, this prevents safe birth. */
+  readonly inventoryUnavailable?: true;
   /** Families whose settings were written into live root metadata. */
   readonly converted: readonly string[];
   /** Families with nothing convertible (dead root, unreadable or invalid snapshot). */
   readonly skipped: readonly string[];
-  /** Families whose metadata write failed; legacy directories are kept for retry. */
+  /** Families whose read or write failed; legacy directories are kept for retry. */
   readonly failed: readonly string[];
   /** Whether the legacy directories were removed after a fully successful pass. */
   readonly pruned: boolean;
@@ -492,9 +494,8 @@ function legacyRecordedProfile(policy: Record<string, unknown>): OrchestrationPr
  * Convert legacy family bindings into root metadata and prune the legacy
  * directories only after every convertible family was written. Dead roots and
  * unreadable legacy snapshots are skipped (there is nothing to convert), while
- * a metadata write failure keeps the directories so the next start retries.
- * The conversion is idempotent: rewriting the same resolved settings is a
- * no-op, and a completed pass leaves no directories to migrate again.
+ * a host read or metadata write failure keeps the directories for retry.
+ * Already converted records take precedence over the legacy snapshot.
  */
 export async function migrateFamilyBindings(deps: {
   readonly reader: LegacyBindingsReader;
@@ -511,19 +512,17 @@ export async function migrateFamilyBindings(deps: {
     families = await deps.reader.listFamilies();
   } catch {
     // No legacy scope readable: migration is a no-op and nothing is pruned.
-    return { converted, skipped, failed, pruned: false };
+    return { converted, skipped, failed, pruned: false, inventoryUnavailable: true };
   }
 
   for (const family of families) {
     try {
-      let root: NativeSessionView | undefined;
-      try {
-        root = await deps.readSession(family.familyId);
-      } catch {
-        // A host read failure means the family root is gone: nothing to convert.
-        root = undefined;
-      }
-      if (root === undefined || !isFamilyRootView(root)) {
+      const root = await deps.readSession(family.familyId);
+      if (
+        root === undefined ||
+        !isFamilyRootView(root) ||
+        readSettingsFromMetadata(root.metadata) !== undefined
+      ) {
         skipped.push(family.familyId);
         continue;
       }
@@ -552,8 +551,16 @@ export async function migrateFamilyBindings(deps: {
     }
   }
 
-  const pruned = failed.length === 0;
-  if (pruned) await pruneLegacyDirs(deps.reader);
+  let pruned = false;
+  if (failed.length === 0) {
+    try {
+      await pruneLegacyDirs(deps.reader);
+      pruned = true;
+    } catch {
+      // The settings are already durable. Retry cleanup at the next startup
+      // without treating the whole inventory as unknown.
+    }
+  }
   return { converted, skipped, failed, pruned };
 }
 
@@ -576,8 +583,9 @@ export function fileLegacyBindingsReader(paths: {
       let names: string[];
       try {
         names = await readdir(join(bindingsDir, "families"));
-      } catch {
-        return [];
+      } catch (error) {
+        if (isPlainObject(error) && error.code === "ENOENT") return [];
+        throw error;
       }
       const families: LegacyFamilyBinding[] = [];
       for (const name of names) {
@@ -593,8 +601,8 @@ export function fileLegacyBindingsReader(paths: {
           ) {
             families.push({ familyId: value.familyId, snapshotHash: value.snapshotHash });
           }
-        } catch {
-          // Unreadable pointer: nothing to convert for it.
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
         }
       }
       return families;
@@ -604,8 +612,11 @@ export function fileLegacyBindingsReader(paths: {
       // Legacy projections lived beside the pointers, inside the binding scope.
       try {
         return JSON.parse(await readFile(join(bindingsDir, "policies", `${hash}.json`), "utf8"));
-      } catch {
-        return undefined;
+      } catch (error) {
+        if (error instanceof SyntaxError || (isPlainObject(error) && error.code === "ENOENT")) {
+          return undefined;
+        }
+        throw error;
       }
     },
 

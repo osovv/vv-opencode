@@ -2,6 +2,7 @@
 // FILE: scripts/e2e-v2/fixtures/plugin.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Identify the serving location independently of the family root in settings responses.
 //   PURPOSE: Wrap the actual packed ModelRolesPlugin.setup in a harness-owned plugin that shares its real context, enforces a mandatory loopback network guard, and exposes a bounded family-settings inspection and permission control plane for the driver.
 //   SCOPE: Call the real plugin setup, acquire the same shared native runtime, register mandatory http/model/ws destination guards whose registration failure aborts setup, serve a nonce-protected 127.0.0.1 control plane that only forwards allowlisted projections of real runtime methods, dispose every registration and runtime lease on both normal and failed setup, and bound the in-memory event queue. It never reproduces settings resolution or permission behavior; it only calls the packaged implementation. The module has no import-time side effects.
 //   DEPENDS: [node:crypto, node:fs, node:http, scripts/e2e-v2/host.ts]
@@ -27,7 +28,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-006 - The control plane forwards to the family-settings service (/settings, /family) instead of the removed admission/snapshot endpoints.]
+//   LAST_CHANGE: [C-MOVE-PARITY T-001 - Include serving directory in nonce-protected settings evidence.]
 // END_CHANGE_SUMMARY
 
 import { randomBytes } from "node:crypto";
@@ -201,6 +202,7 @@ function createControlHandler(input: {
           const settings = isRecord(view?.settings) ? view?.settings : undefined;
           sendJson(response, 200, {
             familyId,
+            directory: runtime.runtime.location.directory,
             source: typeof view?.source === "string" ? view.source : null,
             settingsId: typeof view?.settingsId === "string" ? view.settingsId : null,
             settings: settings ?? null,

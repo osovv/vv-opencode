@@ -1,7 +1,7 @@
 // FILE: src/plugins/secrets-redaction/index.ts
-// VERSION: 2.2.0
+// VERSION: 2.3.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Native OpenCode 2.x plugin that redacts secrets from provider-bound request hooks (context/generate/compaction/title) and restores them in native tool inputs and streamed provider responses, strictly under the immutable policy capture bound to the session's family.
+//   PURPOSE: Redact provider requests under family policy, refreshing projected patterns while retaining prior web keys for replay and stable placeholder mappings. Restore provider responses and tool inputs, rejecting unresolved tool references even without a bound policy unless explicitly disabled.
 //   SCOPE: Native Plugin.define entry, strict per-family policy resolution through snapshot accept reconciliation BEFORE provider dispatch (unknown policy blocks provider-bound work with a reasoned, actionable error; only an explicit captured disabled policy is a no-redaction path), family-scoped placeholder state with TTL/max bounds and cleanup, per-native-session WebSocket framing discarded at each experimental.ws.handshake request boundary (so an abandoned stream cannot poison later frames) while family placeholder mappings stay shared, credentials-first redaction of system text and message text/reasoning/tool-call/tool-result/metadata fields with opaque media leaves preserved byte-for-byte in structured payloads, strict native tool input restoration that fails closed with a credential-safe error before any side effect when a secret reference has no mapping, SSE/non-SSE http.response restoration, experimental.ws.receive frame restoration, and credential-safe diagnostics. It never mutates the persisted user prompt, never falls back to the current or default config, never formats a fabricated host logger, and never fuzzy-matches or borrows mappings.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/types.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/patterns.ts, src/plugins/secrets-redaction/engine.ts, src/plugins/secrets-redaction/deep.ts, src/plugins/secrets-redaction/restore.ts, src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/stream.ts]
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-SECRETS-REDACTION, DF-SECRETS-REDACTION]
@@ -33,7 +33,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Tool input restoration became strict: an unresolved well-formed secret reference throws SecretsReferenceUnresolvedError (SECRETS_REFERENCE_UNRESOLVED) naming tool, session, and the safe placeholder token BEFORE any side effect instead of silently executing with a placeholder path; structured tool-call/tool-result payloads redact with the media guard so base64/data-URL payloads stay byte-identical; SECRETS_POLICY_UNBOUND now distinguishes an unresolvable settings lineage from a config load failure and names value-free recovery guidance.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY - Refresh projected credentials without losing replay protection or mappings, isolate family cleanup, and enforce strict unbound tool restoration.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -191,13 +191,30 @@ export interface SecretsRedactionDependencies {
 
 interface FamilyState {
   readonly session: PlaceholderSession;
-  readonly patternSet: PatternSet;
-  readonly ttlMs: number;
-  readonly debug: boolean;
+  readonly webKeys: Set<string>;
+  patternSource: string;
+  patternSet: PatternSet;
 }
 
 // START_BLOCK_STATE
+function compilePatterns(
+  patterns: SecretsRedactionConfig["patterns"],
+  webKeys: Set<string>,
+): PatternSet {
+  // History may replay the original plaintext long after the projected key rotates.
+  const keywords = [...patterns.keywords];
+  const current = new Set(keywords.map((rule) => rule.value));
+  for (const value of webKeys) {
+    if (!current.has(value)) keywords.push({ value, category: "WEB_API_KEY", caseSensitive: true });
+  }
+  for (const rule of patterns.keywords) {
+    if (rule.category === "WEB_API_KEY") webKeys.add(rule.value);
+  }
+  return buildPatternSet({ ...patterns, keywords });
+}
+
 function buildState(config: SecretsRedactionConfig): FamilyState {
+  const webKeys = new Set<string>();
   return {
     session: new PlaceholderSession({
       prefix: PLACEHOLDER_PREFIX,
@@ -205,9 +222,9 @@ function buildState(config: SecretsRedactionConfig): FamilyState {
       maxMappings: config.maxMappings,
       secret: config.secret,
     }),
-    patternSet: buildPatternSet(config.patterns),
-    ttlMs: config.ttlMs,
-    debug: config.debug,
+    webKeys,
+    patternSource: JSON.stringify(config.patterns),
+    patternSet: compilePatterns(config.patterns, webKeys),
   };
 }
 // END_BLOCK_STATE
@@ -289,21 +306,36 @@ function createHandlers(deps: SecretsRedactionDependencies): {
   const states = new Map<string, FamilyState>();
   const frameState = new Map<string, FrameRestoreState>();
   const intervals: ReturnType<typeof setInterval>[] = [];
+  // Read-only restoration against an empty map rejects references without borrowing a family.
+  const unboundSession = new PlaceholderSession({
+    prefix: PLACEHOLDER_PREFIX,
+    ttlMs: 0,
+    maxMappings: 0,
+    secret: "",
+  });
 
-  const stateFromResolution = (resolved: SecretsPolicyResolution): FamilyState => {
+  const stateFromResolution = (
+    resolved: SecretsPolicyResolution,
+    refreshPatterns = false,
+  ): FamilyState => {
     let state = states.get(resolved.key);
     if (state === undefined) {
       state = buildState(resolved.config);
       states.set(resolved.key, state);
       if (resolved.config.ttlMs > 0) {
+        const { session } = state;
         const interval = setInterval(
-          () => {
-            for (const candidate of states.values()) candidate.session.cleanup(Date.now());
-          },
+          () => session.cleanup(Date.now()),
           Math.min(resolved.config.ttlMs, 60_000),
         );
         interval.unref?.();
         intervals.push(interval);
+      }
+    } else if (refreshPatterns) {
+      const source = JSON.stringify(resolved.config.patterns);
+      if (state.patternSource !== source) {
+        state.patternSet = compilePatterns(resolved.config.patterns, state.webKeys);
+        state.patternSource = source;
       }
     }
     return state;
@@ -318,7 +350,7 @@ function createHandlers(deps: SecretsRedactionDependencies): {
         isUnbound(resolved) ? resolved.reason : undefined,
       );
     }
-    return stateFromResolution(resolved);
+    return stateFromResolution(resolved, true);
   };
 
   /**
@@ -376,16 +408,13 @@ function createHandlers(deps: SecretsRedactionDependencies): {
       event.frame = restoreProviderFrame(state.session, event.frame, frames);
     },
     async toolBefore(event) {
-      // Restoration requires a bound family map; without one there is nothing to
-      // restore and no map may be borrowed from another family. With a bound
-      // map the restore is strict: an unresolved well-formed reference throws
-      // BEFORE the tool runs, so a placeholder never substitutes for a real
-      // path or value at execution time.
       const resolved = await deps.configFor(event.sessionID);
-      if (resolved === "disabled" || resolved === undefined || isUnbound(resolved)) return;
-      if (event.input === undefined) return;
-      const state = stateFromResolution(resolved);
-      event.input = restoreDeepStrict(event.input, state.session, {
+      if (resolved === "disabled" || event.input === undefined) return;
+      const session =
+        resolved === undefined || isUnbound(resolved)
+          ? unboundSession
+          : stateFromResolution(resolved).session;
+      event.input = restoreDeepStrict(event.input, session, {
         tool: event.tool,
         sessionID: event.sessionID,
       });

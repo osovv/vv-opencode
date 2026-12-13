@@ -1,0 +1,22 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-LIFECYCLE-POLICY>
+    <IntentSummary>Make family policy and auxiliary requests safe across lifecycle transitions before publishing the next candidate.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/runtime/context.ts</File><Text>root = familyId === sessionID ? requester : await readSession(familyId)</Text></MustContain><MustContain><File>src/plugins/secrets-redaction/index.ts</File><Text>for (const candidate of states.values())</Text></MustContain></BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify><Module>M-NATIVE-RUNTIME</Module></MustVerify>
+      <MustVerify><Module>M-PLUGIN-SECRETS-REDACTION</Module></MustVerify>
+      <MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/runtime src/plugins/model-roles.integration.test.ts src/plugins/secrets-redaction</Command></MustPassCommand>
+    </TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated authority for release safety. No host behavior changes or local profile writes.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><DF-ROLE-RESOLUTION /><DF-SECRETS-REDACTION /></GraphAnchors><VerificationAnchors><V-M-PLUGIN-SECRETS-REDACTION /><V-M-PLUGIN-MODEL-ROLES /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope>
+      <File>src/runtime/context.ts</File><File>src/runtime/session-settings.ts</File><File>src/runtime/session-settings.test.ts</File><File>src/plugins/model-roles.integration.test.ts</File>
+      <File>src/runtime/auxiliary.ts</File><File>src/runtime/auxiliary.test.ts</File>
+      <File>src/plugins/secrets-redaction/index.ts</File><File>src/plugins/secrets-redaction/index.test.ts</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Refresh credential patterns and guard unbound restoration</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Keep mappings stable, reject unresolved references, avoid repeated global timer scans.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/plugins/secrets-redaction</Command></Verification></T-001>
+      <T-002><Title>Bind runtime reads, migration and auxiliary work to current ownership</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Reject unreadable lineage, protect legacy data and avoid stale auxiliary targets.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/runtime src/plugins/model-roles.integration.test.ts</Command><Command>bun run check</Command></Verification></T-002>
+    </ImplementationPlan>
+  </C-LIFECYCLE-POLICY>
+</GraceChangePlan>

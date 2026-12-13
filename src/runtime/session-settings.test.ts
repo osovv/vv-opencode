@@ -2,8 +2,8 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the session-owned settings record codec, config birth values, live-config projection, RMW metadata merging with foreign-key preservation, lineage resolution guards, and the one-shot legacy-binding migration.
-//   SCOPE: In-memory legacy and new family projections, including context toggles; no real host or network.
-//   DEPENDS: [bun:test, src/runtime/session-settings.js, src/lib/vvoc-config.js]
+//   SCOPE: Family projections, migration retries including disposable unreadable file fixtures and context toggles; no real host or network.
+//   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/runtime/session-settings.js, src/lib/vvoc-config.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -14,15 +14,19 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-001 - Distinguish new families from legacy records.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Verify transient read and already-converted migration outcomes.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { createDefaultVvocConfig, type VvocConfig } from "../lib/vvoc-config.js";
 import type { NativeSessionView } from "./types.js";
 import {
   decodeFamilySettings,
   FAMILY_SETTINGS_VERSION,
+  fileLegacyBindingsReader,
   INTERNAL_PRIMARY_AGENTS,
   isFamilyRootView,
   mergeSettingsIntoMetadata,
@@ -321,6 +325,79 @@ describe("legacy binding migration", () => {
       profile: "orchestrated",
       plugins: { guardian: false, analytics: true, "context-management": false },
     });
+  });
+
+  test("file read errors do not prune pointers or snapshots before a retry", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "vvoc-legacy-"));
+    try {
+      const bindingsDir = join(dir, "bindings");
+      const reader = fileLegacyBindingsReader({
+        bindingsDir,
+        snapshotsDir: join(dir, "snapshots"),
+        rebindDir: join(dir, "rebind"),
+        scopeKey: "test",
+      });
+      const pointer = join(bindingsDir, "families", "root.json");
+      const snapshot = join(bindingsDir, "policies", "h.json");
+      const run = () =>
+        migrateFamilyBindings({
+          reader,
+          readSession: async (id) => ({ id }),
+          writeSettings: async () => {},
+        });
+      await mkdir(pointer, { recursive: true });
+      expect(await run()).toMatchObject({ pruned: false, inventoryUnavailable: true });
+      await rm(pointer, { recursive: true });
+      const data = JSON.stringify({ familyId: "root", snapshotHash: "h" });
+      await writeFile(pointer, data);
+      await mkdir(snapshot, { recursive: true });
+      expect((await run()).failed).toEqual(["root"]);
+      expect(await readFile(pointer, "utf8")).toBe(data);
+      await rm(snapshot, { recursive: true });
+      await writeFile(snapshot, JSON.stringify({ policy }));
+      expect((await run()).converted).toEqual(["root"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("cleanup failure preserves a known inventory and does not defer new families", async () => {
+    const reader = fixtureReader([{ familyId: "root", snapshotHash: "h" }], { h: { policy } });
+    reader.prune = async () => {
+      throw new Error("cleanup unavailable");
+    };
+    const outcome = await migrateFamilyBindings({
+      reader,
+      readSession: async (id) => ({ id }),
+      writeSettings: async () => {},
+    });
+    expect(outcome).toEqual({ converted: ["root"], skipped: [], failed: [], pruned: false });
+    expect(outcome.inventoryUnavailable).toBeUndefined();
+  });
+
+  test("a transient read retains legacy files and a retry preserves existing settings", async () => {
+    const reader = fixtureReader([{ familyId: "root", snapshotHash: "h" }], { h: { policy } });
+    const writes: string[] = [];
+    const run = (readSession: () => Promise<NativeSessionView>) =>
+      migrateFamilyBindings({
+        reader,
+        readSession,
+        writeSettings: async (id) => {
+          writes.push(id);
+        },
+      });
+    const failed = await run(async () => {
+      throw new Error("unavailable");
+    });
+    expect(failed.failed).toEqual(["root"]);
+    expect(reader.pruneCalls).toBe(0);
+    const existing = await run(async () => ({
+      id: "root",
+      metadata: mergeSettingsIntoMetadata({}, settingsFromConfig(baseConfig())),
+    }));
+    expect(existing.skipped).toEqual(["root"]);
+    expect(writes).toEqual([]);
+    expect(reader.pruneCalls).toBe(1);
   });
 
   test("a write failure keeps directories and reports the family as failed", async () => {

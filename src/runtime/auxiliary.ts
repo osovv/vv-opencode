@@ -1,6 +1,7 @@
 // FILE: src/runtime/auxiliary.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Revalidate cached targets before switching models and again before sending prompts.
 //   PURPOSE: Provide family-settings-bound auxiliary generation for titles and Guardian inference through an explicitly created native child session and native session.generate.
 //   SCOPE: Auxiliary child creation parented to the family root (explicit role model from the family settings, recorded workload metadata, not a fork that copies the parent agent), awaited model pinning per use, title-result short-circuit, retention of native title message content, recursion/deadlock guard, and fail-closed refusal when no family settings can be resolved. Never calls the stateless experimental generate API and never invents a model.
 //   DEPENDS: [src/runtime/session-settings.ts, src/runtime/types.ts]
@@ -16,7 +17,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-002 - Auxiliary children now bind through the family settings view: role selections come from root metadata, qualification and snapshot variants are gone, and the child model is the plain resolved selection.]
+//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Discard stale child targets and guard generation after model switches.]
 // END_CHANGE_SUMMARY
 
 import { SessionLineageError, type FamilySettingsView } from "./session-settings.js";
@@ -31,8 +32,13 @@ import type {
 export interface AuxiliaryServiceDeps {
   familyOf(sessionID: string): Promise<string>;
   policy(sessionID: string): Promise<FamilySettingsView | undefined>;
+  ownsChild(
+    sessionID: string,
+    familyId: string,
+    kind: "title" | "compaction" | "generate",
+  ): Promise<boolean>;
   readonly session: AuxiliarySessionApi;
-  /** Runtime location directory used when the family root exposes none. */
+  /** Runtime location directory; never generate in a foreign root's project. */
   readonly fallbackDirectory: string;
 }
 
@@ -71,10 +77,17 @@ export function createAuxiliaryService(deps: AuxiliaryServiceDeps): AuxiliarySer
     kind: "title" | "compaction" | "generate",
     role: string | undefined,
   ): Promise<string | undefined> {
+    if (view.locationDirectory !== undefined && view.locationDirectory !== deps.fallbackDirectory) {
+      return undefined;
+    }
     const selection = role === undefined ? primarySettingsSelection(view) : view.roleModels[role];
     if (selection === undefined) return undefined;
     const cacheKey = `${view.familyId}\u0000${kind}`;
     let child = children.get(cacheKey);
+    if (child !== undefined && !(await deps.ownsChild(child, view.familyId, kind))) {
+      children.delete(cacheKey);
+      child = undefined;
+    }
     if (child === undefined) {
       const created = await deps.session.create({
         parentID: view.familyId,
@@ -84,8 +97,9 @@ export function createAuxiliaryService(deps: AuxiliaryServiceDeps): AuxiliarySer
         ...(role === undefined ? {} : { role }),
         model: selection,
       });
-      children.set(cacheKey, created.sessionID);
       child = created.sessionID;
+      if (!(await deps.ownsChild(child, view.familyId, kind))) return undefined;
+      children.set(cacheKey, child);
     }
     await deps.session.switchModel({ sessionID: child, model: selection });
     return child;
@@ -98,7 +112,9 @@ export function createAuxiliaryService(deps: AuxiliaryServiceDeps): AuxiliarySer
     role: string | undefined,
   ): Promise<{ text: string } | undefined> {
     const child = await boundChild(view, kind, role);
-    if (child === undefined) return undefined;
+    if (child === undefined || !(await deps.ownsChild(child, view.familyId, kind))) {
+      return undefined;
+    }
     return deps.session.generate({ sessionID: child, prompt });
   }
 

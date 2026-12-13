@@ -1,0 +1,13 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-MOVE-PARITY>
+    <IntentSummary>Read both runtimes after a native worktree move.</IntentSummary>
+    <BaselineAssertions><MustContain><File>scripts/e2e-v2/cases.ts</File><Text>post-move provider dispatch is recorded as a residual</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-E2E-V2-HARNESS</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test scripts/e2e-v2.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated authority. The old assertion used the source control even when the destination owns the moved fork.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-E2E-V2-HARNESS /></GraphAnchors><VerificationAnchors><V-M-E2E-V2-HARNESS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>scripts/e2e-v2/core.ts</File><File>scripts/e2e-v2/cases.ts</File><File>scripts/e2e-v2/fixtures/plugin.ts</File></ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Verify source and destination against the packed runtime</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Check directory, family, settings and provider marker without changing host behavior.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test scripts/e2e-v2.test.ts</Command><Command>bun run e2e:v2</Command></Verification></T-001>
+    </ImplementationPlan>
+  </C-MOVE-PARITY>
+</GraceChangePlan>

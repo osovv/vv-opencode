@@ -1,8 +1,8 @@
 // FILE: src/plugins/secrets-redaction/index.test.ts
-// VERSION: 2.1.0
+// VERSION: 2.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Native-boundary behavioral tests for the SecretsRedactionPlugin handlers: context redaction including configured and placeholder-resolved web apiKey values, credential-first default policy with legacy-config preservation, media integrity across repeated provider requests, tool-part payload redaction, http.response stream restoration, strict tool-input restoration that fails closed on unresolved secret references before any side effect, keyword case sensitivity, deep-frozen host inputs, strict per-family disabled/unbound policy behavior, and per-native-session WebSocket framing lifecycle (handshake discard, abandoned-stream isolation, same-family session independence, production hook registration). An optional pinned host smoke proves the built plugin end to end: the same-context composite and the secrets-first distinct-context subpath registration (the T009 aggregate mode) both complete a turn with redact -> restore evidence and no admission failure.
-//   SCOPE: Invoke the native hook handlers with pinned message/system/stream shapes through createSecretsRedactionRegistration with an injected strict family policy resolver; pure web apiKey rule tests are retained.
+//   SCOPE: Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
 //   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: TEST
@@ -42,7 +42,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Added credential-first default-policy coverage (UUID/email/dated-slug/directory/env-name stay usable; Bearer and JWT credentials redact), legacy persisted-config preservation, byte-for-byte media integrity across repeated provider requests, strict unresolved-reference failures before side effects (unknown, altered, evicted-instance, cross-family), safe literal marker execution, case-sensitive keyword rules, and reasoned SECRETS_POLICY_UNBOUND errors.]
+//   LAST_CHANGE: [C-SMOKE-STARTUP T-001 - Retry only explicit pre-handler startup responses for a bounded interval.]
+//   PREVIOUS: [C-LIFECYCLE-POLICY - Cover rotation, replay, restoration and policy loss across native hooks.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -235,6 +236,39 @@ describe("SecretsRedactionPlugin", () => {
     expect(text.match(/__VVOC_SECRET_WEB_API_KEY_[0-9a-f]{12}__/g)).toHaveLength(2);
   });
 
+  for (const hook of ["context", "generate", "compaction", "title"] as const) {
+    test(`${hook} protects rotated web keys and replay without losing family mappings`, async () => {
+      const config = secretsVvoc({ search: { apiKey: "${ROTATING_KEY}" } });
+      let key = "original-search-credential";
+      const registration = registrationWithPolicy(() => ({
+        key: "shared",
+        config: resolveSecretsRedactionRuntimeConfig(
+          { config, source: { kind: "default" }, warnings: [] },
+          { ROTATING_KEY: key },
+        ).config,
+      }));
+      const original = key;
+      const warm = { text: original };
+      const outstanding = { text: EMAIL };
+      await registration.handlers.context({ sessionID: "parent", system: [warm, outstanding] });
+      expect(warm.text).toMatch(/^__VVOC_SECRET_WEB_API_KEY_[0-9a-f]{12}__$/);
+      expect(outstanding.text).toMatch(PLACEHOLDER_PATTERN);
+
+      key = "replacement-search-credential";
+      const replay = { text: `${original} ${key}` };
+      await registration.handlers[hook]({ sessionID: "child", system: [replay] });
+      expect(replay.text.split(" ")[0]).toBe(warm.text);
+      expect(replay.text.split(" ")[1]).toMatch(/^__VVOC_SECRET_WEB_API_KEY_[0-9a-f]{12}__$/);
+      const event = {
+        sessionID: "parent",
+        tool: "bash",
+        input: { command: `${outstanding.text} ${replay.text}` },
+      };
+      await registration.handlers.toolBefore(event);
+      expect(event.input.command).toBe(`${EMAIL} ${original} ${key}`);
+    });
+  }
+
   test("web apiKey rules skip absent and empty fields and deduplicate equal values", () => {
     const absent = createDefaultVvocConfig();
     expect(webApiKeyKeywordRules(absent)).toEqual([]);
@@ -336,9 +370,27 @@ describe("SecretsRedactionPlugin", () => {
     await registration.handlers.context({ sessionID: "s1", messages });
     expect(messages[0]!.content[0]!.text).toBe(`x ${EMAIL}`);
 
-    const input = { command: `echo ${EMAIL}` };
-    await registration.handlers.toolBefore({ sessionID: "s1", tool: "bash", input });
-    expect(input.command).toBe(`echo ${EMAIL}`);
+    const command = `echo ${EMAIL} __VVOC_SECRET_EMAIL_123456789abc__`;
+    const event = { sessionID: "s1", tool: "bash", input: { command } };
+    await registration.handlers.toolBefore(event);
+    expect(event.input.command).toBe(command);
+  });
+
+  test("unbound tool inputs cannot use even a previously mapped family reference", async () => {
+    let decision: SecretsPolicyDecision = { key: "family", config: secretsVvoc().secretsRedaction };
+    const registration = registrationWithPolicy(() => decision);
+    const token = await firstPlaceholder(registration);
+    const event = { sessionID: "s1", tool: "bash", input: { command: `echo ${EMAIL} ${token}` } };
+    for (decision of [undefined, { unbound: true, reason: "config-load-failed" }] as const) {
+      const failure = await registration.handlers.toolBefore(event).catch((error: Error) => error);
+      expect(failure).toMatchObject({ code: "SECRETS_REFERENCE_UNRESOLVED" });
+      expect(String(failure)).toContain(token);
+      expect(String(failure)).not.toContain(EMAIL);
+      await registration.handlers.toolBefore({
+        ...event,
+        input: { command: "echo __VVOC_SECRET_" },
+      });
+    }
   });
 
   test("an unknown family policy blocks provider-bound redaction instead of emitting unredacted data", async () => {
@@ -1207,14 +1259,21 @@ async function startScenario(
     return { status: response.status, body: await response.json().catch(() => undefined) };
   };
   const createSession = async (): Promise<string> => {
-    const created = (await api("/api/session", {
-      method: "POST",
-      body: JSON.stringify({ location: { directory: project } }),
-    })) as { body?: { data?: { id?: string } } };
-    const id = created.body?.data?.id;
-    if (!id) throw new Error("session create failed");
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    return id;
+    for (let attempt = 0; ; attempt++) {
+      const { status, body } = await api("/api/session", {
+        method: "POST",
+        body: JSON.stringify({ location: { directory: project } }),
+      });
+      const result = body as { code?: string; data?: { id?: string } } | undefined;
+      if (status === 503 && result?.code === "service_starting" && attempt < 5) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        continue;
+      }
+      const id = result?.data?.id;
+      if (status !== 200 || !id) throw new Error(`session create failed: HTTP ${status}`);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return id;
+    }
   };
   const waitForTurn = async (sessionID: string): Promise<Array<Record<string, unknown>>> => {
     const deadline = Date.now() + 25000;
