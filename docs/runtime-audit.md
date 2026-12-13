@@ -34,3 +34,24 @@ A separate run kept one host alive for ten batches of 20 new children, deleting 
 - See [session families](configuration.md#session-families) for the local writer boundary. Host reads and subsequent writes are not a transaction against external writers.
 - `timeout 300 bun test src/index.test.ts src/runtime src/plugins/model-roles.integration.test.ts src/commands/session.test.ts` exercises the deterministic boundaries. `bun run e2e:v2` uses the installed package and the pinned host; see [the harness](../scripts/e2e-v2/README.md). The timing wrapper was a disposable experiment, not part of the shipped plugin or CI.
 - The audit traced the listed paths, not every possible OpenCode version or schedule. It used scripted local responses, not model evaluations. Live Telegram and a live session WebSocket provider were not used.
+
+## Follow-up: warm calls and workspace lifetime
+
+On `95edc12`, a temporary wrapper in an isolated build captured the caller before each queued read, then timed the actual `session.get` promise. Nine repeat turns after one initial turn each made 15 reads. The median of the per-turn sums was **3.8 ms**. This includes scheduling, excludes configuration projection and is not a measurement of end-to-end time saved by caching.
+
+| Reads | Consumer |
+| ---: | --- |
+| 5 | Workspace, warming, pressure policy, pressure model lookup and analytics during prompt handling |
+| 7 | Runtime context, redaction, editor routing, web tools, system context, history compaction and pressure visibility |
+| 3 | Peak Hours, another redaction check and idle scheduling |
+
+These are different decision points. A shared cross-hook cache could retain an old toggle or session location. This follow-up does not add one.
+
+A separate test kept one OpenCode 2.5.1 host and root alive per run. It created 20 children concurrently, sent each a scripted loopback turn, waited for replies, deleted all 20 and repeated 50 times. A temporary probe counted the workspace plugin's owned instruction IDs after each batch, with forced Bun garbage collection. No probe or collection call ships in VVOC.
+
+| Deleted children | 0 | 200 | 400 | 600 | 800 | 1,000 | After 2.5 s idle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `95edc12` | 1 | 201 | 401 | 601 | 801 | 1,001 | 1,001 |
+| With native deletion cleanup | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+
+The final JS heap was about 113 MiB in both runs. The direct count exposed stale IDs that would otherwise each trigger an unnecessary removal attempt on shutdown. This result concerns instruction bookkeeping only. Session deletion does not delete local workspace directories or user notes. `workspace.test.ts` also delays policy resolution and instruction writes across cleanup to exercise the handoff to a replacement plugin.

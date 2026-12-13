@@ -2,8 +2,8 @@
 // VERSION: 0.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Establish a per-session workspace under the canonical vvoc data root and expose stable guidance without following note links or granting permissions.
-//   SCOPE: Host session-identifier validation, private XDG host-data path derivation, symlink-safe directory creation, native prompt-hook registration, idempotent owned instruction list/put/remove, inherited-instruction replacement, disabled cleanup, optional-capability degradation and reverse disposal. Notes remain untouched and never become system instructions.
-//   DEPENDS: [node:fs, node:path, @opencode/plugin, src/lib/vvoc-paths.ts]
+//   SCOPE: Forget deleted sessions. Cancel pending policy reads and drain store operations before returning ownership of the key. Validate paths and avoid symlinks. Replace inherited guidance; leave notes untouched.
+//   DEPENDS: [node:fs, node:path, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -25,6 +25,7 @@
 import { lstatSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Plugin } from "@opencode/plugin";
+import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { getDataHome, getGlobalVvocDataDir } from "../../lib/vvoc-paths.js";
 
 // START_BLOCK_CONSTANTS
@@ -178,6 +179,7 @@ async function removeOwnedInstruction(
 async function establishOwnedInstruction(
   store: WorkspaceInstructionStore,
   sessionID: string,
+  active: () => boolean,
 ): Promise<boolean> {
   const directory = workspaceDirForSession(sessionID);
   if (directory === undefined || !ensurePrivateWorkspaceDirectory(directory)) {
@@ -188,6 +190,7 @@ async function establishOwnedInstruction(
   try {
     const value = workspaceInstructionValue(directory);
     const entries = await store.list({ sessionID });
+    if (!active()) return false;
     const current = entries.find((entry) => entry.key === WORKSPACE_INSTRUCTION_KEY);
     if (current?.value !== value) {
       await store.put({ sessionID, key: WORKSPACE_INSTRUCTION_KEY, value });
@@ -195,7 +198,7 @@ async function establishOwnedInstruction(
     return true;
   } catch {
     // An inherited fork entry must not survive when this session cannot own its path.
-    await removeOwnedInstruction(store, sessionID);
+    if (active()) await removeOwnedInstruction(store, sessionID);
     return false;
   }
 }
@@ -210,11 +213,18 @@ async function establishOwnedInstruction(
 export async function registerWorkspace(
   ctx: Plugin.Context,
   enabled: (sessionID: string) => Promise<boolean>,
+  onDeleted?: NativeSnapshotRuntime["onSessionDeleted"],
 ): Promise<() => Promise<void>> {
   const store = resolveInstructionStore(ctx);
   if (store === undefined) return async () => undefined;
 
   const owned = new Set<string>();
+  type Prompt = { sessionID: string; deleted: boolean; work?: Promise<void> };
+  const pending = new Set<Prompt>();
+  const deletion = onDeleted?.((id) => {
+    owned.delete(id);
+    for (const prompt of pending) if (prompt.sessionID === id) prompt.deleted = true;
+  });
   let disposed = false;
 
   let registration: { dispose: () => Promise<void> };
@@ -224,34 +234,46 @@ export async function registerWorkspace(
       const sessionID = typeof event.sessionID === "string" ? event.sessionID : "";
       if (!isSafeWorkspaceSessionID(sessionID)) return;
 
-      let isEnabled: boolean;
+      const prompt: Prompt = { sessionID, deleted: false };
+      pending.add(prompt);
+      const active = () => !disposed && !prompt.deleted;
+      const update = async (isEnabled: boolean) => {
+        if (!isEnabled) {
+          await removeOwnedInstruction(store, sessionID);
+          owned.delete(sessionID);
+        } else if (await establishOwnedInstruction(store, sessionID, active)) {
+          if (active()) owned.add(sessionID);
+          else await removeOwnedInstruction(store, sessionID);
+        }
+      };
       try {
-        isEnabled = await enabled(sessionID);
+        const isEnabled = await enabled(sessionID);
+        if (!active()) return;
+        prompt.work = update(isEnabled);
+        await prompt.work;
       } catch {
-        // Configuration lookup failure leaves the ordinary prompt path untouched.
-        return;
+        // Optional guidance never blocks the prompt.
+      } finally {
+        pending.delete(prompt);
       }
-
-      if (!isEnabled) {
-        await removeOwnedInstruction(store, sessionID);
-        owned.delete(sessionID);
-        return;
-      }
-
-      if (await establishOwnedInstruction(store, sessionID)) owned.add(sessionID);
     });
   } catch {
+    await deletion?.dispose();
     return async () => undefined;
   }
 
   return async () => {
     if (disposed) return;
     disposed = true;
+    await deletion?.dispose();
     try {
       await registration.dispose();
     } catch {
       // Host teardown must not be blocked by this plugin.
     }
+    // A replacement may reuse the same native key as soon as cleanup returns.
+    await Promise.allSettled(Array.from(pending, (prompt) => prompt.work));
+    pending.clear();
     for (const sessionID of owned) {
       await removeOwnedInstruction(store, sessionID);
     }

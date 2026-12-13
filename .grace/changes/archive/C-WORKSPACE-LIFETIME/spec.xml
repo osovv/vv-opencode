@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-WORKSPACE-LIFETIME>
+    <Summary>Follow up the authorized C1–C2 profile: workspace instruction owners retain every deleted session until plugin shutdown.</Summary>
+    <Goals><Goal>Retire deleted session IDs, including in-flight admissions. Do not recreate instructions during disposal.</Goal></Goals>
+    <Constraints><Constraint>Reuse the runtime deletion subscription; preserve live instructions, external entries, user notes and role boundaries. No new runtime metrics or broad policy caching.</Constraint></Constraints>
+    <NonGoals><NonGoal>No file deletion, deployment or new model evaluation.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>After creating and deleting child sessions, only the live root remains tracked. Late prompts cannot strand new instructions. Dispose unsubscribes and cleans live ownership.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-CONTEXT-MANAGEMENT /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic deletion and shutdown races plus isolated native lifecycle replay.</ExpectedEvidence></VerificationIntent>
+  </C-WORKSPACE-LIFETIME>
+</GraceChangeSpec>
