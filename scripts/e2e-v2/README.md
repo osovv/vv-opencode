@@ -53,6 +53,17 @@ comes from the installed Xiaomi provider patch.
 Override the binary with `VVOC_E2E_V2_HOST`; override the scratch root with
 `VVOC_E2E_SCRATCH`. A binary whose SHA-256 does not match the pin is refused.
 
+## Built-plugin tests
+
+Five tests under `src/plugins/` use the workspace build rather than the installed tarball. They run only with an explicit `VVOC_E2E_V2_HOST`. After selecting the verified binary:
+
+```sh
+bun run build
+timeout 300 bun test scripts/e2e-v2.test.ts src/plugins/hashline-edit.integration.test.ts src/plugins/peak-hours/index.test.ts src/plugins/secrets-redaction/index.test.ts
+```
+
+`plugin-smoke.ts` checks the same binary hash as the installed harness. Each test acquires a private scratch directory, loopback provider and OpenCode service with `await using`. The fixture checks service readiness and waits for a new terminal record. Each suite controls the provider responses and checks the result, including denied writes, redaction across split replies or a peak block before primary dispatch. These tests do not replace installed parity.
+
 ## Modes
 
 ```bash

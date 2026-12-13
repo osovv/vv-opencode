@@ -3,7 +3,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native peak-hours plugin policy gating, hard blocks, grace, kind/agent exemptions, suggestions, soft pass-through, fail-open behavior, and an optional isolated real-host smoke that loads the built plugins with native usage and no telemetry files on the pinned OpenCode binary.
 //   SCOPE: Check current family policy on every primary request, including after a toggle or move. Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the exact user turn to prove primary dispatch, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
-//   DEPENDS: [bun:test, node:fs, node:http, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts, src/lib/analytics/store.ts]
+//   INVARIANT: Share the pinned plugin smoke owner; keep scenario-specific behavior and assertions local.
+//   DEPENDS: [bun:test, node:fs, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts, src/lib/analytics/store.ts, scripts/e2e-v2/plugin-smoke.ts]
 //   LINKS: [M-PLUGIN-PEAK-HOURS, V-M-PLUGIN-PEAK-HOURS, M-E2E-V2-HARNESS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -18,27 +19,21 @@
 //   makePlugin - Builds the native plugin with an injected captured policy and deps.
 //   REAL_T006_HOST - Pinned host binary path enabling the real T-006 smoke suite.
 //   t006SmokeDescribe - describe or describe.skip bound to whether the real host is configured.
-//   E2eHostModule - Structural view of the read-only real-host harness helper module.
-//   e2eHostPromise - Memoized dynamic import of the read-only real-host helper module.
-//   loadE2eHost - Runtime dynamic import of the read-only real-host harness helpers.
-//   getFreePort - Reserve and release a loopback TCP port.
-//   smokeSleep - Promise-based millisecond delay for smoke polling.
 //   PeakSmokeMode - Soft or hard peak-hours smoke mode.
 //   withPeakPolicy - Build a vvoc config with a soft/hard/off peak policy active at now.
 //   smokePluginSource - Generate the plugin module composing the built T-006 plugins.
-//   smokeProviderScript - Generate the loopback provider script for the smoke host.
-//   providerTraceLines - Parse the recorded provider request trace.
 //   isPrimaryTurn - Distinguish the primary request from a title quoting its user prompt.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Assert native usage without a VVOC log on the soft path.]
+//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
+//   PREVIOUS: [C-NATIVE-USAGE T-004 - Assert native usage without a VVOC log on the soft path.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
-import { createServer } from "node:http";
+import { pluginSmoke, smokeTurn } from "../../../scripts/e2e-v2/plugin-smoke.js";
 import { readAnalyticsRecords } from "../../lib/analytics/store.js";
-import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdirSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildHardBlockMessage,
@@ -443,63 +438,10 @@ describe("message builders", () => {
  * usage remains in OpenCode without a separate log, and a hard peak policy
  * yields ZERO primary provider dispatches while the soft control does dispatch.
  *
- * Isolation, owned scratch/processes, allow-listed env, the loopback guard,
- * service-registration wait and the authenticated bounded HTTP client are reused
- * READ-ONLY from scripts/e2e-v2/host.ts via a runtime dynamic import, so this
- * in-scope test never duplicates (or weakens) that safety surface.
+ * The shared plugin smoke fixture owns service credentials, child processes and cleanup.
  */
 const REAL_T006_HOST = process.env.VVOC_E2E_V2_HOST;
 const t006SmokeDescribe = REAL_T006_HOST ? describe : describe.skip;
-
-type E2eHostModule = {
-  PINNED_HOST_SHA256: string;
-  sha256File(path: string): Promise<string>;
-  createOwnedScratch(base: string): Promise<{ dir: string; base: string; markerPath: string }>;
-  removeOwnedScratch(scratch: unknown): Promise<void>;
-  waitForRegisteredService(input: { servicePath: string; timeoutMs?: number }): Promise<string>;
-  createNativeApi(input: {
-    baseUrl: string;
-    password: string;
-    directory: string;
-    timeoutMs?: number;
-  }): (
-    path: string,
-    init?: RequestInit,
-  ) => Promise<{ status: number; body: unknown; text: string }>;
-  assertLoopbackHttpUrl(raw: string, label?: string): URL;
-  buildHostEnv(
-    base: Record<string, string>,
-    extra?: Record<string, string | undefined>,
-  ): Record<string, string>;
-  OwnedProcesses: new () => {
-    spawn(
-      command: string,
-      args: readonly string[],
-      options?: { cwd?: string; env?: Record<string, string> },
-    ): unknown;
-    stopAll(signal?: NodeJS.Signals, timeoutMs?: number): Promise<void>;
-  };
-};
-
-let e2eHostPromise: Promise<E2eHostModule> | undefined;
-const loadE2eHost = (): Promise<E2eHostModule> =>
-  (e2eHostPromise ??= import(
-    new URL("../../../scripts/e2e-v2/host.ts", import.meta.url).href
-  ) as Promise<E2eHostModule>);
-
-async function getFreePort(): Promise<number> {
-  return new Promise((resolvePromise, rejectPromise) => {
-    const server = createServer();
-    server.once("error", rejectPromise);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address !== null ? address.port : 0;
-      server.close(() => resolvePromise(port));
-    });
-  });
-}
-
-const smokeSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 type PeakSmokeMode = "soft" | "hard";
 
@@ -557,41 +499,6 @@ function smokePluginSource(distRoot: string): string {
   ].join("\n");
 }
 
-function smokeProviderScript(port: number, tracePath: string): string {
-  return [
-    `import { appendFileSync, mkdirSync } from "node:fs";`,
-    `import { dirname } from "node:path";`,
-    `const trace = ${JSON.stringify(tracePath)};`,
-    `const stamp = (r) => { mkdirSync(dirname(trace), { recursive: true }); appendFileSync(trace, JSON.stringify({ at: Date.now(), ...r }) + "\\n"); };`,
-    `const chunk = (model, delta, finish) => "data: " + JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta, finish_reason: finish }] }) + "\\n\\n";`,
-    `const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };`,
-    `const sseText = (model, text) => chunk(model, { role: "assistant" }, null) + chunk(model, { content: text }, null) + chunk(model, {}, "stop") + "data: " + JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model, choices: [], usage }) + "\\n\\ndata: [DONE]\\n\\n";`,
-    `Bun.serve({ hostname: "127.0.0.1", port: ${port}, async fetch(request) {`,
-    `  const url = new URL(request.url);`,
-    `  const body = await request.clone().json().catch(() => ({}));`,
-    `  const model = body?.model ?? "unknown";`,
-    `  stamp({ event: "provider.request", path: url.pathname, model, body });`,
-    `  if (url.pathname.endsWith("/models")) return Response.json({ object: "list", data: [{ id: "seam-smart", object: "model", created: 1, owned_by: "loopback" }] });`,
-    `  if (body?.stream) return new Response(sseText(model, "t006-smoke-ok"), { headers: { "content-type": "text/event-stream" } });`,
-    `  return Response.json({ id: "c", object: "chat.completion", created: 1, model, choices: [{ index: 0, message: { role: "assistant", content: "t006-smoke-ok" }, finish_reason: "stop" }], usage });`,
-    `} });`,
-    ``,
-  ].join("\n");
-}
-
-function providerTraceLines(
-  tracePath: string,
-): Array<{ event?: string; model?: string; body?: unknown }> {
-  try {
-    return readFileSync(tracePath, "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as { event?: string; model?: string; body?: unknown });
-  } catch {
-    return [];
-  }
-}
-
 function isPrimaryTurn(body: unknown, text: string): boolean {
   const tail = (
     body as { messages?: Array<{ role: string; content: unknown }> } | undefined
@@ -600,283 +507,132 @@ function isPrimaryTurn(body: unknown, text: string): boolean {
 }
 
 t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
-  type Started = {
-    sessionID: string;
-    providerTrace: string;
-    dataHome: string;
-    terminalOutcome: string | undefined;
-    stop: () => Promise<void>;
-  };
-
-  async function startSmokeHost(options: {
-    peak: PeakSmokeMode;
-    promptText: string;
-  }): Promise<Started> {
-    const helpers = await loadE2eHost();
-    const hostSha = await helpers.sha256File(REAL_T006_HOST as string);
-    if (hostSha !== helpers.PINNED_HOST_SHA256) {
-      throw new Error(`refusing unpinned host ${REAL_T006_HOST}: sha256 ${hostSha}`);
-    }
-    const scratch = await helpers.createOwnedScratch(
-      process.env.VVOC_E2E_SCRATCH ?? "/tmp/opencode",
-    );
-    const root = scratch.dir;
-    for (const sub of [
-      "project",
-      "project/.vvoc",
-      "trace",
-      "home",
-      "cfg",
-      "data",
-      "state",
-      "cache",
-      "plugin",
-    ]) {
-      mkdirSync(join(root, sub), { recursive: true });
-    }
-    const procs = new helpers.OwnedProcesses();
-    const providerPort = await getFreePort();
-    const hostPort = await getFreePort();
-    const providerTrace = join(root, "trace", "provider.jsonl");
-    const providerOrigin = `http://127.0.0.1:${providerPort}`;
-    helpers.assertLoopbackHttpUrl(providerOrigin, "smoke provider origin");
-    const env = helpers.buildHostEnv(process.env as Record<string, string>, {
-      PATH: process.env.PATH,
-      HOME: join(root, "home"),
-      XDG_CONFIG_HOME: join(root, "cfg"),
-      XDG_DATA_HOME: join(root, "data"),
-      XDG_STATE_HOME: join(root, "state"),
-      XDG_CACHE_HOME: join(root, "cache"),
-      LOOPBACK_API_KEY: "t006-smoke-key",
-      OPENCODE_DISABLE_MODELS_FETCH: "1",
-    });
+  async function startSmokeHost(
+    fixture: Awaited<ReturnType<typeof pluginSmoke>>,
+    options: { peak: PeakSmokeMode; promptText: string },
+  ) {
+    const { root } = fixture;
     const project = join(root, "project");
     const distRoot = join(import.meta.dir, "..", "..", "..", "dist");
-
-    let stopped = false;
-    const stop = async (): Promise<void> => {
-      if (stopped) return;
-      stopped = true;
-      await procs.stopAll();
-      await helpers.removeOwnedScratch(scratch);
-    };
-
-    try {
-      writeFileSync(
-        join(root, "provider.ts"),
-        smokeProviderScript(providerPort, providerTrace),
-        "utf8",
+    mkdirSync(join(project, ".vvoc"), { recursive: true });
+    mkdirSync(join(root, "plugin"));
+    const requests: unknown[] = [];
+    const providerOrigin = fixture.listen(async (request) => {
+      const path = new URL(request.url).pathname;
+      const body = (await request.json().catch(() => ({}))) as { model?: string; stream?: boolean };
+      const model = body?.model ?? "unknown";
+      requests.push(body);
+      if (path.endsWith("/models"))
+        return Response.json({
+          object: "list",
+          data: [{ id: "seam-smart", object: "model", created: 1, owned_by: "loopback" }],
+        });
+      const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
+      const message = { role: "assistant", content: "t006-smoke-ok" };
+      const base = { id: "c", created: 1, model };
+      if (!body?.stream)
+        return Response.json({
+          ...base,
+          object: "chat.completion",
+          choices: [{ index: 0, message, finish_reason: "stop" }],
+          usage,
+        });
+      const event = (choices: unknown[], counts?: typeof usage) =>
+        `data: ${JSON.stringify({ ...base, object: "chat.completion.chunk", choices, usage: counts })}\n\n`;
+      const chunk = (delta: unknown, finish_reason: string | null = null) =>
+        event([{ index: 0, delta, finish_reason }]);
+      return new Response(
+        chunk({ role: message.role }) +
+          chunk({ content: message.content }) +
+          chunk({}, "stop") +
+          event([], usage) +
+          "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
       );
-      procs.spawn(process.execPath, [join(root, "provider.ts")], { env });
-      let listening = false;
-      for (let attempt = 0; attempt < 40; attempt += 1) {
-        try {
-          await fetch(providerOrigin, { method: "HEAD", signal: AbortSignal.timeout(500) });
-          listening = true;
-          break;
-        } catch {
-          await smokeSleep(100);
-        }
-      }
-      if (!listening) throw new Error("loopback provider did not start listening");
-
-      writeFileSync(
-        join(root, "plugin", "package.json"),
-        JSON.stringify({ name: "vvoc-t006-smoke-plugin", private: true, version: "0.0.0" }),
-        "utf8",
-      );
-      writeFileSync(join(root, "plugin", "index.ts"), smokePluginSource(distRoot), "utf8");
-      writeFileSync(
-        join(project, "opencode.json"),
-        JSON.stringify(
-          {
-            model: "loopback/seam-smart",
-            agents: {
-              build: {
-                model: "loopback/seam-smart",
-                mode: "primary",
-                permissions: [{ action: "*", resource: "*", effect: "allow" }],
-              },
+    });
+    writeFileSync(
+      join(root, "plugin", "package.json"),
+      JSON.stringify({ name: "vvoc-t006-smoke-plugin", private: true, version: "0.0.0" }),
+      "utf8",
+    );
+    writeFileSync(join(root, "plugin", "index.ts"), smokePluginSource(distRoot), "utf8");
+    writeFileSync(
+      join(project, "opencode.json"),
+      JSON.stringify(
+        {
+          model: "loopback/seam-smart",
+          agents: {
+            build: {
+              model: "loopback/seam-smart",
+              mode: "primary",
+              permissions: [{ action: "*", resource: "*", effect: "allow" }],
             },
-            providers: {
-              loopback: {
-                name: "T006 Smoke Loopback",
-                package: "@opencode/ai/providers/openai-compatible",
-                env: ["LOOPBACK_API_KEY"],
-                settings: { baseURL: `${providerOrigin}/v1`, provider: "loopback" },
-                models: {
-                  "seam-smart": {
-                    name: "Seam Smart",
-                    variants: [{ id: "plain", settings: { reasoningEffort: "minimal" } }],
-                  },
+          },
+          providers: {
+            loopback: {
+              name: "T006 Smoke Loopback",
+              package: "@opencode/ai/providers/openai-compatible",
+              env: ["LOOPBACK_API_KEY"],
+              settings: { baseURL: `${providerOrigin}/v1`, provider: "loopback" },
+              models: {
+                "seam-smart": {
+                  name: "Seam Smart",
+                  variants: [{ id: "plain", settings: { reasoningEffort: "minimal" } }],
                 },
               },
             },
-            plugins: [{ package: join(root, "plugin") }],
           },
-          null,
-          2,
-        ),
-        "utf8",
-      );
-      writeFileSync(join(project, ".vvoc", "vvoc.json"), withPeakPolicy(options.peak), "utf8");
+          plugins: [{ package: join(root, "plugin") }],
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+    writeFileSync(join(project, ".vvoc", "vvoc.json"), withPeakPolicy(options.peak), "utf8");
 
-      procs.spawn(
-        REAL_T006_HOST as string,
-        [
-          "serve",
-          "--service",
-          "--hostname",
-          "127.0.0.1",
-          "--port",
-          String(hostPort),
-          "--log-level",
-          "error",
-        ],
-        { env },
-      );
-      const servicePath = join(root, "state", "opencode", "service.json");
-      const password = await helpers.waitForRegisteredService({ servicePath, timeoutMs: 30_000 });
-      const api = helpers.createNativeApi({
-        baseUrl: `http://127.0.0.1:${hostPort}`,
-        password,
-        directory: project,
-      });
-
-      // Service registration is not app/agent/model readiness: wait for the real
-      // registry before creating a session.
-      let agentReady = false;
-      let modelReady = false;
-      const readyDeadline = Date.now() + 45_000;
-      for (;;) {
-        if (!agentReady) {
-          const agents = await api("/api/agent").catch(() => undefined);
-          agentReady = agents?.status === 200 && agents.text.includes("build");
-        }
-        if (!modelReady) {
-          const models = await api("/api/model").catch(() => undefined);
-          modelReady = models?.status === 200 && models.text.includes("seam-smart");
-        }
-        if (agentReady && modelReady) break;
-        if (Date.now() > readyDeadline) {
-          throw new Error(
-            `host app/agent/model registry not ready (agent=${agentReady} model=${modelReady})`,
-          );
-        }
-        await smokeSleep(250);
-      }
-
-      const created = await api("/api/session", {
-        method: "POST",
-        body: JSON.stringify({ location: { directory: project }, agent: "build" }),
-      });
-      const createdID =
-        typeof created.body === "object" && created.body !== null
-          ? (created.body as { data?: { id?: unknown } }).data?.id
-          : undefined;
-      if (typeof createdID !== "string") {
-        throw new Error(
-          `session create returned no id: ${created.status} ${created.text.slice(0, 400)}`,
-        );
-      }
-      const promptAt = Date.now();
-      const prompted = await api(`/api/session/${createdID}/prompt`, {
-        method: "POST",
-        body: JSON.stringify({ text: options.promptText }),
-      });
-      if (prompted.status >= 400) {
-        throw new Error(`session prompt failed: ${prompted.status} ${prompted.text.slice(0, 400)}`);
-      }
-
-      // Wait for a fresh terminal state regardless of outcome; the hard-block case
-      // still settles with a failed execution.
-      const terminalDeadline = Date.now() + 90_000;
-      let terminalOutcome: string | undefined;
-      for (;;) {
-        const context = await api(`/api/session/${createdID}/context`).catch(() => undefined);
-        const data =
-          context && typeof context.body === "object" && context.body !== null
-            ? (context.body as { data?: unknown }).data
-            : undefined;
-        const idle = Array.isArray(data)
-          ? data.find(
-              (
-                message,
-              ): message is { type: string; outcome?: unknown; time?: { created?: unknown } } =>
-                typeof message === "object" &&
-                message !== null &&
-                (message as { type?: unknown }).type === "idle" &&
-                typeof (message as { time?: { created?: unknown } }).time?.created === "number" &&
-                ((message as { time: { created: number } }).time.created as number) >= promptAt,
-            )
-          : undefined;
-        if (idle !== undefined) {
-          terminalOutcome = typeof idle.outcome === "string" ? idle.outcome : undefined;
-          break;
-        }
-        if (Date.now() > terminalDeadline) {
-          throw new Error(`session ${createdID} did not reach a fresh terminal state`);
-        }
-        await smokeSleep(400);
-      }
-
-      return {
-        sessionID: createdID,
-        providerTrace,
-        dataHome: join(root, "data"),
-        terminalOutcome,
-        stop,
-      };
-    } catch (error) {
-      await stop();
-      throw error;
-    }
+    const apiFor = await fixture.start(project);
+    const { sessionID, idle } = await smokeTurn(apiFor(project), project, options.promptText, {
+      agent: "build",
+    });
+    return {
+      sessionID,
+      idle,
+      primary: requests.filter((body) => isPrimaryTurn(body, options.promptText)),
+      dataHome: join(root, "data"),
+    };
   }
 
   test("soft peak control dispatches the primary payload and emits native usage", async () => {
-    const started = await startSmokeHost({ peak: "soft", promptText: "T006 soft control prompt" });
-    try {
-      expect(started.terminalOutcome).toBe("succeeded");
-      const requests = providerTraceLines(started.providerTrace).filter(
-        (line) => line.event === "provider.request",
-      );
-      const primary = requests.filter((line) =>
-        isPrimaryTurn(line.body, "T006 soft control prompt"),
-      );
-      expect(primary.length).toBeGreaterThan(0);
+    await using fixture = await pluginSmoke(REAL_T006_HOST!);
+    const started = await startSmokeHost(fixture, {
+      peak: "soft",
+      promptText: "T006 soft control prompt",
+    });
+    expect(started.idle.outcome).toBe("succeeded");
+    expect(started.primary.length).toBeGreaterThan(0);
 
-      const records = await readAnalyticsRecords({
-        dataHomeOverride: started.dataHome,
-        sessionIDs: [started.sessionID],
-        includeVersion: true,
-      });
-      const usage = records.find((r) => r.kind === "usage");
-      expect(usage?.messageID).toMatch(/^msg_/);
-      expect(usage?.tokens).toMatchObject({ input: 5, output: 3 });
-      expect(usage?.vvocVersion).not.toBe("unknown");
-      expect(existsSync(join(started.dataHome, "vvoc", "analytics"))).toBe(false);
-    } finally {
-      await started.stop();
-    }
+    const records = await readAnalyticsRecords({
+      dataHomeOverride: started.dataHome,
+      sessionIDs: [started.sessionID],
+      includeVersion: true,
+    });
+    const usage = records.find((r) => r.kind === "usage");
+    expect(usage?.messageID).toMatch(/^msg_/);
+    expect(usage?.tokens).toMatchObject({ input: 5, output: 3 });
+    expect(usage?.vvocVersion).not.toBe("unknown");
+    expect(existsSync(join(started.dataHome, "vvoc", "analytics"))).toBe(false);
   }, 180000);
 
   test("hard peak denies the primary before dispatch while the title/auxiliary path is distinct", async () => {
-    const started = await startSmokeHost({ peak: "hard", promptText: "T006 hard block prompt" });
-    try {
-      // The execution actually failed at the peak gate rather than the prompt
-      // being silently ignored.
-      expect(started.terminalOutcome).toBe("failed");
-      const requests = providerTraceLines(started.providerTrace).filter(
-        (line) => line.event === "provider.request",
-      );
-      // The title request quotes the turn instead of sending it verbatim.
-      const primaryDispatches = requests.filter((line) =>
-        isPrimaryTurn(line.body, "T006 hard block prompt"),
-      );
-      expect(primaryDispatches).toHaveLength(0);
-    } finally {
-      await started.stop();
-    }
+    await using fixture = await pluginSmoke(REAL_T006_HOST!);
+    const started = await startSmokeHost(fixture, {
+      peak: "hard",
+      promptText: "T006 hard block prompt",
+    });
+    expect(started.idle.outcome).toBe("failed");
+    expect(started.idle.error?.message).toContain('PEAK_HOURS_BLOCK: provider "loopback"');
+    expect(started.primary).toHaveLength(0);
   }, 180000);
 });
 // END_BLOCK_REAL_HOST_SMOKE

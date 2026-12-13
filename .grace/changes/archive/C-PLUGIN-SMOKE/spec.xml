@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-PLUGIN-SMOKE>
+    <Summary>Consolidate three independent local plugin test host lifecycles, not the scenarios they observe.</Summary>
+    <Goals><Goal>Use the typed installed-harness boundaries for pin validation, isolated home, service, loopback and cleanup. Reduce code and remove structural copies of host helpers.</Goal></Goals>
+    <Constraints><Constraint>Keep five optional real-host tests on their current paths; preserve location isolation, secret restoration, fresh terminal outcome, native usage and zero-dispatch controls. The package and production runtime remain unchanged.</Constraint></Constraints>
+    <NonGoals><NonGoal>No new model evaluations, host version changes, production changes, live setup or publishing.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Every selected binary is verified before execution. Setup failure and assertions unwind owned resources. Tests share one checked implementation; scenario-specific assertions remain local. Build output unchanged.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-E2E-V2-HARNESS /><M-PLUGIN-HASHLINE-EDIT /><M-PLUGIN-SECRETS-REDACTION /><M-PLUGIN-PEAK-HOURS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Five host-gated scenarios, refusal and disposal regressions, package comparison and installed parity.</ExpectedEvidence></VerificationIntent>
+  </C-PLUGIN-SMOKE>
+</GraceChangeSpec>
