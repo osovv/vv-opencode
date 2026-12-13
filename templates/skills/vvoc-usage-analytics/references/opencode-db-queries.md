@@ -1,139 +1,31 @@
-# opencode.db read-only queries
+# Read-only OpenCode usage checks
 
-## Contents
-- Connection — always read-only
-- Schema orientation
-- Hit-rate formula (must match the vvoc CLI)
-- (a) Cache hit rate by OpenCode version
-- (b) Cache hit rate by month
-- (c) Recent sessions: cost and token totals
-- (d) Step-finish counts by provider/model
+Use the CLI first. These checks target the OpenCode 2.5.1 local schema, not a remote server or legacy V1 tables. If the file or columns are missing, report that limitation. Do not initialize, migrate, repair or copy the database. Do not query message bodies, tools or full metadata.
 
-Validated against OpenCode **1.18.x** on a real 5.7 GB database (2026-08).
-These queries require the legacy tables. If a column is missing, report the schema
-mismatch rather than guessing how to query the new schema.
+Use a file URI with `mode=ro`, for example `sqlite3 -readonly "$db"` or Python `sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)`. Set `PRAGMA query_only=ON` and bind `:session` to the requested session ID. Use the same database as the CLI: `VVOC_ANALYTICS_DATA_HOME` selects an isolated data root containing `opencode/opencode.db`; otherwise check `OPENCODE_DB`, `OPENCODE_DATA_HOME/opencode.db`, then the XDG data root's `opencode/opencode.db`. Resolve relative `OPENCODE_DB` names under the OpenCode data directory.
 
-## Connection — always read-only
-
-OpenCode keeps this database open (WAL). Concurrent readers are fine; writers are not.
-
-```bash
-sqlite3 "file:$HOME/.local/share/opencode/opencode.db?mode=ro" "SELECT ..."
-```
-
-No `sqlite3` CLI? Use bun:sqlite read-only:
-
-```ts
-import { Database } from "bun:sqlite";
-const db = new Database(`${process.env.HOME}/.local/share/opencode/opencode.db`, { readonly: true });
-```
-
-Respect `$XDG_DATA_HOME`/`$OPENCODE_DATA_HOME` if the user has a custom data dir
-(check the effective OpenCode config before assuming the default path).
-
-## Schema orientation
-
-The snippets below read the V1 tables `session`, `message`, and `part`. OpenCode 2.x
-writes V2 tables instead (`session_v2`, `session_message`, `session_part`), and a
-database written only by a 2.x host can lack the V1 tables entirely — there every
-snippet below fails with `no such table: part`. Check before the first query:
+## Session counters
 
 ```sql
-SELECT name FROM sqlite_master WHERE type='table' AND name IN ('session', 'message', 'part');
+SELECT version, tokens_input, tokens_cache_read, tokens_cache_write,
+       tokens_output, tokens_reasoning, cost
+FROM session_v2 WHERE id = :session;
 ```
 
-No rows back means this source is unavailable for that database: report it as such
-instead of porting the snippets by guesswork.
+These are cumulative session counters. `version` belongs to the session. Don't multiply cumulative snapshots by the number of messages.
 
-- `session` — one row per session. `version` is the **OpenCode version** that created
-  it. Cost/token aggregate columns: `cost`, `tokens_input`, `tokens_output`,
-  `tokens_reasoning`, `tokens_cache_read`, `tokens_cache_write`. `time_created` is
-  epoch **milliseconds**.
-- `message` — one row per message; `data` JSON carries `role`, `providerID`,
-  `modelID`, `agent`, `cost`, `tokens` for assistant messages.
-- `part` — one row per message part; `data` JSON with `type: "step-finish"` carries
-  final per-step tokens: `tokens.input`, `tokens.output`, `tokens.reasoning`,
-  `tokens.cache.read`, `tokens.cache.write`.
-
-## Hit-rate formula (must match the vvoc CLI)
-
-`cacheRead / (cacheRead + cacheWrite + input)` uses sums over **all steps** in a group,
-including fresh-only input. Eligibility (`cache.read + cache.write > 0`) determines
-coverage and whether to show a rate, not which steps enter the sums. `NULLIF` guards the
-division; NULL hit rate means "no eligible steps" → report `n/a`, not 0%.
-
-## (a) Cache hit rate by OpenCode version
+## Message coverage
 
 ```sql
-SELECT s.version AS opencode,
-       COUNT(*) AS steps,
-       SUM(CASE WHEN json_extract(p.data,'$.tokens.cache.read')
-                 + json_extract(p.data,'$.tokens.cache.write') > 0
-            THEN 1 ELSE 0 END) AS eligible,
-       CASE WHEN MAX(COALESCE(json_extract(p.data,'$.tokens.cache.read'), 0)
-                   + COALESCE(json_extract(p.data,'$.tokens.cache.write'), 0)) > 0
-         THEN ROUND(100.0 * SUM(json_extract(p.data,'$.tokens.cache.read')) /
-             NULLIF(SUM(json_extract(p.data,'$.tokens.cache.read')
-                      + json_extract(p.data,'$.tokens.cache.write')
-                      + json_extract(p.data,'$.tokens.input')), 0), 1) END AS hit_pct
-FROM part p JOIN session s ON s.id = p.session_id
-WHERE json_extract(p.data,'$.type') = 'step-finish'
-GROUP BY s.version
-ORDER BY MIN(s.time_created) DESC;
+SELECT m.type, count(*) AS messages,
+       count(json_extract(m.data,'$.tokens.input')) AS with_input,
+       count(json_extract(m.data,'$.cost')) AS with_cost,
+       count(json_extract(m.data,'$.agent')) AS with_agent
+FROM session_message m JOIN session_v2 s ON s.id = m.session_id
+WHERE m.session_id = :session AND m.type IN ('assistant','compaction')
+  AND json_valid(m.data)
+  AND (s.fork_session_id IS NULL OR m.time_created >= s.time_created)
+GROUP BY m.type;
 ```
 
-## (b) Cache hit rate by month
-
-```sql
-SELECT strftime('%Y-%m', p.time_created/1000, 'unixepoch') AS month,
-       COUNT(*) AS steps,
-       CASE WHEN MAX(COALESCE(json_extract(p.data,'$.tokens.cache.read'), 0)
-                   + COALESCE(json_extract(p.data,'$.tokens.cache.write'), 0)) > 0
-         THEN ROUND(100.0 * SUM(json_extract(p.data,'$.tokens.cache.read')) /
-             NULLIF(SUM(json_extract(p.data,'$.tokens.cache.read')
-                      + json_extract(p.data,'$.tokens.cache.write')
-                      + json_extract(p.data,'$.tokens.input')), 0), 1) END AS hit_pct
-FROM part p
-WHERE json_extract(p.data,'$.type') = 'step-finish'
-GROUP BY month
-ORDER BY month DESC;
-```
-
-## (c) Recent sessions: cost and token totals
-
-Straight from the session table — no JSON extraction needed:
-
-```sql
-SELECT substr(s.id, 1, 8) AS session,
-       s.title,
-       s.version AS opencode,
-       ROUND(s.cost, 3) AS cost,
-       s.tokens_cache_read  AS cache_read,
-       s.tokens_cache_write AS cache_write,
-       s.tokens_input       AS fresh_in,
-       datetime(s.time_created/1000, 'unixepoch') AS started
-FROM session s
-ORDER BY s.time_created DESC
-LIMIT 20;
-```
-
-Caveat: `cost` is what OpenCode recorded (often `0` for subscription/zai providers);
-say "recorded cost" in findings, do not treat 0 as free.
-
-## (d) Step-finish counts by provider/model
-
-Model attribution lives on the message, so join through it:
-
-```sql
-SELECT json_extract(m.data,'$.providerID') AS provider,
-       json_extract(m.data,'$.modelID')    AS model,
-       COUNT(*) AS steps
-FROM part p JOIN message m ON m.id = p.message_id
-WHERE json_extract(p.data,'$.type') = 'step-finish'
-GROUP BY provider, model
-ORDER BY steps DESC;
-```
-
-To get hit rate per model instead of counts, wrap snippet (a)'s `SUM/NULLIF`
-expression in the same query but group by `json_extract(m.data,'$.providerID') ||
-'/' || json_extract(m.data,'$.modelID')`.
+The fork condition excludes copied history. Availability of one field doesn't imply complete token counters. Use `vvoc analytics cache-hit-rate` for the rate across all steps with valid counters. It groups by UTC creation date and excludes rows without complete usage. Compactions may lack an agent. The `vvoc` dimension uses the nearest preceding user message's `metadata.vvocVersion` by sequence within the same turn; a missing marker or idle boundary yields `unknown`. A marker is a label, not authenticated provenance.

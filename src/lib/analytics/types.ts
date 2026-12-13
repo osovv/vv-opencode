@@ -1,8 +1,8 @@
 // FILE: src/lib/analytics/types.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Define the canonical analytics record and metric types shared by the store, metrics, server plugin, CLI, and TUI indicator.
-//   SCOPE: Usage/session persistence record shapes, grouping keys, all-step grouped metrics, and cumulative indicator counters.
+//   PURPOSE: Define transient native usage projections and cache metrics for the CLI and TUI.
+//   SCOPE: Usage/session projection record shapes, grouping keys, all-step grouped metrics, and cumulative indicator counters.
 //   DEPENDS: [none]
 //   LINKS: [M-ANALYTICS-STORE, M-ANALYTICS-METRICS, M-PLUGIN-ANALYTICS, M-CLI-ANALYTICS, M-TUI-ANALYTICS-INDICATOR]
 //   ROLE: TYPES
@@ -11,16 +11,16 @@
 //
 // START_MODULE_MAP
 //   UsageTokens - Token counters for one completed model step.
-//   UsageRecord - One persisted native model-step observation deduped by partID last-write-wins.
-//   SessionRecord - Latest known session metadata deduped by sessionID last-write-wins.
-//   AnalyticsRecord - Union of persistable analytics record kinds.
+//   UsageRecord - One native message with reported usage.
+//   SessionRecord - Optional session title projection.
+//   AnalyticsRecord - Union of native projection rows.
 //   AnalyticsGroupKey - Grouping keys supported by the analytics CLI.
 //   GroupedMetrics - Aggregated metrics for one group with nullable hit rate.
 //   IndicatorTokens - Latest cumulative counters used by the live TUI indicator.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 - Clarified that partID carries the durable native session.step.ended event id; the record shape and dedupe contract are unchanged.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Remove the event-log identity and persistence contract.]
 // END_CHANGE_SUMMARY
 
 /** Token counters for one completed model step. All values are non-negative integers. */
@@ -37,34 +37,28 @@ export type UsageTokens = {
   cacheWrite: number;
 };
 
-/**
- * One persisted native model-step observation. Readers dedupe by partID
- * last-write-wins; the native analytics plugin carries the durable
- * `session.step.ended` event id here (the stable step identity replacing the V1
- * step-finish part id), so historical `prt_*` and current `evt_*` records stay
- * mutually exclusive and readable.
- */
+/** One assistant or compaction message with reported usage. */
 export type UsageRecord = {
   kind: "usage";
-  /** ISO timestamp of the observation (event delivery time, UTC). */
+  /** ISO timestamp of native message creation (UTC). */
   ts: string;
   projectID: string;
   projectDirectory: string;
   sessionID: string;
   messageID: string;
-  partID: string;
   providerID: string;
   modelID: string;
   agent: string;
   tokens: UsageTokens;
-  /** Cost recorded by OpenCode for the step; 0 when unrecorded. */
+  /** Cost recorded by OpenCode for the step; NaN when unrecorded. */
   cost: number;
+  /** Nearest user admission marker in this turn, not an execution-time fact. */
   vvocVersion: string;
-  /** Best-effort OpenCode version; "unknown" when unresolved. */
+  /** Version stored on the session; may be inherited or set by import. */
   opencodeVersion: string;
 };
 
-/** Latest known session metadata. Readers dedupe by sessionID last-write-wins. */
+/** Current title, read only for explicit session grouping. */
 export type SessionRecord = {
   kind: "session";
   ts: string;

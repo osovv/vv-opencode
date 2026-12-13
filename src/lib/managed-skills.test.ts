@@ -2,7 +2,7 @@
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native skill discovery, assets, and scoped lookup.
-//   SCOPE: Exact bundled catalog, all-step cache denominator in the skill and reference, and read-only history scripts.
+//   SCOPE: Exact bundled catalog, native SQLite usage and all-step cache denominator in the skill and reference, and read-only history scripts.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-skills.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-004 - Check cache definition against mixed-step example.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Support upgrades to the native usage skill.]
 //   PREVIOUS: [DIRECT-FIX - Check direct implementation retains its independent review obligations.]
 // END_CHANGE_SUMMARY
 
@@ -111,11 +111,10 @@ describe("vvoc-usage-analytics managed skill", () => {
       "opencode-db-queries.md",
     );
     expect(reference).toContain("mode=ro");
-    expect(reference).toContain("step-finish");
+    expect(reference).toContain("session_message");
     expect(reference).toContain("all steps");
-    expect(reference).toContain("1.18.x");
-    // The snippets read V1 tables only; a V2-only database is reported, never guessed at.
-    expect(reference).toContain("no such table: part");
+    expect(reference).toContain("fork_session_id");
+    expect(reference).toContain("vvocVersion");
     expect(reference).toContain("session_v2");
   });
 });

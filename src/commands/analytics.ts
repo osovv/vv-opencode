@@ -1,8 +1,8 @@
 // FILE: src/commands/analytics.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Provide the vvoc analytics command with the cache-hit-rate aggregation subcommand.
-//   SCOPE: Flag validation, store reading with env override, session-only title indexing during usage selection, dedupe/filter/group pipeline, ordering, limits, JSON and table rendering, and the empty state.
+//   PURPOSE: Query local OpenCode message usage read-only, with optional session titles or prompt versions.
+//   SCOPE: Flag validation, store reading with env override, session-only title indexing during usage selection, filter/group pipeline, ordering, limits, JSON and table rendering, and the empty state.
 //   DEPENDS: [citty, src/lib/analytics/store.ts, src/lib/analytics/metrics.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-ANALYTICS-STORE, M-ANALYTICS-METRICS, M-CLI-COMMANDS]
 //   ROLE: RUNTIME
@@ -22,14 +22,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Collect titles during usage selection only for session groups.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Distinguish unavailable native data from empty results.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
 import { readAnalyticsRecords } from "../lib/analytics/store.js";
 import {
   computeGroupedMetrics,
-  dedupeUsageRecords,
   filterUsageRecords,
   formatHitRate,
   formatTokenCount,
@@ -144,7 +143,7 @@ export function renderCacheHitRateTable(rows: CacheHitRateRow[]): string {
 export const cacheHitRateCommand = defineCommand({
   meta: {
     name: "cache-hit-rate",
-    description: "Aggregate cache hit rate from persisted step telemetry.",
+    description: "Aggregate cache hit rate from local OpenCode assistant and compaction messages.",
   },
   args: {
     since: {
@@ -158,7 +157,7 @@ export const cacheHitRateCommand = defineCommand({
     "group-by": {
       type: "string",
       default: "day",
-      description: `Grouping key: ${GROUP_BY_VALUES.join(", ")}.`,
+      description: `Grouping key: ${GROUP_BY_VALUES.join(", ")}. vvoc uses the prompt admission marker or unknown; opencode uses the session version, not a per-step runtime version.`,
     },
     project: {
       type: "string",
@@ -213,14 +212,29 @@ export const cacheHitRateCommand = defineCommand({
     }
 
     const dataHomeOverride = resolveAnalyticsDataHomeOverride();
-    const records = await readAnalyticsRecords({ dataHomeOverride });
+    let records;
+    try {
+      records = await readAnalyticsRecords({
+        dataHomeOverride,
+        since,
+        until,
+        includeTitles: groupBy === "session",
+        includeVersion: groupBy === "vvoc",
+      });
+    } catch {
+      console.error(
+        "Cannot read the local OpenCode 2.x usage database. Check the selected data home, permissions and schema.",
+      );
+      process.exitCode = 1;
+      return;
+    }
     const usage: UsageRecord[] = [];
     const sessionTitles = new Map<string, string>();
     for (const record of records) {
       if (record.kind === "usage") usage.push(record);
       else if (groupBy === "session") sessionTitles.set(record.sessionID, record.title);
     }
-    const filtered = filterUsageRecords(dedupeUsageRecords(usage), {
+    const filtered = filterUsageRecords(usage, {
       since,
       until,
       project: args.project === undefined ? undefined : String(args.project),
@@ -249,7 +263,7 @@ export const cacheHitRateCommand = defineCommand({
 export default defineCommand({
   meta: {
     name: "analytics",
-    description: "Inspect persisted vvoc usage analytics.",
+    description: "Read native OpenCode usage without writing telemetry.",
   },
   subCommands: {
     "cache-hit-rate": cacheHitRateCommand,

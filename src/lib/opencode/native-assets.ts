@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Share a trusted inventory and classification between native skill delivery and diagnostics.
-//   SCOPE: Scope-local receipts are advisory only. Match bytes against package templates and path-specific historical digests, including pre-correction analytics guidance, before replacement.
+//   SCOPE: Scope-local receipts are advisory only. Match bytes against package templates and path-specific historical digests, including previous analytics guidance for both storage generations, before replacement.
 //   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/managed-skills.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts]
 //   LINKS: [M-CLI-CONFIG, M-CLI-MANAGED-SKILLS, V-M-CLI-CONFIG]
 //   ROLE: RUNTIME
@@ -13,7 +13,7 @@
 //   deliverNativeAssets - Write missing and verified stale assets, then record the verified inventory.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-004 - Recognize the previous analytics skill and SQL reference.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Support upgrades to the native usage skill.]
 // END_CHANGE_SUMMARY
 
 import { createHash, randomUUID } from "node:crypto";
@@ -47,10 +47,12 @@ const history: Record<string, readonly string[]> = {
     "6a14e445867f741ade67fd1145f12a9cdd454b478c8bee83cf959785da5a9406",
   ],
   "vvoc-usage-analytics/SKILL.md": [
+    "aef6b6e5ae0dbf7b0267bb34a8f98ed5d26dd6d66ba5089d51cc262d85cac1ad",
     "7e7cd4c98e1c4445e8044b0b884fe8ae7d2334b60bf773a475ce9438121463e3",
     "f61df0177d24a3661b8bbdc82d6743b2370ebb85a50d090dce79b70a17cc524a",
   ],
   "vvoc-usage-analytics/references/opencode-db-queries.md": [
+    "a52bf464cbea7ed42d1f126167c647c8f853f9607f7f4e9a64de39e70fcfc0d1",
     "fa43a47e21b9b8ca0415c6d56670720e5cd3cbaeff5fc04468201886751a32c9",
     "fb1d8fae61178b65e5859fc6a4cb3a929c3c77d31c66938ea3b0a887576508f0",
   ],

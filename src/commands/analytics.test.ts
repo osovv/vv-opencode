@@ -1,8 +1,8 @@
 // FILE: src/commands/analytics.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify analytics cache-hit-rate command helpers and end-to-end command behavior against fixture JSONL stores.
-//   SCOPE: Ordering rules, session title updates and duplicate usage in mixed stores, table rendering, flag validation, JSON output, empty state and env-directed store reads.
+//   PURPOSE: Verify the analytics CLI against disposable OpenCode SQLite fixtures.
+//   SCOPE: Ordering rules, native session titles and version grouping, table rendering, flag validation, JSON output, empty state and env-directed store reads.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/analytics.ts, src/lib/analytics/store.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS, V-M-PLUGIN-ANALYTICS]
 //   ROLE: TEST
@@ -17,11 +17,11 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-ANALYTICS-METADATA T-001 - Verify session-only title labeling and last-part wins.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Exercise scalar usage and admission version grouping.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -31,8 +31,8 @@ import {
   renderCacheHitRateTable,
   sessionDisplayLabel,
 } from "./analytics.js";
-import { appendAnalyticsRecord } from "../lib/analytics/store.js";
-import type { GroupedMetrics, UsageRecord } from "../lib/analytics/types.js";
+import { Database } from "bun:sqlite";
+import type { AnalyticsRecord, GroupedMetrics, UsageRecord } from "../lib/analytics/types.js";
 
 function usage(overrides: Partial<UsageRecord> = {}): UsageRecord {
   return {
@@ -42,7 +42,6 @@ function usage(overrides: Partial<UsageRecord> = {}): UsageRecord {
     projectDirectory: "/home/al/dev/project",
     sessionID: "ses_11111111",
     messageID: "msg_1",
-    partID: "prt_1",
     providerID: "anthropic",
     modelID: "claude-sonnet-4-5",
     agent: "build",
@@ -187,15 +186,58 @@ async function runCommand(
 }
 
 async function withStore(
-  records: Parameters<typeof appendAnalyticsRecord>[0][],
+  records: AnalyticsRecord[] | undefined,
   callback: () => Promise<void>,
 ): Promise<void> {
   const dataHome = await mkdtemp(join(tmpdir(), "vvoc-analytics-cli-"));
   const previous = process.env.VVOC_ANALYTICS_DATA_HOME;
   process.env.VVOC_ANALYTICS_DATA_HOME = dataHome;
   try {
-    for (const record of records) {
-      await appendAnalyticsRecord(record, { dataHomeOverride: dataHome });
+    if (records) {
+      await mkdir(join(dataHome, "opencode"));
+      const db = new Database(join(dataHome, "opencode", "opencode.db"));
+      try {
+        db.exec(`CREATE TABLE session_v2(id TEXT PRIMARY KEY, project_id TEXT, directory TEXT, version TEXT, title TEXT, time_created INTEGER, fork_session_id TEXT);
+          CREATE TABLE session_message(id TEXT PRIMARY KEY,session_id TEXT,seq INTEGER,type TEXT,time_created INTEGER,data TEXT);`);
+        let seq = 0;
+        for (const r of records) {
+          db.run("INSERT OR IGNORE INTO session_v2 VALUES(?,?,?,?,NULL,0,NULL)", [
+            r.sessionID,
+            r.projectID,
+            "/home/al/dev/project",
+            "2.5.1",
+          ]);
+          if (r.kind === "session") {
+            db.run("UPDATE session_v2 SET title=? WHERE id=?", [r.title, r.sessionID]);
+            continue;
+          }
+          const time = Date.parse(r.ts);
+          db.run("INSERT INTO session_message VALUES(?,?,?,'user',?,?)", [
+            `user_${++seq}`,
+            r.sessionID,
+            seq,
+            time,
+            JSON.stringify({ metadata: { vvocVersion: r.vvocVersion } }),
+          ]);
+          db.run("INSERT OR REPLACE INTO session_message VALUES(?,?,?,'assistant',?,?)", [
+            r.messageID,
+            r.sessionID,
+            ++seq,
+            time,
+            JSON.stringify({
+              model: { id: r.modelID, providerID: r.providerID },
+              agent: r.agent,
+              cost: r.cost,
+              tokens: {
+                ...r.tokens,
+                cache: { read: r.tokens.cacheRead, write: r.tokens.cacheWrite },
+              },
+            }),
+          ]);
+        }
+      } finally {
+        db.close();
+      }
     }
     await callback();
   } finally {
@@ -209,7 +251,16 @@ async function withStore(
 }
 
 describe("cacheHitRateCommand", () => {
-  test("applies the latest title only to session groups and counts each part once", async () => {
+  test("unavailable OpenCode data is not reported as zero usage", async () => {
+    await withStore(undefined, async () => {
+      const result = await runCommand({ json: true });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr[0]).toContain("OpenCode");
+      expect(result.stdout).toEqual([]);
+    });
+  });
+
+  test("applies the latest title only to session groups and counts each message once", async () => {
     const { ts, sessionID, projectID } = usage();
     const session = { kind: "session" as const, ts, sessionID, projectID, title: "First" };
     await withStore(
@@ -236,9 +287,9 @@ describe("cacheHitRateCommand", () => {
   test("prints a table grouped by vvoc version from the fixture store", async () => {
     await withStore(
       [
-        usage({ partID: "a", vvocVersion: "1.2.10" }),
-        usage({ partID: "b", vvocVersion: "1.2.11" }),
-        usage({ partID: "c", vvocVersion: "1.2.11" }),
+        usage({ messageID: "a", vvocVersion: "1.2.10" }),
+        usage({ messageID: "b", vvocVersion: "1.2.11" }),
+        usage({ messageID: "c", vvocVersion: "1.2.11" }),
       ],
       async () => {
         const { stdout } = await runCommand({ "group-by": "vvoc" });
@@ -252,7 +303,7 @@ describe("cacheHitRateCommand", () => {
 
   test("prints machine-readable JSON with --json", async () => {
     await withStore(
-      [usage({ partID: "a" }), usage({ partID: "b", ts: "2026-08-18T10:00:00.000Z" })],
+      [usage({ messageID: "a" }), usage({ messageID: "b", ts: "2026-08-18T10:00:00.000Z" })],
       async () => {
         const { stdout } = await runCommand({ "group-by": "day", json: true });
         const rows = JSON.parse(stdout.join("\n")) as Array<{
@@ -267,7 +318,7 @@ describe("cacheHitRateCommand", () => {
   });
 
   test("prints the friendly empty state and exits 0 when nothing matches", async () => {
-    await withStore([usage({ partID: "a" })], async () => {
+    await withStore([usage({ messageID: "a" })], async () => {
       const { stdout, exitCode } = await runCommand({ since: "2020-01-01", until: "2020-01-02" });
       expect(stdout[0]).toBe("No analytics records matched the given filters.");
       expect(exitCode).toBe(0);
@@ -289,9 +340,9 @@ describe("cacheHitRateCommand", () => {
   test("respects --limit by truncating rendered rows", async () => {
     await withStore(
       [
-        usage({ partID: "d1", ts: "2026-08-17T10:00:00.000Z" }),
-        usage({ partID: "d2", ts: "2026-08-18T10:00:00.000Z" }),
-        usage({ partID: "d3", ts: "2026-08-19T10:00:00.000Z" }),
+        usage({ messageID: "d1", ts: "2026-08-17T10:00:00.000Z" }),
+        usage({ messageID: "d2", ts: "2026-08-18T10:00:00.000Z" }),
+        usage({ messageID: "d3", ts: "2026-08-19T10:00:00.000Z" }),
       ],
       async () => {
         const { stdout } = await runCommand({ "group-by": "day", limit: 2, json: true });

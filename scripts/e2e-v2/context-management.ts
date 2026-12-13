@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Compare grouped and ungrouped native totals on a quiet session. Exercise real warming separately; no extra inference during inspection.
+//   INVARIANT: Require native usage projections without a local telemetry log. Compare grouped and ungrouped native totals on a quiet session. Exercise real warming separately; no extra inference during inspection.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
@@ -16,7 +16,7 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-004 - Isolate cumulative counter comparisons from host warming usage.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Verify installed native usage without JSONL.]
 //   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
@@ -379,7 +379,7 @@ export async function runContextParity(
         if (grouped.stdout.includes("TREE_PRIVATE") || "grouping" in tree)
           throw Error("tree grouping isolation failed");
         const groupedTree = JSON.parse(grouped.stdout).tree;
-        if (groupedTree.grouping?.by !== "model" ||
+        if (groupedTree.grouping?.source !== "opencode-db" || groupedTree.grouping.by !== "model" ||
           groupedTree.grouping.recordedSessions !== 1 ||
           groupedTree.grouping.groups[0]?.steps !== 3 ||
           !groupedTree.grouping.groups[0]?.label?.endsWith("/seam-smart") ||

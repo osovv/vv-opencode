@@ -1,9 +1,8 @@
 // FILE: src/lib/session-tree.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Report OpenCode session counters and cache read ratios for a selected session and its delegated subtree.
+//   PURPOSE: Reconcile explicitly requested OpenCode DB message groups against authoritative host session totals.
 //   SCOPE: Bound parent-filtered reads including archived children. Exclude fork edges, histories and free-form fields. Withhold unsupported totals and distinguish reported USD from billing.
-//   INVARIANT: Only explicit grouping reads local analytics. Use the observed step, never a session selection, and reconcile each session against native counters.
 //   DEPENDS: [@opencode/client, ./diagnostic-identifier.ts, ./analytics/store.ts, ./analytics/metrics.ts, ./analytics/types.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
 //   ROLE: RUNTIME
@@ -15,12 +14,11 @@
 //   formatSessionTree - Render standalone text with explicit gaps.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-001 - Group existing local observations within native tree membership.]
+//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Read only native messages in the selected tree.]
 // END_CHANGE_SUMMARY
 
 import type { OpenCodeClient, SessionInfo } from "@opencode/client";
 import { readAnalyticsRecords } from "./analytics/store.js";
-import { dedupeUsageRecords } from "./analytics/metrics.js";
 import type { AnalyticsRecord, UsageRecord } from "./analytics/types.js";
 import {
   diagnosticIdentifier,
@@ -124,16 +122,14 @@ function groupSteps(
 ) {
   const groups = new Map<string | null, UsageRecord[]>();
   const sessions = new Map<string, UsageRecord[]>();
-  const rows = dedupeUsageRecords(
-    records.filter(
-      (r): r is UsageRecord =>
-        r?.kind === "usage" &&
-        typeof r.projectID === "string" &&
-        r.projectID.length > 0 &&
-        projects.get(r.sessionID) === r.projectID &&
-        typeof r.partID === "string" &&
-        r.partID.length > 0,
-    ),
+  const rows = records.filter(
+    (r): r is UsageRecord =>
+      r?.kind === "usage" &&
+      typeof r.projectID === "string" &&
+      r.projectID.length > 0 &&
+      projects.get(r.sessionID) === r.projectID &&
+      typeof r.messageID === "string" &&
+      r.messageID.length > 0,
   );
   const metrics = (r: UsageRecord) => ({
     input: count(r.tokens?.input),
@@ -189,7 +185,7 @@ function groupSteps(
   }).sort((a, b) => (b.reportedUSD ?? -1) - (a.reportedUSD ?? -1) || b.steps - a.steps);
   return {
     by,
-    source: "local-analytics",
+    source: "opencode-db",
     recordedSteps: rows.length,
     recordedSessions: sessions.size,
     matchedSessions: matched,
@@ -217,6 +213,7 @@ export async function readSessionTree(
   const tree = await readNativeTree(client, sessionID, projects);
   if (!tree || !groupBy) return tree;
   const records = await load({
+    sessionIDs: [...projects.keys()],
     dataHomeOverride: process.env.VVOC_ANALYTICS_DATA_HOME?.trim() || undefined,
   }).catch(() => []);
   const grouping = groupSteps(tree, projects, groupBy, records);
@@ -316,7 +313,7 @@ export function formatSessionTree(
   if (g) {
     const usd = (v: number | null) => (v === null ? "unavailable" : `$${v.toFixed(4)}`);
     return [
-      `Recorded steps by ${g.by} · local analytics · not a bill`,
+      `Recorded steps by ${g.by} · OpenCode DB · not a bill`,
       `Sessions: ${g.recordedSessions}/${report.sessions.length} recorded, ${g.matchedSessions} match native counters${report.traversalComplete ? "" : " (incomplete tree)"}`,
       `Native USD: ${usd(report.totals.reportedUSD)} · recorded USD: ${usd(g.totals?.reportedUSD ?? null)} · ${g.reconciled ? "reconciled" : "not reconciled"}`,
       ...(g.recordedSteps
@@ -328,7 +325,7 @@ export function formatSessionTree(
             ),
             ...(g.omittedGroups ? [`${g.omittedGroups} more groups not shown`] : []),
           ]
-        : ["No matching local observations available; attribution unavailable."]),
+        : ["No matching native message usage available; attribution unavailable."]),
     ].join("\n");
   }
   return [
