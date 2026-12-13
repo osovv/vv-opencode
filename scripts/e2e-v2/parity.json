@@ -329,7 +329,7 @@
       "surface": "Strict public tool contracts",
       "phase": "T-009",
       "status": "implemented-full",
-      "acceptance": "The installed catalog covers the four owned tools, passes its runtime fixtures and identifies the installed package.",
+      "acceptance": "The installed schemas cover all five owned tools, pass the repository fixtures and match the installed package identity.",
       "command": "bun scripts/e2e-v2.ts --installed"
     },
     {

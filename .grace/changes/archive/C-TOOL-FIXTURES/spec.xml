@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-TOOL-FIXTURES>
+    <Summary>Remove verification-only tool catalog code and examples from distribution. Keep actual package validators under test.</Summary>
+    <Goals><Goal>Use one catalog for source, built and installed checks, with explicit artifact schema selection.</Goal></Goals>
+    <Constraints><Constraint>Preserve the five tool contracts, public exports, validation, native registration census, installed parity and package identity. No release or live changes.</Constraint></Constraints>
+    <NonGoals><NonGoal>No change to user tools or model evaluations.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>No catalog files in tarball. The 88 fixtures still exercise five real tools and detect a changed artifact validator. Runtime files otherwise byte-identical.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-AGENT-TOOL-CONTRACT /><M-E2E-V2-HARNESS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run pack:check</ExpectedCommand><ExpectedEvidence>Tarball comparison, mutation negative control, host and installed checks.</ExpectedEvidence></VerificationIntent>
+  </C-TOOL-FIXTURES>
+</GraceChangeSpec>

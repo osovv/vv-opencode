@@ -2,7 +2,7 @@
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify host-runner isolation, contract coverage, evidence handling, native matrix projections and the aggregate as the sole source of context_management registration.
-//   SCOPE: Check OpenCode 2.5.1 and Effect 4.1.0 pins with isolated helper fixtures. Live routes run via `bun scripts/check-tool-contracts-host.ts --probe` and `bun run contracts:host`.
+//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Check OpenCode 2.5.1 and Effect 4.1.0 pins with isolated helper fixtures. Live routes run via `bun scripts/check-tool-contracts-host.ts --probe` and `bun run contracts:host`.
 //   DEPENDS: [bun:test, scripts/check-tool-contracts-host, src/lib/vvoc-config.ts]
 //   LINKS: [M-AGENT-TOOL-CONTRACT]
 //   ROLE: TEST
@@ -27,7 +27,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the five-tool union, the wrapper pressure registration, the scripted inspect output checks, and the evidence projections.]
+//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
+//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the five-tool union, the wrapper pressure registration, the scripted inspect output checks, and the evidence projections.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN T-004 - Rewrote host-matrix unit fixtures over the four surviving tools: hook/execute rejection, expectJson, unchanged-file, native-matrix editor coverage, harness-wrapper generation without the workflow results import, and the four-tool evidence projection.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Added native-matrix coverage assertions over the then-nine-tool matrix. Prior C-AGENT-TOOL-CONTRACTS recovery: dependency-closure and pinned-manifest tests.]
 // END_CHANGE_SUMMARY
@@ -1723,7 +1724,7 @@ describe("local dependency closure discovery", () => {
     const sourceRoots = [
       "src/plugins/hashline-edit/index.ts",
       "src/plugins/web-tools/index.ts",
-      "src/lib/agent-tool-catalog.ts",
+      "src/plugins/context-management/pressure-contract.ts",
       "src/lib/agent-tool-contract.ts",
     ];
     if (!sourceRoots.every((root) => existsSync(join(repoRoot, root)))) return;
