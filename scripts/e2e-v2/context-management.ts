@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Check installed diagnostics against known tool and child activity and distinct reported prompt sizes without extra inference.
+//   INVARIANT: Check installed diagnostics, including opt-in grouped tree evidence from isolated analytics, without extra inference.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
@@ -16,7 +16,7 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-DIFF T-002 - Compare the installed diff against scripted usage and tool history.]
+//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-002 - Verify step-based grouping and unchanged native tree.]
 //   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
@@ -299,6 +299,7 @@ export async function runContextParity(
           env: {
             HOME: join(input.scratchDir, `checkpoint-${effect}-home`),
             XDG_STATE_HOME: join(input.scratchDir, `checkpoint-${effect}-state`),
+            XDG_DATA_HOME: join(input.scratchDir, `checkpoint-${effect}-data`),
             OPENCODE_SESSION_ID: id,
           },
           timeoutMs: 20_000,
@@ -365,10 +366,23 @@ export async function runContextParity(
         const explicit = await cli("ses_missing", "inspect", session, "--section", "tools", "--json");
         const human = await cli(session, "inspect", "--section", "cache");
         const treeResult = await cli(session, "inspect", "--tree", "--json");
+        const grouped = await cli("ses_missing", "inspect", session, "--tree", "--group-by=model", "--json");
         const explanation = await cli("ses_missing", "explain", "tools", "--session", session, "--json");
         if (await dispatches() !== beforeInspect) throw Error("inspection dispatched inference");
-        if (current.status || explicit.status || human.status || treeResult.status || explanation.status) throw Error("CLI failed");
+        for (const [name, result] of Object.entries({ current, explicit, human, treeResult, grouped, explanation })) {
+          if (result.timedOut) throw Error(`${name} CLI timeout`);
+          if (result.status) throw Error(`${name} CLI exit ${result.status}`);
+        }
         const { tree } = JSON.parse(treeResult.stdout);
+        if (grouped.stdout.includes("TREE_PRIVATE") || "grouping" in tree)
+          throw Error("tree grouping isolation failed");
+        const groupedTree = JSON.parse(grouped.stdout).tree;
+        if (groupedTree.grouping?.by !== "model" ||
+          groupedTree.grouping.recordedSessions !== 1 ||
+          groupedTree.grouping.groups[0]?.steps !== 3 ||
+          !groupedTree.grouping.groups[0]?.label?.endsWith("/seam-smart") ||
+          groupedTree.totals.input !== tree.totals.input)
+          throw Error("tree grouping evidence mismatch");
         if (treeResult.stdout.includes("TREE_PRIVATE") || !tree?.traversalComplete ||
           !tree.sessions.some((row: { sessionID: string; parentID: string }) =>
             row.sessionID === child.id && row.parentID === session))

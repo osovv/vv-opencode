@@ -1,7 +1,7 @@
 // FILE: src/commands/inspect.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Reject ambiguous or out-of-range history, tree and diff requests before discovery.
+//   INVARIANT: Reject ambiguous requests and grouping outside tree mode before discovery.
 //   PURPOSE: Verify metadata-only CLI inspection, current session routing, location checks, partial reports and safe errors.
 //   SCOPE: Scripted client and the command's raw option parser; installed stdout and failure exits covered by isolated host parity.
 //   DEPENDS: [bun:test, @opencode/client, ./inspect.ts]
@@ -14,7 +14,7 @@
 //   [test scenarios] - CLI projection and failure behavior.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-DIFF T-002 - Require unambiguous diff targeting.]
+//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-002 - Check explicit analytics opt-in.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -197,6 +197,14 @@ test("reports only available evidence, never another session's usage or default 
 });
 
 test("valid history limits, independent targeting and opt-in tree", () => {
+  expect(parseInspect(["--tree", "--group-by", "agent"], "ses_env")).toMatchObject({
+    tree: true,
+    groupBy: "agent",
+  });
+  expect(parseInspect(["--group-by=model", "--tree", "ses_other"], "ses_env")).toMatchObject({
+    sessionID: "ses_other",
+    groupBy: "model",
+  });
   expect(parseInspect(["diff", "ses_explicit", "--json"], "ses_env")).toMatchObject({
     diff: true,
     sessionID: "ses_explicit",
@@ -217,6 +225,11 @@ for (const args of [
   [],
   ["ses_invalid/../CANARY"],
   ["ses_glpat-CANARY"],
+  ["--group-by", "agent"],
+  ["--tree", "--group-by=CANARY"],
+  ["--tree", "--group-by"],
+  ["--tree", "--group-by=model", "--group-by", "provider"],
+  ["diff", "--tree", "--group-by", "agent"],
   ["diff", "--tree"],
   ["diff", "--section=history"],
   ["diff", "diff"],

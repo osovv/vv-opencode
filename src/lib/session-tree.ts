@@ -3,20 +3,25 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Report OpenCode session counters and cache read ratios for a selected session and its delegated subtree.
 //   SCOPE: Bound parent-filtered reads including archived children. Exclude fork edges, histories and free-form fields. Withhold unsupported totals and distinguish reported USD from billing.
-//   DEPENDS: [@opencode/client, ./diagnostic-identifier.ts]
+//   INVARIANT: Only explicit grouping reads local analytics. Use the observed step, never a session selection, and reconcile each session against native counters.
+//   DEPENDS: [@opencode/client, ./diagnostic-identifier.ts, ./analytics/store.ts, ./analytics/metrics.ts, ./analytics/types.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
+//   TreeGroup - Supported per-observation dimensions.
 //   readSessionTree - Collect allowlisted rows and supported totals or return undefined without a verified root.
 //   formatSessionTree - Render standalone text with explicit gaps.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-003 - Report bounded subtree economics.]
+//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-001 - Group existing local observations within native tree membership.]
 // END_CHANGE_SUMMARY
 
 import type { OpenCodeClient, SessionInfo } from "@opencode/client";
+import { readAnalyticsRecords } from "./analytics/store.js";
+import { dedupeUsageRecords } from "./analytics/metrics.js";
+import type { AnalyticsRecord, UsageRecord } from "./analytics/types.js";
 import {
   diagnosticIdentifier,
   diagnosticModelID,
@@ -71,7 +76,7 @@ const counters = [
 ] as const;
 type Metrics = Pick<Row, (typeof counters)[number]>;
 
-function summarize(sessions: Row[], traversalComplete: boolean) {
+function totalsOf(sessions: Metrics[], traversalComplete = true) {
   function sum(key: keyof Metrics) {
     if (!traversalComplete) return null;
     let total = 0;
@@ -82,7 +87,7 @@ function summarize(sessions: Row[], traversalComplete: boolean) {
     }
     return key === "reportedUSD" && Number.isFinite(total) ? total : count(total);
   }
-  const totals = {
+  return {
     input: sum("input"),
     output: sum("output"),
     reasoning: sum("reasoning"),
@@ -90,6 +95,10 @@ function summarize(sessions: Row[], traversalComplete: boolean) {
     cacheWrite: sum("cacheWrite"),
     reportedUSD: sum("reportedUSD"),
   };
+}
+
+function summarize(sessions: Row[], traversalComplete: boolean) {
+  const totals = totalsOf(sessions, traversalComplete);
   // OpenCode records disjoint, potentially context-scaled input buckets, not invoice units.
   const { input, cacheRead, cacheWrite } = totals;
   return {
@@ -104,11 +113,120 @@ function summarize(sessions: Row[], traversalComplete: boolean) {
 }
 
 type Report = ReturnType<typeof summarize>;
+export type TreeGroup = "agent" | "model" | "provider";
+
+// START_BLOCK_GROUP
+function groupSteps(
+  tree: Report,
+  projects: Map<string, string>,
+  by: TreeGroup,
+  records: AnalyticsRecord[],
+) {
+  const groups = new Map<string | null, UsageRecord[]>();
+  const sessions = new Map<string, UsageRecord[]>();
+  const rows = dedupeUsageRecords(
+    records.filter(
+      (r): r is UsageRecord =>
+        r?.kind === "usage" &&
+        typeof r.projectID === "string" &&
+        r.projectID.length > 0 &&
+        projects.get(r.sessionID) === r.projectID &&
+        typeof r.partID === "string" &&
+        r.partID.length > 0,
+    ),
+  );
+  const metrics = (r: UsageRecord) => ({
+    input: count(r.tokens?.input),
+    output: count(r.tokens?.output),
+    reasoning: count(r.tokens?.reasoning),
+    cacheRead: count(r.tokens?.cacheRead),
+    cacheWrite: count(r.tokens?.cacheWrite),
+    reportedUSD: Number.isFinite(r.cost) && r.cost >= 0 ? r.cost : null,
+  });
+  for (const r of rows) {
+    const provider = diagnosticIdentifier(r.providerID) ? r.providerID : null;
+    const label =
+      by === "agent"
+        ? diagnosticIdentifier(r.agent)
+          ? r.agent
+          : null
+        : by === "provider"
+          ? provider
+          : provider && diagnosticModelID(r.modelID)
+            ? `${provider}/${r.modelID}`
+            : null;
+    const batch = groups.get(label) ?? [];
+    batch.push(r);
+    groups.set(label, batch);
+    const observed = sessions.get(r.sessionID) ?? [];
+    observed.push(r);
+    sessions.set(r.sessionID, observed);
+  }
+  const agrees = (s: Metrics, sums: Metrics) =>
+    counters.every(
+      (k) =>
+        sums[k] !== null &&
+        s[k] !== null &&
+        (k === "reportedUSD" ? Math.abs(sums[k] - s[k]) < 1e-6 : sums[k] === s[k]),
+    );
+  const matched = tree.sessions.filter((s) => {
+    const records = sessions.get(s.sessionID);
+    return records && agrees(s, totalsOf(records.map(metrics)));
+  }).length;
+  const totals = rows.length ? totalsOf(rows.map(metrics)) : null;
+  const ranked = Array.from(groups, ([label, items]) => {
+    const values = totalsOf(items.map(metrics));
+    return {
+      label,
+      steps: items.length,
+      sessions: new Set(items.map((r) => r.sessionID)).size,
+      ...values,
+      shareOfRecordedUSD:
+        totals?.reportedUSD && values.reportedUSD !== null
+          ? values.reportedUSD / totals.reportedUSD
+          : null,
+    };
+  }).sort((a, b) => (b.reportedUSD ?? -1) - (a.reportedUSD ?? -1) || b.steps - a.steps);
+  return {
+    by,
+    source: "local-analytics",
+    recordedSteps: rows.length,
+    recordedSessions: sessions.size,
+    matchedSessions: matched,
+    unknownSteps: groups.get(null)?.length ?? 0,
+    reconciled:
+      tree.traversalComplete &&
+      matched === tree.sessions.length &&
+      totals !== null &&
+      agrees(tree.totals, totals),
+    totals,
+    groups: ranked.slice(0, 50),
+    omittedGroups: Math.max(0, ranked.length - 50),
+  };
+}
+// END_BLOCK_GROUP
 
 // START_BLOCK_TRAVERSE
 export async function readSessionTree(
   client: OpenCodeClient,
   sessionID: string,
+  groupBy?: TreeGroup,
+  load = readAnalyticsRecords,
+): Promise<(Report & { grouping?: ReturnType<typeof groupSteps> }) | undefined> {
+  const projects = new Map<string, string>();
+  const tree = await readNativeTree(client, sessionID, projects);
+  if (!tree || !groupBy) return tree;
+  const records = await load({
+    dataHomeOverride: process.env.VVOC_ANALYTICS_DATA_HOME?.trim() || undefined,
+  }).catch(() => []);
+  const grouping = groupSteps(tree, projects, groupBy, records);
+  return { ...tree, grouping };
+}
+
+async function readNativeTree(
+  client: OpenCodeClient,
+  sessionID: string,
+  projects: Map<string, string>,
 ): Promise<Report | undefined> {
   if (!diagnosticSessionID(sessionID)) return;
   const signal = AbortSignal.timeout(15_000);
@@ -125,6 +243,7 @@ export async function readSessionTree(
     return;
 
   const sessions = [project(root)];
+  projects.set(root.id, root.projectID);
   const seen = new Set([sessionID]);
   if (root.parentID) seen.add(root.parentID);
   let pages = 0;
@@ -156,6 +275,7 @@ export async function readSessionTree(
         }
         if (sessions.length >= maxSessions) return summarize(sessions, false);
         seen.add(child.id);
+        projects.set(child.id, child.projectID);
         sessions.push(project(child));
       }
       const next = page.cursor?.next;
@@ -185,11 +305,32 @@ export async function readSessionTree(
 }
 // END_BLOCK_TRAVERSE
 
-export function formatSessionTree(report: Report): string {
+export function formatSessionTree(
+  report: NonNullable<Awaited<ReturnType<typeof readSessionTree>>>,
+): string {
   const percent = (value: number | null) =>
     value === null ? "unavailable" : `${(100 * value).toFixed(1)}%`;
   const metrics = (row: Metrics) =>
     counters.map((key) => `${key}=${row[key] ?? "unavailable"}`).join(" ");
+  const g = report.grouping;
+  if (g) {
+    const usd = (v: number | null) => (v === null ? "unavailable" : `$${v.toFixed(4)}`);
+    return [
+      `Recorded steps by ${g.by} · local analytics · not a bill`,
+      `Sessions: ${g.recordedSessions}/${report.sessions.length} recorded, ${g.matchedSessions} match native counters${report.traversalComplete ? "" : " (incomplete tree)"}`,
+      `Native USD: ${usd(report.totals.reportedUSD)} · recorded USD: ${usd(g.totals?.reportedUSD ?? null)} · ${g.reconciled ? "reconciled" : "not reconciled"}`,
+      ...(g.recordedSteps
+        ? [
+            `Steps: ${g.recordedSteps} · unknown ${g.by}: ${g.unknownSteps} · shares of recorded USD`,
+            ...g.groups.map(
+              (r) =>
+                `  ${r.label ?? "(unknown)"}  sessions=${r.sessions}  steps=${r.steps}  ${usd(r.reportedUSD)}  ${percent(r.shareOfRecordedUSD)}`,
+            ),
+            ...(g.omittedGroups ? [`${g.omittedGroups} more groups not shown`] : []),
+          ]
+        : ["No matching local observations available; attribution unavailable."]),
+    ].join("\n");
+  }
   return [
     `Session tree (${report.sessions.length}${report.partial ? ", partial" : ""})`,
     "OpenCode reported counters and USD, not a bill. Agent/model are session selections.",

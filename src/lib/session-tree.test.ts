@@ -2,19 +2,20 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify subtree selection, counter evidence, cache ratios, privacy and bounded failure.
-//   SCOPE: Deterministic scripted session reads only; no service or model.
+//   SCOPE: Deterministic session and local observation fixtures, per-step switching, isolation, unknown groups, mismatched totals and safe defaults.
 //   DEPENDS: [bun:test, @opencode/client, ./session-tree.ts]
 //   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 // START_MODULE_MAP
+//   usage - Step fixture with independent agent, model and project.
 //   row - Synthetic host counters and hostile payloads.
 //   fixture - Script get and cursor-filtered list calls.
 //   [test scenarios] - Verify selection, bounds, disclosure and arithmetic.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-003 - Verify session tree diagnostics.]
+//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-001 - Verify opt-in observation grouping and reconciliation.]
 // END_CHANGE_SUMMARY
 
 import { expect, test } from "bun:test";
@@ -24,6 +25,7 @@ import { formatSessionTree, readSessionTree } from "./session-tree.js";
 function row(id: string, parentID?: string) {
   return {
     id,
+    projectID: "p",
     parentID,
     agent: "vv-worker",
     model: { providerID: "host", id: "org/test", extra: "PRIVATE" },
@@ -48,8 +50,119 @@ function fixture(
       },
     },
   } as unknown as OpenCodeClient;
-  return { calls, read: () => readSessionTree(client, "ses_root") };
+  return { calls, client, read: () => readSessionTree(client, "ses_root") };
 }
+
+function usage(partID: string) {
+  return {
+    kind: "usage" as const,
+    sessionID: "ses_root",
+    partID,
+    projectID: "p",
+    agent: "reviewer",
+    modelID: "one",
+    providerID: "local",
+    cost: 0.125,
+    tokens: { input: 5, output: 2, cacheRead: 4, cacheWrite: 1, reasoning: 1 },
+    messageID: "PRIVATE",
+    projectDirectory: "PRIVATE",
+    vvocVersion: "test",
+    opencodeVersion: "test",
+    ts: "PRIVATE",
+  };
+}
+
+test("tree grouping uses recorded steps, dedupes and excludes unrelated projects and sessions", async () => {
+  const { client } = fixture({
+    ...row("ses_root"),
+    tokens: { input: 10, output: 4, reasoning: 2, cache: { read: 8, write: 2 } },
+    cost: 0.25,
+  });
+  let reads = 0;
+  const load = async () => {
+    reads++;
+    return [
+      { ...usage("a"), cost: 111, agent: "PRIVATE" },
+      usage("a"),
+      { ...usage("b"), modelID: "two", agent: "" },
+      { ...usage("c"), projectID: "other", agent: "PRIVATE" },
+      { ...usage("d"), sessionID: "ses_other", agent: "PRIVATE" },
+    ];
+  };
+  expect(await readSessionTree(client, "ses_root", undefined, load)).not.toHaveProperty("grouping");
+  expect(reads).toBe(0);
+  const models = (await readSessionTree(client, "ses_root", "model", load))!;
+  expect(models.grouping).toMatchObject({
+    reconciled: true,
+    recordedSteps: 2,
+    recordedSessions: 1,
+    matchedSessions: 1,
+    totals: { reportedUSD: 0.25 },
+    groups: [{ label: "local/one", sessions: 1, shareOfRecordedUSD: 0.5 }, { label: "local/two" }],
+  });
+  const agents = (await readSessionTree(client, "ses_root", "agent", load))!;
+  expect(agents.grouping).toMatchObject({
+    unknownSteps: 1,
+    groups: [{ label: "reviewer" }, { label: null }],
+  });
+  expect(formatSessionTree(agents) + JSON.stringify(agents)).not.toContain("PRIVATE");
+  expect(
+    (await readSessionTree(client, "ses_root", "provider", load))?.grouping?.groups,
+  ).toMatchObject([{ label: "local", steps: 2, sessions: 1 }]);
+});
+
+test("absent or malformed analytics never replace native counters or disclose unsafe labels", async () => {
+  const { client } = fixture(row("ses_root"));
+  const absent = (await readSessionTree(client, "ses_root", "agent", async () => []))!;
+  expect(absent.grouping).toMatchObject({ totals: null, recordedSteps: 0, reconciled: false });
+  expect(formatSessionTree(absent)).toContain("attribution unavailable");
+  const unreadable = await readSessionTree(client, "ses_root", "model", async () => {
+    throw Error("PRIVATE");
+  });
+  expect(unreadable?.totals.reportedUSD).toBe(0.125);
+  expect(unreadable?.grouping).toMatchObject({ reconciled: false, totals: null });
+  expect(JSON.stringify(unreadable)).not.toContain("PRIVATE");
+  const broken = (await readSessionTree(client, "ses_root", "model", async () => [
+    { ...usage("a"), modelID: "org/../../PRIVATE", cost: -1 },
+    { ...usage("b"), modelID: "glpat-PRIVATE", tokens: { ...usage("b").tokens, input: NaN } },
+  ]))!;
+  expect(broken.totals.reportedUSD).toBe(0.125);
+  expect(broken.grouping).toMatchObject({
+    reconciled: false,
+    unknownSteps: 2,
+    totals: { reportedUSD: null, input: null },
+    groups: [{ label: null, shareOfRecordedUSD: null }],
+  });
+  expect(JSON.stringify(broken) + formatSessionTree(broken)).not.toContain("PRIVATE");
+});
+
+test("offsetting session discrepancies do not reconcile and rankings stay bounded", async () => {
+  const { client } = fixture(row("ses_root"), ({ parentID }) =>
+    parentID === "ses_root"
+      ? { data: [row("ses_child", parentID)], cursor: { next: "end" } }
+      : { data: [], cursor: {} },
+  );
+  const report = await readSessionTree(client, "ses_root", "agent", async () => [
+    { ...usage("a"), cost: 0.25 },
+    { ...usage("b"), sessionID: "ses_child", cost: 0 },
+  ]);
+  expect(report?.grouping).toMatchObject({
+    matchedSessions: 0,
+    recordedSessions: 2,
+    reconciled: false,
+    totals: { reportedUSD: 0.25 },
+  });
+  const rounded = await readSessionTree(client, "ses_root", "provider", async () => [
+    { ...usage("a"), cost: 0.1250009 },
+    { ...usage("b"), sessionID: "ses_child", cost: 0.1250009 },
+  ]);
+  expect(rounded?.grouping).toMatchObject({ matchedSessions: 2, reconciled: false });
+  const many = await readSessionTree(client, "ses_root", "agent", async () =>
+    Array.from({ length: 54 }, (_, i) => ({ ...usage(String(i)), agent: `a${i}` })),
+  );
+  expect(many?.grouping?.groups).toHaveLength(50);
+  expect(many?.grouping?.omittedGroups).toBe(4);
+});
 
 test("selected child stays root; follow opaque cursors through empty page and include archived descendants", async () => {
   const { calls, read } = fixture(row("ses_root", "ses_outer"), ({ parentID, cursor }) => {
