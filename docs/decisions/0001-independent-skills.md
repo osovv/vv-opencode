@@ -16,7 +16,8 @@ its normal mechanisms. VVOC neither vendors a portable collection nor invokes a
 third-party installer. A user's chosen workflow owns its files and validation.
 
 This distinction applies to skills, not prefix matching across the whole project.
-`vv-spec-reviewer` is a native agent. The repository itself uses GRACE XML for
+For example, [`vv-reviewer`](../agents.md#managed-agents) is a native agent, not a portable skill.
+The repository itself uses GRACE XML for
 development; that is not a user-facing dependency on the old spec workflow.
 
 ## Consequences

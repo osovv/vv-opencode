@@ -67,7 +67,13 @@ to the controller, which respects any stops required by the chosen workflow.
 
 ### Public tool contracts and strict input
 
-The four vvoc-owned tools are `hashline_edit`, `str_replace_editor`, `web_search`, and `web_fetch`. Every one publishes a closed public input contract and rejects invalid or contradictory calls before it edits a file or dispatches a provider request. Unknown keys in a vvoc-controlled request object are rejected instead of being stripped, and a supplied value that conflicts with the selected operation is diagnosed instead of being silently ignored. Missing optional fields keep their documented defaults; only *invalid supplied* fields are refused.
+VVOC registers five tools. Session settings and permissions determine which are available.
+
+- `hashline_edit` and `str_replace_editor` edit files according to the [model's routing rules](plugins.md#edit-format-routing).
+- `web_search` and `web_fetch` search the web and retrieve documents.
+- `context_management` accepts `inspect` to read context pressure or `checkpoint` to request compaction. [Admission is not completion](plugins.md#context-management).
+
+All five publish closed input contracts. VVOC rejects unknown keys and conflicting values that reach its validators. OpenCode may normalize arguments before VVOC sees them. Omitted optional fields keep their documented defaults.
 
 The edit tools keep their existing human-readable `text`/`Error` result surface plus apply warnings rather than a JSON envelope, and the web tools keep their `ToolResult` text/metadata/attachment delivery. Web structural validation throws the bounded `ContractInputError`; provider failures keep the existing `WebProviderError` behavior (a provider-named code and message with no universal bounded-payload or JSON-shape promise). The host is not promised to expose an output schema for any tool and edit/web output is not forced into JSON. Owned structural diagnostics never echo a full payload and never parse free-form message prose to recover a lost field path; edit text and web document or binary content stay opaque.
 
