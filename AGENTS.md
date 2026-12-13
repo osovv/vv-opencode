@@ -9,6 +9,10 @@ internal GRACE process is independent. See [the decision](docs/decisions/0001-in
 ## Before changing code
 
 - Run `git status --short` and preserve unrelated changes.
+- Before substantial cross-module work and again before merging it, check open PRs
+  for shared files or decisions when repository access is available. Coordinate
+  material overlap; don't rewrite someone else's branch without permission.
+  See [Start here](CONTRIBUTING.md#start-here) for the task-specific guides.
 - Changing source behavior requires an approved `spec.xml` **and** `plan.xml` under
   `.grace/changes/active/C-*/`, unless the user explicitly requests a small direct fix.
   Keep the graph and verification current in either case. Never create a retroactive

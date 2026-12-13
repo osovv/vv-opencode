@@ -9,6 +9,9 @@ and TUI smoke test, see [local development](docs/development.md).
 | If you're changing… | Start with |
 |---|---|
 | A server plugin | `src/index.ts` for registration and lifecycle, `src/plugins/` for the implementation, `package.json` for public exports. Check defaults, toggles, package tests and the installed-host inventory together. |
+| Runtime ownership, session policy, caching or resource lifetime | [Runtime audit and measurements](docs/runtime-audit.md) for prior experiments and their limits. Check today's contracts and tests before reusing a conclusion. |
+| A decision that depends on native behavior, even without a version bump | [Check host semantics](docs/host-updates.md#check-host-semantics). Distinguish an SDK type from a decision the host actually makes. |
+| A host fixture, tool validator or package boundary | [Independent observations](scripts/e2e-v2/README.md#independent-observations) and [artifact checks](scripts/e2e-v2/README.md#check-which-artifact-ran). Decide what would expose a false pass before editing the fixture. |
 | Native prompts or skills | `templates/`, the corresponding `src/lib/managed-*.ts` loader and `src/lib/opencode/agent-registrations.ts`. Test a clean install, a second sync and a customized copy. [Scope of the integration](docs/decisions/0001-independent-skills.md). |
 | Commands and configuration | `src/cli.ts`, `src/commands/`, `src/lib/opencode/` and `schemas/vvoc/v3.json`. Test both scopes in isolated directories; never use a real profile as a fixture. |
 | Host support | [Host update procedure](docs/host-updates.md) and [installed-package tests](scripts/e2e-v2/README.md). A local CLI version is not a verified build pin. |
@@ -16,6 +19,11 @@ and TUI smoke test, see [local development](docs/development.md).
 
 For behavior changes, get an approved spec and plan **before implementation** as described in
 [AGENTS.md](AGENTS.md#before-changing-code) and [Working with GRACE](#working-with-grace).
+
+For substantial changes, `gh pr list --state open --limit 1000 --json number,title,files`
+can help spot overlap. Inspect likely PRs for shared decisions, not just identical paths:
+two plugins can choose the same session model differently. If the list is incomplete
+or unavailable, report the gap rather than assuming exclusive ownership.
 
 ## Checks by change
 
@@ -40,6 +48,22 @@ at 900 seconds. A synchronous busy loop blocks Bun's own timeout.
 Place unit tests beside their implementation. Put plugin public-entry suites directly under
 `src/plugins/`, e.g. `src/plugins/hashline-edit.integration.test.ts`. When filtering check output in Bash, use
 `set -o pipefail` or inspect `${PIPESTATUS[0]}`: a successful `tail` or `grep` does not mean the check passed.
+
+### What a green check proves
+
+The [repository gate](.github/workflows/ci.yml) checks source and package shape.
+It does **not** run the native contract matrix or installed parity. Choose evidence
+for the claim you're making, in addition to the applicable rows above:
+
+| Claim | Where to check | What to look for |
+|---|---|---|
+| An owned tool accepts the documented inputs | `bun run contracts:check` for source; `bun run pack:check` for the build and pack manifest | The expected registrations match and the fixtures pass against the intended validators. Neither command boots OpenCode. |
+| OpenCode sees the built tool contract | [Native matrix](docs/development.md#native-checks) | The full `contracts:host` run reports the expected owned tools and no failures. A successful `--probe` is not the matrix. |
+| A shipped plugin behaves correctly after installation | [Installed harness](scripts/e2e-v2/README.md#modes) | Find the affected scenario in this run's evidence. An inventory entry, a built-plugin smoke test or an accepted residual is not an observed pass. |
+
+For example, a pressure calculation change starts with `pressure.test.ts`. If the
+claim depends on how OpenCode selects an agent, also verify that selection on the
+host. A spelling fix in the contributor guide needs neither a host nor a tarball.
 
 ## Working with GRACE
 

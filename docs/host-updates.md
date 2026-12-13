@@ -28,6 +28,50 @@ Two different pins must not be confused:
 `tolerated` exists so an upstream patch never bricks an installation: the plugin still
 loads, the CLI still reports, and config writes proceed best-effort.
 
+## Check host semantics
+
+Use this path even without a dependency bump when correctness depends on hook order,
+model selection, lifecycle events or what an acknowledgement means. A type can tell
+you that `session.model` is optional, not which model will run.
+
+1. Name the decision and a competing explanation that predicts a different result.
+   Identify the [verified version](../src/hosts.json), the binary and the installed SDK.
+   For an unverified candidate use the selection procedure below, not the default pin.
+2. Read the public SDK contract first. If it leaves the decision open, trace the
+   matching upstream release, not its current main branch. Record the version and
+   relevant source location. Treat implementation details as version-specific.
+3. Exercise the smallest distinguishing case on the [isolated host](development.md#native-checks).
+   Observe the [effect independently](../scripts/e2e-v2/README.md#independent-observations).
+   Change just the input that should reverse the decision. Avoid real provider traffic.
+4. Put the regression case beside the consumer. Separate what the fixture proves
+   about VVOC from what the binary demonstrated. If a probe can't distinguish the
+   alternatives, report the assumption as unverified. Don't promote a host on that basis.
+
+### Example: an inherited model on 2.5.1
+
+In upstream `packages/core/src/agent.ts`, the selected default agent appears first
+in the list when one is selectable. `packages/core/src/session/runner/model.ts`
+distinguishes an explicit session choice from an agent preference: it tries an
+available agent model, then an available previous step model, then the fallback
+when no session model was selected. An unavailable explicit choice is not an
+invitation to silently switch models.
+
+To distinguish these cases, give a non-`build` default agent a smaller model than
+the previous step. Leave both session fields unset. Check the first agent and its
+enabled catalog row; for a claim about actual dispatch, also observe the native
+assistant message or loopback request. Disable the preference while leaving the
+previous model available. Comparing only the session fields cannot detect the change.
+
+Run the corresponding **VVOC projection** cases without a host:
+
+```bash
+timeout 300 bun test src/plugins/context-management/pressure.test.ts -t 'agent selection without session override'
+```
+
+The named and default agent cases use the smaller window. Unset, disabled and
+missing preferences retain the available previous window. These are not tests of
+the upstream runner or authorization for automatic compaction.
+
 ## Routine: upstream published a patch (2.x.y)
 
 1. Run `bun run host:check`. Exit 1 also means the newest release is not yet verified.
