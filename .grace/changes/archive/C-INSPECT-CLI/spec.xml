@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-INSPECT-CLI>
+    <Summary>Make session context evidence readable to agents and humans without opening the TUI.</Summary>
+    <Goals><Goal>Provide vvoc inspect [sessionID] with current-session fallback, JSON and focused sections.</Goal></Goals>
+    <Constraints><Constraint>Discover only a running supported host. Share metadata projection with the TUI. Do not fetch message history or raw prompts, write diagnostics to disk, add model tools or dispatch inference.</Constraint></Constraints>
+    <NonGoals><NonGoal>No snapshot diff, tree traversal, live installation change or model evaluation.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Explicit session beats environment. Unavailable data stays distinct from zero. Failures are safe and nonzero; JSON is versioned and excludes raw content and policy.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-CLI-COMMANDS /><M-CLI-COMPLETION /><M-PLUGIN-CONTEXT-TUI /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run check</ExpectedCommand><ExpectedEvidence>Deterministic fixtures, running-host CLI and TUI parity.</ExpectedEvidence></VerificationIntent>
+  </C-INSPECT-CLI>
+</GraceChangeSpec>

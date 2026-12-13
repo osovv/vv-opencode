@@ -1,7 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Compare the inspected primary tool set with a real provider request in the same session.
+//   INVARIANT: Compare the RPC and installed CLI tool sets with real provider requests in the selected session.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
@@ -16,14 +16,14 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-003 - Check bounded observation on the installed RPC.]
+//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Verify explicit and environment CLI targeting and section output.]
 //   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bootAggregateHost, pollFor, type AggregateCheck } from "./core.ts";
-import { OwnedProcesses } from "./host.ts";
+import { OwnedProcesses, runCommand } from "./host.ts";
 import { readProviderTrace } from "./provider.ts";
 
 type Frame = {
@@ -311,6 +311,37 @@ export async function runContextParity(
         );
         if (resumed.length !== 1 || outcome.filter((m) => m.type === "user").length !== 1)
           throw Error("checkpoint did not resume once");
+        stage = "inspect CLI";
+        const inspect = (id: string, ...args: string[]) =>
+          runCommand(process.execPath, [join(input.packageDir, "dist/cli.js"), "inspect", ...args], {
+            cwd: input.scratchDir,
+            env: {
+              HOME: join(input.scratchDir, "checkpoint-allow-home"),
+              XDG_STATE_HOME: join(input.scratchDir, "checkpoint-allow-state"),
+              OPENCODE_SESSION_ID: id,
+            },
+            timeoutMs: 20_000,
+          });
+        // The host may independently ping its cache during these reads.
+        const dispatches = async () => (await readProviderTrace(host!.tracePath))
+          .map((row) => row.body as Frame)
+          .filter((b) => b?.messages && !has(b, "WARM_CONTEXT_TEST")).length;
+        const beforeInspect = await dispatches();
+        const current = await inspect(session, "--json");
+        const explicit = await inspect("ses_missing", session, "--section", "tools", "--json");
+        const human = await inspect(session, "--section", "cache");
+        if (await dispatches() !== beforeInspect) throw Error("inspection dispatched inference");
+        if (current.status || explicit.status || human.status) throw Error("CLI failed");
+        const full = JSON.parse(current.stdout);
+        const toolsOnly = JSON.parse(explicit.stdout);
+        const direct = resumed[0]!.tools.map((t) => (t as { function: { name: string } }).function.name);
+        if (full.version !== 1 || full.sessionID !== session || !full.context?.estimatedTokens ||
+          !full.system?.estimatedSources?.length || current.stdout.includes("CHECKPOINT_FIXTURE") ||
+          JSON.stringify(full.tools.observed?.sort()) !== JSON.stringify(direct.sort()) ||
+          toolsOnly.sessionID !== session || !toolsOnly.tools?.observed?.length ||
+          "cache" in toolsOnly || "system" in toolsOnly ||
+          !human.stdout.includes("CACHE") || human.stdout.includes("TOOLS"))
+          throw Error("CLI evidence mismatch");
       }
     }
     return {

@@ -1,6 +1,7 @@
 // FILE: src/commands/completion.ts
 // VERSION: 0.5.15
 // START_MODULE_CONTRACT
+//   INVARIANT: Offer inspect in each generated shell completion.
 //   PURPOSE: Auto-detect shell and install vvoc completions idempotently.
 //   SCOPE: Shell detection, completion file writing, nested config/plugin/patch-provider/preset and role flow generation, and rc file patching.
 //   DEPENDS: [citty, node:fs/promises, node:path, node:os, src/lib/model-roles.ts, src/lib/vvoc-preset-registry.ts]
@@ -18,7 +19,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Completions no longer expose the removed orchestration command or its profile values.]
+//   LAST_CHANGE: [C-INSPECT-CLI T-002 - Offer session inspection.]
 // END_CHANGE_SUMMARY
 
 import { defineCommand } from "citty";
@@ -34,6 +35,7 @@ const VVOC_TOP_LEVEL_COMMANDS = [
   "doctor",
   "guardian",
   "init",
+  "inspect",
   "install",
   "launch",
   "patch-provider",

@@ -113,7 +113,20 @@ The aggregate avoids pruning previously sent tool results as they age. This can 
 
 ### Inspect context
 
-Open `/context` and press `4` for **Inspect**. Reopen the dialog to refresh it. The three sections answer different questions:
+Run `vvoc inspect` in an OpenCode shell tool, or pass an explicit session ID from another terminal. The explicit ID wins over `OPENCODE_SESSION_ID`. The command discovers the running OpenCode service and uses the session's project directory, not the shell's working directory. It does not start a service or request the raw transcript.
+
+```sh
+vvoc inspect "$OPENCODE_SESSION_ID"
+vvoc inspect --section cache
+vvoc inspect --json --section tools | jq '.tools.observed'
+vvoc inspect --json | jq '{sessionID, model, observation, changes}'
+```
+
+`--json` writes one versioned object to stdout. Version `1` includes `sessionID`, the selected `model`, the last hook's `observation` (model and timestamp in milliseconds), and `context`, `system`, `tools`, `cache`, `changes`. `--section` keeps the common fields and just the named section. The host's `context.windowModel` and the observed model can differ from the selected model after a switch. `measuredPromptTokens` is prompt usage, not the TUI Overview's sum including generated tokens. Cache rows run oldest to newest.
+
+Missing evidence is `null` or absent, not a measured zero. A partial report succeeds, including when a previous server plugin has no observation. A missing ID, unavailable session or service, or no usable evidence exits nonzero with a diagnostic on stderr. Reports can include session, model and tool identifiers and instruction filenames; review them before sharing.
+
+In the TUI, open `/context` and press `4` for **Inspect**. Reopen the dialog to refresh it. The three sections answer different questions:
 
 - **Last primary context hook:** Which model and direct tools did VVOC see after applying its request changes? Compare the ordered system text and tool definitions with the preceding observation. A schema or order change can change the tool block without adding or removing names. `execute` represents Code Mode, not every nested tool. The **Tools** tab shows the registered catalog instead. Later plugins, permissions and provider conversion can still affect delivery and execution.
 - **Reported steps:** How did prompt tokens, cache reads and cache writes change across the last two steps with usage in the current context? A delta appears only with two steps. A hook can run without a completed step. These numbers cannot identify why a provider missed its cache.
