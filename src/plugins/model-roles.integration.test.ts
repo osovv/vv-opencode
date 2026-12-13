@@ -2,7 +2,7 @@
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native and never overwrites an explicitly chosen creation-time model, config watching, auxiliary title children, and the one-shot legacy migration.
-//   SCOPE: Deterministic fake-native-host assertions with an isolated data home, family-specific worker routing, explicit agent choices and foreign-location session views; no real host, network, or V1 client.
+//   SCOPE: Deterministic fake-native-host assertions with an isolated data home, family-specific worker routing, explicit agent choices and moves between warm locations; no real host, network, or V1 client.
 //   DEPENDS: [bun:test, node:fs/promises, node:crypto, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/lib/vvoc-config.js, src/plugins/model-roles/index.js, src/runtime/context.js, src/runtime/session-settings.js, src/runtime/types.js]
 //   LINKS: [M-PLUGIN-MODEL-ROLES, M-NATIVE-RUNTIME, V-M-PLUGIN-MODEL-ROLES]
 //   ROLE: TEST
@@ -27,7 +27,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Check inherited, native and explicit worker and reviewer model choices.]
+//   LAST_CHANGE: [C-SESSION-MOVE T-001 - Check both owners before and after moves without relying on event timing.]
+//   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Check inherited, native and explicit worker and reviewer model choices.]
 //   PREVIOUS: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
 //   PREVIOUS: [Direct fix - Added foreign-location and family-root coverage: roots keep their native model, foreign creation events and hooks never switch, birth, or generate aux work, and a fresh session model suppresses duplicate reconciliation.]
 // END_CHANGE_SUMMARY
@@ -546,6 +547,46 @@ describe("ModelRolesPlugin native delegation", () => {
 });
 
 describe("session-owned family settings", () => {
+  for (const redaction of [false, true]) {
+    test(`moves preserve family policy across warm locations (redaction=${redaction})`, async () => {
+      await isolateDataHome();
+      const a = new FakeNativeContext(await createProject({ smart: "prov/source" }));
+      const b = new FakeNativeContext(await createProject({ smart: "prov/destination" }));
+      const first = await acquireRuntime(a);
+      const second = await acquireRuntime(b);
+      try {
+        makeSession(a, "root");
+        const born = (await first.settings.configFor("root"))!.settings;
+        const settings = { ...born, plugins: { ...born.plugins, "secrets-redaction": redaction } };
+        const metadata = { [SESSION_SETTINGS_METADATA_KEY]: settings };
+        for (const ctx of [a, b]) {
+          makeSession(ctx, "root", { metadata, locationDirectory: a.location.directory });
+        }
+        for (const [id, lineage] of [
+          ["child", { parentID: "root" }],
+          ["fork", { forkSessionID: "root" }],
+          ["root", { metadata }],
+        ] as const) {
+          for (const owner of [a, b, a]) {
+            for (const ctx of [a, b]) {
+              makeSession(ctx, id, { ...lineage, locationDirectory: owner.location.directory });
+            }
+            const [local, foreign] = owner === a ? [first, second] : [second, first];
+            expect((await local.settings.configFor(id))?.settings).toEqual(settings);
+            expect(await foreign.settings.configFor(id)).toBeUndefined();
+          }
+          a.sessions.delete(id);
+          expect(await first.settings.configFor(id)).toBeUndefined();
+        }
+        expect(a.updateCalls).toHaveLength(1);
+        expect(b.updateCalls).toHaveLength(0);
+      } finally {
+        await first.release();
+        await second.release();
+      }
+    });
+  }
+
   test("the first context hook births root settings and later hooks do not rewrite them", async () => {
     await isolateDataHome();
     const project = await createProject({ smart: "prov/m2" });
