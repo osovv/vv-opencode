@@ -15,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Distinguish verified 2.5.1 from tolerated 2.5.2 and check version-neutral schema errors.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Verify legacy inline prompt ownership independently of markers.]
 //   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Preserve disabled routes and reject invalid TTLs before sync writes.]
 // END_CHANGE_SUMMARY
 
@@ -1982,7 +1982,7 @@ describe("managed agent user ownership", () => {
     }
   });
 
-  test("refreshes a legacy inline managed {file:} prompt during sync", async () => {
+  test("recognizes stock legacy inline prompts but preserves marker-bearing edits", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-agent-legacy-file-"));
     try {
       const paths = await resolvePaths({
@@ -1993,11 +1993,9 @@ describe("managed agent user ownership", () => {
       await mkdir(dirname(paths.opencodeConfigPath), { recursive: true });
       await mkdir(paths.vvocAgentsDirPath, { recursive: true });
       const legacyPath = join(paths.vvocAgentsDirPath, "vv-controller.md");
-      await writeFile(
-        legacyPath,
-        "<!-- Managed by vvoc. `vvoc sync` rewrites files with this marker while preserving agent registration and model settings elsewhere. Remove this comment if you want to manage the file manually. -->\n\nOLD BODY\n",
-        "utf8",
-      );
+      await installManagedAgentPrompts(paths, { force: false });
+      const native = join(paths.managedAgentsDirPath, "vv-controller.md");
+      await writeFile(legacyPath, stripMarkdownFrontmatter(await readFile(native, "utf8")));
       await writeFile(
         paths.opencodeConfigPath,
         JSON.stringify(
@@ -2011,15 +2009,18 @@ describe("managed agent user ownership", () => {
       const results = await syncManagedAgentPrompts(paths, { force: true });
       const legacy = await readFile(legacyPath, "utf8");
       await expectControllerBody(legacy);
-      expect(results).toContainEqual(
-        expect.objectContaining({ action: "updated", path: legacyPath }),
-      );
+      expect(results).toContainEqual(expect.objectContaining({ action: "kept", path: legacyPath }));
       expect(await readFile(paths.opencodeConfigPath, "utf8")).toContain(
         "{file:../vvoc/agents/vv-controller.md}",
       );
 
+      const edited = legacy + "\nPrivate instructions\n";
+      await writeFile(legacyPath, edited);
       const second = await syncManagedAgentPrompts(paths, { force: true });
-      expect(second).toContainEqual(expect.objectContaining({ action: "kept", path: legacyPath }));
+      expect(second).toContainEqual(
+        expect.objectContaining({ action: "skipped", path: legacyPath }),
+      );
+      expect(await readFile(legacyPath, "utf8")).toBe(edited);
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }

@@ -13,15 +13,15 @@ OpenCode's database is strictly read-only: always connect with a `?mode=ro` URI 
 1. Clarify the question into metric(s), grouping, and time range. If the user's ask is vague ("is my cache ok?"), default to hit rate grouped by day for the last 14 days plus coverage, then offer deeper cuts.
 2. Pick the narrowest source that can answer it, in the precedence order of the data sources table in the artifact block. State which source you are using and why.
 3. Run the query read-only. For db queries, use the reference snippets; adapt only filters (WHERE/LIMIT), not the hit-rate formula.
-4. Sanity-check coverage before answering: how many steps does the range contain, what share is cache-eligible (coverage), and where does each source's data begin. A hit rate over 12 steps means more than one over 12,000.
+4. Report the step count, share with positive cache reads or writes (coverage), and each source's start date. Treat small samples cautiously.
 5. Present findings as a compact table plus 2-4 sentences of interpretation. Every answer names its data source and time range. When mixing sources, state the JSONL start boundary explicitly so the user knows which numbers come from where.
 6. Offer the natural follow-up cut (by model, by session, before/after a date) instead of running all of them unasked.
 </workflow>
 
 <rules>
-- Prefer the vvoc CLI for anything it can answer. It already dedupes, filters, groups, and formats.
+- Use `opencode stats --project . --full` for native project totals, `vvoc inspect --tree` for a selected session and descendants, and `vvoc analytics cache-hit-rate` for recorded trends. Only `--tree --group-by agent|model|provider` adds local attribution to native tree totals. Check `tree.grouping.reconciled` before comparing groups. Do not combine costs from overlapping sources.
 - Raw monthly JSONL lines are JSON objects: `kind` is `usage` (one per step-finish part, dedupe by `partID` keeping the last) or `session` (dedupe by `sessionID`). jq, python, or bun one-liners are all fine — reading only.
-- Read opencode.db only with the validated snippets in references/opencode-db-queries.md (`?mode=ro` URI). It is the only source that can answer "how did caching look before vvoc analytics existed" and "what did sessions cost", and its snippets read the V1 tables: on a database that carries only the V2 tables (`session_v2`, `session_message`, `session_part`) this source is unavailable — report it as such.
+- Read opencode.db only with the validated snippets in references/opencode-db-queries.md (`?mode=ro` URI). They query legacy V1 history. On a database with only V2 tables (`session_v2`, `session_message`, `session_part`), report these queries as unavailable, not native statistics as unavailable.
 - Tables over prose for any comparison; columns in the CLI's spirit (GROUP, STEPS, COVERAGE, HIT-RATE, CACHE-READ, CACHE-WRITE, FRESH-IN or their subset).
 - Every number carries its source (CLI / JSONL / opencode.db) and time range.
 - State that the snippets were validated against OpenCode 1.18.x, not the current runtime. If columns error out, report the schema mismatch instead of guessing SQL.
@@ -33,7 +33,7 @@ Data sources, in precedence order:
 
 | Precedence | Source | Use when | Coverage |
 |---|---|---|---|
-| 1 | vvoc CLI | anything it can answer: trend, release/version comparison, per session/model/provider/project grouping | starts when the analytics plugin first ran; only steps after an OpenCode restart |
+| 1 | OpenCode and VVOC CLIs | native totals, recorded trends, version comparisons and groupings | Native totals do not depend on VVOC collection. Historical VVOC attribution requires recorded observations. |
 | 2 | analytics JSONL (`$XDG_DATA_HOME/vvoc/analytics/usage-YYYY-MM.jsonl`) | cuts the CLI does not compute: unusual groupings, per-agent or per-message drill-downs, exact record inspection | monthly files from the plugin start date |
 | 3 | opencode.db (`~/.local/share/opencode/opencode.db`, override via `$OPENCODE_DATA_HOME`) | pre-plugin history and per-session cost aggregates | months of step-finish parts; `session.version` carries the OpenCode version |
 
@@ -45,8 +45,8 @@ CLI examples:
 - Filters and output: `--since`/`--until` accept `Nd`/`Nw`/`Nm` or `YYYY-MM-DD`; `--project` is a case-insensitive substring. Use `--order steps` (alternatives: `hit-rate`, `date`), `--limit N`, or `--json` for machine-readable rows.
 
 Metric definitions:
-- cache hit rate — token-weighted: `cacheRead / (cacheRead + cacheWrite + input)` summed over cache-eligible steps. A step is cache-eligible when `cacheRead + cacheWrite > 0`. Identical to the CLI and the SQL reference — do not invent per-step averaging.
-- coverage — `eligibleSteps / steps`. Low coverage means the provider rarely reports cache tokens; say that, do not hide it behind a hit rate.
+- cache hit rate — `cacheRead / (cacheRead + cacheWrite + input)` using sums across **all steps** in the group. Never average rates. For 90 reads and 10 fresh tokens followed by 900 fresh tokens, report `90 / 1000 = 9%`, not 90%.
+- coverage — `eligibleSteps / steps`. Only this count uses `cacheRead + cacheWrite > 0` as a filter (one of two steps in the example). Zero counters alone don't distinguish unsupported reporting from misses.
 - n/a — groups with zero eligible steps have no hit rate. Report `n/a` — never `0%` — and show coverage so "provider does not report cache" stays distinguishable from "cache misses".
 </artifact>
 

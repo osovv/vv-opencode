@@ -57,8 +57,9 @@ instead of porting the snippets by guesswork.
 
 ## Hit-rate formula (must match the vvoc CLI)
 
-`cacheRead / (cacheRead + cacheWrite + input)` **summed over cache-eligible steps**
-( eligible := cache.read + cache.write > 0 ), token-weighted. `NULLIF` guards the
+`cacheRead / (cacheRead + cacheWrite + input)` uses sums over **all steps** in a group,
+including fresh-only input. Eligibility (`cache.read + cache.write > 0`) determines
+coverage and whether to show a rate, not which steps enter the sums. `NULLIF` guards the
 division; NULL hit rate means "no eligible steps" → report `n/a`, not 0%.
 
 ## (a) Cache hit rate by OpenCode version

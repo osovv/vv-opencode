@@ -2,7 +2,7 @@
 // VERSION: 1.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native skill discovery, assets, and scoped lookup.
-//   SCOPE: Exact bundled catalog, analytics reference and read-only history scripts.
+//   SCOPE: Exact bundled catalog, all-step cache denominator in the skill and reference, and read-only history scripts.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-skills.ts, src/lib/vvoc-paths.ts]
 //   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
 //   ROLE: TEST
@@ -14,7 +14,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-004 - Check cache definition against mixed-step example.]
 //   PREVIOUS: [DIRECT-FIX - Check direct implementation retains its independent review obligations.]
 // END_CHANGE_SUMMARY
 
@@ -96,6 +96,8 @@ describe("vvoc-usage-analytics managed skill", () => {
     expect(frontmatter).toContain("cache hit rate");
     expect(body).toContain("mode=ro");
     expect(body).toContain("cacheRead / (cacheRead + cacheWrite + input)");
+    expect(body).toContain("all steps");
+    expect(body).toContain("90 / 1000 = 9%");
   });
 
   test("ships the opencode-db-queries reference", async () => {
@@ -110,6 +112,7 @@ describe("vvoc-usage-analytics managed skill", () => {
     );
     expect(reference).toContain("mode=ro");
     expect(reference).toContain("step-finish");
+    expect(reference).toContain("all steps");
     expect(reference).toContain("1.18.x");
     // The snippets read V1 tables only; a V2-only database is reported, never guessed at.
     expect(reference).toContain("no such table: part");

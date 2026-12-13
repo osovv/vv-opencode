@@ -1,7 +1,7 @@
 // FILE: src/plugins/analytics/index.test.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify the native analytics plugin: live ownership and per-family gating, bounded title refresh, step attribution and usage/session record emission, missing-usage non-fabrication, fail-soft handling and cleanup.
+//   PURPOSE: Verify live ownership and per-family gating, bounded title refresh and attribution, terminal cleanup, eviction fallback, usage/session emission and fail-soft handling.
 //   SCOPE: Native event envelope handling, step.started attribution, step.ended token/cost normalization, session.created/renamed records, unknown/disabled policy, malformed tokens, transient append failure, and runtime release.
 //   DEPENDS: [bun:test, src/plugins/analytics/index.ts, src/lib/analytics/types.ts, src/lib/package.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-ANALYTICS, V-M-PLUGIN-ANALYTICS]
@@ -127,7 +127,12 @@ async function makeHarness(
         canonical: "/home/al/dev/project",
       },
     },
-    event: { subscribe: () => queue.stream },
+    event: {
+      subscribe: ({ signal }: { signal: AbortSignal }) => {
+        signal.addEventListener("abort", queue.close);
+        return queue.stream;
+      },
+    },
   };
   const plugin = createAnalyticsPlugin({
     acquireRuntime: async () => fakeRuntime as never,
@@ -142,8 +147,8 @@ async function makeHarness(
   const cleanup = (await plugin.setup(fakeContext as never)) as () => Promise<void>;
   return {
     records,
-    emit: async (event: NativeEvent) => {
-      queue.push(event);
+    emit: async (...events: NativeEvent[]) => {
+      for (const event of events) queue.push(event);
       await queue.flush();
     },
     cleanup,
@@ -236,6 +241,73 @@ function stepFailed(
 }
 
 describe("AnalyticsPlugin", () => {
+  test("step terminals consume attribution even without valid tokens or ownership", async () => {
+    const config = createDefaultVvocConfig();
+    let local = true;
+    const harness = await makeHarness({
+      resolve: () => (local ? { familyId: "root", vvoc: config } : undefined),
+    });
+    await harness.emit(stepStarted(), stepFailed({ tokens: undefined }), stepEnded());
+    await harness.emit(stepStarted(), stepEnded({ tokens: {} }), stepEnded());
+    await harness.emit(stepStarted(), stepFailed(), stepEnded());
+    await harness.emit(stepStarted());
+    local = false;
+    await harness.emit(stepEnded());
+    local = true;
+    await harness.emit(stepEnded());
+    expect(harness.records.filter((r) => r.kind === "usage").map((r) => r.agent)).toEqual([
+      "",
+      "",
+      "build",
+      "",
+      "",
+    ]);
+    await harness.cleanup();
+  });
+
+  test("moves and deletions discard only that session's pending steps and title", async () => {
+    for (const type of ["session.moved", "session.deleted"]) {
+      const harness = await makeHarness();
+      await harness.emit(
+        sessionCreated(),
+        stepStarted(),
+        stepStarted("other", "other-msg", "child"),
+        { type, data: { sessionID: "ses_1" } },
+        stepEnded(),
+        stepEnded({ sessionID: "other", assistantMessageID: "other-msg" }),
+      );
+      expect(harness.records.filter((r) => r.kind === "usage").map((r) => r.agent)).toEqual([
+        "",
+        "child",
+      ]);
+      expect(harness.records[1]).toMatchObject({
+        kind: "session",
+        sessionID: "ses_1",
+        title: "Lazy title",
+      });
+      await harness.cleanup();
+    }
+  });
+
+  test("overflow loses only old attribution and refreshes evicted titles", async () => {
+    const harness = await makeHarness();
+    const events: NativeEvent[] = [];
+    for (let i = 0; i <= 256; i++) {
+      events.push(sessionCreated(`s${i}`), stepStarted(`s${i}`, `m${i}`));
+    }
+    await harness.emit(
+      ...events,
+      stepEnded({ sessionID: "s0", assistantMessageID: "m0" }),
+      stepEnded({ sessionID: "s256", assistantMessageID: "m256" }),
+    );
+    expect(harness.records.slice(-3)).toMatchObject([
+      { kind: "session", sessionID: "s0", title: "Lazy title" },
+      { kind: "usage", sessionID: "s0", agent: "" },
+      { kind: "usage", sessionID: "s256", agent: "build" },
+    ]);
+    await harness.cleanup();
+  });
+
   test("native step events append one usage record and one session record with attribution", async () => {
     const harness = await makeHarness();
     await harness.emit(sessionCreated());
@@ -476,6 +548,7 @@ describe("AnalyticsPlugin", () => {
     await harness.emit(stepEnded({ id: "evt_second" }));
     expect(usageCalls).toBeGreaterThanOrEqual(2);
     expect(captured.filter((record) => record.kind === "usage")).toHaveLength(1);
+    expect(captured.at(-1)).toMatchObject({ kind: "usage", agent: "" });
   });
 
   test("a disabled captured family records nothing", async () => {
@@ -595,8 +668,11 @@ describe("AnalyticsPlugin", () => {
 
   test("cleanup releases the shared runtime", async () => {
     const harness = await makeHarness();
+    await harness.emit(stepStarted());
     expect(harness.isReleased()).toBe(false);
     await harness.cleanup();
+    await harness.emit(stepEnded());
+    expect(harness.records).toEqual([]);
     expect(harness.isReleased()).toBe(true);
   });
 });

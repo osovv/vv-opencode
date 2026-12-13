@@ -1,7 +1,8 @@
 // FILE: src/lib/analytics/metrics.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify analytics dedupe, group key extraction, metric formulas, filters, date parsing, and formatting.
+//   INVARIANT: Retain labels only on an otherwise unattributed replay of the exact step.
+//   PURPOSE: Verify analytics dedupe, group keys, all-step denominators and cache evidence, filters, date parsing, and formatting.
 //   SCOPE: Last-write-wins dedupe, UTC day/week/month buckets, nullable hit rate and coverage, inclusive boundaries, case-insensitive project match, relative dates, and compact rendering.
 //   DEPENDS: [bun:test, src/lib/analytics/metrics.ts, src/lib/analytics/types.ts]
 //   LINKS: [M-ANALYTICS-METRICS, V-M-ANALYTICS-METRICS]
@@ -14,7 +15,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [2026-08-19-cache-hit-rate-analytics - Added metrics coverage for formulas, buckets, filters, and formatting.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Test terminal replay and fresh-only input.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -51,6 +52,15 @@ function usage(overrides: Partial<UsageRecord> = {}): UsageRecord {
 }
 
 describe("dedupeUsageRecords", () => {
+  test("replay after attribution cleanup retains known labels but not stale cost or cross-session metadata", () => {
+    const first = usage();
+    const replay = usage({ agent: "", modelID: "", providerID: "", cost: 0.03 });
+    expect(dedupeUsageRecords([first, replay])).toEqual([{ ...first, cost: 0.03 }]);
+    for (const key of ["projectID", "sessionID", "messageID"]) {
+      const other = { ...replay, [key]: "other" };
+      expect(dedupeUsageRecords([first, other])).toEqual([other]);
+    }
+  });
   test("keeps the last record per partID and drops earlier duplicates", () => {
     const first = usage({
       partID: "p1",
@@ -117,6 +127,24 @@ describe("computeGroupedMetrics", () => {
     expect(group.hitRate).toBeCloseTo(400 / 1150, 10);
   });
 
+  test("fresh-only steps dilute the rate without increasing coverage", () => {
+    const [group] = computeGroupedMetrics(
+      [
+        usage({
+          partID: "a",
+          tokens: { ...usage().tokens, input: 10, cacheRead: 90, cacheWrite: 0 },
+        }),
+        usage({
+          partID: "b",
+          tokens: { ...usage().tokens, input: 900, cacheRead: 0, cacheWrite: 0 },
+        }),
+      ],
+      "day",
+    );
+    expect(group.coverage).toBe(0.5);
+    expect(formatHitRate(group.hitRate)).toBe("9.0%");
+  });
+
   test("returns null hit rate when no steps are cache eligible", () => {
     const records = [
       usage({
@@ -126,6 +154,7 @@ describe("computeGroupedMetrics", () => {
     ];
     const [group] = computeGroupedMetrics(records, "day");
     expect(group.hitRate).toBeNull();
+    expect(formatHitRate(group.hitRate)).toBe("n/a");
     expect(group.coverage).toBe(0);
   });
 

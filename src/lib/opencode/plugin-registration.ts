@@ -1,6 +1,7 @@
 // FILE: src/lib/opencode/plugin-registration.ts
 // VERSION: 2.1.1
 // START_MODULE_CONTRACT
+//   INVARIANT: Share the defaults-only plan so an unchanged client-independent profile requires no write permission.
 //   PURPOSE: Register the pinned package and seed unaddressed built-in plugin defaults only in global server config. Support defaults alone on configured batch reruns without refreshing pins.
 //   SCOPE: Native `plugins` array parsing/normalization preserving `-target` removal directives, string entries, `{package, options}` objects and their options while upgrading the pinned vvoc package and migrating legacy `/tui` specs; idempotent writes into opencode.json(c); re-exported supported-window constants and predicate.
 //   DEPENDS: [jsonc-parser, node:fs/promises, src/lib/package.ts, src/lib/host-compat.ts, src/lib/opencode/shared-utils.ts]
@@ -10,6 +11,7 @@
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
+//   planGlobalPluginDefaults - Return a validated replacement only when selectors are missing.
 //   MIN_SUPPORTED_OPENCODE_VERSION - Lowest supported native OpenCode host version (re-exported).
 //   MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE - First unsupported native OpenCode host version (re-exported).
 //   SUPPORTED_OPENCODE_VERSION_RANGE - Human-readable supported native OpenCode host window (re-exported).
@@ -24,7 +26,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INIT-DEFAULTS T-001 - Share selector-aware appends with configured global init.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check the defaults-only edit before applying profile changes.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-007 - Replaced the V1 `plugin` string tuple handling with the native `plugins` array of string and {package, options} entries; removed the dedicated tui.json writer.]
 // END_CHANGE_SUMMARY
 
@@ -96,10 +98,12 @@ function appendRemovals(text: string, removals: string[]): string {
 }
 
 /** A configured batch rerun is not permission to normalize or repin the installation. */
-export async function ensureGlobalPluginDefaults(paths: ResolvedPaths): Promise<void> {
+export function planGlobalPluginDefaults(
+  paths: ResolvedPaths,
+  text: string | undefined,
+): string | undefined {
   if (paths.scope !== "global") return;
   const path = paths.opencodeConfigPath;
-  const text = await readOptionalText(path);
   if (!text?.trim()) return;
   const document = parseObjectDocument(text, path);
   assertNativeOpenCodeDocument(document, path, { configDir: dirname(path) });
@@ -107,6 +111,18 @@ export async function ensureGlobalPluginDefaults(paths: ResolvedPaths): Promise<
   if (!entries.some((e) => isManagedPackageTarget(typeof e === "string" ? e : e.package))) return;
   const removals = missingGlobalRemovals(entries);
   if (!removals.length) return;
+  const next = appendRemovals(text, removals);
+  const updated = readPluginEntries(parseObjectDocument(next, path), path);
+  if (JSON.stringify(updated) !== JSON.stringify([...entries, ...removals])) {
+    throw new Error(`${path}: cannot safely append built-in defaults; inspect the plugins array`);
+  }
+  return next;
+}
+
+export async function ensureGlobalPluginDefaults(paths: ResolvedPaths): Promise<void> {
+  const path = paths.opencodeConfigPath;
+  const next = planGlobalPluginDefaults(paths, await readOptionalText(path));
+  if (next === undefined) return;
   const server = await lstat(path);
   const client = await stat(paths.cliConfigPath).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
@@ -118,11 +134,6 @@ export async function ensureGlobalPluginDefaults(paths: ResolvedPaths): Promise<
     (client && client.dev === server.dev && client.ino === server.ino)
   ) {
     throw new Error(`${path}: cannot add server defaults to a linked or non-regular file`);
-  }
-  const next = appendRemovals(text, removals);
-  const updated = readPluginEntries(parseObjectDocument(next, path), path);
-  if (JSON.stringify(updated) !== JSON.stringify([...entries, ...removals])) {
-    throw new Error(`${path}: cannot safely append built-in defaults; inspect the plugins array`);
   }
   await writeText(path, next);
 }

@@ -1,7 +1,8 @@
 // FILE: src/commands/sync.test.ts
 // VERSION: 1.1.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify host refusal before config writes, scoped setup, global-only native server defaults and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
+//   INVARIANT: Reject linked native files and nonwritable migration inputs before either profile changes.
+//   PURPOSE: Verify host and native migration refusal before VVOC writes, scoped setup, global-only native server defaults and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
 //   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
 //   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
@@ -20,11 +21,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Exercise runtime inspection before migration for hosts below 2.5.1.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check mixed migration refusal without backups or edits.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  link,
+  chmod,
   symlink,
   readlink,
   realpath,
@@ -335,7 +338,42 @@ test("sync command materializes a V1 OpenCode config with a backup", async () =>
   }
 });
 
-test("sync command aborts on a V1 config whose fields need manual work", async () => {
+for (const kind of ["symlink", "hardlink", "read-only", "linked-client"]) {
+  test(`preflight rejects ${kind} before migrating VVOC`, async () => {
+    if (kind === "read-only" && !process.getuid) return;
+    const home = await mkdtemp(join(tmpdir(), "vvoc-native-preflight-"));
+    try {
+      await mkdir(join(home, "opencode"));
+      await mkdir(join(home, "vvoc"));
+      const profile = join(home, "vvoc", "vvoc.json");
+      const legacy = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
+      await writeFile(profile, legacy);
+      const target = join(home, "original");
+      const path = join(home, "opencode", kind === "linked-client" ? "cli.json" : "opencode.json");
+      const original =
+        kind === "symlink" || kind === "linked-client"
+          ? '{"plugins":[]}'
+          : JSON.stringify(V1_OPENCODE_CONFIG);
+      if (kind === "read-only") {
+        await writeFile(path, original);
+        await chmod(path, 0o400);
+      } else {
+        await writeFile(target, original);
+        await (kind === "hardlink" ? link : symlink)(target, path);
+      }
+      await expect(runSyncCommand({ scope: "global", "config-dir": home })).rejects.toThrow(
+        /linked|read-only/,
+      );
+      expect(await readFile(profile, "utf8")).toBe(legacy);
+      expect(await readFile(path, "utf8")).toBe(original);
+      expect(await backupsIn(home)).toEqual([]);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+}
+
+test("sync aborts before VVOC migration when V1 OpenCode fields need manual work", async () => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-migrate-abort-"));
 
   try {
@@ -344,11 +382,9 @@ test("sync command aborts on a V1 config whose fields need manual work", async (
     const opencodePath = join(opencodeDir, "opencode.json");
     await mkdir(vvocDir, { recursive: true });
     await mkdir(opencodeDir, { recursive: true });
-    await writeFile(
-      join(vvocDir, "vvoc.json"),
-      renderVvocConfig(createDefaultVvocConfig()),
-      "utf8",
-    );
+    const legacy = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
+    const vvocPath = join(vvocDir, "vvoc.json");
+    await writeFile(vvocPath, legacy);
     const original = `${JSON.stringify({ enabled_providers: ["anthropic"] }, null, 2)}\n`;
     await writeFile(opencodePath, original, "utf8");
 
@@ -356,6 +392,9 @@ test("sync command aborts on a V1 config whose fields need manual work", async (
       captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configHome })),
     ).rejects.toThrow("migration needs manual work");
     expect(await readFile(opencodePath, "utf8")).toBe(original);
+    expect(await readFile(vvocPath, "utf8")).toBe(legacy);
+    expect(await backupsIn(configHome)).toEqual([]);
+    expect(await backupsIn(dataHome)).toEqual([]);
   } finally {
     await rm(configHome, { recursive: true, force: true });
   }

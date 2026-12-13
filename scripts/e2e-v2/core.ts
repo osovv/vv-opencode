@@ -7,7 +7,7 @@
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
-//   INVARIANT: Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
+//   INVARIANT: Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -58,7 +58,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MOVE-PARITY T-001 - Expose the latest fixture control separately from the original location.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-004 - Isolate native CLI counter observations from unrelated background jobs.]
 //   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
 // END_CHANGE_SUMMARY
 
@@ -1117,7 +1117,7 @@ export interface AggregateCheck {
 /** Broad-allow native config that loads the INSTALLED package directory as the root aggregate. */
 function aggregateOpencodeConfig(input: {
   readonly controllerSystem?: string;
-  readonly cacheProbe?: "automatic" | "disabled";
+  readonly cacheProbe?: "automatic" | "disabled" | "quiet";
   readonly checkpointFixture?: { valid: boolean };
   readonly providerPort: number;
   readonly packageDir: string;
@@ -1129,8 +1129,8 @@ function aggregateOpencodeConfig(input: {
     model: "loopback/seam-smart",
     default_agent: "vv-controller",
     ...(input.checkpointFixture ? {
-      warming: input.cacheProbe ? (input.cacheProbe === "disabled" ? false : undefined) : { interval: "1 second", duration: "3 seconds", prompt: "WARM_CONTEXT_TEST" },
-      compaction: { keep: { tokens: 0 } },
+      warming: input.cacheProbe ? (input.cacheProbe === "automatic" ? undefined : false) : { interval: "1 second", duration: "3 seconds", prompt: "WARM_CONTEXT_TEST" },
+      compaction: { keep: { tokens: 0 }, ...(input.cacheProbe === "quiet" ? { background: false } : {}) },
     } : {}),
     permissions: input.permissions ?? [{ action: "*", resource: "*", effect: "allow" }],
     providers: {
@@ -1177,7 +1177,7 @@ function aggregateOpencodeConfig(input: {
  */
 export async function bootAggregateHost(input: {
   readonly controllerSystem?: string;
-  readonly cacheProbe?: "automatic" | "disabled";
+  readonly cacheProbe?: "automatic" | "disabled" | "quiet";
   readonly checkpointFixture?: { valid: boolean };
   readonly workspaceRoot: string;
   readonly hostBinary: string;

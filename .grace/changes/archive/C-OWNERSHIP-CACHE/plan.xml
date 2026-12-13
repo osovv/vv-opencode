@@ -1,0 +1,26 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-OWNERSHIP-CACHE>
+    <IntentSummary>Replace cumulative-event accumulation, bound transient metadata, guard prompt writes and centralize setup policy.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/commands/init.ts</File><Text>await installManagedAgentPrompts(paths, { force: true })</Text></MustContain><MustContain><File>src/tui/analytics/indicator.tsx</File><Text>state.cacheRead + cacheRead</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-CLI-CONFIG</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/lib/opencode.test.ts src/commands/init.test.ts src/commands/sync.test.ts src/tui/analytics/indicator.test.ts src/plugins/analytics/index.test.ts src/lib/analytics/metrics.test.ts src/lib/managed-skills.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Approved autonomously per user request. Keep existing role configuration, default idle policy and all integrations. User-owned prompts take precedence.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><M-CLI-CONFIG /><M-CLI-INIT /><M-CLI-COMMANDS /><M-PLUGIN-ANALYTICS /><M-PLUGIN-CONTEXT-TUI /><M-CLI-MANAGED-SKILLS /><M-CLI-MANAGED-AGENTS /><M-E2E-V2-HARNESS /></GraphAnchors><VerificationAnchors><V-M-CLI-CONFIG /><V-M-CLI-INIT /><V-M-CLI-COMMANDS /><V-M-PLUGIN-ANALYTICS /><V-M-PLUGIN-CONTEXT-TUI /><V-M-CLI-MANAGED-SKILLS /><V-M-CLI-MANAGED-AGENTS /><V-M-E2E-V2-HARNESS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope>
+      <File>scripts/e2e-v2/context-management.ts</File>
+      <File>scripts/e2e-v2/core.ts</File>
+      <File>src/lib/opencode/plugin-registration.ts</File>
+      <File>src/lib/opencode/migration-backup.ts</File>
+      <File>src/lib/opencode/native-assets.ts</File>
+      <File>src/lib/opencode/agent-registrations.ts</File><File>src/lib/opencode/agent-retirement.ts</File><File>src/lib/opencode/agent-retirement.test.ts</File><File>src/lib/opencode.test.ts</File>
+      <File>src/tui/analytics/indicator.tsx</File><File>src/tui/analytics/indicator.test.ts</File><File>src/plugins/analytics/index.ts</File><File>src/plugins/analytics/index.test.ts</File><File>src/lib/analytics/metrics.ts</File><File>src/lib/analytics/metrics.test.ts</File><File>src/lib/analytics/types.ts</File>
+      <File>src/commands/setup.ts</File><File>src/commands/init.ts</File><File>src/commands/install.ts</File><File>src/commands/sync.ts</File><File>src/commands/init.test.ts</File><File>src/commands/sync.test.ts</File><File>src/lib/opencode/config-migration.ts</File><File>src/lib/opencode/vvoc-orchestration-migration.ts</File>
+      <File>templates/skills/vvoc-usage-analytics/SKILL.md</File><File>templates/skills/vvoc-usage-analytics/references/opencode-db-queries.md</File><File>src/lib/managed-skills.ts</File><File>src/lib/managed-skills.test.ts</File><File>README.md</File><File>docs/plugins.md</File><File>docs/agents.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Safe agent prompt delivery</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Known packaged upgrades, preserved unknown bodies and links.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/lib/opencode.test.ts</Command></Verification></T-001>
+      <T-002><Title>Correct cache snapshots and bound transient state</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Idempotent snapshots and bounded collector caches.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/tui/analytics/indicator.test.ts src/plugins/analytics/index.test.ts</Command></Verification></T-002>
+      <T-003><Title>Centralize setup sequencing</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Preflight before application, one ordered asset pipeline.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/commands/init.test.ts src/commands/sync.test.ts</Command></Verification></T-003>
+      <T-004><Title>Align cache documentation, checks and integration</Title><DependsOn><Task>T-001</Task><Task>T-002</Task><Task>T-003</Task></DependsOn><AcceptanceCriteria><Criterion>Document scope and ownership, preserve managed skill upgrades.</Criterion></AcceptanceCriteria><Verification><Command>bun run e2e:v2</Command></Verification></T-004>
+    </ImplementationPlan>
+  </C-OWNERSHIP-CACHE>
+</GraceChangePlan>

@@ -1,7 +1,7 @@
 // FILE: src/commands/init.test.ts
 // VERSION: 0.10.3
 // START_MODULE_CONTRACT
-//   PURPOSE: Verify project initialization on the verified OpenCode host, exact native agent inventory, confirmation boundaries and defaults-only global batch reruns including linked client isolation.
+//   PURPOSE: Verify project initialization on the verified OpenCode host, preservation and reporting of custom prompts, exact native agent inventory, confirmation boundaries and defaults-only global batch reruns including linked client isolation.
 //   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
 //   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
 //   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
@@ -15,12 +15,22 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INIT-DEFAULTS T-001 - Cover preconfigured global JSONC and preservation of user assets.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check fresh batch setup with a preexisting controller.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, spyOn, test } from "bun:test";
 import * as p from "@clack/prompts";
-import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { parse } from "jsonc-parser";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +47,28 @@ const SUPPORTED_RUNTIME = async () => ({
   version: "2.5.1",
   supportedRange: SUPPORTED_OPENCODE_VERSION_RANGE,
   versionSupported: true,
+});
+
+test("fresh batch init preserves and reports a preexisting custom controller", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "vvoc-custom-init-"));
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const options = { cwd, configDir: join(cwd, "cfg"), scope: "project" as const };
+    const paths = await resolvePaths(options);
+    const controller = join(paths.managedAgentsDirPath, "vv-controller.md");
+    await mkdir(paths.managedAgentsDirPath, { recursive: true });
+    await writeFile(controller, "custom instructions\n");
+    await runInit({ ...options, nonInteractive: true, inspectRuntime: SUPPORTED_RUNTIME });
+    expect(await readFile(controller, "utf8")).toBe("custom instructions\n");
+    expect(
+      warn.mock.calls.flat().filter((line) => String(line).includes(`Skipped ${controller}`)),
+    ).toHaveLength(1);
+    expect(await readdir(paths.managedAgentsDirPath)).toContain("vv-reviewer.md");
+    expect(await readdir(paths.vvocBaseDir)).toContain("vvoc.json");
+  } finally {
+    warn.mockRestore();
+    await rm(cwd, { force: true, recursive: true });
+  }
 });
 
 test("configured global batch init adds only missing defaults without repinning or reinstalling", async () => {
@@ -90,6 +122,14 @@ test("configured global batch init adds only missing defaults without repinning 
       expect(await readFile(client, "utf8")).toBe(clientText);
       expect(await readFile(settings, "utf8")).toBe(settingsText);
       expect((await readdir(server)).sort()).toEqual(["agents", "cli.json", "opencode.jsonc"]);
+    }
+    const unchanged = await readFile(path, "utf8");
+    await chmod(path, 0o400);
+    try {
+      await runInit(options);
+      expect(await readFile(path, "utf8")).toBe(unchanged);
+    } finally {
+      await chmod(path, 0o600);
     }
     for (const createLink of [symlink, link]) {
       await rm(path);

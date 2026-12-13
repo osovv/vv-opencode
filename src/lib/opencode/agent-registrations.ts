@@ -1,7 +1,7 @@
 // FILE: src/lib/opencode/agent-registrations.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   PURPOSE: Conservative native profile upgrades, verified stock retirement, managed skills registration including script files, and managed agent model IO.
+//   PURPOSE: Verify native, raw and legacy prompt ownership independently of force, report conflicts without inline text, retire stock profiles, register managed skills and handle agent model IO.
 //   SCOPE: Native default agent and skill registration, agent markdown and model overrides, legacy inline prompt reconciliation and discovery alias. Deduplicate only the unlinked managed root. Create missing native assets and refresh only known shipped content; force never claims customized, linked or unrecognized skills, scripts or references.
 //   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, src/lib/managed-agents.ts, src/lib/managed-skills.ts, src/lib/model-roles.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts, src/lib/opencode/agent-retirement.ts]
 //   LINKS: [M-CLI-CONFIG, M-CLI-MANAGED-AGENTS, M-CLI-MANAGED-SKILLS]
@@ -14,7 +14,7 @@
 //   ManagedAgentOverrideMap - Map of agent override configs.
 //   ensureManagedAgentRegistrationsConfigText - Ensures native OpenCode config contains the managed default agent and skills registration.
 //   syncManagedAgentRegistrations - Syncs the canonical native default agent and managed skills registration into OpenCode config.
-//   installManagedAgentPrompts - Creates managed native agent markdown and the guardian prompt body when missing.
+//   installManagedAgentPrompts - Creates or upgrades verified native and raw prompts.
 //   syncManagedAgentPrompts - Rewrites managed native agent markdown and the guardian prompt body.
 //   installManagedSkillFiles - Creates managed vvoc skill files from bundled templates.
 //   syncManagedSkillFiles - Rewrites managed vvoc skill files from bundled templates.
@@ -27,14 +27,16 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-003 - Reconcile selected-scope native profile upgrades.]
+//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Require known bodies and safe paths for prompt delivery.]
 // END_CHANGE_SUMMARY
 
 import { applyEdits, format, modify } from "jsonc-parser";
 import { deliverNativeAssets } from "./native-assets.js";
 import {
+  commitAgentFile,
   inspectAgentFile,
   isPreviousWorker,
+  isPublishedPrompt,
   preserveAgentSelection,
   referencedAgentPaths,
   retireAgents,
@@ -63,7 +65,6 @@ import {
   assertNativeOpenCodeDocument,
   ensureOpenCodeConfigText,
   ensureTrailingNewline,
-  isManagedFile,
   OPENCODE_SCHEMA_URL,
   parseObjectDocument,
   readAgentOverride,
@@ -71,7 +72,6 @@ import {
   readNativeAgents,
   readOptionalText,
   readSkillsArray,
-  removeTextFile,
   renderJson,
   stripMarkdownFrontmatter,
   updateAgentEntryText,
@@ -175,9 +175,7 @@ const MANAGED_AGENT_FRONTMATTER_KEYS = new Set([
  * Renders a native discovered agent markdown file. Native frontmatter keys the
  * user defined inline are omitted so the inline registration stays effective,
  * and an existing managed file's frontmatter is preserved verbatim as
- * user-owned while only the managed body is refreshed. The
- * `<!-- Managed by vvoc ... -->` header stays in the body so `isManagedFile`
- * can distinguish vvoc-managed bodies.
+ * user-owned while only the verified managed body is refreshed.
  */
 function renderNativeAgentMarkdown(
   agentName: ManagedAgentPromptName,
@@ -188,14 +186,13 @@ function renderNativeAgentMarkdown(
   } = {},
 ): string {
   const inner =
-    options.preservedFrontmatter !== undefined && options.preservedFrontmatter !== ""
-      ? stripFrontmatterKeys(options.preservedFrontmatter.replace(/\n+$/, ""), options.omitKeys)
+    options.preservedFrontmatter !== undefined
+      ? stripFrontmatterKeys(options.preservedFrontmatter, options.omitKeys)
       : renderNativeAgentFrontmatterInner(
           getManagedNativeAgentFrontmatter(agentName),
           options.omitKeys,
         );
-  const body = stripMarkdownFrontmatter(template).trim();
-  return `---\n${inner}\n---\n${MANAGED_FILE_HEADER}${body}\n`;
+  return `---\n${inner}\n---\n${renderPromptBody(template)}`;
 }
 
 /**
@@ -263,15 +260,22 @@ function renderNativeAgentFrontmatterInner(
   return lines.join("\n");
 }
 
-/** Canonical inner frontmatter for one managed agent, used to detect user edits. */
-function canonicalFrontmatterInner(agentName: ManagedAgentPromptName): string {
-  return renderNativeAgentFrontmatterInner(getManagedNativeAgentFrontmatter(agentName));
-}
-
-function isCanonicalManagedFrontmatter(text: string, agentName: ManagedAgentPromptName): boolean {
+function isCanonicalManagedFrontmatter(
+  text: string,
+  agentName: ManagedAgentPromptName,
+  omitKeys: ReadonlySet<string>,
+): boolean {
   const inner = extractFrontmatterBlock(text);
   if (inner === undefined) return false;
-  return inner.replace(/\n+$/, "") === canonicalFrontmatterInner(agentName).replace(/\n+$/, "");
+  const defaults = getManagedNativeAgentFrontmatter(agentName);
+  return (
+    inner === renderNativeAgentFrontmatterInner(defaults) ||
+    inner === renderNativeAgentFrontmatterInner(defaults, omitKeys) ||
+    // Stock through 3.0.0-rc.5. Never infer ownership of other descriptions.
+    (agentName === "vv-controller" &&
+      inner ===
+        'description: "Default vvoc workflow controller for routing, implementation, review, and verification."\nmode: primary')
+  );
 }
 
 function quoteYaml(value: string): string {
@@ -325,30 +329,54 @@ function readInlineManagedAgentOverrides(
   return overrides;
 }
 
-type InlineSystemAction = "skip" | "delete";
+// The header is necessary but never sufficient. Only native profiles may
+// have a separate, user-owned frontmatter block before the managed body.
+function knownPrompt(
+  name: ManagedAgentPromptName,
+  data: Buffer,
+  next: string,
+  native: boolean,
+): boolean {
+  const text = data.toString();
+  if (!data.equals(Buffer.from(text))) return false;
+  const body = native ? text.replace(/^---\n[\s\S]*?\n---\n/, "") : text;
+  return (
+    body === next ||
+    (body.startsWith(MANAGED_FILE_HEADER) &&
+      isPublishedPrompt(name, body.slice(MANAGED_FILE_HEADER.length)))
+  );
+}
+
+type InlineSystemAction = "skip" | "conflict" | Buffer;
 
 /**
  * Reconciles inline `agents.<id>.system` overrides with generated markdown.
  * Native markdown loads after inline JSON and would shadow the inline system,
  * so a canonical vvoc-managed file is removed (vvoc-owned and regenerable) and
- * a user-customized file fails closed before any write instead of guessing.
+ * a customized file is preserved and reported as a possible conflict.
  */
 async function resolveInlineSystemActions(
   paths: Pick<ResolvedPaths, "managedAgentsDirPath">,
   inlineOverrides: Map<ManagedAgentPromptName, InlineAgentOverride>,
+  references: ReadonlySet<string>,
 ): Promise<Map<string, InlineSystemAction>> {
   const actions = new Map<string, InlineSystemAction>();
   for (const [agentName, override] of inlineOverrides) {
     if (!override.definesSystem) continue;
     if (agentName === "vv-reviewer" || agentName === "vv-implementer") continue;
     const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
-    const text = await readOptionalText(agentPath);
-    if (!text || !isManagedFile(text)) {
-      actions.set(agentName, "skip");
+    const data = await inspectAgentFile(agentPath);
+    if (
+      !data ||
+      data === "unsafe" ||
+      references.has(resolve(agentPath)) ||
+      !knownPrompt(agentName, data, await renderManagedPrompt(agentName), true)
+    ) {
+      actions.set(agentName, data === undefined ? "skip" : "conflict");
       continue;
     }
-    if (isCanonicalManagedFrontmatter(text, agentName)) {
-      actions.set(agentName, "delete");
+    if (isCanonicalManagedFrontmatter(data.toString(), agentName, override.managedKeys)) {
+      actions.set(agentName, data);
       continue;
     }
     throw new Error(
@@ -361,14 +389,20 @@ async function resolveInlineSystemActions(
 async function applyInlineSystemAction(
   agentPath: string,
   action: InlineSystemAction,
-  source?: string,
+  system: string | undefined,
+  configDir: string,
 ): Promise<WriteResult[]> {
-  const reason = `inline agent registration owns the system prompt${source ? `; source is ${source}` : ""}`;
-  if (action === "delete") {
-    const removed = await removeTextFile(agentPath);
+  const source = resolveInlineSystemFile(system, configDir) ?? "inline config";
+  if (action === "conflict")
+    return [
+      skipAgent(agentPath, `preserved markdown may shadow inline system; source is ${source}`),
+    ];
+  const reason = `inline agent registration owns the system prompt; source is ${source}`;
+  if (action !== "skip") {
+    await commitAgentFile(agentPath, action);
     return [
       {
-        action: removed ? "deleted" : "kept",
+        action: "deleted",
         path: agentPath,
         reason,
       },
@@ -418,41 +452,30 @@ async function syncLegacyInlineManagedPrompt(
   const expectedPath = getManagedAgentPromptPath(dirname(targetPath), agentName);
   if (resolve(expectedPath) !== resolve(targetPath)) return undefined;
 
-  const currentText = await readOptionalText(targetPath);
-  if (currentText === undefined || !isManagedFile(currentText)) return undefined;
-
-  const nextText = await renderManagedPrompt(agentName);
-  if (currentText === nextText) {
-    return { action: "kept", path: targetPath, reason: "legacy inline managed prompt" };
-  }
-  await writeText(targetPath, nextText);
-  return { action: "updated", path: targetPath, reason: "legacy inline managed prompt" };
+  return syncRawPrompt(targetPath, agentName, true);
 }
 
 export async function installManagedAgentPrompts(
   paths: ResolvedPaths,
-  options: { force: boolean },
+  _options: { force: boolean },
 ): Promise<WriteResult[]> {
-  return deliverAgentPrompts(paths, { ...options, installOnly: true });
+  return deliverAgentPrompts(paths);
 }
 
 export async function syncManagedAgentPrompts(
   paths: ResolvedPaths,
-  options: { force: boolean },
+  _options: { force: boolean },
 ): Promise<WriteResult[]> {
-  return deliverAgentPrompts(paths, { ...options, installOnly: false });
+  return deliverAgentPrompts(paths);
 }
 
-async function deliverAgentPrompts(
-  paths: ResolvedPaths,
-  options: { force: boolean; installOnly: boolean },
-): Promise<WriteResult[]> {
+async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]> {
   const document = await readConfigForAssets(paths);
   const inlineOverrides = readInlineManagedAgentOverrides(paths, document);
   const unsafe = await unsafeAgentDirectory(paths.managedAgentsDirPath);
   if (unsafe) return [skipAgent(unsafe, "linked or inaccessible agent directory")];
-  const inlineSystem = await resolveInlineSystemActions(paths, inlineOverrides);
   const references = await referencedAgentPaths(document, dirname(paths.opencodeConfigPath));
+  const inlineSystem = await resolveInlineSystemActions(paths, inlineOverrides, references);
   const results = await retireAgents(paths, document, references);
 
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
@@ -470,21 +493,33 @@ async function deliverAgentPrompts(
     if (legacyResult) results.push(legacyResult);
     const systemAction = inlineSystem.get(agentName);
     if (systemAction !== undefined) {
-      const source =
-        resolveInlineSystemFile(override?.system, dirname(paths.opencodeConfigPath)) ??
-        override?.system;
-      results.push(...(await applyInlineSystemAction(agentPath, systemAction, source)));
+      results.push(
+        ...(await applyInlineSystemAction(
+          agentPath,
+          systemAction,
+          override?.system,
+          dirname(paths.opencodeConfigPath),
+        )),
+      );
       continue;
     }
-    results.push(await syncManagedPrompt(paths, agentName, options, override));
+    results.push(
+      references.has(resolve(agentPath))
+        ? skipAgent(agentPath, "referenced by native config")
+        : await syncManagedPrompt(paths, agentName, override),
+    );
   }
 
-  results.push(...(await syncGuardianPromptBody(paths, options)));
+  const guardian = getManagedAgentPromptPath(paths.vvocAgentsDirPath, "guardian");
+  if (!results.some((result) => result.path === guardian)) {
+    const raw = await syncRawPrompt(guardian, "guardian", false);
+    if (raw) results.push(raw);
+  }
 
   return results;
 }
 
-// Unlike legacy managed prompts, neither a marker nor force proves ownership of a
+// Neither a marker nor force proves ownership of a
 // newly claimed name or authorizes replacing a customized worker or external system.
 async function upgradeWorkingProfile(
   paths: ResolvedPaths,
@@ -506,71 +541,43 @@ async function upgradeWorkingProfile(
     return [skipAgent(path, "customized agent")];
   }
   if (override?.definesSystem) {
-    const source = resolveInlineSystemFile(override.system, dirname(paths.opencodeConfigPath));
-    return applyInlineSystemAction(path, current ? "delete" : "skip", source ?? override.system);
+    return applyInlineSystemAction(
+      path,
+      current ?? "skip",
+      override.system,
+      dirname(paths.opencodeConfigPath),
+    );
   }
   if (unchanged) return [{ action: "kept", path }];
-  await writeText(path, next);
+  await commitAgentFile(path, current, next);
   return [{ action: current ? "updated" : "created", path }];
-}
-
-async function renderNativeAgentMarkdownForName(
-  agentName: ManagedAgentPromptName,
-  options: {
-    preservedFrontmatter?: string | undefined;
-    omitKeys?: ReadonlySet<string> | undefined;
-  } = {},
-): Promise<string> {
-  return renderNativeAgentMarkdown(
-    agentName,
-    await loadManagedAgentPromptTemplate(agentName),
-    options,
-  );
 }
 
 async function syncManagedPrompt(
   paths: ResolvedPaths,
   agentName: ManagedAgentPromptName,
-  options: { force: boolean; installOnly: boolean },
   inlineOverride?: InlineAgentOverride | undefined,
 ): Promise<WriteResult> {
   const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
-  const currentText = await readOptionalText(agentPath);
-  if (!currentText) {
-    await writeText(
-      agentPath,
-      await renderNativeAgentMarkdownForName(agentName, {
-        omitKeys: inlineOverride?.managedKeys,
-      }),
-    );
-    return { action: "created", path: agentPath };
+  const current = await inspectAgentFile(agentPath);
+  const template = await loadManagedAgentPromptTemplate(agentName);
+  if (
+    current === "unsafe" ||
+    (current && !knownPrompt(agentName, current, renderPromptBody(template), true))
+  ) {
+    return skipAgent(agentPath, "linked or customized agent");
   }
-
-  if (!options.force && !isManagedFile(currentText)) {
-    return {
-      action: "skipped",
-      path: agentPath,
-
-      reason: "existing file is not managed by vvoc",
-    };
-  }
-
-  if (options.installOnly && !options.force) return { action: "kept", path: agentPath };
-
-  // Preserve user-owned frontmatter while refreshing the managed body.
-  const preservedFrontmatter = isManagedFile(currentText)
-    ? extractFrontmatterBlock(currentText)
-    : undefined;
-  const nextText = await renderNativeAgentMarkdownForName(agentName, {
-    preservedFrontmatter,
+  const currentText = current?.toString();
+  const nextText = renderNativeAgentMarkdown(agentName, template, {
+    preservedFrontmatter: currentText && extractFrontmatterBlock(currentText),
     omitKeys: inlineOverride?.managedKeys,
   });
   if (currentText === nextText) {
     return { action: "kept", path: agentPath };
   }
 
-  await writeText(agentPath, nextText);
-  return { action: "updated", path: agentPath };
+  await commitAgentFile(agentPath, current, nextText);
+  return { action: current ? "updated" : "created", path: agentPath };
 }
 
 /**
@@ -578,43 +585,29 @@ async function syncManagedPrompt(
  * the prompt body is materialized there separately from the native discovered
  * agent markdown.
  */
-async function syncGuardianPromptBody(
-  paths: Pick<ResolvedPaths, "vvocAgentsDirPath">,
-  options: { force: boolean; installOnly: boolean },
-): Promise<WriteResult[]> {
-  const guardianPath = getManagedAgentPromptPath(paths.vvocAgentsDirPath, "guardian");
-  const currentText = await readOptionalText(guardianPath);
-  if (!currentText) {
-    await writeText(guardianPath, await renderManagedPrompt("guardian"));
-    return [{ action: "created", path: guardianPath }];
+async function syncRawPrompt(
+  path: string,
+  name: ManagedAgentPromptName,
+  legacy: boolean,
+): Promise<WriteResult | undefined> {
+  if (await unsafeAgentDirectory(dirname(path))) return skipAgent(path, "unsafe prompt directory");
+  const current = await inspectAgentFile(path);
+  if (legacy && current === undefined) return undefined;
+  const next = await renderManagedPrompt(name);
+  if (current === "unsafe" || (current && !knownPrompt(name, current, next, false))) {
+    return skipAgent(path, "linked or customized prompt");
   }
-
-  if (!options.force && !isManagedFile(currentText)) {
-    return [
-      {
-        action: "skipped",
-        path: guardianPath,
-        reason: "existing file is not managed by vvoc",
-      },
-    ];
-  }
-
-  if (options.installOnly) {
-    return [{ action: isManagedFile(currentText) ? "kept" : "skipped", path: guardianPath }];
-  }
-
-  const nextText = await renderManagedPrompt("guardian");
-  if (currentText === nextText) {
-    return [{ action: "kept", path: guardianPath }];
-  }
-
-  await writeText(guardianPath, nextText);
-  return [{ action: "updated", path: guardianPath }];
+  if (current?.equals(Buffer.from(next))) return { action: "kept", path };
+  await commitAgentFile(path, current, next);
+  return { action: current ? "updated" : "created", path };
 }
 
 async function renderManagedPrompt(agentName: ManagedAgentPromptName): Promise<string> {
-  const template = stripMarkdownFrontmatter(await loadManagedAgentPromptTemplate(agentName)).trim();
-  return `${MANAGED_FILE_HEADER}${template}\n`;
+  return renderPromptBody(await loadManagedAgentPromptTemplate(agentName));
+}
+
+function renderPromptBody(template: string): string {
+  return `${MANAGED_FILE_HEADER}${stripMarkdownFrontmatter(template).trim()}\n`;
 }
 // END_BLOCK_MANAGED_AGENT_MARKDOWN
 
