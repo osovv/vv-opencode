@@ -8,7 +8,7 @@ and use disposable profiles. Never run the release wrapper as a test.
 bun install --frozen-lockfile # Install dependencies
 bun run check                # Typecheck + lint + format check + GRACE markup + tool-contract check + docs-sync check + test
 bun run fmt                  # Auto-format source files
-bun run contracts:check      # Read-only four-tool contract completeness gate
+bun run contracts:check      # Read-only owned-tool contract completeness gate
 bun run contracts:host       # Isolated live-host contract gate (see below)
 bun run e2e:v2               # Installed-package real-host parity harness (see below)
 bun run release:check        # Verify package/schema release consistency
@@ -18,9 +18,11 @@ bun run release:check        # Verify package/schema release consistency
 
 `bun run contracts:check` is a repository-only, read-only gate. It counts owned tool registrations independently of the catalog, executes catalog fixtures through the real validators and result schemas, and fails on a fake tool, a missing fixture or result variant, an opaque known object, or a changed default. It runs as part of `bun run check` without a network or host process.
 
-`bun run contracts:host` requires the pinned native OpenCode 2.5.1 binary, a current
+## Native checks
+
+`bun run contracts:host` requires the [verified native OpenCode binary](../src/hosts.json), a current
 `bun run build` and matching native dependencies. Start with `--probe`, then run
-the four-tool matrix. The harness uses disposable profiles, synthetic data and
+the full owned-tool matrix. The harness uses disposable profiles, synthetic data and
 loopback providers. It writes `vvoc-contracts-host-evidence/compatibility-evidence.json`
 under `VVOC_E2E_SCRATCH` (default `/tmp/opencode`) only on success. A missing
 or incompatible binary is a failure, not a skip. The checks do not assess
@@ -31,6 +33,41 @@ state, then exercises the installed package with loopback providers. The matrix
 in `scripts/e2e-v2/parity.json` lists scenarios, not results. Read `core-evidence.json`
 and `parity-evidence.json` in `vvoc-e2e-evidence/` under the scratch base.
 Every mandatory row needs a pass or an explicitly accepted residual.
+
+### Keep runs separate
+
+Two checkouts can write the same evidence filenames. The native matrix even removes
+its previous success file before checking the build. Use a fresh directory per run.
+In one checkout, serialize builds and host checks: `bun run build` replaces `dist/`.
+
+From the repository root with dependencies installed and the [pinned host](../scripts/e2e-v2/README.md#pinned-inputs)
+selected, use this Bash sequence for a full local comparison, not for a docs-only edit:
+
+```bash
+(
+  set -eu
+  run=$(mktemp -d "${TMPDIR:-/tmp}/vv.XXXXXXXX")
+  export VVOC_E2E_SCRATCH="$run" VVOC_PROBE_TMP="$run/probes"
+  printf 'Evidence: %s\n' "$run"
+  git rev-parse HEAD
+  git status --short
+  bun run build
+  bun run contracts:host --probe
+  bun run contracts:host
+  test -s "$run/vvoc-contracts-host-evidence/compatibility-evidence.json"
+  bun run e2e:v2
+  test -s "$run/vvoc-e2e-evidence/parity-evidence.json"
+)
+```
+
+If a command fails, start with its diagnostic. For a pin mismatch, verify the binary
+and version rather than trusting a new digest just to pass. For a parity failure,
+inspect the failed row and its tier, not another run's JSON. Keep the revision,
+local diff status, host identity and relevant outcomes with the review. Remove
+only your own run directory after collecting the evidence. Never publish raw scratch
+profiles or logs as a substitute for a sanitized result.
+
+## CLI and TUI smoke tests
 
 Git hooks are managed via `lefthook`.
 

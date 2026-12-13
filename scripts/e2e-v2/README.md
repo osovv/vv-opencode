@@ -98,6 +98,23 @@ harness scratch base (`vvoc-e2e-evidence/`, never inside the workspace), and
 exits non-zero while any mandatory parity row is unverified. A reduced matrix is
 never reported as full parity.
 
+## Independent observations
+
+Choose the observation before writing the fixture. Could that read create, restore
+or normalize the state being tested? If so, inspect a different boundary first.
+
+| Claim | Observe | False pass to avoid |
+|---|---|---|
+| First work persisted family settings | Read native `vvoc:settings` metadata before runtime readback, as in [`cases.ts`](cases.ts) | `configFor` can initialize the missing record itself. |
+| A checkpoint completed | Match the session's terminal compaction event and outcome | An inbox ID only shows admission. |
+| Denial stopped dispatch | Check the relevant loopback request count, with an allowed neighbor that reaches the same recorder | A rejection alone doesn't prove no request left the plugin. |
+| Deletion released session state | Count entries still held by the owning component after deletion and late callbacks | Similar heap or RSS totals can hide retained IDs. See [workspace lifetime](../../docs/runtime-audit.md#follow-up-warm-calls-and-workspace-lifetime). |
+
+For example, start with a fresh root and verify the key is absent. Dispatch native
+`generate` or synthetic work without pre-binding the family. Read metadata again,
+then check the resolved settings. If the key first appears during readback, the
+test has not established that dispatch wrote it.
+
 ## Installed artifact
 
 `installPackedPackageWithDependencies` runs `bun install --ignore-scripts` in an
@@ -107,6 +124,37 @@ proves every loaded package/dependency path resolves inside that isolated projec
 and never inside the workspace. Evidence records the tarball SHA-256, resolved
 dependency versions, and loaded real paths.
 
+### Check which artifact ran
+
+When changing packaging, module loading or the verification harness, test that
+the check would notice a broken package. This is a diagnostic procedure, not
+another mandatory CI job.
+
+1. Build with `bun run pack:check`. For an installed claim, use the installed
+   harness and check its tarball hash and resolved paths. Repository fixtures
+   are expected; the validators must come from the selected artifact.
+2. Run the same fixtures against the clean artifact, a disposable copy with
+   one changed behavior, then the clean artifact again. Use separate package
+   paths or fresh processes so the module cache cannot mask the change.
+   Never edit the checkout's `dist/` or a user's installation.
+3. Expect pass → failure **for the changed behavior** → pass. A missing dependency,
+   an unrelated exception or a smaller fixture count is not that failure.
+   If the changed copy passes, trace the loader before trusting the check.
+4. For completeness checks, compare registrations against an independent list.
+   If the same grouped export supplies both sides, a missing member can disappear
+   from the test too. See `OWNED_TOOL_IDS` and `loadBuiltContractContext` in
+   [the native matrix](../check-tool-contracts-host.ts).
+
+For a quick loader check, run this test from the repository root:
+
+```bash
+timeout 300 bun test scripts/check-tool-contracts.test.ts -t 'artifact checks fail'
+```
+
+The **test passes** when the loader rejects a missing schema and the temporary
+module's rejecting validator produces the expected `web_search` mismatch without
+reducing the fixture count. This uses synthetic modules, not a tarball. For the
+actual installed gate, follow [Modes](#modes) and [keep runs separate](../../docs/development.md#keep-runs-separate).
 
 ## Core case matrix (`--core`)
 
