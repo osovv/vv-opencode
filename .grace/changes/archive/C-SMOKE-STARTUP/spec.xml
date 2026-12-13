@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-SMOKE-STARTUP>
+    <Summary>Distinguish native service registration from readiness during redaction smoke tests.</Summary>
+    <Goals><Goal>Ignore only a bounded pre-handler service_starting response.</Goal></Goals>
+    <Constraints><Constraint>Keep all existing smoke assertions and immediate failure for other errors.</Constraint></Constraints>
+    <NonGoals><NonGoal>No runtime or publication changes.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Both built redaction modes run on a newly started isolated host.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-PLUGIN-SECRETS-REDACTION /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>timeout 300 bun test src/plugins/secrets-redaction/index.test.ts</ExpectedCommand><ExpectedEvidence>Both real host smokes enabled.</ExpectedEvidence></VerificationIntent>
+  </C-SMOKE-STARTUP>
+</GraceChangeSpec>

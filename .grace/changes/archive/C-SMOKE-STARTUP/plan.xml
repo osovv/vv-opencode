@@ -1,0 +1,13 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-SMOKE-STARTUP>
+    <IntentSummary>Handle the verified 503 service_starting race before test session creation.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/plugins/secrets-redaction/index.test.ts</File><Text>if (!id) throw new Error("session create failed");</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-PLUGIN-SECRETS-REDACTION</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/plugins/secrets-redaction/index.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated authority. The isolated 2.5.1 host returns 503 service_starting then 200 after registration. Test-only scope, existing runtime graph unchanged.</Note></PlanningNotes>
+    <DurableScope><VD-MAIN /><VerificationAnchors><V-M-PLUGIN-SECRETS-REDACTION /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/plugins/secrets-redaction/index.test.ts</File></ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Bound test startup</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>No retry after any other response.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/plugins/secrets-redaction/index.test.ts</Command></Verification></T-001>
+    </ImplementationPlan>
+  </C-SMOKE-STARTUP>
+</GraceChangePlan>

@@ -2,7 +2,7 @@
 // VERSION: 2.2.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Native-boundary behavioral tests for the SecretsRedactionPlugin handlers: context redaction including configured and placeholder-resolved web apiKey values, credential-first default policy with legacy-config preservation, media integrity across repeated provider requests, tool-part payload redaction, http.response stream restoration, strict tool-input restoration that fails closed on unresolved secret references before any side effect, keyword case sensitivity, deep-frozen host inputs, strict per-family disabled/unbound policy behavior, and per-native-session WebSocket framing lifecycle (handshake discard, abandoned-stream isolation, same-family session independence, production hook registration). An optional pinned host smoke proves the built plugin end to end: the same-context composite and the secrets-first distinct-context subpath registration (the T009 aggregate mode) both complete a turn with redact -> restore evidence and no admission failure.
-//   SCOPE: Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; retain pure web apiKey rule tests.
+//   SCOPE: Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
 //   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts
 //   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
 //   ROLE: TEST
@@ -42,7 +42,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY - Cover rotation, replay, restoration and policy loss across native hooks.]
+//   LAST_CHANGE: [C-SMOKE-STARTUP T-001 - Retry only explicit pre-handler startup responses for a bounded interval.]
+//   PREVIOUS: [C-LIFECYCLE-POLICY - Cover rotation, replay, restoration and policy loss across native hooks.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -1258,14 +1259,21 @@ async function startScenario(
     return { status: response.status, body: await response.json().catch(() => undefined) };
   };
   const createSession = async (): Promise<string> => {
-    const created = (await api("/api/session", {
-      method: "POST",
-      body: JSON.stringify({ location: { directory: project } }),
-    })) as { body?: { data?: { id?: string } } };
-    const id = created.body?.data?.id;
-    if (!id) throw new Error("session create failed");
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    return id;
+    for (let attempt = 0; ; attempt++) {
+      const { status, body } = await api("/api/session", {
+        method: "POST",
+        body: JSON.stringify({ location: { directory: project } }),
+      });
+      const result = body as { code?: string; data?: { id?: string } } | undefined;
+      if (status === 503 && result?.code === "service_starting" && attempt < 5) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        continue;
+      }
+      const id = result?.data?.id;
+      if (status !== 200 || !id) throw new Error(`session create failed: HTTP ${status}`);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return id;
+    }
   };
   const waitForTurn = async (sessionID: string): Promise<Array<Record<string, unknown>>> => {
     const deadline = Date.now() + 25000;
