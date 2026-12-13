@@ -1,6 +1,7 @@
 // FILE: src/plugins/context-management/index.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Honor the separate session context UI toggle when collecting primary observations.
 //   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
 //   SCOPE: Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
 //   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
@@ -15,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Resolve optional discovery formatting alongside family enablement.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Pass the captured context UI toggle alongside context management.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -49,6 +50,7 @@ export const ContextManagementPlugin = Plugin.define({
       const entry = family.vvoc.plugins["context-management"];
       return {
         enabled: family.settings.plugins["context-management"] === true,
+        inspect: family.settings.plugins.context !== false,
         compactSkillDiscovery:
           typeof entry === "object" &&
           entry !== null &&

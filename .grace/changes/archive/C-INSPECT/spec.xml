@@ -1,0 +1,11 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-INSPECT>
+    <Summary>Show source composition, model-specific request tools and changes in /context.</Summary>
+    <Goals><Goal>Separate the host reconstruction and step usage from the VVOC primary hook observation.</Goal></Goals>
+    <Constraints><Constraint>Session and location isolation. No body storage, provider calls, raw transcript retrieval, persistent fingerprints or request mutation. Bound memory and output.</Constraint></Constraints>
+    <NonGoals><NonGoal>No provider wire guarantees, cache miss diagnosis, semantic duplicate inference, model evaluations or new plugin.</NonGoal></NonGoals>
+    <AcceptanceCriteria><Criterion>Fourth tab shows host source labels, bucket estimates and recent step cache counters independently of observed system and tool sizes, exact repeat indicators and change flags. Missing data remains explicit.</Criterion></AcceptanceCriteria>
+    <AffectedAreas><M-NATIVE-RUNTIME /><M-PLUGIN-CONTEXT-MANAGEMENT /><M-PLUGIN-CONTEXT-TUI /><M-E2E-V2-HARNESS /></AffectedAreas>
+    <VerificationIntent><ExpectedCommand>bun run e2e:v2</ExpectedCommand><ExpectedEvidence>Installed loopback, RPC, isolation, redaction canary and renderer tests.</ExpectedEvidence></VerificationIntent>
+  </C-INSPECT>
+</GraceChangeSpec>

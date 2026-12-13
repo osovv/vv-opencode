@@ -13,7 +13,9 @@
 
 Use VVOC directly from a conversation, with a plan you supply, or alongside a workflow you manage separately. No external skill collection is required.
 
-For long tasks, [context management](docs/plugins.md#context-management) provides a working directory outside Git and keeps earlier tool results stable between checkpoints. **Starting with 3.0.0-rc.5, enabled sessions can incur background charges after upgrade:** VVOC supplies model-aware defaults for native warming and automatically evaluates idle compaction. No setup is required. See [timing and opt-outs](docs/plugins.md#automatic-cache-policy).
+Open `/context` and press **4** to [inspect context](docs/plugins.md#inspect-context): compare recent prompt and cache counts, see estimated instruction sources, and check which tools VVOC observed for the last model.
+
+For long tasks, [context management](docs/plugins.md#context-management) provides a working directory outside Git and keeps earlier tool results stable between checkpoints. Tool checkpoints let an active turn continue without another user message. **Starting with 3.0.0-rc.5, enabled sessions can incur background charges after upgrade:** VVOC supplies model-aware defaults for native warming and automatically evaluates idle compaction. No setup is required. See [timing and opt-outs](docs/plugins.md#automatic-cache-policy).
 
 > This guide describes VVOC 3.0. Check the current npm tags before installing.
 > Coming from [2.14.2](https://github.com/osovv/vv-opencode/tree/v2.14.2)?

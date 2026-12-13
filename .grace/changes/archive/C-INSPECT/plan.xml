@@ -1,0 +1,21 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-INSPECT>
+    <IntentSummary>Extend the read-only inspection report without instrumenting provider transport.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/runtime/context-inspection-contract.ts</File><Text>vvoc.context-inspection.v1</Text></MustContain><MustContain><File>src/tui/context/view.tsx</File><Text>Show context MCP</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-PLUGIN-CONTEXT-TUI</Module></MustVerify><MustVerify><Module>M-NATIVE-RUNTIME</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/runtime/context-inspection.test.ts src/plugins/context-management/pressure.test.ts src/tui/context scripts/e2e-v2.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated authority. Native usage live is a reconstruction before hooks. Keep existing RPC inputs valid and omit hook state on unbound sessions.</Note></PlanningNotes>
+    <DurableScope><GD-MAIN /><VD-MAIN /><GraphAnchors><DF-CONTEXT-INSPECTION /><M-NATIVE-RUNTIME /><M-PLUGIN-CONTEXT-MANAGEMENT /><M-PLUGIN-CONTEXT-TUI /></GraphAnchors><VerificationAnchors><V-M-NATIVE-RUNTIME /><V-M-PLUGIN-CONTEXT-MANAGEMENT /><V-M-PLUGIN-CONTEXT-TUI /><V-M-E2E-V2-HARNESS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope>
+      <File>src/plugins/context-management/index.ts</File>
+      <File>src/runtime/context.ts</File><File>src/runtime/context-inspection.ts</File><File>src/runtime/context-inspection-contract.ts</File><File>src/runtime/context-inspection.test.ts</File><File>src/runtime/request-observation.ts</File>
+      <File>src/plugins/context-management/pressure.ts</File><File>src/plugins/context-management/pressure.test.ts</File>
+      <File>src/tui/context/collect.ts</File><File>src/tui/context/collect.test.ts</File><File>src/tui/context/types.ts</File><File>src/tui/context/view.tsx</File><File>src/tui/context/view.test.ts</File><File>src/tui/context/composition.ts</File>
+      <File>scripts/e2e-v2/context-management.ts</File><File>scripts/e2e-v2/tui.ts</File><File>docs/plugins.md</File><File>README.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001><Title>Define optional bounded observation and runtime ownership</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Fail soft; no raw sources or fingerprints leave the runtime.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/runtime/context-inspection.test.ts src/plugins/context-management/pressure.test.ts</Command></Verification></T-001>
+      <T-002><Title>Collect native estimates and render Inspect</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Independent degraded states and clear evidence boundaries.</Criterion></AcceptanceCriteria><Verification><Command>timeout 300 bun test src/tui/context</Command></Verification></T-002>
+      <T-003><Title>Validate installed behavior and document</Title><DependsOn><Task>T-001</Task><Task>T-002</Task></DependsOn><AcceptanceCriteria><Criterion>Compare observed tool names with loopback.</Criterion></AcceptanceCriteria><Verification><Command>bun run e2e:v2</Command></Verification></T-003>
+    </ImplementationPlan>
+  </C-INSPECT>
+</GraceChangePlan>

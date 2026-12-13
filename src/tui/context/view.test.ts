@@ -1,8 +1,8 @@
 // FILE: src/tui/context/view.test.ts
-// VERSION: 2.0.0
+// VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native /context dialog composition, responsive tab rendering, unavailable-catalog disclosure, tab navigation, bounded scrolling, and host dialog sizing.
-//   SCOPE: Pure helpers plus deterministic OpenTUI test-renderer frames; no running OpenCode process.
+//   SCOPE: Pure helpers plus deterministic OpenTUI test-renderer frames including Inspect evidence and unavailable states; no running OpenCode process.
 //   DEPENDS: [bun:test, @opencode/plugin/tui, @opentui/solid, src/tui/context/view.tsx]
 //   LINKS: [M-PLUGIN-CONTEXT-TUI, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: TEST
@@ -21,7 +21,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Rewrote dialog coverage for the native dialog/keymap APIs and native attribution model.]
+//   LAST_CHANGE: [C-INSPECT T-002 - Verify fourth tab navigation and report.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -228,11 +228,13 @@ describe("context dialog composition", () => {
     expect(render).toBeFunction();
   });
 
-  test("cycles tabs and selects Overview, Tools, and MCP directly", () => {
+  test("cycles tabs and selects Overview, Tools, MCP and Inspect directly", () => {
     expect(selectContextTabForKey("overview", "right")).toBe("tools");
     expect(selectContextTabForKey("tools", "right")).toBe("mcp");
-    expect(selectContextTabForKey("mcp", "right")).toBe("overview");
-    expect(selectContextTabForKey("overview", "left")).toBe("mcp");
+    expect(selectContextTabForKey("mcp", "right")).toBe("inspect");
+    expect(selectContextTabForKey("inspect", "right")).toBe("overview");
+    expect(selectContextTabForKey("overview", "left")).toBe("inspect");
+    expect(selectContextTabForKey("overview", "4")).toBe("inspect");
     expect(selectContextTabForKey("mcp", "1")).toBe("overview");
     expect(selectContextTabForKey("overview", "2")).toBe("tools");
     expect(selectContextTabForKey("tools", "3")).toBe("mcp");
@@ -280,6 +282,96 @@ describe("context dialog composition", () => {
     expect(mcp).toContain("docs server");
     expect(mcp).toContain("connected");
     expect(mcp).toContain("not authoritative MCP server provenance");
+  });
+
+  test("separates hook changes, reported usage and reconstruction on key 4", async () => {
+    const analysis = emptyAnalysis();
+    analysis.request = {
+      observedAt: 123,
+      model: "provider/model",
+      systemChars: 50,
+      toolChars: 71,
+      tools: ["read"],
+      duplicates: 2,
+      changes: { model: false, system: true, tools: true, added: ["read"], removed: ["edit"] },
+    };
+    analysis.composition = {
+      source: "live",
+      omitted: 0,
+      toolTokens: 32,
+      system: [{ label: "core/instructions: AGENTS.md", tokens: 11 }],
+      buckets: [{ label: "chat", tokens: 9 }],
+      steps: [{ prompt: 18, cacheRead: 0, cacheWrite: undefined, delta: -4 }],
+    };
+    const { setup, harness } = await renderDialog(analysis, { width: 120, height: 60 });
+    await harness
+      .getLayer()
+      ?.commands?.find((command) => command.bind === "4")
+      ?.run?.();
+    await setup.flush();
+    const frame = setup.captureCharFrame();
+    for (const text of [
+      "[4 Inspect]",
+      "after VVOC",
+      "provider/model",
+      "not proof of dispatch",
+      "system 50",
+      "tool definitions JSON 71",
+      "Exact repeats",
+      "Tools (1): read",
+      "Changed vs previous hook: system, tools",
+      "Added: read",
+      "Removed: edit",
+      "prompt 18 · cache read 0",
+      "cache read 0 · write unknown",
+      "not additive",
+      "Live host reconstruction",
+      "tool definitions 32",
+      "AGENTS.md 11",
+      "chat 9",
+    ])
+      expect(frame).toContain(text);
+  });
+
+  test("labels fallback separately from the two latest reported steps without a hook", async () => {
+    const analysis = emptyAnalysis();
+    analysis.composition = {
+      source: "estimated",
+      omitted: 1,
+      toolTokens: undefined,
+      system: [{ label: "core/system", tokens: 11 }],
+      buckets: [],
+      steps: [
+        { prompt: 8, cacheRead: 2, cacheWrite: 1, delta: undefined },
+        { prompt: 10, cacheRead: 7, cacheWrite: 0, delta: 2 },
+      ],
+    };
+    const { setup, harness } = await renderDialog(analysis, { width: 100, height: 60 });
+    await harness
+      .getLayer()
+      ?.commands?.find((command) => command.bind === "4")
+      ?.run?.();
+    await setup.flush();
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain("Hook observation unavailable");
+    expect(frame).toContain("Previous: prompt 8 · cache read 2 · write 1");
+    expect(frame).toContain("Latest: prompt 10 (delta 2) · cache read 7 · write 0");
+    expect(frame).toContain("Fallback estimate · tool definitions unknown");
+    expect(frame).toContain("core/system 11 (+1 omitted)");
+  });
+
+  test("shows explicit missing evidence at narrow width", async () => {
+    const { setup, harness } = await renderDialog(emptyAnalysis(), { width: 50, height: 60 });
+    await harness
+      .getLayer()
+      ?.commands?.find((command) => command.bind === "4")
+      ?.run?.();
+    await setup.flush();
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain("Hook observation unavailable");
+    expect(frame).toContain("Step usage unavailable");
+    expect(frame).toContain("Host composition unavailable");
+    expect(frame.split("\n").every((line) => line.length <= 50)).toBe(true);
   });
 
   test("keeps overflowing tool detail inside a focused bounded body and scrolls vertically", async () => {

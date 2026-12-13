@@ -1,6 +1,7 @@
 // FILE: src/runtime/context-inspection.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Include observations only for the selected session after successful family and location validation.
 //   PURPOSE: Register the read-only native context-inspection RPC on the server plugin context, projecting the registered tool catalog and an allowlisted session-family or current-runtime policy for the TUI.
 //   SCOPE: Structural server context/runtime seam, bounded catalog reads via ctx.tool.list with server-side vendor schema conversion (Schema-owned Effect 4 resolved from @opencode/schema), serving-location/project session validation via ctx.session.get, meaningful FamilySettingsView validation via settings.configFor, current-runtime preview from the already-loaded effective config, value-free stable error codes, and strict allowlisted output construction. It never stages/accepts work, switches models, reloads, executes tools, or connects MCP servers.
 //   DEPENDS: [node:module, node:url, @opencode/schema/tool, src/runtime/context-inspection-contract.ts, src/runtime/types.ts]
@@ -19,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-003 - The family policy source is now the resolved session-owned settings view; provenance carries the settings content id and observation time, and validation matches the view shape.]
+//   LAST_CHANGE: [C-INSPECT T-001 - Gate optional primary observations on the resolved session.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added value-free error codes, meaningful-capture validation, current-location session checks, undefined-preview rejection, bounded schedule reporting, and Schema-owned Effect schema conversion.]
 // END_CHANGE_SUMMARY
 
@@ -65,6 +66,7 @@ export interface ContextInspectionServerContext {
  * effective config used only for a labelled current-runtime preview.
  */
 export interface ContextInspectionServerRuntime {
+  observation?(sessionID: string): ContextInspectionResult["request"];
   policy(sessionID: string): Promise<unknown>;
   currentConfig(): unknown;
   now?: (() => number) | undefined;
@@ -93,6 +95,14 @@ export function createContextInspectionHandler(
 
     const catalog = input.includeCatalog === false ? undefined : await readCatalog(ctx, warnings);
     const policy = await readPolicy(ctx, runtime, input.sessionID, location, observedAt, warnings);
+    const request =
+      input.sessionID &&
+      catalog &&
+      policy.status === "available" &&
+      policy.scope === "family" &&
+      policy.contextEnabled
+        ? runtime.observation?.(input.sessionID)
+        : undefined;
 
     return {
       version: CONTEXT_INSPECTION_VERSION,
@@ -100,6 +110,7 @@ export function createContextInspectionHandler(
       location,
       observedAt,
       ...(catalog === undefined ? {} : { catalog }),
+      ...(request === undefined ? {} : { request }),
       policy,
       warnings: boundedWarnings(warnings),
     };

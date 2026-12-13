@@ -1,6 +1,7 @@
 // FILE: scripts/e2e-v2/context-management.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Compare the inspected primary tool set with a real provider request in the same session.
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
 //   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
@@ -15,7 +16,8 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
+//   LAST_CHANGE: [C-INSPECT T-003 - Check bounded observation on the installed RPC.]
+//   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -169,6 +171,20 @@ export async function runContextParity(
     await turn(s, "NEXT_CONTEXT_TURN");
     const primary = (await frames()).at(-1)!;
     requirePrefix(first, primary);
+    stage = "inspect";
+    const report = await host.api(
+      `/api/rpc/vvoc.context-inspection.v1/inspect?location[directory]=${encodeURIComponent(host.projectDir)}`,
+      { method: "POST", body: JSON.stringify({ input: { sessionID: s, includeCatalog: true } }) },
+    );
+    const observed = (report.body as {
+      output?: { request?: { tools: string[]; model: string; changes?: { tools: boolean } } };
+    })?.output?.request;
+    const names = primary.tools.map((tool) => (tool as {function:{name:string}}).function.name);
+    if (!observed || observed.changes?.tools !== false || observed.model.split("#")[0] !== `loopback/${primary.model}` ||
+      JSON.stringify([...observed.tools].sort()) !== JSON.stringify(names.sort()))
+      throw Error("request observation mismatch");
+    if (JSON.stringify(observed).includes("REAL_NOTE")) throw Error("request body leaked");
+    stage = "warm replay";
     const warm = await pollFor(
       async () =>
         (await frames()).find((b) => has(b, "NEXT_CONTEXT_TURN") && has(b, "WARM_CONTEXT_TEST")),
