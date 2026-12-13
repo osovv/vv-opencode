@@ -1,0 +1,11 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-STEER>
+    <IntentSummary>Use native steer delivery between steps instead of queuing until idle.</IntentSummary>
+    <BaselineAssertions><MustContain><File>src/plugins/context-management/pressure.ts</File><Text>delivery: "queue"</Text></MustContain></BaselineAssertions>
+    <TargetAssertions><MustVerify><Module>M-PLUGIN-CONTEXT-MANAGEMENT</Module></MustVerify><MustPassCommand><Command budgetSeconds="310">timeout 300 bun test src/plugins/context-management/pressure.test.ts scripts/e2e-v2.test.ts</Command></MustPassCommand></TargetAssertions>
+    <PlanningNotes><Note>Controller approved under delegated authority; OpenCode 2.5.1 runner preserves Continue across steered controls.</Note></PlanningNotes>
+    <DurableScope><VD-MAIN /><VerificationAnchors><V-M-PLUGIN-CONTEXT-MANAGEMENT /><V-M-E2E-V2-HARNESS /></VerificationAnchors></DurableScope>
+    <ObservedWriteScope><File>src/plugins/context-management/pressure.ts</File><File>src/plugins/context-management/pressure.test.ts</File><File>scripts/e2e-v2/context-management.ts</File><File>docs/plugins.md</File></ObservedWriteScope>
+    <ImplementationPlan><T-001><Title>Steer checkpoints and verify continuation</Title><DependsOn></DependsOn><AcceptanceCriteria><Criterion>Resume on the same turn without extra input.</Criterion></AcceptanceCriteria><Verification><Command>bun run e2e:v2</Command></Verification></T-001></ImplementationPlan>
+  </C-STEER>
+</GraceChangePlan>

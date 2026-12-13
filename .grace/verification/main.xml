@@ -28,6 +28,7 @@
       <VF-WEB-FETCH><Flow>DF-WEB-FETCH</Flow><Priority>high</Priority><Expected>web_fetch requests permission, validates HTTP(S) input, applies canonical format and timeout defaults, uses bounded transport, returns supported text or attachment output, and redacts credential-bearing failures.</Expected></VF-WEB-FETCH>
     </CriticalFlows>
       <V-M-PLUGIN-CONTEXT-MANAGEMENT>
+        <Scenario>Steer a permitted checkpoint between steps. Observe one resumed loopback request containing the completed summary without another user message.</Scenario>
         <TestFiles>
           <File>src/plugins/context-management.integration.test.ts</File>
           <File>src/plugins/context-management/workspace.test.ts</File>

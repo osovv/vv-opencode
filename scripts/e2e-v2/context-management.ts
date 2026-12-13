@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
-//   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, distinguish allowed/denied agent checkpoint admission from host outcomes, restart and switch models. No real credentials, providers or shared server.
+//   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
 //   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
@@ -15,7 +15,7 @@
 //   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
 // END_MODULE_MAP
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-004 - Verify opt-in catalog stability on warming and summary requests.]
+//   LAST_CHANGE: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
 // END_CHANGE_SUMMARY
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -287,6 +287,14 @@ export async function runContextParity(
           !checkpoints[0].summary?.includes("CHECKPOINT_FIXTURE")
         )
           throw Error("checkpoint not completed");
+        const resumed = requests.filter((b) =>
+          b.model === "seam-smart" &&
+          has(b, "CHECKPOINT_FIXTURE") &&
+          !has(b, "WARM_CONTEXT_TEST") &&
+          !has(b, "Context checkpoint guidance")
+        );
+        if (resumed.length !== 1 || outcome.filter((m) => m.type === "user").length !== 1)
+          throw Error("checkpoint did not resume once");
       }
     }
     return {

@@ -2,7 +2,7 @@
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify pressure projection and the registered context_management runtime: measured/estimated/unknown separation, destination-window recalculation, one-shot tail notices, control-only suppression, enabled/permission gates, host-admitted checkpoints and duplicate/active compaction protection.
-//   SCOPE: Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and compaction lifecycle.
+//   SCOPE: Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
 //   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
@@ -25,7 +25,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-003 - Check formatting, updates and visibility across request hooks.]
+//   LAST_CHANGE: [C-STEER T-001 - Require step-boundary delivery.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
@@ -713,7 +713,7 @@ describe("checkpoint admission", () => {
       await dispose();
     }
   });
-  test("requests normal permission, admits one host queue item, and never reports completion", async () => {
+  test("requests normal permission, steers one checkpoint, and never reports completion", async () => {
     const harness = createHarness({
       usage: measuredUsage({ measured: 85_000, limit: 100_000 }),
     });
@@ -731,7 +731,7 @@ describe("checkpoint admission", () => {
         resources: [SESSION_ID],
         metadata: { tool: CONTEXT_MANAGEMENT_TOOL_ID, operation: "checkpoint" },
       });
-      expect(harness.compactCalls()).toEqual([{ sessionID: SESSION_ID, delivery: "queue" }]);
+      expect(harness.compactCalls()).toEqual([{ sessionID: SESSION_ID, delivery: "steer" }]);
     } finally {
       await dispose();
     }
