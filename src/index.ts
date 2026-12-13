@@ -1,9 +1,9 @@
 // FILE: src/index.ts
-// VERSION: 1.1.0
+// VERSION: 1.1.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Re-export the public vv-opencode plugin entrypoints from the package root and assemble them into one native aggregate server plugin.
-//   SCOPE: Eleven native server plugins on one shared Context with reverse teardown and partial-setup rollback. Only the aggregate coordinates legacy replay with context management.
-//   DEPENDS: [@opencode/plugin, src/plugins/guardian/index.ts, src/plugins/hashline-edit/index.ts, src/plugins/model-roles/index.ts, src/plugins/system-context-injection/index.ts, src/plugins/secrets-redaction.ts, src/plugins/web-tools/index.ts, src/plugins/tool-history-compaction/index.ts, src/plugins/context-management/index.ts, src/plugins/analytics/index.ts, src/plugins/peak-hours/index.ts, src/plugins/telegram/index.ts]
+//   SCOPE: Eleven native server plugins on one shared Context. Drain every cleanup once in reverse order, surfacing teardown failures unless rolling back a setup error. Only the aggregate coordinates legacy replay with context management.
+//   DEPENDS: [@opencode/plugin, src/runtime/dispose.ts, src/plugins/guardian/index.ts, src/plugins/hashline-edit/index.ts, src/plugins/model-roles/index.ts, src/plugins/system-context-injection/index.ts, src/plugins/secrets-redaction.ts, src/plugins/web-tools/index.ts, src/plugins/tool-history-compaction/index.ts, src/plugins/context-management/index.ts, src/plugins/analytics/index.ts, src/plugins/peak-hours/index.ts, src/plugins/telegram/index.ts]
 //   LINKS: [M-PLUGIN-GUARDIAN, M-PLUGIN-HASHLINE-EDIT, M-PLUGIN-MODEL-ROLES, M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-PLUGIN-SECRETS-REDACTION, M-PLUGIN-WEB-TOOLS, M-PLUGIN-TOOL-HISTORY-COMPACTION, M-PLUGIN-CONTEXT-MANAGEMENT, M-PLUGIN-ANALYTICS, M-PLUGIN-PEAK-HOURS, M-PLUGIN-TELEGRAM-BRIDGE]
 //   ROLE: BARREL
 //   INVARIANT: Both editor names export one object; only EditRoutingPlugin enters the aggregate.
@@ -19,8 +19,8 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Register the canonical editor and retain the old export.]
-//   PREVIOUS: [DIRECT-FIX - Updated the aggregate and plugin-count wording to the twelve-plugin registry now that the telegram bridge ships as a public server plugin.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Drain cleanup after failures without repeating releases.]
+//   PREVIOUS: [C-EDIT-ROUTING T-003 - Register the canonical editor and retain the old export.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -35,6 +35,7 @@ import { SystemContextInjectionPlugin } from "./plugins/system-context-injection
 import { createToolHistoryCompactionPlugin } from "./plugins/tool-history-compaction/index.js";
 import { ContextManagementPlugin } from "./plugins/context-management/index.js";
 import { WebToolsPlugin } from "./plugins/web-tools/index.js";
+import { disposeAll } from "./runtime/dispose.js";
 
 export { GuardianPlugin } from "./plugins/guardian/index.js";
 export { EditRoutingPlugin, HashlineEditPlugin } from "./plugins/hashline-edit/index.js";
@@ -69,34 +70,20 @@ export const VVOC_SERVER_PLUGINS: readonly Plugin.Plugin[] = [
   TelegramBridgePlugin,
 ];
 
-/**
- * Native aggregate server plugin. Every plugin is set up against the exact same
- * Context so the shared runtime is keyed once. A partial setup failure disposes
- * the already-registered cleanups in reverse order before rethrowing the original
- * error; a successful setup tears everything down in reverse order on cleanup.
- */
 const VvocPlugin = Plugin.define({
   id: "vvoc",
   async setup(ctx) {
     const cleanups: Array<() => Promise<void> | void> = [];
-    for (const plugin of VVOC_SERVER_PLUGINS) {
-      try {
+    try {
+      for (const plugin of VVOC_SERVER_PLUGINS) {
         const cleanup = await plugin.setup(ctx);
         if (typeof cleanup === "function") cleanups.push(cleanup);
-      } catch (error) {
-        for (const cleanup of cleanups.reverse()) {
-          try {
-            await cleanup();
-          } catch {
-            // Preserve the original setup failure; every cleanup is still attempted.
-          }
-        }
-        throw error;
       }
+    } catch (error) {
+      await disposeAll(cleanups).catch(() => {}); // Preserve the setup failure.
+      throw error;
     }
-    return async () => {
-      for (const cleanup of cleanups.reverse()) await cleanup();
-    };
+    return () => disposeAll(cleanups);
   },
 });
 

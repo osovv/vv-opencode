@@ -3,7 +3,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the plugin entry: value-free disabled diagnostics for absent sections, unresolved tokens, and disabled toggles; the app-identity singleton across multiple contexts; and full teardown on the last cleanup.
 //   SCOPE: Fake plugin context, storage, native client, transport factory, and runtime acquisition driving the assembled entry; no network or real native dependency.
-//   DEPENDS: [src/plugins/telegram/index.ts, src/plugins/telegram/gateway.ts]
+//   INVARIANT: Repeated cleanup cannot consume another holder; late leases and failing teardown must not leak the runtime.
+//   DEPENDS: [src/plugins/telegram/index.ts, src/plugins/telegram/gateway.ts, src/plugins/telegram/sessions.ts]
 //   LINKS: [M-PLUGIN-TELEGRAM-BRIDGE, V-M-PLUGIN-TELEGRAM-BRIDGE]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -19,11 +20,13 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-008 - Covered disabled causes, the app-identity singleton, command registration, and last-cleanup teardown.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Cover repeated releases, delayed acquisition, and failing stops.]
 // END_CHANGE_SUMMARY
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { createTelegramBridgePlugin, type NativeClientLike } from "./index.js";
+import { TelegramGateway } from "./gateway.js";
+import { SessionBridge } from "./sessions.js";
 import type { TelegramTransport } from "./bot-api.js";
 import type { Plugin } from "@opencode/plugin";
 
@@ -156,7 +159,8 @@ function makeDeps(
 
 async function setupPlugin(plugin: Plugin.Plugin, ctx: unknown) {
   // biome-ignore lint: the entry is exercised through its public setup.
-  const setup = (plugin as unknown as { setup: (ctx: unknown) => Promise<() => void> }).setup;
+  const setup = (plugin as unknown as { setup: (ctx: unknown) => Promise<() => Promise<void>> })
+    .setup;
   return setup(ctx);
 }
 
@@ -210,10 +214,55 @@ describe("singleton and lifecycle", () => {
     expect(FakeTransport.constructed).toBe(1);
 
     await cleanupOne?.();
+    await cleanupOne?.();
     expect(getReleased()).toBe(0);
+    await cleanupTwo?.();
     await cleanupTwo?.();
     expect(getReleased()).toBe(1);
   });
+
+  for (const phase of ["rollback", "shutdown"]) {
+    test(`${phase} drains bridge and runtime after a failing gateway stop`, async () => {
+      const { deps, getReleased } = makeDeps({
+        telegram: { botToken: "${TGTOKEN}", allowedUserIds: [7] },
+      });
+      const ready = Promise.withResolvers<void>();
+      const transport = new FakeTransport();
+      if (phase === "rollback") {
+        transport.setMyCommands = async () => {
+          throw new Error("registration failed");
+        };
+      }
+      const plugin = createTelegramBridgePlugin({
+        ...deps,
+        createTransport: () => transport,
+        log: (_, message) => {
+          if (message.includes("retrying") || message === "gateway started") ready.resolve();
+        },
+      });
+      const stop = TelegramGateway.prototype.stop;
+      const gateway = spyOn(TelegramGateway.prototype, "stop").mockImplementation(
+        async function (this: TelegramGateway) {
+          await stop.call(this);
+          throw new Error("stop failed");
+        },
+      );
+      const bridge = spyOn(SessionBridge.prototype, "stop");
+      try {
+        const cleanup = await setupPlugin(plugin, makeCtx({}));
+        await ready.promise;
+        if (phase === "shutdown") await expect(cleanup()).rejects.toThrow("stop failed");
+        else await cleanup();
+        await cleanup();
+        expect(gateway).toHaveBeenCalledTimes(1);
+        expect(bridge).toHaveBeenCalledTimes(1);
+        expect(getReleased()).toBe(1);
+      } finally {
+        gateway.mockRestore();
+        bridge.mockRestore();
+      }
+    });
+  }
 
   test("the first cleanup of a single setup tears the gateway down", async () => {
     FakeTransport.reset();
@@ -229,6 +278,20 @@ describe("singleton and lifecycle", () => {
 });
 
 describe("boot-safety regression", () => {
+  test("a runtime acquired after cancellation is released exactly once", async () => {
+    const { deps, getReleased } = makeDeps({
+      telegram: { botToken: "${TGTOKEN}", allowedUserIds: [7] },
+    });
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof deps.acquireRuntime>>>();
+    const plugin = createTelegramBridgePlugin({ ...deps, acquireRuntime: () => pending.promise });
+    const cleanup = await setupPlugin(plugin, makeCtx({}));
+    await cleanup();
+    pending.resolve(await deps.acquireRuntime());
+    await pending.promise;
+    await cleanup();
+    expect(getReleased()).toBe(1);
+  });
+
   test("setup returns promptly and cleanup resolves even when runtime acquisition never settles", async () => {
     FakeTransport.reset();
     const { deps } = makeDeps({

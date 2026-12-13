@@ -1,12 +1,13 @@
 // FILE: src/plugins/guardian/index.ts
-// VERSION: 2.0.0
+// VERSION: 2.0.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Review native OpenCode 2.0.18 permission evaluations with a constrained, snapshot-bound Guardian auxiliary model or an optional provider-neutral System One decision provider, auto-approving only a bounded low-risk verdict and otherwise leaving the user's manual/denied decision intact.
 //   SCOPE: Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an opt-in System One backend resolved from the optional systemone section and toggle with ${VAR} key resolution, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/systemone.ts, src/lib/env-substitution.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
+//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/systemone.ts, src/lib/env-substitution.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
 //   LINKS: [M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, V-M-PLUGIN-GUARDIAN]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
+//   INVARIANT: Release the runtime even on hook failure. Only the runtime caches lazy client acquisition.
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
@@ -23,7 +24,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct fix - Removed the System One shadow-calibration mode; the systemone backend is either authoritative when selected and available or the fast backend is used, with fail-closed deferral preserved.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind registration and allow runtime client retry.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -32,6 +33,7 @@ import {
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import { type VvocConfigSnapshot } from "../../lib/config-layers.js";
 import { loadManagedAgentPromptText } from "../../lib/managed-agents.js";
@@ -768,55 +770,45 @@ export function createGuardianPlugin(options: GuardianPluginOptions = {}): Plugi
   return Plugin.define({
     id: "vvoc.guardian",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx as unknown as NativeSnapshotContext);
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
       if (process.env[GUARDIAN_DISABLED_ENV] === "1") {
         await runtime.release();
         return;
       }
-      const directory = ctx.location.directory;
-      // The authenticated full client is acquired LAZILY: authenticating during
-      // plugin setup can deadlock host activation, so only a real review resolves it.
-      let clientPromise: Promise<GuardianClient> | undefined;
-      const getClient = (): Promise<GuardianClient> =>
-        (clientPromise ??= runtime.client() as unknown as Promise<GuardianClient>);
-      const log = createConsoleLog();
-      const prompt = await loadManagedAgentPromptText(directory, GUARDIAN_AGENT).catch(
-        () => undefined,
-      );
+      return withRegistrations(runtime, async (own) => {
+        const directory = ctx.location.directory;
+        const log = createConsoleLog();
+        const prompt = await loadManagedAgentPromptText(directory, GUARDIAN_AGENT).catch(
+          () => undefined,
+        );
 
-      const deps: GuardianReviewDependencies = {
-        async policyFor(sessionID) {
-          let view: FamilySettingsView | undefined;
-          try {
-            view = await runtime.settings.configFor(sessionID);
-          } catch {
-            view = undefined;
-          }
-          if (view === undefined) return undefined;
-          if (!isVvocPluginEnabled(view.vvoc, "guardian")) return undefined;
-          const config = resolveGuardianRuntimeConfig({
-            config: view.vvoc,
-            source: { kind: "project" },
-            warnings: [],
-            loadedAt: new Date().toISOString(),
-          });
-          return { familyId: view.familyId, config, prompt: prompt ?? "" };
-        },
-        history: async (sessionID) => loadHistory(await getClient(), sessionID),
-        infer: (input) => inferWithTimeout(runtime, input),
-        log,
-      };
+        const deps: GuardianReviewDependencies = {
+          async policyFor(sessionID) {
+            let view: FamilySettingsView | undefined;
+            try {
+              view = await runtime.settings.configFor(sessionID);
+            } catch {
+              view = undefined;
+            }
+            if (view === undefined) return undefined;
+            if (!isVvocPluginEnabled(view.vvoc, "guardian")) return undefined;
+            const config = resolveGuardianRuntimeConfig({
+              config: view.vvoc,
+              source: { kind: "project" },
+              warnings: [],
+              loadedAt: new Date().toISOString(),
+            });
+            return { familyId: view.familyId, config, prompt: prompt ?? "" };
+          },
+          // Authentication during setup can deadlock activation. The runtime owns retry.
+          history: async (sessionID) => loadHistory(await runtime.client(), sessionID),
+          infer: (input) => inferWithTimeout(runtime, input),
+          log,
+        };
 
-      const handler = createGuardianEvaluateHandler(deps);
-      const registration = await ctx.permission.hook("evaluate", (event) =>
-        handler(event as never),
-      );
-      return async () => {
-        await registration.dispose();
-        await runtime.release();
-      };
+        const handler = createGuardianEvaluateHandler(deps);
+        own(await ctx.permission.hook("evaluate", handler));
+      });
     },
   });
 }

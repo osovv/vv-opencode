@@ -2,7 +2,7 @@
 // VERSION: 2.1.0
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify native peak-hours plugin policy gating, hard blocks, grace, kind/agent exemptions, suggestions, soft pass-through, fail-open behavior, and an optional isolated real-host smoke that loads the built plugins with native usage and no telemetry files on the pinned OpenCode binary.
-//   SCOPE: Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the exact user turn to prove primary dispatch, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
+//   SCOPE: Check current family policy on every primary request, including after a toggle or move. Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the exact user turn to prove primary dispatch, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
 //   DEPENDS: [bun:test, node:fs, node:http, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts, src/lib/analytics/store.ts]
 //   LINKS: [M-PLUGIN-PEAK-HOURS, V-M-PLUGIN-PEAK-HOURS, M-E2E-V2-HARNESS]
 //   ROLE: TEST
@@ -184,7 +184,7 @@ async function makePlugin(
       ...request,
     });
   };
-  return { hooks, modelRequest, logs, cleanup, isReleased: () => released };
+  return { config, hooks, modelRequest, logs, cleanup, isReleased: () => released };
 }
 
 describe("PeakHoursPlugin gating", () => {
@@ -204,6 +204,16 @@ describe("PeakHoursPlugin gating", () => {
 });
 
 describe("PeakHoursPlugin hard mode", () => {
+  test("a family toggle takes effect on the next request in the same session", async () => {
+    const harness = await makePlugin();
+    try {
+      await expect(harness.modelRequest()).rejects.toThrow(/PEAK_HOURS_BLOCK/);
+      harness.config.plugins["peak-hours"] = false;
+      await harness.modelRequest();
+    } finally {
+      await harness.cleanup();
+    }
+  });
   test("blocks a non-grace primary request before dispatch with dynamic off-peak suggestions", async () => {
     const harness = await makePlugin();
     await expect(harness.modelRequest()).rejects.toThrow(

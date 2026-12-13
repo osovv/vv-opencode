@@ -3,8 +3,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Register the native OpenCode /vv-settings slash command that changes or shows the current session family's session-owned settings through the running host.
 //   SCOPE: Keymap command registration through the native app slot, active-session gating, shared text action syntax, one bounded toast per outcome, and lifecycle disposal. All host access goes through the injected session client; no configuration file is read here.
-//   DEPENDS: [@opencode/plugin/tui, src/commands/session.ts, src/runtime/session-settings.ts, src/tui/context/plugin.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, M-NATIVE-RUNTIME, M-CLI-SESSION, V-M-PLUGIN-CONTEXT-TUI]
+//   DEPENDS: [@opencode/plugin/tui, src/runtime/session-actions.ts, src/runtime/session-settings.ts, src/tui/context/plugin.ts]
+//   LINKS: [M-PLUGIN-CONTEXT-TUI, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
 // END_MODULE_CONTRACT
@@ -16,7 +16,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - /vv-settings no longer offers a profile action; preset, role, plugin toggle, pull-defaults, and read behavior remain.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Use runtime settings actions without loading CLI commands.]
 // END_CHANGE_SUMMARY
 
 import type { Plugin } from "@opencode/plugin/tui";
@@ -25,7 +25,7 @@ import {
   describeFamilySettings,
   parseSessionSettingsAction,
   readFamilySettingsViaClient,
-} from "../../commands/session.js";
+} from "../../runtime/session-actions.js";
 import type { FamilySettings, SessionSettingsClient } from "../../runtime/session-settings.js";
 import { activeSessionID } from "../context/plugin.js";
 

@@ -1,12 +1,13 @@
 // FILE: src/plugins/system-context-injection/index.ts
-// VERSION: 2.2.0
+// VERSION: 2.2.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Deliver a recorded legacy work policy only on the final user turn for vv-controller.
 //   SCOPE: Exact agent identity, family toggle and recorded profile resolution, transient tail deduplication and cleanup. The host owns the system prompt.
-//   DEPENDS: [@opencode/plugin, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/runtime/context.ts]
+//   DEPENDS: [@opencode/plugin, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/dispose.ts]
 //   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, M-NATIVE-RUNTIME, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
+//   INVARIANT: Release the runtime even if hook setup or disposal fails.
 // END_MODULE_CONTRACT
 //
 // START_MODULE_MAP
@@ -17,7 +18,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-002 - Leave system prompts to native delivery and retain only recorded user-tail policies.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind legacy tail hook registration.]
 // END_CHANGE_SUMMARY
 
 import { Plugin } from "@opencode/plugin";
@@ -28,6 +29,7 @@ import {
   type NativeSnapshotContext,
   type NativeSnapshotRuntime,
 } from "../../runtime/context.js";
+import { withRegistrations } from "../../runtime/dispose.js";
 
 const VV_CONTROLLER_AGENT = "vv-controller" as const;
 
@@ -71,10 +73,8 @@ export function createSystemContextInjectionPlugin(
   return Plugin.define({
     id: "vvoc.system-context-injection",
     setup: async (ctx) => {
-      const acquire =
-        options.acquireRuntime ?? ((c: NativeSnapshotContext) => acquireNativeSnapshotRuntime(c));
-      const runtime = await acquire(ctx);
-      try {
+      const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
+      return withRegistrations(runtime, async (own) => {
         const registration = await ctx.session.hook("context", async (event) => {
           if (event.agent !== VV_CONTROLLER_AGENT) return;
           try {
@@ -91,14 +91,8 @@ export function createSystemContextInjectionPlugin(
             // Legacy policy lookup must never fail a model request.
           }
         });
-        return async () => {
-          await Promise.allSettled([registration.dispose()]);
-          await runtime.release();
-        };
-      } catch (error) {
-        await runtime.release();
-        throw error;
-      }
+        own(registration);
+      });
     },
   });
 }

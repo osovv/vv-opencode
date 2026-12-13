@@ -1,8 +1,9 @@
 // FILE: src/runtime/auxiliary.test.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Require only resolved policy, child ownership and native session operations.
 //   PURPOSE: Verify settings-bound auxiliary title/generation behavior, family-rooted child creation, retained title content, recursion protection, and fail-closed unresolvable-settings refusal.
-//   SCOPE: In-memory auxiliary session double assertions for title short-circuit, resolved model selection, retained message content, child ownership, and recursion guard; no native host.
+//   SCOPE: Invalidate owned session state on native deletion. In-memory auxiliary session double assertions for title short-circuit, resolved model selection, retained message content, child ownership, and recursion guard; no native host.
 //   DEPENDS: [bun:test, src/runtime/auxiliary.ts, src/runtime/session-settings.js, src/runtime/types.js, src/lib/vvoc-config.js]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: TEST
@@ -16,14 +17,14 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-LIFECYCLE-POLICY T-002 - Ensure a child that moves during model selection receives no prompt.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Require only resolved policy, child ownership and native session operations.]
 // END_CHANGE_SUMMARY
 
 import { describe, expect, test } from "bun:test";
 import { createDefaultVvocConfig, type VvocConfig } from "../lib/vvoc-config.js";
 import { createAuxiliaryService, primarySettingsSelection } from "./auxiliary.js";
 import { SessionLineageError, type FamilySettingsView } from "./session-settings.js";
-import type { AuxiliaryService, AuxiliarySessionApi, ModelSelection } from "./types.js";
+import type { AuxiliarySessionApi, ModelSelection } from "./types.js";
 
 class FakeAuxiliarySession implements AuxiliarySessionApi {
   readonly creates: Array<{
@@ -88,9 +89,8 @@ function makeView(
 function build(
   session: FakeAuxiliarySession,
   view: FamilySettingsView | undefined,
-): AuxiliaryService {
+): ReturnType<typeof createAuxiliaryService> {
   return createAuxiliaryService({
-    familyOf: async () => view?.familyId ?? "ses_unresolved",
     policy: async () => view,
     ownsChild: async (id) => session.creates.some((_, i) => id === `aux-${i + 1}`),
     session,
@@ -115,6 +115,14 @@ describe("primarySettingsSelection", () => {
 });
 
 describe("createAuxiliaryService", () => {
+  test("forgetting a deleted family drops its auxiliary target", async () => {
+    const session = new FakeAuxiliarySession();
+    const service = build(session, makeView());
+    await service.title({ sessionID: "ses_root" });
+    service.forgetFamily("ses_root");
+    await service.title({ sessionID: "ses_root" });
+    expect(session.creates).toHaveLength(2);
+  });
   test("a host-supplied title result short-circuits generation", async () => {
     const session = new FakeAuxiliarySession();
     const service = build(session, makeView());
@@ -191,7 +199,6 @@ describe("createAuxiliaryService", () => {
   test("a child that moves during model selection receives no prompt", async () => {
     const session = new FakeAuxiliarySession();
     const service = createAuxiliaryService({
-      familyOf: async () => "ses_root",
       policy: async () => makeView(),
       ownsChild: async () => session.switches.length === 0,
       session,

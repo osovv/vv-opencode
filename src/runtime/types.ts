@@ -1,6 +1,7 @@
 // FILE: src/runtime/types.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Expose only active native session properties and location identity.
 //   PURPOSE: Define the shared native runtime vocabulary: the supported host window and service-compatibility predicate, structural plugin-context seams, resource-permission contracts, and the session/auxiliary/agent-binding contracts consumed by native plugins.
 //   SCOPE: Type-only native contracts plus pure location/identity/key helpers and error constructors. No service discovery, authentication, RPC registration, permission flow, settings persistence, filesystem, or network I/O.
 //   DEPENDS: [@opencode/plugin, @opencode/client, @opencode/schema/agent, @opencode/schema/location, @opencode/schema/permission, @opencode/schema/rpc, @opencode/schema/session, src/lib/host-compat.ts]
@@ -14,7 +15,6 @@
 //   isSupportedServiceVersion - Native service-version predicate handed to discovery.
 //   DeepMutable - Local recursive mutable projection of a readonly native schema type.
 //   RuntimeLocation - Structural subset of Location.Info the runtime needs for identity and routing.
-//   RuntimeIdentity - Stable per-location identity used to share one runtime inside a host.
 //   RuntimeRpcRegistration - Releasable native RPC registration handle.
 //   RuntimeRpcRegistrar - Narrow structural view of the native plugin context RPC registrar.
 //   RuntimeContext - Narrow structural view of a native Plugin.Context used to acquire a runtime.
@@ -42,7 +42,6 @@
 //   PERMISSION_REPLIED_EVENT - Native event type carrying a terminal permission reply.
 //   SERVER_CONNECTED_EVENT - Native event proving the live event transport finished its handshake.
 //   ModelSelection - Concrete native provider/model/variant selection.
-//   CapturedVvocConfig - Config-shaped vvoc policy value used by a resolved family view.
 //   PermissionCreateInput - Minimal input accepted by the native permission create call.
 //   AgentPolicyBinding - Captured agent-to-role and resolved-model binding.
 //   NativeSessionView - Structural native session view used for host-verified lineage.
@@ -56,12 +55,10 @@
 //   NativeSessionImportPayload - Typed payload forwarded to the native import route for a parented auxiliary child.
 //   decodeImportedSessionID - Decode the id of an imported native session from the unchecked client result.
 //   AuxiliaryService - Family-settings-bound auxiliary generation consumed by title and Guardian.
-//   runtimeIdentity - Build the stable identity from a runtime location.
-//   runtimeKey - Render a deterministic location identity string for diagnostics.
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-001 - Added the structural in-process permission domain seam (assert input, pending-request view, domain, and the optional RuntimeContext.permission member) so the runtime can evaluate permissions without the authenticated HTTP client on hosts that expose it.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Expose only active native session properties and location identity.]
 //   PREVIOUS: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
 //   PREVIOUS: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
 // END_CHANGE_SUMMARY
@@ -125,14 +122,6 @@ export interface RuntimeLocation {
   };
 }
 
-/** Stable per-location identity used to share one runtime inside a host. */
-export interface RuntimeIdentity {
-  readonly directory: string;
-  readonly workspaceID?: string | undefined;
-  readonly projectID: string;
-  readonly canonical: string;
-}
-
 /** Releasable native RPC registration handle. Disposing it never stops the host. */
 export interface RuntimeRpcRegistration {
   dispose(): Promise<void> | void;
@@ -154,12 +143,6 @@ export interface RuntimeRpcRegistrar {
 export interface RuntimeContext {
   readonly location: RuntimeLocation;
   readonly rpc: RuntimeRpcRegistrar;
-  /**
-   * Native app object copied from the host instance, used only as a cross-context
-   * coordination identity. Optional so a context without it still acquires a
-   * runtime; distinct contexts copied from one host share the same app reference.
-   */
-  readonly app?: object | undefined;
   /**
    * In-process native permission domain, when the host exposes one (OpenCode
    * >= 2.0.30). Optional so pre-2.0.30 hosts and test contexts without it still
@@ -382,8 +365,6 @@ export interface NativeRuntime<
   readonly context: Context;
   /** The native plugin location this runtime is bound to. */
   readonly location: RuntimeLocation;
-  /** Stable identity used for diagnostics; equal locations may still differ by context. */
-  readonly identity: RuntimeIdentity;
   /** Random per-runtime challenge identity; distinct contexts never share it. */
   readonly instanceId: string;
   /** Lazily discover, authenticate, and challenge the full native client. */
@@ -451,9 +432,6 @@ export interface ModelSelection {
   readonly variant?: string | undefined;
 }
 
-/** Deep-copied, schema-validated effective vvoc configuration captured for replay. */
-export type CapturedVvocConfig = VvocConfig;
-
 /** Captured agent-to-role and resolved-model binding. */
 export interface AgentPolicyBinding {
   readonly agentID: string;
@@ -476,8 +454,6 @@ export interface NativeSessionView {
    * without an ephemeral in-process exemption.
    */
   readonly metadata?: Readonly<Record<string, unknown>> | undefined;
-  /** True once the session has produced or received work, so a missing capture is not "fresh". */
-  readonly hasActivity?: boolean | undefined;
 }
 
 /**
@@ -516,15 +492,11 @@ export interface EffectiveRuntimeConfig {
   /** Agent-to-role bindings managed by vvoc for built-in and bundled agents. */
   readonly agentRoles: Readonly<Record<string, string>>;
   /** Full effective vvoc document available to consumers. */
-  readonly vvoc: CapturedVvocConfig;
+  readonly vvoc: VvocConfig;
   /** Native agent bindings (including custom agents) observed from the host editor. */
   readonly agentBindings?: ReadonlyArray<AgentPolicyBinding> | undefined;
-  /** Current host default model. */
-  readonly nativeDefault?: ModelSelection | undefined;
   /** Raw OpenCode model intent preserved before native normalization. */
   readonly rawIntent?: RawOpenCodeModelIntent | undefined;
-  /** Implicit root selection resolved from raw OpenCode root model intent. */
-  readonly rootDefault?: ModelSelection | undefined;
   readonly sourcePath?: string | undefined;
 }
 
@@ -649,25 +621,3 @@ export interface AuxiliaryService {
   }): Promise<{ readonly text: string } | undefined>;
 }
 // END_BLOCK_SNAPSHOT_VOCABULARY
-
-// START_BLOCK_IDENTITY_HELPERS
-/** Build the stable identity from a runtime location. */
-export function runtimeIdentity(location: RuntimeLocation): RuntimeIdentity {
-  return {
-    directory: location.directory,
-    ...(location.workspaceID === undefined ? {} : { workspaceID: location.workspaceID }),
-    projectID: location.project.id,
-    canonical: location.project.canonical,
-  };
-}
-
-/** Render a deterministic location identity string for diagnostics. */
-export function runtimeKey(identity: RuntimeIdentity): string {
-  return [
-    identity.directory,
-    identity.workspaceID ?? "",
-    identity.projectID,
-    identity.canonical,
-  ].join("\u0000");
-}
-// END_BLOCK_IDENTITY_HELPERS

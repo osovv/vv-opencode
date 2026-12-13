@@ -1,9 +1,10 @@
 // FILE: src/runtime/session-settings.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
+//   INVARIANT: Own the single validated lineage walk and serialized settings writes with a fresh root and foreign metadata preservation.
 //   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and retry-safe migration. Keep one v1 hashline-edit boolean and project onto the live editor key.
 //   SCOPE: Pure record/projection/lineage helpers plus the file-backed legacy bindings reader and migration converter. Family settings are resolved values only (roles, optional legacy orchestration profile, plugin toggle booleans, optional preset name) and never carry credential values. A profile is decoded only when a legacy record still carries one and is never written by new or rewritten records. No host session access of its own: callers supply session reads and metadata writes, so this module never talks to the host client and never persists anything except through injected write callbacks.
-//   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/runtime/types.ts]
+//   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/runtime/types.ts, src/runtime/coordination.ts]
 //   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
 //   ROLE: RUNTIME
 //   MAP_MODE: EXPORTS
@@ -28,6 +29,7 @@
 //   isFamilyRootView - True when a session view is a birthable family root.
 //   FamilySettingsService - Narrow settings resolution service consumed by native plugins.
 //   SessionSettingsClient - Structural client seam for out-of-process settings changes.
+//   decodeClientSession - Decode a native client response or an already verified inspection session.
 //   resolveFamilyRootViaClient - Walk a session's lineage to its family root through the client seam.
 //   updateFamilySettingsViaClient - Read-modify-write the settings key of one family root through the client seam.
 //   LegacyFamilyBinding - One legacy family-binding pointer read from the bindings scope.
@@ -38,9 +40,10 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Normalize editor aliases and retain live routing across family toggles.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Own the single validated lineage walk and serialized settings writes with a fresh root and foreign metadata preservation.]
 // END_CHANGE_SUMMARY
 
+import { withFamilyLock } from "./coordination.js";
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -222,12 +225,11 @@ export function settingsId(settings: FamilySettings): string {
 /** Read and decode the settings record from one metadata map. */
 export function readSettingsFromMetadata(
   metadata: Readonly<Record<string, unknown>> | undefined,
-): { readonly settings: FamilySettings } | { readonly error: string } | undefined {
+): ReturnType<typeof decodeFamilySettings> | undefined {
   if (metadata === undefined) return undefined;
   const raw = metadata[SESSION_SETTINGS_METADATA_KEY];
   if (raw === undefined) return undefined;
-  const decoded = decodeFamilySettings(raw);
-  return decoded.error === undefined ? { settings: decoded.settings } : { error: decoded.error };
+  return decodeFamilySettings(raw);
 }
 
 /**
@@ -247,10 +249,6 @@ export function mergeSettingsIntoMetadata(
 // END_BLOCK_RECORD_CODEC
 
 // START_BLOCK_PROJECTION
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Project family settings over the live effective configuration for plugin
  * consumers. The live document is deep-cloned and only the family-governed
@@ -262,7 +260,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig): VvocConfig {
   const projected = structuredClone(live);
   projected.roles = { ...settings.roles };
-  const livePlugins = isPlainRecord(projected.plugins) ? { ...projected.plugins } : {};
+  const livePlugins = isRecord(projected.plugins) ? { ...projected.plugins } : {};
   if (!Object.hasOwn(settings.plugins, "context-management")) {
     livePlugins["context-management"] = false;
   }
@@ -277,7 +275,7 @@ export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig):
     // Resolved enabled wins over a later live disable while preserving live detail.
     if (liveEntry === undefined || typeof liveEntry === "boolean") {
       livePlugins[name] = enabled;
-    } else if (isPlainRecord(liveEntry)) {
+    } else if (isRecord(liveEntry)) {
       livePlugins[name] = { ...liveEntry, enabled };
     }
   }
@@ -291,7 +289,7 @@ export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig):
 export async function resolveSessionFamily(input: {
   readonly sessionID: string;
   readSession(sessionID: string): Promise<NativeSessionView | undefined>;
-}): Promise<string> {
+}): Promise<NativeSessionView> {
   const seen = new Set<string>();
   let current = input.sessionID;
   for (let hop = 0; hop < MAX_LINEAGE_HOPS; hop += 1) {
@@ -300,7 +298,7 @@ export async function resolveSessionFamily(input: {
     }
     seen.add(current);
     const view = await input.readSession(current);
-    if (view === undefined) {
+    if (view?.id !== current) {
       throw new SessionLineageError(`Session ${current} could not be read from the host.`);
     }
     const parent =
@@ -309,7 +307,7 @@ export async function resolveSessionFamily(input: {
         : typeof view.forkSessionID === "string" && view.forkSessionID.length > 0
           ? view.forkSessionID
           : undefined;
-    if (parent === undefined) return current;
+    if (parent === undefined) return view;
     current = parent;
   }
   throw new SessionLineageError("Session lineage exceeds the supported depth.");
@@ -334,14 +332,12 @@ export function isFamilyRootView(view: NativeSessionView): boolean {
  * instead of failing the caller's request path.
  */
 export interface FamilySettingsService {
-  /** Family root session id for a session (host-verified lineage). */
+  /** Identity only, without settings initialization. */
   familyOf(sessionID: string): Promise<string>;
-  /** Resolve settings for a session's family, birthing root records lazily. */
-  resolve(sessionID: string): Promise<FamilySettingsView | undefined>;
-  /** Consumer-facing alias of {@link resolve}. */
+  /** Only existing recorded policy; no migration or writes. */
+  readOnly(sessionID: string): Promise<FamilySettingsView | undefined>;
+  /** Resolve policy for actual work; may initialize a family. */
   configFor(sessionID: string): Promise<FamilySettingsView | undefined>;
-  /** Release service-owned caches; never stops the host. */
-  dispose(): void;
 }
 
 // START_BLOCK_CLIENT_UPDATE
@@ -362,7 +358,7 @@ export interface SessionSettingsClient {
   };
 }
 
-function decodeClientSession(value: unknown): NativeSessionView | undefined {
+export function decodeClientSession(value: unknown): NativeSessionView | undefined {
   if (!isRecord(value)) return undefined;
   const data = isRecord(value.data) ? value.data : value;
   const id = data.id;
@@ -390,6 +386,9 @@ function decodeClientSession(value: unknown): NativeSessionView | undefined {
     id,
     ...(parentID === undefined ? {} : { parentID }),
     ...(forkSessionID === undefined ? {} : { forkSessionID }),
+    ...(isRecord(data.location) && typeof data.location.directory === "string"
+      ? { locationDirectory: data.location.directory }
+      : {}),
     ...(agent === undefined ? {} : { agent }),
     ...(metadata === undefined ? {} : { metadata }),
     ...(model === undefined ? {} : { model }),
@@ -405,28 +404,10 @@ export async function resolveFamilyRootViaClient(
   client: SessionSettingsClient,
   sessionID: string,
 ): Promise<NativeSessionView> {
-  const seen = new Set<string>();
-  let current = sessionID;
-  let view: NativeSessionView | undefined;
-  for (let hop = 0; hop < MAX_LINEAGE_HOPS; hop += 1) {
-    if (seen.has(current)) {
-      throw new SessionLineageError("Session lineage contains a cycle; refusing to update.");
-    }
-    seen.add(current);
-    view = decodeClientSession(await client.session.get({ sessionID: current }));
-    if (view === undefined) {
-      throw new SessionLineageError(`Session ${current} could not be read from the host.`);
-    }
-    const parent =
-      typeof view.parentID === "string" && view.parentID.length > 0
-        ? view.parentID
-        : typeof view.forkSessionID === "string" && view.forkSessionID.length > 0
-          ? view.forkSessionID
-          : undefined;
-    if (parent === undefined) return view;
-    current = parent;
-  }
-  throw new SessionLineageError("Session lineage exceeds the supported depth.");
+  return resolveSessionFamily({
+    sessionID,
+    readSession: async (id) => decodeClientSession(await client.session.get({ sessionID: id })),
+  });
 }
 
 /**
@@ -441,16 +422,21 @@ export async function updateFamilySettingsViaClient(input: {
   readonly sessionID: string;
   apply(current: FamilySettings | undefined): FamilySettings | Promise<FamilySettings>;
 }): Promise<{ readonly rootID: string; readonly settings: FamilySettings }> {
-  const root = await resolveFamilyRootViaClient(input.client, input.sessionID);
-  const current = readSettingsFromMetadata(root.metadata);
-  if (current !== undefined && "error" in current) {
-    throw new Error(`Family settings for ${root.id} are invalid: ${current.error}`);
-  }
-  const next = await input.apply(current === undefined ? undefined : current.settings);
-  const updated = decodeClientSession(await input.client.session.get({ sessionID: root.id }));
-  const metadata = mergeSettingsIntoMetadata(updated?.metadata, next);
-  await input.client.session.update({ sessionID: root.id, metadata });
-  return { rootID: root.id, settings: next };
+  const { id } = await resolveFamilyRootViaClient(input.client, input.sessionID);
+  return withFamilyLock(id, async () => {
+    const root = await resolveFamilyRootViaClient(input.client, input.sessionID);
+    if (root.id !== id) throw new SessionLineageError("Family changed before settings update.");
+    const current = readSettingsFromMetadata(root.metadata);
+    if (current?.error !== undefined)
+      throw new Error(`Family settings for ${id} are invalid: ${current.error}`);
+    const next = await input.apply(current?.settings);
+    const fresh = decodeClientSession(await input.client.session.get({ sessionID: id }));
+    if (fresh?.id !== id || fresh.parentID || fresh.forkSessionID)
+      throw new SessionLineageError("Invalid family root before settings update.");
+    const metadata = mergeSettingsIntoMetadata(fresh.metadata, next);
+    await input.client.session.update({ sessionID: id, metadata });
+    return { rootID: id, settings: next };
+  });
 }
 // END_BLOCK_CLIENT_UPDATE
 
@@ -486,10 +472,6 @@ export interface MigrationOutcome {
   readonly pruned: boolean;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Read the orchestration profile declared by a legacy binding snapshot. A
  * migrated family was previously bound to that profile, so the converted record
@@ -497,7 +479,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 function legacyRecordedProfile(policy: Record<string, unknown>): OrchestrationProfile | undefined {
   const orchestration = policy.orchestration;
-  if (!isPlainObject(orchestration)) return undefined;
+  if (!isRecord(orchestration)) return undefined;
   try {
     return parseOrchestrationProfile(orchestration.profile, "legacy bindings snapshot");
   } catch {
@@ -542,7 +524,7 @@ export async function migrateFamilyBindings(deps: {
         continue;
       }
       const snapshot = await deps.reader.readSnapshot(family.snapshotHash);
-      if (!isPlainObject(snapshot) || !isPlainObject(snapshot.policy)) {
+      if (!isRecord(snapshot) || !isRecord(snapshot.policy)) {
         skipped.push(family.familyId);
         continue;
       }
@@ -599,7 +581,7 @@ export function fileLegacyBindingsReader(paths: {
       try {
         names = await readdir(join(bindingsDir, "families"));
       } catch (error) {
-        if (isPlainObject(error) && error.code === "ENOENT") return [];
+        if (isRecord(error) && error.code === "ENOENT") return [];
         throw error;
       }
       const families: LegacyFamilyBinding[] = [];
@@ -610,7 +592,7 @@ export function fileLegacyBindingsReader(paths: {
             await readFile(join(bindingsDir, "families", name), "utf8"),
           ) as unknown;
           if (
-            isPlainObject(value) &&
+            isRecord(value) &&
             typeof value.familyId === "string" &&
             typeof value.snapshotHash === "string"
           ) {
@@ -628,7 +610,7 @@ export function fileLegacyBindingsReader(paths: {
       try {
         return JSON.parse(await readFile(join(bindingsDir, "policies", `${hash}.json`), "utf8"));
       } catch (error) {
-        if (error instanceof SyntaxError || (isPlainObject(error) && error.code === "ENOENT")) {
+        if (error instanceof SyntaxError || (isRecord(error) && error.code === "ENOENT")) {
           return undefined;
         }
         throw error;

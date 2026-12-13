@@ -1,10 +1,10 @@
 // FILE: src/plugins/context-management/pressure.test.ts
 // VERSION: 1.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Only active primary hooks update session observations.
+//   INVARIANT: Inspection through redaction and tool execution uses read-only family policy. Only active primary hooks update session observations.
 //   PURPOSE: Verify pressure projection and the registered context_management runtime: measured/estimated/unknown separation, destination-window recalculation, one-shot tail notices, control-only suppression, enabled/permission gates, host-admitted checkpoints and duplicate/active compaction protection.
-//   SCOPE: Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
-//   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts]
+//   SCOPE: Invalidate owned session state on native deletion. Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
+//   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts, ../secrets-redaction/index.ts]
 //   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
 //   ROLE: TEST
 //   MAP_MODE: LOCALS
@@ -30,6 +30,7 @@
 //   PREVIOUS: [C-STEER T-001 - Require step-boundary delivery.]
 // END_CHANGE_SUMMARY
 
+import { createSecretsRedactionPlugin } from "../secrets-redaction/index.js";
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
 import type { ToolContext as NativeToolContext } from "@opencode/plugin/promise/tool";
@@ -81,6 +82,57 @@ type ToolInfo = {
 
 const SESSION_ID = "ses_pressure";
 const defaultPolicy = async () => ({ enabled: true, compactSkillDiscovery: false });
+
+test("inspecting an unborn family cannot invoke work admission", async () => {
+  const harness = createHarness();
+  let writes = 0;
+  let before!: (input: unknown) => Promise<void>;
+  const plugin = createSecretsRedactionPlugin({
+    acquireRuntime: async () => ({
+      ...harness.runtime,
+      onSessionDeleted: () => ({ dispose() {} }),
+      release: async () => {},
+      settings: {
+        ...harness.runtime.settings,
+        configFor: async () => {
+          writes++;
+          return undefined;
+        },
+        readOnly: async () => undefined,
+      },
+    }),
+  });
+  const release = await plugin.setup({
+    ...harness.ctx,
+    tool: {
+      ...harness.ctx.tool,
+      hook: async (_name: string, handler: typeof before) => {
+        before = handler;
+        return { dispose() {} };
+      },
+    },
+  } as unknown as Plugin.Context);
+  const close = await registerPressure(
+    harness.ctx,
+    async (_, readOnly) => {
+      if (!readOnly) writes++;
+      throw Error("not initialized");
+    },
+    harness.runtime,
+  );
+  try {
+    await before({
+      tool: CONTEXT_MANAGEMENT_TOOL_ID,
+      input: { action: "inspect" },
+      sessionID: SESSION_ID,
+    });
+    await expect(executeTool(harness, "inspect")).rejects.toThrow(/disabled/);
+    expect(writes).toBe(0);
+  } finally {
+    await close();
+    if (release) await release();
+  }
+});
 
 function createEventQueue(): {
   push(event: PressureEvent): void;

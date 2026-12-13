@@ -1,9 +1,9 @@
 // FILE: src/runtime/context-inspection.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Include observations only for the selected session after successful family and location validation.
+//   INVARIANT:  Pass the checked requester to read-only policy lookup. Never initialize family metadata. Include observations only for the selected session after successful family and location validation.
 //   PURPOSE: Register the read-only native context-inspection RPC on the server plugin context, projecting the registered tool catalog and an allowlisted session-family or current-runtime policy for the TUI.
-//   SCOPE: Structural server context/runtime seam, bounded catalog reads via ctx.tool.list with server-side vendor schema conversion (Schema-owned Effect 4 resolved from @opencode/schema), serving-location/project session validation via ctx.session.get, meaningful FamilySettingsView validation via settings.configFor, current-runtime preview from the already-loaded effective config, value-free stable error codes, and strict allowlisted output construction. It never stages/accepts work, switches models, reloads, executes tools, or connects MCP servers.
+//   SCOPE: Structural server context/runtime seam, bounded catalog reads via ctx.tool.list with server-side vendor schema conversion (Schema-owned Effect 4 resolved from @opencode/schema), serving-location/project session validation via ctx.session.get, meaningful FamilySettingsView validation without admission effects, current-runtime preview from the already-loaded effective config, value-free stable error codes, and strict allowlisted output construction. It never stages/accepts work, switches models, reloads, executes tools, or connects MCP servers.
 //   DEPENDS: [node:module, node:url, @opencode/schema/tool, src/runtime/context-inspection-contract.ts, src/runtime/types.ts]
 //   LINKS: [M-NATIVE-RUNTIME, M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI]
 //   ROLE: RUNTIME
@@ -20,7 +20,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Gate optional primary observations on the resolved session.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Pass the checked requester to read-only policy lookup. Never initialize family metadata.]
 //   PREVIOUS: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added value-free error codes, meaningful-capture validation, current-location session checks, undefined-preview rejection, bounded schedule reporting, and Schema-owned Effect schema conversion.]
 // END_CHANGE_SUMMARY
 
@@ -35,6 +35,7 @@ import {
   inspectionErrorCode,
   projectContextInspectionPolicy,
   projectContextInspectionTool,
+  type ContextInspectionInput,
   type ContextInspectionCatalog,
   type ContextInspectionErrorCode,
   type ContextInspectionLocation,
@@ -67,14 +68,9 @@ export interface ContextInspectionServerContext {
  */
 export interface ContextInspectionServerRuntime {
   observation?(sessionID: string): ContextInspectionResult["request"];
-  policy(sessionID: string): Promise<unknown>;
+  policy(sessionID: string, requester: unknown): Promise<unknown>;
   currentConfig(): unknown;
   now?: (() => number) | undefined;
-}
-
-interface InspectInput {
-  readonly sessionID?: string;
-  readonly includeCatalog?: boolean;
 }
 
 // START_BLOCK_INSPECTION_REGISTRATION
@@ -87,7 +83,7 @@ export function createContextInspectionHandler(
   runtime: ContextInspectionServerRuntime,
 ): (rawInput: unknown) => Promise<ContextInspectionResult> {
   return async (rawInput: unknown): Promise<ContextInspectionResult> => {
-    const input: InspectInput = isRecord(rawInput) ? rawInput : {};
+    const input: ContextInspectionInput = isRecord(rawInput) ? rawInput : {};
     const now = runtime.now ?? (() => Date.now());
     const observedAt = now();
     const location = toLocation(ctx.location);
@@ -276,7 +272,7 @@ async function readPolicy(
 
   let view: unknown;
   try {
-    view = await runtime.policy(sessionID);
+    view = await runtime.policy(sessionID, session);
   } catch {
     return unavailablePolicy(
       "family",

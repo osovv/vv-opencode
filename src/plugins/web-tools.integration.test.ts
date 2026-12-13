@@ -1,8 +1,8 @@
 // FILE: src/plugins/web-tools.integration.test.ts
-// VERSION: 2.1.0
+// VERSION: 2.1.1
 // START_MODULE_CONTRACT
 //   PURPOSE: Verify the native WebToolsPlugin per-family behavior: stable owned registration, owned vs genuine native builtin visibility selected from the bound capture, fail-closed unknown policy, execute-time policy gating before permission/network effects, and credential-safe diagnostics.
-//   SCOPE: Native-boundary tests with injected runtime, tool editor, session hooks and permission guard. Verify host-filtered tool sets stay request-local and use deterministic fetch stubs for dispatch checks.
+//   SCOPE: Native-boundary tests with injected runtime, tool editor, session hooks and permission guard. Verify rollback and cleanup through failures, request-local tool filtering and dispatch with deterministic fetch stubs.
 //   DEPENDS: [bun:test, @opencode/plugin/promise/tool, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/web-tools/index.ts]
 //   LINKS: M-PLUGIN-WEB-TOOLS, V-M-PLUGIN-WEB-TOOLS, M-AGENT-TOOL-CONTRACT, DF-WEB-SEARCH, DF-WEB-FETCH, M-NATIVE-RUNTIME
 //   ROLE: TEST
@@ -23,7 +23,7 @@
 // END_MODULE_MAP
 //
 // START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WEB-VISIBILITY T-001 - Verify that native definitions do not cross request boundaries.]
+//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Exercise partial setup and failing teardown.]
 // END_CHANGE_SUMMARY
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -103,6 +103,9 @@ async function createHarness(
     policy?: "enabled" | "disabled" | "unknown";
     tools?: Record<string, unknown>;
     sourcePath?: string;
+    released?: string[];
+    setupError?: Error;
+    disposeError?: Error;
   } = {},
 ) {
   resetVvocConfigForTests();
@@ -111,7 +114,7 @@ async function createHarness(
   const editor = new RecordingEditor();
   const permission = createPermission();
   const sessionHooks = new Map<string, SessionHandler>();
-  let released = false;
+  const released = options.released ?? [];
   const capture = { familyId: "fam-1", vvoc: config };
   const fakeRuntime = {
     settings: {
@@ -123,7 +126,7 @@ async function createHarness(
       ...(options.sourcePath === undefined ? {} : { sourcePath: options.sourcePath }),
     }),
     release: async () => {
-      released = true;
+      released.push("runtime");
     },
   };
   const fakeContext = {
@@ -134,13 +137,24 @@ async function createHarness(
     tool: {
       transform: async (callback: (target: RecordingEditor) => void) => {
         callback(editor);
-        return { dispose: async () => undefined };
+        return {
+          dispose: () => {
+            released.push("tools");
+          },
+        };
       },
     },
     session: {
       hook: async (name: string, callback: SessionHandler) => {
+        if (name === "generate" && options.setupError) throw options.setupError;
         sessionHooks.set(name, callback);
-        return { dispose: async () => undefined };
+        return {
+          dispose: async () => {
+            released.push(name);
+            sessionHooks.delete(name);
+            if (name === "compaction" && options.disposeError) throw options.disposeError;
+          },
+        };
       },
     },
   };
@@ -148,7 +162,8 @@ async function createHarness(
     acquireRuntime: async () => fakeRuntime as never,
     log: (event) => logs.push(event),
   });
-  await plugin.setup(fakeContext as never);
+  const cleanup = await plugin.setup(fakeContext as never);
+  if (!cleanup) throw new Error("Missing web tools cleanup");
   const runContext = async (tools?: Record<string, unknown>) => {
     const handler = sessionHooks.get("context");
     if (handler === undefined) throw new Error("no context hook registered");
@@ -159,7 +174,7 @@ async function createHarness(
     await handler(event);
     return event;
   };
-  return { logs, editor, permission, sessionHooks, runContext, isReleased: () => released };
+  return { logs, editor, permission, sessionHooks, runContext, released, cleanup };
 }
 
 function createToolContext(): ToolContext {
@@ -198,12 +213,27 @@ describe("WebToolsPlugin registration", () => {
     expect(disabled.editor.removed).toEqual([]);
   });
 
-  test("releases the shared runtime and disposes hooks on cleanup", async () => {
-    const harness = await createHarness(createDefaultVvocConfig());
-    expect(harness.isReleased()).toBe(false);
-    expect(harness.sessionHooks.has("context")).toBe(true);
-    expect(harness.sessionHooks.has("compaction")).toBe(true);
-    expect(harness.sessionHooks.has("generate")).toBe(true);
+  test("drains registrations once and releases the runtime even when disposal fails", async () => {
+    const disposeError = new Error("compaction disposal");
+    const harness = await createHarness(createDefaultVvocConfig(), { disposeError });
+    expect(harness.released).toEqual([]);
+    await expect(harness.cleanup()).rejects.toBe(disposeError);
+    await harness.cleanup();
+    expect(harness.sessionHooks.size).toBe(0);
+    expect(harness.released).toEqual(["generate", "compaction", "context", "tools", "runtime"]);
+  });
+
+  test("failed registration rolls back in reverse order without masking setup failure", async () => {
+    const released: string[] = [];
+    const setupError = new Error("generate registration");
+    await expect(
+      createHarness(createDefaultVvocConfig(), {
+        released,
+        setupError,
+        disposeError: new Error("compaction disposal"),
+      }),
+    ).rejects.toBe(setupError);
+    expect(released).toEqual(["compaction", "context", "tools", "runtime"]);
   });
 });
 

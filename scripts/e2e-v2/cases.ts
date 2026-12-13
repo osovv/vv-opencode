@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/cases.ts
 // VERSION: 3.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: A moved fork resolves only at the destination and must dispatch its own marked request.
+//   INVARIANT: Verify metadata directly after generate and synthetic work, before read-only probes. A moved fork resolves only at the destination and must dispatch its own marked request.
 //   PURPOSE: Define the core real-host acceptance cases and their observed, per-request-attributed assertions for the packed session-owned family-settings runtime.
 //   SCOPE: Case descriptors, the driver contract, a bounded assertion collector, and executable cases for activation and lazy settings birth, zero-dispatch rejection, native role variants with registry readback, auxiliary title with zero native title dispatch, config mutation with stable family settings, native generate/synthetic without any admission gateway, explicit selection preservation, fork/worktree lineage, resource permission guard effects, settings stability under an explicit switch race, and a hook-availability probe. Assertions are attributed to the exact current session/request via the provider payload markers and hosted session id. Check agent-selected variants on native assistant messages, not an optional session override.
 //   DEPENDS: [scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/fixtures/plugin.ts]
@@ -312,6 +312,13 @@ export const coreCases: readonly CoreCase[] = [
       );
       const fresh = await driver.createSession();
       await delay(800);
+      const before = await driver.sessionInfo(fresh);
+      const preview = await driver.control(`/settings?sessionID=${fresh}`);
+      check.equal(preview.body?.settings, null, "inspection cannot create a family");
+      check.truthy(!(await driver.sessionInfo(fresh))?.metadata?.["vvoc:settings"], "host confirms no observer write");
+      await driver.prompt(fresh,nextMarker("activate"));
+      await driver.waitIdleChange(fresh,before?.time?.idle);
+      check.equal((await driver.sessionInfo(fresh))?.metadata?.["vvoc:settings"]?.version,1,"native metadata exists before readback");
       const freshSettings = await driver.control(`/settings?sessionID=${fresh}`);
       check.equal(
         freshSettings.body?.familyId,
@@ -560,6 +567,8 @@ export const coreCases: readonly CoreCase[] = [
           payloadFields(genDispatched[0]).smoke_variant === "override",
         "generate dispatched the session's native role variant payload",
       );
+      check.equal((await driver.sessionInfo(genSession))?.metadata?.["vvoc:settings"]?.version, 1,
+        "generate persisted native settings before any observer read");
       const genSettings = await driver.control(`/settings?sessionID=${genSession}`);
       check.equal(
         genSettings.body?.settings?.version,
@@ -589,6 +598,8 @@ export const coreCases: readonly CoreCase[] = [
         ),
         "synthetic dispatched the session's native role variant payload",
       );
+      check.equal((await driver.sessionInfo(synSession))?.metadata?.["vvoc:settings"]?.version, 1,
+        "synthetic persisted native settings before any observer read");
       const synSettings = await driver.control(`/settings?sessionID=${synSession}`);
       check.equal(
         synSettings.body?.familyId,

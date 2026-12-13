@@ -7,7 +7,7 @@
 //   DEPENDS: [node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
 //   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
 //   ROLE: SCRIPT
-//   INVARIANT: Require native usage projections without a local telemetry log. Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
+//   INVARIANT: Admit real work before checking new family settings. Require native usage projections without a local telemetry log. Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
 //   MAP_MODE: LOCALS
 // END_MODULE_CONTRACT
 //
@@ -929,6 +929,9 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         // A fresh family born after the restart resolves the same effective config.
         const fresh = await driverAfterRestart.createSession();
         await delay(1200);
+        const freshIdle = (await driverAfterRestart.sessionInfo(fresh))?.time?.idle;
+        await driverAfterRestart.prompt(fresh,"restart settings admission");
+        await driverAfterRestart.waitIdleChange(fresh,freshIdle);
         const freshSettings = await controlAfterRestart(`/settings?sessionID=${fresh}`);
         check.equal(
           freshSettings.body?.settings?.roles?.smart,

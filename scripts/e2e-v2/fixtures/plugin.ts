@@ -2,7 +2,7 @@
 // FILE: scripts/e2e-v2/fixtures/plugin.ts
 // VERSION: 2.0.0
 // START_MODULE_CONTRACT
-//   INVARIANT: Identify the serving location independently of the family root in settings responses.
+//   INVARIANT: Observe persisted policy without calling configFor. Identify the serving location independently of the family root in settings responses.
 //   PURPOSE: Wrap the actual packed ModelRolesPlugin.setup in a harness-owned plugin that shares its real context, enforces a mandatory loopback network guard, and exposes a bounded family-settings inspection and permission control plane for the driver.
 //   SCOPE: Call the real plugin setup, acquire the same shared native runtime, register mandatory http/model/ws destination guards whose registration failure aborts setup, serve a nonce-protected 127.0.0.1 control plane that only forwards allowlisted projections of real runtime methods, dispose every registration and runtime lease on both normal and failed setup, and bound the in-memory event queue. It never reproduces settings resolution or permission behavior; it only calls the packaged implementation. The module has no import-time side effects.
 //   DEPENDS: [node:crypto, node:fs, node:http, scripts/e2e-v2/host.ts]
@@ -48,11 +48,10 @@ export interface HarnessRuntime {
   readonly runtime: {
     readonly instanceId: string;
     readonly location: { readonly directory: string };
-    readonly identity: unknown;
   };
   readonly settings: {
     familyOf(sessionID: string): Promise<string>;
-    resolve(sessionID: string): Promise<unknown>;
+    readOnly(sessionID: string): Promise<unknown>;
   };
   client(): Promise<unknown>;
   readonly permissions: {
@@ -194,7 +193,7 @@ function createControlHandler(input: {
         if (request.method === "GET" && url.pathname === "/settings") {
           if (sessionID === undefined) throw new Error("missing sessionID");
           const familyId = await runtime.settings.familyOf(sessionID);
-          const view = (await runtime.settings.resolve(sessionID)) as
+          const view = (await runtime.settings.readOnly(sessionID)) as
             | Record<string, unknown>
             | undefined;
           // Allowlisted projection only: never expose live configuration
