@@ -85,9 +85,15 @@ Example for the first 3.0 release candidate. Keep the exact package pin written 
 `plugins` is an array of package strings or `{package, options}` objects (plus `-target` removal directives); `agents` holds per-agent overrides while agent prompts live as discovered markdown; `skills` is a string array of discovery paths; `providers` carries patched provider/model objects; `permissions` carries host permission rules. There is no `plugin`/`agent`/`provider`/`command` singular key, no `small_model`, and no `tools` key.
 
 Put `vv-role:*` references in the pinned package entry's `options.modelIntent`
-(`model`, `smallModel`, `agents`, `commands`). The verified host has no
+(`model`, `smallModel`, `agents`). The verified host has no
 `small_model` field and rejects role references as native model literals.
 An explicit native model in the same document takes precedence over that intent.
+The root `model` controls the server default, not an agent-specific choice.
+For example, `vv-controller` still uses `smart` unless it has its own override.
+Set `agents.vv-controller.model` to a native selection or use
+`options.modelIntent.agents.vv-controller` for another role.
+For commands, use native `commands.<name>.model` selections. Inspection can
+read legacy `modelIntent.commands`, but it does not set the command's model.
 
 Role assignments live in `vvoc.json`. `vvoc role set` and preset application
 edit only that file. For new sessions the runtime combines these assignments

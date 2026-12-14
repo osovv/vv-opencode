@@ -23,6 +23,7 @@ export type RegisteredCliResult = {
 
 export type RegisteredCliOptions = {
   cwd: string;
+  env?: Record<string, string>;
 };
 
 export async function runRegisteredCli(
@@ -34,6 +35,7 @@ export async function runRegisteredCli(
     const command = Bun.spawn({
       cmd: [process.execPath, "run", REGISTERED_CLI_PATH, ...args],
       cwd: options.cwd,
+      env: options.env ? { ...process.env, ...options.env } : undefined,
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

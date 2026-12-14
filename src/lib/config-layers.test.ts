@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import {
   OPENCODE_CONFIG_ENV,
   VVOC_CONFIG_ENV,
-  findNearestProjectConfigRoot,
   loadEffectiveVvocConfig,
   loadVvocConfig,
   readRawOpenCodeModelIntent,
@@ -46,7 +45,7 @@ async function writeValidVvocConfig(path: string): Promise<void> {
 }
 
 describe("config layer resolution", () => {
-  test("findNearestProjectConfigRoot returns the closest ancestor containing .vvoc/vvoc.json", async () => {
+  test("project vvoc source and write root use the closest ancestor containing .vvoc/vvoc.json", async () => {
     const grandparent = await createTempRoot("vvoc-layer-grandparent-");
     const parent = join(grandparent, "parent");
     const child = join(parent, "child");
@@ -54,22 +53,36 @@ describe("config layer resolution", () => {
     await touch(getProjectVvocConfigPath(grandparent));
     await touch(getProjectVvocConfigPath(parent));
 
-    const root = await findNearestProjectConfigRoot(child);
+    const source = await resolveVvocConfigSource({
+      scope: "project",
+      cwd: child,
+      allowDefault: false,
+    });
+    const writeRoot = await resolveProjectWriteRoot(child);
 
-    expect(root?.rootDir).toBe(parent);
-    expect(root?.vvocConfigPath).toBe(getProjectVvocConfigPath(parent));
+    expect(source).toMatchObject({
+      kind: "project",
+      path: getProjectVvocConfigPath(parent),
+      rootDir: parent,
+    });
+    expect(writeRoot).toBe(parent);
   });
 
-  test("findNearestProjectConfigRoot returns a root discovered by .opencode/opencode.json", async () => {
+  test("project OpenCode source and write root find .opencode/opencode.json in an ancestor", async () => {
     const projectDir = await createTempRoot("vvoc-layer-opencode-root-");
     const child = join(projectDir, "packages", "app");
     await mkdir(child, { recursive: true });
     await touch(join(projectDir, ".opencode", "opencode.json"));
 
-    const root = await findNearestProjectConfigRoot(child);
+    const source = await resolveOpenCodeConfigSource({ scope: "project", cwd: child });
+    const writeRoot = await resolveProjectWriteRoot(child);
 
-    expect(root?.rootDir).toBe(projectDir);
-    expect(root?.opencodeConfigPath).toBe(join(projectDir, ".opencode", "opencode.json"));
+    expect(source).toMatchObject({
+      kind: "project",
+      path: join(projectDir, ".opencode", "opencode.json"),
+      rootDir: projectDir,
+    });
+    expect(writeRoot).toBe(projectDir);
   });
 
   test("project OpenCode config uses .opencode and ignores root opencode.json", async () => {
@@ -83,12 +96,15 @@ describe("config layer resolution", () => {
     expect(source.path).toBe(join(projectDir, ".opencode", "opencode.json"));
   });
 
-  test("findNearestProjectConfigRoot ignores root-level opencode.json and opencode.jsonc", async () => {
+  test("project OpenCode source and write root ignore root-level opencode.json and opencode.jsonc", async () => {
     const projectDir = await createTempRoot("vvoc-layer-legacy-root-");
     await touch(join(projectDir, "opencode.json"));
     await touch(join(projectDir, "opencode.jsonc"));
 
-    await expect(findNearestProjectConfigRoot(projectDir)).resolves.toBeUndefined();
+    await expect(
+      resolveOpenCodeConfigSource({ scope: "project", cwd: projectDir }),
+    ).resolves.toMatchObject({ kind: "missing" });
+    await expect(resolveProjectWriteRoot(projectDir)).resolves.toBe(projectDir);
   });
 
   test("resolveProjectWriteRoot returns cwd when no local project layer exists", async () => {
@@ -340,11 +356,9 @@ describe("config layer resolution", () => {
       cwd: projectDir,
       configDir: join(projectDir, "config"),
     });
-    const root = await findNearestProjectConfigRoot(projectDir);
 
     expect(source.path).toBe(join(projectDir, ".opencode", "opencode.jsonc"));
     expect(targets.opencodeConfigPath).toBe(join(projectDir, ".opencode", "opencode.jsonc"));
-    expect(root?.opencodeConfigPath).toBe(join(projectDir, ".opencode", "opencode.jsonc"));
   });
 
   test("a lone JSON layer is retained and a missing layer starts as JSON", async () => {
@@ -700,6 +714,42 @@ describe("native layered model intent", () => {
       expect(intent?.sourcePath).toBe(join(nativeRoot, "opencode.json"));
     } finally {
       restoreEnv("OPENCODE_CONFIG_DIR", prevDir);
+      restoreEnv("OPENCODE_CONFIG_CONTENT", prevContent);
+    }
+  });
+
+  test("ignores modelIntent on versioned unrelated package subpaths", async () => {
+    const projectDir = await createTempRoot("vvoc-intent-unrelated-subpath-");
+    const emptyHome = await createTempRoot("vvoc-intent-unrelated-subpath-home-");
+    const prevXdg = process.env.XDG_CONFIG_HOME;
+    const prevDir = process.env.OPENCODE_CONFIG_DIR;
+    const prevExplicit = process.env.OPENCODE_CONFIG;
+    const prevContent = process.env.OPENCODE_CONFIG_CONTENT;
+    try {
+      process.env.XDG_CONFIG_HOME = emptyHome;
+      delete process.env.OPENCODE_CONFIG_DIR;
+      delete process.env.OPENCODE_CONFIG;
+      delete process.env.OPENCODE_CONFIG_CONTENT;
+      await mkdir(join(projectDir, ".opencode"), { recursive: true });
+      await writeFile(
+        join(projectDir, ".opencode", "opencode.json"),
+        JSON.stringify({
+          plugins: [
+            {
+              package: "@osovv/vv-opencode@1.7.0/plugins/guardian",
+              options: { modelIntent: { model: "vv-role:default" } },
+            },
+          ],
+        }) + "\n",
+        "utf8",
+      );
+
+      const intent = await readRawOpenCodeModelIntent(projectDir);
+      expect(intent?.model).toBeUndefined();
+    } finally {
+      restoreEnv("XDG_CONFIG_HOME", prevXdg);
+      restoreEnv("OPENCODE_CONFIG_DIR", prevDir);
+      restoreEnv("OPENCODE_CONFIG", prevExplicit);
       restoreEnv("OPENCODE_CONFIG_CONTENT", prevContent);
     }
   });

@@ -114,6 +114,13 @@ Upgrade OpenCode to stable `>=2.5.1 <3.0.0` before upgrading VVOC. Earlier 2.x h
 
 After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a private backup as described above before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
 
+Sync moves `vv-role:*` references from `model`, `small_model` and agent models
+into `options.modelIntent` (`model`, `smallModel`, `agents`) on the VVOC
+package. It preserves unrelated plugin options. If you
+already synced with a version that removed these roles, recover the references
+from the private backup and add them to the [model intent](configuration.md)
+in your current file. Running sync again cannot infer missing selections.
+
 ### Mixed OpenCode settings
 
 When settings compete, `vvoc sync` lists the keys without their values and stops
@@ -124,6 +131,12 @@ before backing up or replacing that `opencode.json(c)` file.
   `provider`/`providers`, `reference`/`references`, `snapshot`/`snapshots`,
   `attachment`/`media`, `autoshare`/`share` and `autoupdate`/`update`.
 - Combine legacy provider entries that map to the same V2 provider ID.
+- Replace role references in command models with native `provider/model`
+  selections. The plugin cannot change an existing command's model on this host.
+- If role references still occur in native fields and you already have
+  `options.modelIntent`, consolidate all roles into that object yourself, even
+  for distinct keys. Keep only one VVOC package entry. Put variants on the
+  role assignment in `vvoc.json`, not on the reference.
 - Sync merges distinct names across `agent`, `agents` and `mode`. Keep only one
   definition per repeated name. Within an agent, choose one of `prompt` and
   `system`. If `small_model` is not a role reference, choose between it and the

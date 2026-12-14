@@ -1,6 +1,5 @@
 import { lstat, readlink, readdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { getGlobalVvocDir, getProjectVvocDir, getVvocSkillsDir } from "./vvoc-paths.js";
 
 // Detection only: names cannot establish ownership, even with --force.
 const formerSkillNames = [
@@ -113,9 +112,29 @@ export async function skillDiscoveryWarnings(paths: {
 
 export type ManagedSkillName = (typeof MANAGED_SKILL_NAMES)[number];
 
-export function getManagedSkillFilePath(skillsDirPath: string, name: ManagedSkillName): string {
-  if (!MANAGED_SKILL_NAMES.includes(name)) throw new Error(`Not a managed skill: ${name}`);
-  return join(skillsDirPath, name, "SKILL.md");
+type ManagedSkillSubdir = "references" | "scripts";
+
+function managedSkillAssetUrl(
+  name: ManagedSkillName,
+  subdir: ManagedSkillSubdir,
+  fileName = "",
+): URL {
+  return new URL(`../../templates/skills/${name}/${subdir}/${fileName}`, import.meta.url);
+}
+
+async function listManagedSkillSubdirFileNames(
+  name: ManagedSkillName,
+  subdir: ManagedSkillSubdir,
+): Promise<string[]> {
+  try {
+    const entries = await readdir(managedSkillAssetUrl(name, subdir), { withFileTypes: true });
+    return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  }
 }
 
 export async function loadManagedSkillTemplate(name: ManagedSkillName): Promise<string> {
@@ -127,71 +146,20 @@ export async function loadManagedSkillReference(
   name: ManagedSkillName,
   referenceFileName: string,
 ): Promise<string> {
-  const assetUrl = new URL(
-    `../../templates/skills/${name}/references/${referenceFileName}`,
-    import.meta.url,
-  );
-  return readFile(assetUrl, "utf8");
+  return readFile(managedSkillAssetUrl(name, "references", referenceFileName), "utf8");
 }
 
 export async function listManagedSkillReferenceNames(name: ManagedSkillName): Promise<string[]> {
-  const refDirUrl = new URL(`../../templates/skills/${name}/references/`, import.meta.url);
-  try {
-    const entries = await readdir(refDirUrl, { withFileTypes: true });
-    return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
+  return listManagedSkillSubdirFileNames(name, "references");
 }
 
 export async function loadManagedSkillScript(
   name: ManagedSkillName,
   scriptFileName: string,
 ): Promise<string> {
-  const assetUrl = new URL(
-    `../../templates/skills/${name}/scripts/${scriptFileName}`,
-    import.meta.url,
-  );
-  return readFile(assetUrl, "utf8");
+  return readFile(managedSkillAssetUrl(name, "scripts", scriptFileName), "utf8");
 }
 
 export async function listManagedSkillScriptNames(name: ManagedSkillName): Promise<string[]> {
-  const scriptDirUrl = new URL(`../../templates/skills/${name}/scripts/`, import.meta.url);
-  try {
-    const entries = await readdir(scriptDirUrl, { withFileTypes: true });
-    return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
-}
-
-export async function loadManagedSkillText(
-  directory: string,
-  name: ManagedSkillName,
-): Promise<string> {
-  const candidatePaths = [
-    getManagedSkillFilePath(getVvocSkillsDir(getProjectVvocDir(directory)), name),
-    getManagedSkillFilePath(getVvocSkillsDir(getGlobalVvocDir()), name),
-  ];
-
-  for (const candidatePath of candidatePaths) {
-    try {
-      return await readFile(candidatePath, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        continue;
-      }
-      throw error;
-    }
-  }
-
-  throw new Error(
-    `vvoc managed skill not found for ${name}. Run \`vvoc install\` or \`vvoc sync\`. Checked: ${candidatePaths.join(", ")}`,
-  );
+  return listManagedSkillSubdirFileNames(name, "scripts");
 }

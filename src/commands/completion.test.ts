@@ -1,56 +1,56 @@
 import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   generateBashCompletion,
   generateFishCompletion,
   generateZshCompletion,
 } from "./completion.js";
+import { REGISTERED_CLI_TEST_TIMEOUT_MS, runRegisteredCli } from "./registered-cli.test-helpers.js";
 
-test("generateBashCompletion - contains vvoc command", () => {
-  const output = generateBashCompletion();
-  expect(output).toContain("vvoc");
-  expect(output).toContain("role");
-  expect(output).toContain("completion");
-  expect(output).toContain("config");
-  expect(output).toContain("patch-provider");
-  expect(output).toContain("preset");
-  expect(output).toContain("plugin");
-});
+function usageCommands(output: string): string[] {
+  const usage = Bun.stripANSI(output)
+    .match(/USAGE\s+vvoc(?:\s+[a-z-]+)?\s+([^\n]+)/)?.[1]
+    ?.trim();
+  if (!usage) throw new Error(`Missing USAGE in help output: ${output}`);
+  return usage.split(/\s+/)[0]!.split("|");
+}
 
-test("generateBashCompletion - valid bash syntax", () => {
+function matchedList(script: string, pattern: RegExp, label: string): string[] {
+  const match = script.match(pattern);
+  if (!match?.[1]) throw new Error(`Missing ${label}`);
+  return match[1].trim().split(/\s+/);
+}
+
+function fishFunctionList(script: string, name: string): string[] {
+  const match = script.match(new RegExp(`function ${name}\n([\\s\\S]*?)\nend`));
+  if (!match?.[1]) throw new Error(`Missing fish function ${name}`);
+  return match[1]
+    .trim()
+    .split("\n")
+    .flatMap((line) =>
+      line
+        .trim()
+        .replace(/^echo /, "")
+        .split(/\s+/),
+    );
+}
+
+test("generateBashCompletion registers the vvoc function", () => {
   const output = generateBashCompletion();
   expect(output).toContain("_vvoc()");
   expect(output).toContain("complete -F _vvoc vvoc");
 });
 
-test("generateZshCompletion - contains vvoc command", () => {
-  const output = generateZshCompletion();
-  expect(output).toContain("vvoc");
-  expect(output).toContain("role");
-  expect(output).toContain("config");
-  expect(output).toContain("patch-provider");
-  expect(output).toContain("preset");
-  expect(output).toContain("plugin");
-});
-
-test("generateZshCompletion - valid zsh syntax", () => {
+test("generateZshCompletion registers the vvoc function", () => {
   const output = generateZshCompletion();
   expect(output).toContain("#compdef vvoc");
   expect(output).toContain("_vvoc()");
   expect(output).toContain("compdef _vvoc vvoc");
 });
 
-test("generateFishCompletion - contains vvoc command", () => {
-  const output = generateFishCompletion();
-  expect(output).toContain("vvoc");
-  expect(output).toContain("role");
-  expect(output).toContain("completion");
-  expect(output).toContain("config");
-  expect(output).toContain("patch-provider");
-  expect(output).toContain("preset");
-  expect(output).toContain("plugin");
-});
-
-test("generateFishCompletion - valid fish syntax", () => {
+test("generateFishCompletion registers vvoc", () => {
   const output = generateFishCompletion();
   expect(output).toContain("function __vvoc_commands");
   expect(output).toContain("complete -c vvoc");
@@ -59,22 +59,6 @@ test("generateFishCompletion - valid fish syntax", () => {
 test("generateBashCompletion - contains config subcommand", () => {
   const output = generateBashCompletion();
   expect(output).toContain("validate");
-});
-
-test("generateBashCompletion - top-level commands match CLI", () => {
-  const output = generateBashCompletion();
-  expect(output).toContain(
-    'local commands="completion config doctor explain guardian init inspect install launch patch-provider preset plugin role status sync upgrade version"',
-  );
-  expect(generateZshCompletion()).toContain('"inspect"');
-  expect(generateFishCompletion()).toContain("inspect");
-  expect(generateZshCompletion()).toContain('"explain"');
-  expect(generateFishCompletion()).toContain("explain");
-});
-
-test("generateZshCompletion - contains plugin subcommand", () => {
-  const output = generateZshCompletion();
-  expect(output).toContain("list");
 });
 
 test("generateFishCompletion - handles nested subcommands", () => {
@@ -172,3 +156,81 @@ test("no shell advertises retired validation", () => {
     expect(generate()).not.toMatch(/\blint\b|spec-guard/);
   }
 });
+
+test(
+  "completion scripts match the public command inventory from CLI help",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "vvoc-completion-inventory-"));
+    const env = { HOME: join(root, "home"), XDG_CONFIG_HOME: join(root, "config") };
+    try {
+      const topHelp = await runRegisteredCli(["--help"], { cwd: root, env });
+      expect(topHelp.exitCode).toBe(0);
+      const topCommands = usageCommands(topHelp.stdout);
+      const bash = generateBashCompletion();
+      const zsh = generateZshCompletion();
+      const fish = generateFishCompletion();
+      expect(
+        matchedList(
+          bash,
+          /_vvoc_commands\(\) \{\n  local commands="([^"]+)"/,
+          "bash top-level commands",
+        ),
+      ).toEqual(topCommands);
+      expect(matchedList(zsh, /_arguments -C "1: :\(([^)]+)\)"/, "zsh top-level commands")).toEqual(
+        topCommands,
+      );
+      expect(fishFunctionList(fish, "__vvoc_commands")).toEqual(topCommands);
+
+      const pluginHelp = await runRegisteredCli(["plugin", "--help"], { cwd: root, env });
+      expect(pluginHelp.exitCode).toBe(0);
+      const pluginCommands = usageCommands(pluginHelp.stdout);
+      expect(pluginCommands).toEqual(["list", "enable", "disable"]);
+      expect(
+        matchedList(
+          bash,
+          /_vvoc_plugin_commands\(\) \{\n  local commands="([^"]+)"/,
+          "bash plugin commands",
+        ),
+      ).toEqual(pluginCommands);
+      expect(matchedList(zsh, /plugin_commands=\(([^)]+)\)/, "zsh plugin commands")).toEqual(
+        pluginCommands,
+      );
+      expect(fishFunctionList(fish, "__vvoc_plugin_cmds")).toEqual(pluginCommands);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  REGISTERED_CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  "completion installs bash and fish completions under XDG_CONFIG_HOME",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "vvoc-completion-install-"));
+    const home = join(root, "home");
+    const configHome = join(root, "config");
+    const env = { HOME: home, XDG_CONFIG_HOME: configHome };
+    try {
+      await mkdir(home, { recursive: true });
+      const bashFile = join(configHome, "vvoc", "completions.bash");
+      const fishFile = join(configHome, "fish", "completions", "vvoc.fish");
+      const result = await runRegisteredCli(["completion"], {
+        cwd: root,
+        env: { ...env, SHELL: "/bin/bash" },
+      });
+      expect(result.exitCode).toBe(0);
+      expect(await readFile(bashFile, "utf8")).toContain("complete -F _vvoc vvoc");
+      expect(await readFile(join(home, ".bashrc"), "utf8")).toContain(bashFile);
+
+      const fishResult = await runRegisteredCli(["completion"], {
+        cwd: root,
+        env: { ...env, SHELL: "/usr/bin/fish" },
+      });
+      expect(fishResult.exitCode).toBe(0);
+      expect(await readFile(fishFile, "utf8")).toContain("complete -c vvoc");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  REGISTERED_CLI_TEST_TIMEOUT_MS,
+);

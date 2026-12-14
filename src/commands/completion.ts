@@ -4,8 +4,10 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { SEEDED_ROLE_NAMES } from "../lib/model-roles.js";
 import { BUILTIN_VVOC_PRESET_NAMES } from "../lib/vvoc-preset-registry.js";
+import { getConfigHome, getGlobalVvocDir } from "../lib/vvoc-paths.js";
 
 const VVOC_TOP_LEVEL_COMMANDS = [
+  "analytics",
   "completion",
   "config",
   "doctor",
@@ -19,8 +21,10 @@ const VVOC_TOP_LEVEL_COMMANDS = [
   "preset",
   "plugin",
   "role",
+  "session",
   "status",
   "sync",
+  "telegram",
   "upgrade",
   "version",
 ];
@@ -36,7 +40,7 @@ const VVOC_PATCH_PROVIDER_PRESETS = [
   "all",
 ];
 const VVOC_PRESET_COMMANDS = ["list", "show"];
-const VVOC_PLUGIN_COMMANDS = ["list"];
+const VVOC_PLUGIN_COMMANDS = ["list", "enable", "disable"];
 const VVOC_ROLE_COMMANDS = ["set", "unset", "list"];
 const VVOC_ROLE_IDS = [...SEEDED_ROLE_NAMES];
 
@@ -71,11 +75,6 @@ export function detectShell(): "bash" | "zsh" | "fish" {
   return "bash";
 }
 
-async function getVvocCompletionsDir(): Promise<string> {
-  const configHome = process.env.XDG_CONFIG_HOME ?? resolve(homedir(), ".config");
-  return resolve(configHome, "vvoc");
-}
-
 async function ensureDir(dir: string): Promise<void> {
   try {
     await mkdir(dir, { recursive: true });
@@ -98,7 +97,7 @@ async function appendIfMissing(filePath: string, line: string): Promise<void> {
 }
 
 async function installBashCompletion(): Promise<void> {
-  const completionsDir = await getVvocCompletionsDir();
+  const completionsDir = getGlobalVvocDir();
   await ensureDir(completionsDir);
   const completionFile = resolve(completionsDir, "completions.bash");
 
@@ -137,7 +136,7 @@ async function installZshCompletion(): Promise<void> {
 }
 
 async function installFishCompletion(): Promise<void> {
-  const completionsDir = resolve(homedir(), ".config", "fish", "completions");
+  const completionsDir = resolve(getConfigHome(), "fish", "completions");
   await ensureDir(completionsDir);
 
   const completionFile = resolve(completionsDir, "vvoc.fish");

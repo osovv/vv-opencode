@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
-import crypto from "node:crypto";
+import { join, resolve } from "node:path";
 
 export const VVOC_DIRECTORY_NAME = ".vvoc";
 export const VVOC_CONFIG_FILE_NAME = "vvoc.json";
@@ -85,13 +84,6 @@ export function getGlobalVvocDataDir(dataHomeOverride?: string): string {
   return join(getDataHome(dataHomeOverride), "vvoc");
 }
 
-export function getGlobalVvocProjectDataDir(cwd: string, dataHomeOverride?: string): string {
-  const resolved = resolve(cwd);
-  const name = sanitizeSegment(basename(resolved) || "project");
-  const hash = crypto.createHash("sha256").update(resolved).digest("hex").slice(0, 12);
-  return join(getGlobalVvocDataDir(dataHomeOverride), "projects", `${name}-${hash}`);
-}
-
 export function getProjectVvocDir(cwd: string): string {
   return join(cwd, VVOC_DIRECTORY_NAME);
 }
@@ -102,9 +94,4 @@ export function getProjectOpencodeDir(cwd: string): string {
 
 export function getProjectVvocConfigPath(cwd: string): string {
   return join(getProjectVvocDir(cwd), VVOC_CONFIG_FILE_NAME);
-}
-
-function sanitizeSegment(value: string): string {
-  const normalized = value.trim().replace(/[^a-zA-Z0-9._-]+/g, "-");
-  return normalized || "project";
 }
