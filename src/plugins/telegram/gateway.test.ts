@@ -181,6 +181,24 @@ describe("pure predicates", () => {
 });
 
 describe("gateway loop", () => {
+  test("stopping while the offset loads prevents a late poller", async () => {
+    const transport = new PollTransport();
+    const store = new FakeStore();
+    const pending = Promise.withResolvers<number>();
+    store.get = () => pending.promise;
+    const gateway = makeGateway(transport, store, [], []);
+    const started = gateway.start();
+    await gateway.stop();
+    pending.resolve(42);
+    await pending.promise;
+    try {
+      expect(transport.offsets).toEqual([]);
+    } finally {
+      await gateway.stop();
+      await started;
+    }
+  });
+
   test("dispatches owner messages, persists the offset after each update, and resumes from it", async () => {
     const transport = new PollTransport();
     const store = new FakeStore();

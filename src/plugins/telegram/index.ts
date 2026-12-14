@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin";
+import { setTimeout as delay } from "node:timers/promises";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
 import { nativeObjectId } from "../../runtime/coordination.js";
@@ -394,20 +395,19 @@ export function createTelegramBridgePlugin(
       // supervised background task with bounded backoff retries; every failure
       // is contained and retried, and cleanup aborts and joins it.
       const abort = new AbortController();
-      const aborted = new Promise<void>((resolve) => {
-        abort.signal.addEventListener("abort", () => resolve(), { once: true });
-      });
-      const abortableSleep = async (ms: number): Promise<void> => {
-        await Promise.race([new Promise<void>((resolve) => setTimeout(resolve, ms)), aborted]);
-      };
       /** Race one bootstrap await against cleanup so a never-ready client cannot wedge teardown. */
-      const raceAborted = <T>(promise: Promise<T>): Promise<T> =>
-        Promise.race([
-          promise,
-          aborted.then(() => {
-            throw new Error("startup aborted");
-          }),
-        ]);
+      const raceAborted = async <T>(promise: Promise<T>): Promise<T> => {
+        const { signal } = abort;
+        const cancelled = Promise.withResolvers<never>();
+        const cancel = () => cancelled.reject(new Error("startup aborted"));
+        if (signal.aborted) cancel();
+        else signal.addEventListener("abort", cancel, { once: true });
+        try {
+          return await Promise.race([cancelled.promise, promise]);
+        } finally {
+          signal.removeEventListener("abort", cancel);
+        }
+      };
       const cleanups: Array<() => Promise<void>> = [];
 
       const done = (async () => {
@@ -515,7 +515,9 @@ export function createTelegramBridgePlugin(
             log("warn", `gateway bootstrap attempt ${attempt + 1} failed (${name}); retrying`);
             await disposeAll(cleanups).catch(() => {}); // Keep retrying after teardown failures.
             if (abort.signal.aborted) return;
-            await abortableSleep(backoffMs[Math.min(attempt, backoffMs.length - 1)]);
+            await delay(backoffMs[Math.min(attempt, backoffMs.length - 1)], undefined, {
+              signal: abort.signal,
+            });
             attempt += 1;
           }
         }

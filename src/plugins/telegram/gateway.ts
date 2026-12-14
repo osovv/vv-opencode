@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { TelegramMessage, TelegramTransport, TelegramUpdate } from "./bot-api.js";
 import type { TelegramStore } from "./topology.js";
 
@@ -124,28 +125,16 @@ export class TelegramGateway {
     this.#dispatch = deps.dispatch;
     this.#clock = deps.clock;
     this.#log = deps.log ?? (() => undefined);
-    this.#sleep =
-      deps.sleep ??
-      ((ms, signal) =>
-        new Promise((resolve, reject) => {
-          const timer = setTimeout(resolve, ms);
-          signal.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(timer);
-              reject(new DOMException("Sleep aborted", "AbortError"));
-            },
-            { once: true },
-          );
-        }));
+    this.#sleep = deps.sleep ?? ((ms, signal) => delay(ms, undefined, { signal }));
   }
 
   /** Load the persisted offset and start polling; resolves once the loop exits. */
   async start(): Promise<void> {
-    const stored = await this.#store.get(OFFSET_KEY);
-    this.#offset = typeof stored === "number" ? stored : undefined;
     this.#abort = new AbortController();
     const signal = this.#abort.signal;
+    const stored = await this.#store.get(OFFSET_KEY);
+    if (signal.aborted) return;
+    this.#offset = typeof stored === "number" ? stored : undefined;
     this.#loop = this.#run(signal);
     await this.#loop;
   }

@@ -1,27 +1,33 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { TelegramDelivery } from "./delivery.js";
 import { formatUserQuote } from "./delivery.js";
 import type { SessionActivityView, TelegramTopology, TopicPassReport } from "./topology.js";
 import type { SessionStatus } from "./topology.js";
+import {
+  decodeFormEvent,
+  decodeInboxEvent,
+  decodePermissionEvent,
+  decodeSessionEvent,
+  decodeStepEvent,
+  decodeTextStreamEvent,
+  decodeToolCallEvent,
+  formatToolStatusLine,
+  type DecodedFormField,
+  type ToolStatusPhase,
+} from "./events.js";
+
+/** Structural native event envelope the pump consumes. */
+export interface NativeEventEnvelope {
+  readonly type?: unknown;
+  readonly data?: unknown;
+}
+
+/** Metadata marker stamped on prompts submitted by the bridge itself. */
+export const TELEGRAM_PROMPT_SOURCE = "vvoc-telegram";
 
 /** Unref a timer when the runtime supports it, so a pending wait never blocks process exit. */
 function unrefTimer(timer: ReturnType<typeof setInterval>): void {
   (timer as unknown as { unref?: () => void }).unref?.();
-}
-
-/** Abortable bounded sleep used between resubscribes. */
-function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => resolve(), ms);
-    unrefTimer(timer as unknown as ReturnType<typeof setInterval>);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(new Error("aborted"));
-      },
-      { once: true },
-    );
-  });
 }
 
 /** Structural native session facts the bridge reads. */
@@ -31,12 +37,6 @@ export interface NativeSessionSummary {
   readonly timeCreatedMs: number;
   readonly timeUpdatedMs: number;
   readonly parentID: string | undefined;
-}
-
-/** Structural native event envelope the pump consumes. */
-export interface NativeEventEnvelope {
-  readonly type?: unknown;
-  readonly data?: unknown;
 }
 
 /** Injectable native session read boundary. */
@@ -90,260 +90,22 @@ export interface BridgeInteractions {
   }): void | Promise<void>;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+interface TurnState {
+  readonly assistantMessageID: string;
+  readonly parts: Map<number, { text: string; complete: boolean }>;
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+function turnText(turn: TurnState): string {
+  if (turn.parts.size === 1) return turn.parts.values().next().value!.text;
+  return [...turn.parts]
+    .sort(([a], [b]) => a - b)
+    .map(([, part]) => part.text)
+    .join("\n");
 }
 
-function readStrings(value: unknown): readonly string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === "string")
-    : [];
-}
-
-/** Pure decoder for session lifecycle facts. */
-export function decodeSessionEvent(data: unknown): {
-  readonly sessionID: string | undefined;
-  readonly title: string | undefined;
-  readonly parentID: string | undefined;
-} {
-  const record = asRecord(data) ?? {};
-  const nested = asRecord(record.info) ?? record;
-  return {
-    sessionID: readString(record.sessionID) ?? readString(nested.id),
-    title: readString(record.title) ?? readString(nested.title),
-    parentID: readString(record.parentID) ?? readString(nested.parentID),
-  };
-}
-
-/** Pure decoder for step start, end, and failure facts. */
-export function decodeStepEvent(data: unknown): {
-  readonly sessionID: string | undefined;
-  readonly messageID: string | undefined;
-} {
-  const record = asRecord(data) ?? {};
-  return {
-    sessionID: readString(record.sessionID),
-    messageID:
-      readString(record.assistantMessageID) ??
-      readString(record.messageID) ??
-      readString(record.id),
-  };
-}
-
-/** Pure decoder for streamed assistant text deltas and completed text parts. */
-export function decodeTextStreamEvent(data: unknown): {
-  readonly sessionID: string | undefined;
-  readonly assistantMessageID: string | undefined;
-  readonly delta: string | undefined;
-  readonly text: string | undefined;
-} {
-  const record = asRecord(data) ?? {};
-  return {
-    sessionID: readString(record.sessionID),
-    assistantMessageID: readString(record.assistantMessageID),
-    delta: typeof record.delta === "string" ? record.delta : undefined,
-    text: typeof record.text === "string" ? record.text : undefined,
-  };
-}
-
-/** Pure decoder for inbox admission: queued user input, its delivery, and its origin. */
-export function decodeInboxEvent(data: unknown): {
-  readonly inboxID: string | undefined;
-  readonly sessionID: string | undefined;
-  readonly text: string | undefined;
-  readonly source: string | undefined;
-} {
-  const record = asRecord(data) ?? {};
-  const item = asRecord(record.item);
-  const payload = asRecord(item?.payload);
-  const metadata = asRecord(item?.metadata) ?? asRecord(payload?.metadata);
-  return {
-    inboxID: readString(record.inboxID),
-    sessionID:
-      readString(record.sessionID) ?? (item === undefined ? undefined : readString(item.sessionID)),
-    text: payload === undefined ? undefined : readString(payload.text),
-    source: metadata === undefined ? undefined : readString(metadata.source),
-  };
-}
-
-/** Metadata marker stamped on prompts submitted by the bridge itself. */
-export const TELEGRAM_PROMPT_SOURCE = "vvoc-telegram";
-
-/** Pure decoder for tool lifecycle facts: call id, name, bounded arguments, and errors. */
-export function decodeToolCallEvent(data: unknown): {
-  readonly sessionID: string | undefined;
-  readonly callID: string | undefined;
+interface ToolCallState {
   readonly name: string | undefined;
   readonly input: unknown;
-  readonly argumentSummary: string | undefined;
-  readonly error: string | undefined;
-} {
-  const record = asRecord(data) ?? {};
-  const input = asRecord(record.input) ?? {};
-  let summary: string | undefined;
-  try {
-    const json = JSON.stringify(input);
-    summary = json === "{}" ? undefined : json.length > 90 ? `${json.slice(0, 90)}…` : json;
-  } catch {
-    summary = undefined;
-  }
-  const errorRecord = asRecord(record.error);
-  return {
-    sessionID: readString(record.sessionID),
-    callID: readString(record.id),
-    name: readString(record.name),
-    input: record.input,
-    argumentSummary: summary,
-    error: readString(errorRecord?.message),
-  };
-}
-
-/** Per-tool display emoji, keyed by the native V2 tool names with common aliases. */
-const TOOL_EMOJI: Readonly<Record<string, string>> = {
-  bash: "💻",
-  shell: "💻",
-  read: "📖",
-  view: "📖",
-  edit: "✏️",
-  str_replace_editor: "✏️",
-  hashline_edit: "✏️",
-  write: "📝",
-  grep: "🔍",
-  search: "🔍",
-  glob: "📂",
-  find: "📂",
-  webfetch: "🌐",
-  fetch: "🌐",
-  websearch: "🔎",
-  web_search: "🔎",
-  subagent: "🤖",
-  task: "🤖",
-  skill: "📚",
-};
-
-/** Input keys whose value makes the best one-line summary, in preference order. */
-const TOOL_SUMMARY_KEYS: readonly string[] = [
-  "command",
-  "filePath",
-  "path",
-  "file",
-  "pattern",
-  "query",
-  "url",
-  "agent",
-  "name",
-  "description",
-];
-
-/** Collapse whitespace, strip backticks, and cap the length of one tool argument. */
-export function compactToolArg(text: string, cap = 100): string {
-  const collapsed = text.replace(/\s+/g, " ").trim().replace(/`/g, "'");
-  return collapsed.length > cap ? `${collapsed.slice(0, cap)}…` : collapsed;
-}
-
-/** Pure one-line tool rendering: per-tool emoji, name, and the most telling argument. */
-export function formatToolLine(name: string, input: unknown): string {
-  const emoji = TOOL_EMOJI[name] ?? "🔧";
-  const record =
-    typeof input === "object" && input !== null && !Array.isArray(input)
-      ? (input as Record<string, unknown>)
-      : undefined;
-  let summary: string | undefined;
-  if (record !== undefined) {
-    for (const key of TOOL_SUMMARY_KEYS) {
-      const value = record[key];
-      if (typeof value === "string" && value.trim().length > 0) {
-        summary = value;
-        break;
-      }
-    }
-  }
-  const arg = summary === undefined ? "" : `: \`${compactToolArg(summary)}\``;
-  return `${emoji} ${name}${arg}`;
-}
-
-/** Pure decoder for permission lifecycle facts over the native permission.asked shape. */
-export function decodePermissionEvent(data: unknown): {
-  readonly sessionID: string | undefined;
-  readonly requestID: string | undefined;
-  readonly phase: "asked" | "replied";
-  readonly summary: string | undefined;
-} {
-  const record = asRecord(data) ?? {};
-  const resources = readStrings(record.resources);
-  const action = readString(record.action) ?? readString(record.permission);
-  return {
-    sessionID: readString(record.sessionID),
-    requestID: readString(record.id) ?? readString(record.requestID),
-    phase: readString(record.reply) === undefined ? "asked" : "replied",
-    summary: [action, ...resources].filter((part) => part !== undefined).join(" ") || undefined,
-  };
-}
-
-/** One decoded form field option. */
-export interface DecodedFormFieldOption {
-  readonly label: string;
-  readonly value: string;
-}
-
-/** One decoded form field of the kinds the bridge can answer. */
-export interface DecodedFormField {
-  readonly key: string;
-  readonly kind: "choice" | "boolean" | "free";
-  readonly question: string;
-  readonly options: readonly DecodedFormFieldOption[];
-  readonly custom: boolean;
-}
-
-/** Pure decoder for form lifecycle facts over the native form.created shape. */
-export function decodeFormEvent(data: unknown): {
-  readonly sessionID: string | undefined;
-  readonly formID: string | undefined;
-  readonly phase: "created" | "settled";
-  readonly title: string | undefined;
-  readonly fields: readonly DecodedFormField[];
-} {
-  const record = asRecord(data) ?? {};
-  const form = asRecord(record.form) ?? record;
-  const rawFields = Array.isArray(form.fields) ? form.fields : [];
-  const fields: DecodedFormField[] = [];
-  for (const entry of rawFields) {
-    const field = asRecord(entry);
-    const key = readString(field?.key);
-    if (field === undefined || key === undefined) continue;
-    const options: DecodedFormFieldOption[] = [];
-    for (const rawOption of Array.isArray(field.options) ? field.options : []) {
-      const option = asRecord(rawOption);
-      const label = readString(option?.label) ?? readString(option?.value);
-      if (option === undefined || label === undefined) continue;
-      options.push({ label, value: readString(option?.value) ?? label });
-    }
-    const kind: DecodedFormField["kind"] =
-      field.type === "boolean" ? "boolean" : options.length > 0 ? "choice" : "free";
-    const question =
-      readString(field.title) ?? readString(field.description) ?? readString(form.title) ?? key;
-    fields.push({ key, kind, question, options, custom: field.custom === true || kind === "free" });
-  }
-  return {
-    sessionID: readString(form.sessionID) ?? readString(record.sessionID),
-    formID: readString(form.id) ?? readString(record.id),
-    phase:
-      readString(record.answers) !== undefined || record.answers === null ? "settled" : "created",
-    title: readString(form.title),
-    fields,
-  };
-}
-
-interface TurnState {
-  readonly draftId: number;
-  readonly assistantMessageID: string;
-  buffer: string;
 }
 
 /**
@@ -367,10 +129,11 @@ export class SessionBridge {
   readonly #resyncIntervalMs: number;
   readonly #resubscribeDelayMs: number;
   #statuses = new Map<string, SessionStatus>();
-  #turns = new Map<string, TurnState>();
-  readonly #inboxTexts = new Map<string, string>();
-  readonly #toolNames = new Map<string, string>();
-  readonly #toolInputs = new Map<string, unknown>();
+  // Drafts and editable tool lines belong to a topic, not to the session
+  // forever. A later adoption of the same session starts with a clean topic.
+  readonly #turns = new Map<number, TurnState>();
+  readonly #inboxTexts = new Map<string, { sessionID: string | undefined; text: string }>();
+  readonly #toolCalls = new Map<number, Map<string, ToolCallState>>();
   #draftSeq = 0;
 
   constructor(deps: {
@@ -403,9 +166,12 @@ export class SessionBridge {
 
   /** Start the event pump after an initial resync. */
   async start(): Promise<void> {
-    await this.resync();
     this.#abort = new AbortController();
     const signal = this.#abort.signal;
+    await this.resync().catch((error) => {
+      if (!signal.aborted) throw error;
+    });
+    if (signal.aborted) return;
     this.#pump = this.#runPump(signal);
     if (this.#resyncIntervalMs > 0) {
       this.#timer = setInterval(() => {
@@ -455,7 +221,7 @@ export class SessionBridge {
       await this.resync().catch(() => undefined);
       if (signal.aborted) return;
       try {
-        await sleepAbortable(this.#resubscribeDelayMs, signal);
+        await delay(this.#resubscribeDelayMs, undefined, { signal, ref: false });
       } catch {
         return;
       }
@@ -468,10 +234,12 @@ export class SessionBridge {
    * delivery state for every evicted thread, and drain pending finals.
    */
   async resync(): Promise<TopicPassReport> {
+    const signal = this.#abort?.signal;
     const [sessions, activeIds] = await Promise.all([
       this.#reads.listSessions(),
       this.#reads.activeSessionIds(),
     ]);
+    signal?.throwIfAborted();
     const running = new Set(activeIds);
     const views: SessionActivityView[] = sessions
       .filter((session) => session.parentID === undefined)
@@ -482,9 +250,15 @@ export class SessionBridge {
         running: running.has(session.id),
       }));
     const report = await this.#topology.reconcile(views);
+    for (const id of this.#statuses.keys()) {
+      if (this.#topology.topicIdFor(id) === undefined) this.#statuses.delete(id);
+    }
     for (const threadId of report.deletedThreadIds) {
+      this.#turns.delete(threadId);
+      this.#toolCalls.delete(threadId);
       await this.#delivery.forgetThread(threadId).catch(() => undefined);
     }
+    signal?.throwIfAborted();
     await this.#delivery.drainPendingFinals();
     return report;
   }
@@ -538,240 +312,247 @@ export class SessionBridge {
     await this.#topology.setStatus(sessionID, status, title);
   }
 
-  /** Route one decoded event; unknown types and undecodable envelopes are ignored silently. */
+  /** Route one native event by type; unknown types and undecodable payloads are ignored. */
   async handleEvent(event: NativeEventEnvelope): Promise<void> {
-    if (typeof event !== "object" || event === null) return;
-    const type = readString(event.type);
-    if (type === undefined) return;
-    const data = event.data;
+    if (!event) return;
+    const { type, data } = event;
 
-    if (type === "session.created" || type === "session.updated" || type === "session.renamed") {
-      const decoded = decodeSessionEvent(data);
-      if (decoded.sessionID === undefined) return;
-      if (decoded.parentID !== undefined) {
-        await this.#renderChildCard(
-          decoded.parentID,
-          decoded.sessionID,
-          decoded.title ?? "subagent",
+    switch (type) {
+      case "session.created":
+      case "session.updated":
+      case "session.renamed":
+        return this.#onSessionEvent(type === "session.created", data);
+      case "session.execution.started":
+        return this.#executionStatus(data, "running");
+      case "session.execution.succeeded":
+        return this.#executionStatus(data, "idle");
+      case "session.execution.interrupted":
+        return this.#executionStatus(data, "aborted");
+      case "session.execution.failed":
+        return this.#executionStatus(data, "error");
+      case "session.step.started": {
+        const decoded = decodeStepEvent(data);
+        if (decoded.sessionID === undefined || decoded.messageID === undefined) return;
+        this.#startStep(decoded.sessionID, decoded.messageID);
+        return;
+      }
+      case "session.step.ended":
+      case "session.step.failed": {
+        const decoded = decodeStepEvent(data);
+        if (decoded.sessionID === undefined) return;
+        await this.#finishStep(decoded.sessionID, decoded.messageID);
+        return;
+      }
+      case "session.text.delta":
+      case "session.text.ended":
+        return this.#streamText(data);
+      case "session.reasoning.ended": {
+        if (!this.#delivery.settings.showReasoning) return;
+        const decoded = decodeTextStreamEvent(data);
+        if (decoded.sessionID === undefined || decoded.text === undefined) return;
+        await this.#showReasoning(decoded.sessionID, decoded.text);
+        return;
+      }
+      case "session.inbox.enqueued": {
+        // Only enqueue carries the payload. Delivery is a reference, with no origin.
+        const { inboxID, sessionID, text, source } = decodeInboxEvent(data);
+        if (inboxID === undefined || text === undefined || source === TELEGRAM_PROMPT_SOURCE)
+          return;
+        this.#inboxTexts.set(inboxID, { sessionID, text });
+        return;
+      }
+      case "session.inbox.cancelled": {
+        const { inboxID } = decodeInboxEvent(data);
+        if (inboxID !== undefined) this.#inboxTexts.delete(inboxID);
+        return;
+      }
+      case "session.inbox.delivered":
+        return this.#deliverInbox(data);
+      case "session.tool.input.started":
+        return this.#onToolEvent("input-started", data);
+      case "session.tool.called":
+        return this.#onToolEvent("called", data);
+      case "session.tool.success":
+        return this.#onToolEvent("success", data);
+      case "session.tool.failed":
+        return this.#onToolEvent("failed", data);
+      case "permission.asked":
+      case "permission.replied":
+        return this.#onPermissionEvent(data);
+      case "form.created":
+      case "form.replied":
+      case "form.cancelled":
+        return this.#onFormEvent(type === "form.created", data);
+    }
+  }
+
+  async #executionStatus(data: unknown, status: SessionStatus) {
+    const { sessionID } = decodeStepEvent(data);
+    if (sessionID !== undefined) await this.#applyStatus(sessionID, status);
+  }
+
+  async #onSessionEvent(created: boolean, data: unknown): Promise<void> {
+    const { sessionID, title, parentID } = decodeSessionEvent(data);
+    if (sessionID === undefined) return;
+    if (parentID !== undefined) {
+      await this.#renderChildCard(parentID, sessionID, title ?? "subagent");
+      return;
+    }
+    if (this.#topology.topicIdFor(sessionID) !== undefined) {
+      const status = this.#statuses.get(sessionID) ?? "idle";
+      await this.#applyStatus(sessionID, status, title);
+      return;
+    }
+    if (created) {
+      // Adopt a brand-new top-level session immediately; the periodic resync
+      // still reconciles the cap and any missed events.
+      try {
+        await this.#topology.openTopicForSession(
+          sessionID,
+          title ?? sessionID,
+          this.#statuses.get(sessionID) ?? "running",
         );
-        return;
+      } catch {
+        // Adoption is best-effort; the next resync retries.
       }
-      if (this.#topology.topicIdFor(decoded.sessionID) !== undefined) {
-        const status = this.#statuses.get(decoded.sessionID) ?? "idle";
-        await this.#applyStatus(decoded.sessionID, status, decoded.title);
-        return;
-      }
-      if (type === "session.created") {
-        // Adopt a brand-new top-level session immediately; the periodic resync
-        // still reconciles the cap and any missed events.
-        try {
-          await this.#topology.openTopicForSession(
-            decoded.sessionID,
-            decoded.title ?? decoded.sessionID,
-            this.#statuses.get(decoded.sessionID) ?? "running",
-          );
-        } catch {
-          // Adoption is best-effort; the next resync retries.
-        }
-      }
-      return;
     }
+  }
 
-    if (type === "session.execution.started") {
-      const decoded = decodeStepEvent(data);
-      if (decoded.sessionID === undefined) return;
-      await this.#applyStatus(decoded.sessionID, "running");
-      return;
-    }
+  #startStep(sessionID: string, assistantMessageID: string): void {
+    const threadId = this.#topology.topicIdFor(sessionID);
+    if (threadId === undefined) return;
+    this.#draftSeq += 1;
+    const draftId = 500_000 + this.#draftSeq;
+    this.#turns.set(threadId, { assistantMessageID, parts: new Map() });
+    this.#delivery.beginTurn({ threadId, draftId });
+  }
 
+  async #finishStep(sessionID: string, assistantMessageID: string | undefined): Promise<void> {
+    const threadId = this.#topology.topicIdFor(sessionID);
+    if (threadId === undefined) return;
+    const turn = this.#turns.get(threadId);
     if (
-      type === "session.execution.succeeded" ||
-      type === "session.execution.interrupted" ||
-      type === "session.execution.failed"
+      turn !== undefined &&
+      assistantMessageID !== undefined &&
+      turn.assistantMessageID !== assistantMessageID
     ) {
-      const decoded = decodeStepEvent(data);
-      if (decoded.sessionID === undefined) return;
-      await this.#applyStatus(
-        decoded.sessionID,
-        type === "session.execution.interrupted"
-          ? "aborted"
-          : type === "session.execution.failed"
-            ? "error"
-            : "idle",
-      );
       return;
     }
-
-    if (type === "session.step.started") {
-      const decoded = decodeStepEvent(data);
-      if (decoded.sessionID === undefined || decoded.messageID === undefined) return;
-      if (this.#topology.topicIdFor(decoded.sessionID) === undefined) return;
-      this.#draftSeq += 1;
-      this.#turns.set(decoded.sessionID, {
-        draftId: 500_000 + this.#draftSeq,
-        assistantMessageID: decoded.messageID,
-        buffer: "",
-      });
-      const threadId = this.#topology.topicIdFor(decoded.sessionID);
-      if (threadId !== undefined)
-        this.#delivery.beginTurn({ threadId, draftId: 500_000 + this.#draftSeq });
-      return;
-    }
-
-    if (type === "session.step.ended" || type === "session.step.failed") {
-      const decoded = decodeStepEvent(data);
-      if (decoded.sessionID === undefined) return;
-      const turn = this.#turns.get(decoded.sessionID);
-      const threadId = this.#topology.topicIdFor(decoded.sessionID);
-      if (turn !== undefined && threadId !== undefined && turn.buffer.trim().length > 0) {
+    this.#turns.delete(threadId);
+    try {
+      const text = turn && turnText(turn);
+      if (turn && text?.trim()) {
         await this.#delivery.deliverFinal({
           threadId,
           nativeMessageId: turn.assistantMessageID,
-          text: turn.buffer,
+          text,
         });
       }
-      if (threadId !== undefined) await this.#delivery.endTurn(threadId);
-      this.#turns.delete(decoded.sessionID);
-      return;
+    } finally {
+      await this.#delivery.endTurn(threadId);
     }
+  }
 
-    if (type === "session.text.delta" || type === "session.text.ended") {
-      const decoded = decodeTextStreamEvent(data);
-      if (decoded.sessionID === undefined || decoded.assistantMessageID === undefined) return;
-      const turn = this.#turns.get(decoded.sessionID);
-      const threadId = this.#topology.topicIdFor(decoded.sessionID);
-      if (turn === undefined || threadId === undefined) return;
-      if (decoded.text !== undefined) {
-        turn.buffer = decoded.text;
-      } else if (decoded.delta !== undefined) {
-        turn.buffer += decoded.delta;
-      }
-      await this.#delivery.streamText(threadId, turn.buffer);
-      return;
-    }
+  async #streamText(data: unknown): Promise<void> {
+    const { sessionID, assistantMessageID, ordinal, text, delta } = decodeTextStreamEvent(data);
+    if (sessionID === undefined) return;
+    const threadId = this.#topology.topicIdFor(sessionID);
+    if (threadId === undefined) return;
+    const turn = this.#turns.get(threadId);
+    if (turn === undefined || turn.assistantMessageID !== assistantMessageID) return;
+    const part = turn.parts.get(ordinal);
+    if (text === undefined && (delta === undefined || part?.complete)) return;
+    turn.parts.set(ordinal, {
+      text: text ?? (part?.text ?? "") + delta,
+      complete: text !== undefined,
+    });
+    await this.#delivery.streamText(threadId, turnText(turn));
+  }
 
-    if (type === "session.reasoning.ended") {
-      // Reasoning stays hidden unless the owner turned it on; when shown it lands as one line.
-      const decoded = decodeTextStreamEvent(data);
-      if (!this.#delivery.settings.showReasoning) return;
-      if (decoded.sessionID === undefined || decoded.text === undefined) return;
-      const threadId = this.#topology.topicIdFor(decoded.sessionID);
-      if (threadId === undefined) return;
-      await this.#delivery.sendTransient({
-        threadId,
-        text: `💭 ${decoded.text.length > 400 ? `${decoded.text.slice(0, 400)}…` : decoded.text}`,
-      });
-      return;
-    }
+  async #showReasoning(sessionID: string, text: string): Promise<void> {
+    // Reasoning stays hidden unless the owner turned it on; when shown it lands as one line.
+    const threadId = this.#topology.topicIdFor(sessionID);
+    if (threadId === undefined) return;
+    const bounded = text.length > 400 ? `${text.slice(0, 400)}…` : text;
+    await this.#delivery.sendTransient({ threadId, text: `💭 ${bounded}` });
+  }
 
-    if (type === "session.inbox.enqueued") {
-      const decoded = decodeInboxEvent(data);
-      if (decoded.inboxID === undefined || decoded.text === undefined) return;
-      this.#inboxTexts.set(decoded.inboxID, decoded.text);
-      return;
-    }
-
-    if (type === "session.inbox.delivered") {
-      const decoded = decodeInboxEvent(data);
-      if (decoded.inboxID === undefined) return;
-      const selfSubmitted = decoded.source === TELEGRAM_PROMPT_SOURCE;
-      const text = this.#inboxTexts.get(decoded.inboxID) ?? decoded.text;
-      this.#inboxTexts.delete(decoded.inboxID);
-      if (selfSubmitted) return;
-      if (decoded.sessionID === undefined || text === undefined) return;
-      const threadId = this.#topology.topicIdFor(decoded.sessionID);
-      if (threadId === undefined) return;
-      await this.#delivery.deliverFinal({
-        threadId,
-        nativeMessageId: decoded.inboxID,
-        text: formatUserQuote(text, false),
-        role: "user",
-      });
-      await this.#topology.touchSession(decoded.sessionID);
-      return;
-    }
-
+  async #deliverInbox(data: unknown): Promise<void> {
+    const { inboxID, sessionID, text, source } = decodeInboxEvent(data);
+    if (inboxID === undefined) return;
+    const pending = this.#inboxTexts.get(inboxID);
+    this.#inboxTexts.delete(inboxID);
     if (
-      type === "session.tool.input.started" ||
-      type === "session.tool.called" ||
-      type === "session.tool.success" ||
-      type === "session.tool.failed"
-    ) {
-      const decoded = decodeToolCallEvent(data);
-      if (!this.#delivery.settings.showToolCalls) return;
-      if (decoded.sessionID === undefined || decoded.callID === undefined) return;
-      const threadId = this.#topology.topicIdFor(decoded.sessionID);
-      if (threadId === undefined) return;
-      const name = this.#toolNames.get(decoded.callID) ?? decoded.name;
-      if (decoded.name !== undefined) this.#toolNames.set(decoded.callID, decoded.name);
-      const args =
-        decoded.input !== undefined ? decoded.input : this.#toolInputs.get(decoded.callID);
-      if (decoded.input !== undefined && type === "session.tool.called") {
-        this.#toolInputs.set(decoded.callID, decoded.input);
-      }
-      const line =
-        type === "session.tool.success"
-          ? `✅ ${formatToolLine(name ?? "tool", args)}`
-          : type === "session.tool.failed"
-            ? `❌ ${formatToolLine(name ?? "tool", args)}${decoded.error === undefined ? "" : ` — ${decoded.error.slice(0, 120)}`}`
-            : type === "session.tool.input.started"
-              ? `⏳ ${formatToolLine(name ?? "tool", undefined)}`
-              : formatToolLine(name ?? "tool", args);
-      await this.#delivery.updateStatusLine({ threadId, key: decoded.callID, text: line });
-      if (type === "session.tool.success" || type === "session.tool.failed") {
-        this.#toolNames.delete(decoded.callID);
-        this.#toolInputs.delete(decoded.callID);
-      }
+      source === TELEGRAM_PROMPT_SOURCE ||
+      (pending?.sessionID && pending.sessionID !== sessionID)
+    )
       return;
-    }
+    const body = pending?.text ?? text;
+    if (sessionID === undefined || body === undefined) return;
+    const threadId = this.#topology.topicIdFor(sessionID);
+    if (threadId === undefined) return;
+    await this.#delivery.deliverFinal({
+      threadId,
+      nativeMessageId: inboxID,
+      text: formatUserQuote(body, false),
+      role: "user",
+    });
+    await this.#topology.touchSession(sessionID);
+  }
 
-    if (type === "permission.asked" || type === "permission.replied") {
-      const decoded = decodePermissionEvent(data);
-      if (decoded.sessionID === undefined) return;
-      await this.#interactions?.onPermissionEvent({
-        sessionID: decoded.sessionID,
-        requestID: decoded.requestID,
-        phase: decoded.phase === "asked" ? "requested" : "resolved",
-        summary: decoded.summary,
-      });
-      if (decoded.phase === "asked") {
-        await this.#applyStatus(decoded.sessionID, "permission");
-      } else {
-        await this.#applyStatus(decoded.sessionID, "running");
-      }
-      return;
+  async #onToolEvent(phase: ToolStatusPhase, data: unknown): Promise<void> {
+    const { sessionID, callID, name, input, error } = decodeToolCallEvent(data);
+    if (sessionID === undefined || callID === undefined) return;
+    const threadId = this.#topology.topicIdFor(sessionID);
+    if (threadId === undefined) return;
+    const calls = this.#toolCalls.get(threadId);
+    const previous = calls?.get(callID);
+    const terminal = phase === "success" || phase === "failed";
+    // Retire state before any delivery attempt, even if display was switched off.
+    if (terminal && calls) {
+      calls.delete(callID);
+      if (!calls.size) this.#toolCalls.delete(threadId);
     }
+    if (!this.#delivery.settings.showToolCalls) return;
+    const args = input !== undefined ? input : previous?.input;
+    if (!terminal) {
+      const active = calls ?? new Map<string, ToolCallState>();
+      active.set(callID, {
+        name: name ?? previous?.name,
+        input: phase === "called" ? args : previous?.input,
+      });
+      if (!calls) this.#toolCalls.set(threadId, active);
+    }
+    const text = formatToolStatusLine({ phase, name: previous?.name ?? name, args, error });
+    await this.#delivery.updateStatusLine({ threadId, key: callID, text });
+  }
 
-    if (type === "form.created") {
-      const decoded = decodeFormEvent(data);
-      if (decoded.sessionID === undefined || decoded.formID === undefined) return;
-      const first = decoded.fields[0];
-      await this.#interactions?.onQuestionEvent({
-        sessionID: decoded.sessionID,
-        questionID: decoded.formID,
-        phase: "requested",
-        prompt: first?.question ?? decoded.title ?? "question",
-        options: first?.kind === "choice" ? first.options.map((option) => option.label) : [],
-        fields: decoded.fields,
-      });
-      await this.#applyStatus(decoded.sessionID, "question");
-      return;
-    }
+  async #onPermissionEvent(data: unknown): Promise<void> {
+    const { sessionID, requestID, phase, summary } = decodePermissionEvent(data);
+    if (sessionID === undefined) return;
+    const requested = phase === "asked";
+    await this.#interactions?.onPermissionEvent({
+      sessionID,
+      requestID,
+      phase: requested ? "requested" : "resolved",
+      summary,
+    });
+    await this.#applyStatus(sessionID, requested ? "permission" : "running");
+  }
 
-    if (type === "form.replied" || type === "form.cancelled") {
-      const decoded = decodeFormEvent(data);
-      if (decoded.sessionID === undefined || decoded.formID === undefined) return;
-      await this.#interactions?.onQuestionEvent({
-        sessionID: decoded.sessionID,
-        questionID: decoded.formID,
-        phase: "resolved",
-        prompt: undefined,
-        options: [],
-        fields: [],
-      });
-      await this.#applyStatus(decoded.sessionID, "running");
-      return;
-    }
+  async #onFormEvent(created: boolean, data: unknown): Promise<void> {
+    const { sessionID, formID, title, fields } = decodeFormEvent(data);
+    if (sessionID === undefined || formID === undefined) return;
+    const first = created ? fields[0] : undefined;
+    await this.#interactions?.onQuestionEvent({
+      sessionID,
+      questionID: formID,
+      phase: created ? "requested" : "resolved",
+      prompt: created ? (first?.question ?? title ?? "question") : undefined,
+      options: first?.kind === "choice" ? first.options.map((option) => option.label) : [],
+      fields: created ? fields : [],
+    });
+    await this.#applyStatus(sessionID, created ? "question" : "running");
   }
 
   async #renderChildCard(parentID: string, childID: string, title: string): Promise<void> {
