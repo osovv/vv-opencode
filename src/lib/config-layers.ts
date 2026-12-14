@@ -2,8 +2,11 @@ import { access, lstat, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { createDefaultVvocConfig, parseVvocConfigText, type VvocConfig } from "./vvoc-config.js";
-import { MODEL_INTENT_OPTION_KEY, normalizeNativeModelSelection } from "./opencode/shared-utils.js";
-import { PACKAGE_NAME } from "./package.js";
+import {
+  MODEL_INTENT_OPTION_KEY,
+  isManagedPluginTarget,
+  normalizeNativeModelSelection,
+} from "./opencode/shared-utils.js";
 import {
   getGlobalOpencodeDir,
   getGlobalVvocConfigPath,
@@ -93,12 +96,6 @@ const OPENCODE_CONFIG_WRITE_FILE_NAMES = [...OPENCODE_CONFIG_FILE_NAMES].reverse
 /** A new layer and a single existing JSON layer keep the documented JSON path. */
 const DEFAULT_OPENCODE_CONFIG_FILE_NAME = "opencode.json";
 
-export async function findNearestProjectConfigRoot(
-  cwd: string,
-): Promise<ProjectConfigRoot | undefined> {
-  return discoverProjectRoot(cwd, pathExists);
-}
-
 // A project write never reaches past a nearer setup layer. Effective reads
 // may inherit either document independently, but never cross a Git root.
 async function discoverProjectRoot(
@@ -138,10 +135,6 @@ async function writeCandidateExists(path: string): Promise<boolean> {
     if (!target.isFile()) throw new Error(`${path}: non-regular configuration link target.`);
   }
   return true;
-}
-
-export async function resolveProjectOpenCodeConfigPath(projectRoot: string): Promise<string> {
-  return selectOpenCodeConfigPath(getProjectOpencodeDir(projectRoot));
 }
 
 export async function resolveVvocConfigSource(
@@ -273,12 +266,6 @@ export function loadVvocConfig(options: LoadVvocConfigOptions = {}): Promise<Vvo
   return runtimeConfigPromise;
 }
 
-export function loadEffectiveVvocConfigForRuntime(
-  options: LoadVvocConfigOptions = {},
-): Promise<VvocConfigSnapshot> {
-  return loadVvocConfig(options);
-}
-
 /**
  * Load the effective vvoc config without the startup singleton. Native hosts
  * serve several locations in one process, so a keyed cache would reject the
@@ -333,7 +320,7 @@ function readModelIntentEnvelopeStrict(
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const record = entry as Record<string, unknown>;
     const packageName = record.package;
-    if (typeof packageName !== "string" || !isManagedPackageName(packageName)) continue;
+    if (typeof packageName !== "string" || !isManagedPluginTarget(packageName)) continue;
     const options = record.options;
     if (options === undefined) continue;
     if (!options || typeof options !== "object" || Array.isArray(options)) {
@@ -365,15 +352,6 @@ function collectNativeAgentSelections(value: unknown): Record<string, string> {
     if (selection !== undefined) entries[name] = selection;
   }
   return entries;
-}
-
-function isManagedPackageName(value: string): boolean {
-  return (
-    value === PACKAGE_NAME ||
-    value.startsWith(`${PACKAGE_NAME}@`) ||
-    value === `${PACKAGE_NAME}/tui` ||
-    (value.startsWith(`${PACKAGE_NAME}@`) && value.endsWith("/tui"))
-  );
 }
 
 type IntentLayer = {

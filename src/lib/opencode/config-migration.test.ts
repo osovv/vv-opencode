@@ -131,7 +131,18 @@ describe("planOpenCodeConfigMigration", () => {
     expect(plan.unmappable).toEqual([]);
     expect(plan.reportOnly).toEqual([]);
     expect(plan.document.$schema).toBe(OPENCODE_SCHEMA_URL);
-    expect(plan.document.plugins).toEqual(["@osovv/vv-opencode@1.7.0"]);
+    expect(plan.document.plugins).toEqual([
+      {
+        package: "@osovv/vv-opencode@1.7.0",
+        options: {
+          modelIntent: {
+            model: "vv-role:smart",
+            smallModel: "vv-role:fast",
+            agents: { explore: "vv-role:fast", "vv-controller": "vv-role:smart" },
+          },
+        },
+      },
+    ]);
     expect(plan.document.skills).toEqual(["./.vvoc/skills"]);
     expect(plan.document.commands).toEqual({});
     expect(plan.document.permissions).toEqual([
@@ -144,6 +155,50 @@ describe("planOpenCodeConfigMigration", () => {
     expect("agent" in plan.document).toBe(false);
     expect("plugin" in plan.document).toBe(false);
     expect(plan.document.agents).toEqual({ explore: {}, "vv-controller": {} });
+  });
+
+  test("moves mode roles without replacing plugin options or native literals", () => {
+    const input = {
+      plugins: ["other", ["@osovv/vv-opencode", { enabled: true }]],
+      mode: { custom: { model: "vv-role:fast" } },
+      model: "p/native",
+    };
+    const before = structuredClone(input);
+    const plan = planOpenCodeConfigMigration(input);
+    expect(input).toEqual(before);
+    expect(plan.document).toMatchObject({
+      plugins: [
+        "other",
+        {
+          package: "@osovv/vv-opencode",
+          options: {
+            enabled: true,
+            modelIntent: {
+              agents: { custom: "vv-role:fast" },
+            },
+          },
+        },
+      ],
+      model: "p/native",
+    });
+    expect(classifyOpenCodeConfig(plan.document).shape).toBe("native-clean");
+  });
+
+  test("rejects ambiguous targets and invalid role references without printing values", () => {
+    expect(planOpenCodeConfigMigration({ model: "vv-role:smart", plugins: {} }).unmappable).toEqual(
+      ['"plugins" is not an array'],
+    );
+    for (const input of [
+      { model: "vv-role:private", plugins: ["@osovv/vv-opencode", "@osovv/vv-opencode/tui"] },
+      { model: "vv-role:private", plugin: [["@osovv/vv-opencode", "private"]] },
+      { agent: { explore: { model: "vv-role:private", variant: "high" } } },
+      { command: { review: { model: "vv-role:private", variant: "high" } } },
+      { small_model: "vv-role:" },
+    ]) {
+      const { unmappable } = planOpenCodeConfigMigration(input);
+      expect(unmappable).toHaveLength(1);
+      expect(unmappable.join()).not.toContain("private");
+    }
   });
 
   test("converts a V1 plugin tuple into a package-and-options object", () => {
@@ -356,7 +411,9 @@ describe("migrateOpenCodeConfig", () => {
 
       expect(result.action).toBe("migrated");
       const migrated = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-      expect(migrated.plugins).toEqual(["@osovv/vv-opencode@1.7.0"]);
+      expect(migrated.plugins).toEqual(
+        planOpenCodeConfigMigration(VVOC_V1_CONFIG).document.plugins,
+      );
       expect(migrated.skills).toEqual(["./.vvoc/skills"]);
       expect("plugin" in migrated).toBe(false);
       expect(classifyOpenCodeConfig(migrated).shape).toBe("native-clean");

@@ -1,0 +1,67 @@
+{
+  "overrides": [
+    {
+      "files": ["src/lib/**/*.{ts,tsx}"],
+      "excludeFiles": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@osovv/vv-opencode",
+              "@osovv/vv-opencode/**",
+              "**/../index.js",
+              "**/runtime/**",
+              "**/plugins/**",
+              "**/commands/**",
+              "**/tui/**",
+              "**/tui.js",
+              "**/cli.js"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/runtime/**/*.{ts,tsx}"],
+      "excludeFiles": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@osovv/vv-opencode",
+              "@osovv/vv-opencode/**",
+              "**/../index.js",
+              "**/plugins/**",
+              "**/commands/**",
+              "**/tui/**",
+              "**/tui.js",
+              "**/cli.js"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/plugins/**/*.{ts,tsx}"],
+      "excludeFiles": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@osovv/vv-opencode",
+              "@osovv/vv-opencode/**",
+              "**/../index.js",
+              "**/commands/**",
+              "**/tui/**",
+              "**/tui.js",
+              "**/cli.js"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -175,7 +175,7 @@ export function getBuiltInRoleBindings(
   };
 }
 
-function parseRoleReference(roleRef: string): string {
+export function parseRoleReference(roleRef: string): string {
   const trimmed = roleRef.trim();
 
   if (!isRoleReference(trimmed)) {

@@ -1,19 +1,9 @@
-import {
-  loadVvocConfig,
-  resolveVvocConfigSource,
-  type VvocConfigSnapshot,
-} from "../../lib/config-layers.js";
+import type { VvocConfigSnapshot } from "../../lib/config-layers.js";
 import { substituteEnvVars } from "../../lib/env-substitution.js";
-import {
-  createDefaultSecretsRedactionConfig,
-  type SecretsRedactionConfig,
-  type VvocConfig,
-} from "../../lib/vvoc-config.js";
+import type { SecretsRedactionConfig, VvocConfig } from "../../lib/vvoc-config.js";
 import { generateFallbackSecret } from "./session.js";
 
 export type { SecretsRedactionConfig };
-
-export const DEFAULT_CONFIG: SecretsRedactionConfig = createDefaultSecretsRedactionConfig();
 
 /**
  * Exact-value keyword rules for configured web apiKey fields with ${VAR} placeholders
@@ -39,15 +29,6 @@ export function webApiKeyKeywordRules(
     rules.push({ value, category: "WEB_API_KEY", caseSensitive: true });
   }
   return rules;
-}
-
-export async function getConfigCandidates(directory: string): Promise<string[]> {
-  const source = await resolveVvocConfigSource({
-    scope: "effective",
-    cwd: directory,
-    allowDefault: false,
-  });
-  return source.path ? [source.path] : [];
 }
 
 export function resolveSecretsRedactionRuntimeConfig(
@@ -95,15 +76,4 @@ export function resolveSecretsRedactionRuntimeConfig(
     path: null,
     warnings,
   };
-}
-
-export async function loadConfig(
-  directory: string,
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<{
-  config: SecretsRedactionConfig;
-  path: string | null;
-  warnings: string[];
-}> {
-  return resolveSecretsRedactionRuntimeConfig(await loadVvocConfig({ cwd: directory }), env);
 }

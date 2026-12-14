@@ -37,9 +37,25 @@ export interface ContractIssue {
   readonly received?: string;
 }
 
-function truncateChars(value: string, max: number): string {
+export function truncateChars(value: string, max: number): string {
   if (value.length <= max) return value;
   return `${value.slice(0, Math.max(0, max - 1))}…`;
+}
+
+/** Apply the same limits to hand-written diagnostics as to schema issues. */
+export function pushIssue(issues: ContractIssue[], issue: ContractIssue): void {
+  if (issues.length >= MAX_CONTRACT_ISSUES) return;
+  issues.push({
+    code: issue.code,
+    path: truncateChars(issue.path, MAX_ISSUE_PATH_CHARS),
+    message: truncateChars(issue.message, MAX_ISSUE_MESSAGE_CHARS),
+    ...(issue.expected !== undefined
+      ? { expected: truncateChars(issue.expected, MAX_ISSUE_MESSAGE_CHARS) }
+      : {}),
+    ...(issue.received !== undefined
+      ? { received: truncateChars(issue.received, MAX_ISSUE_VALUE_CHARS) }
+      : {}),
+  });
 }
 
 /**
@@ -129,18 +145,14 @@ function pushConcreteIssue(
   raw: RawZodIssue,
   basePath: readonly (string | number | symbol)[],
 ): void {
-  if (issues.length >= MAX_CONTRACT_ISSUES) return;
   const code = issueCodeOf(raw.code);
   if (raw.code === "unrecognized_keys" && Array.isArray(raw.keys)) {
     for (const key of raw.keys) {
       if (issues.length >= MAX_CONTRACT_ISSUES) break;
-      issues.push({
+      pushIssue(issues, {
         code: "unrecognized_keys",
         path: formatIssuePath([...basePath, String(key)]),
-        message: truncateChars(
-          `unrecognized key ${JSON.stringify(truncateChars(String(key), MAX_ISSUE_VALUE_CHARS))}`,
-          MAX_ISSUE_MESSAGE_CHARS,
-        ),
+        message: `unrecognized key ${JSON.stringify(truncateChars(String(key), MAX_ISSUE_VALUE_CHARS))}`,
         expected: "a known property of this request object",
       });
     }
@@ -148,21 +160,16 @@ function pushConcreteIssue(
   }
   const expected =
     Array.isArray(raw.values) && raw.values.length > 0
-      ? truncateChars(
-          raw.values.map((value) => summarizeReceivedValue(value)).join(" | "),
-          MAX_ISSUE_MESSAGE_CHARS,
-        )
+      ? raw.values.map((value) => summarizeReceivedValue(value)).join(" | ")
       : raw.code === "invalid_type" && raw.expected !== undefined
-        ? truncateChars(String(raw.expected), MAX_ISSUE_MESSAGE_CHARS)
+        ? String(raw.expected)
         : undefined;
   const received =
-    raw.code === "invalid_type" && raw.received !== undefined
-      ? truncateChars(String(raw.received), MAX_ISSUE_VALUE_CHARS)
-      : undefined;
-  issues.push({
+    raw.code === "invalid_type" && raw.received !== undefined ? String(raw.received) : undefined;
+  pushIssue(issues, {
     code,
     path: formatIssuePath(basePath),
-    message: truncateChars(raw.message ?? "invalid value", MAX_ISSUE_MESSAGE_CHARS),
+    message: raw.message ?? "invalid value",
     ...(expected !== undefined ? { expected } : {}),
     ...(received !== undefined ? { received } : {}),
   });

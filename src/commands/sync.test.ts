@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { runInit } from "./init.js";
 import { runInstall } from "./install.js";
 import { runSync } from "./sync.js";
+import { readRawOpenCodeModelIntent } from "../lib/config-layers.js";
 import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js";
 import { buildLaunchPlan } from "./launch.js";
 import {
@@ -266,21 +267,25 @@ test("sync command rejects a malformed native plugins document without rewriting
 });
 
 const V1_OPENCODE_CONFIG = {
-  model: "vv-role:smart",
-  small_model: "vv-role:fast",
+  model: "vv-role:custom",
+  small_model: "vv-role:smart",
   default_agent: "vv-controller",
-  agent: { explore: { model: "vv-role:fast" } },
+  agent: { explore: { model: "vv-role:reviewer" } },
   skills: { paths: ["./.vvoc/skills"] },
-  command: {},
+  command: { check: { template: "Review", model: "user/native" } },
   plugin: ["@osovv/vv-opencode@1.7.0"],
 };
 
 test("sync command materializes a V1 OpenCode config with a backup", async () => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-migrate-"));
+  const overrides = ["OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT"];
+  const previous = new Map(overrides.map((key) => [key, process.env[key]]));
 
   try {
     const vvocDir = join(configHome, "vvoc");
     const opencodeDir = join(configHome, "opencode");
+    for (const key of overrides) delete process.env[key];
+    process.env.OPENCODE_CONFIG_DIR = opencodeDir;
     const opencodePath = join(opencodeDir, "opencode.json");
     await mkdir(vvocDir, { recursive: true });
     await mkdir(opencodeDir, { recursive: true });
@@ -298,8 +303,22 @@ test("sync command materializes a V1 OpenCode config with a backup", async () =>
     expect("small_model" in migrated).toBe(false);
     expect(Array.isArray(migrated.plugins)).toBe(true);
     expect(JSON.stringify(migrated.plugins)).toContain("vv-opencode");
+    expect(migrated.commands).toEqual({ check: { template: "Review", model: "user/native" } });
+    const first = await readFile(opencodePath, "utf8");
+    await captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configHome }));
+    expect(await readFile(opencodePath, "utf8")).toBe(first);
+    expect(await readRawOpenCodeModelIntent(configHome)).toMatchObject({
+      model: "vv-role:custom",
+      smallModel: "vv-role:smart",
+      agents: { explore: "vv-role:reviewer" },
+      commands: { check: "user/native" },
+    });
     expect((await readdir(opencodeDir)).some((name) => name.includes(".vvoc-backup-"))).toBe(true);
   } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     await rm(configHome, { recursive: true, force: true });
   }
 });
@@ -340,7 +359,15 @@ for (const kind of ["symlink", "hardlink", "read-only", "linked-client"]) {
   });
 }
 
-test("sync aborts before writing profiles when V1 OpenCode fields need manual work", async () => {
+test.each([
+  { enabled_providers: ["anthropic"] },
+  { command: { review: { template: "Review", model: "vv-role:smart" } } },
+  { commands: { review: { template: "Review", model: "vv-role:smart" } } },
+  {
+    model: "vv-role:fast",
+    plugin: [["@osovv/vv-opencode", { modelIntent: { model: "vv-role:smart" } }]],
+  },
+])("sync aborts before writing profiles on unmappable V1 settings %#", async (input) => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-migrate-abort-"));
 
   try {
@@ -352,7 +379,7 @@ test("sync aborts before writing profiles when V1 OpenCode fields need manual wo
     const current = JSON.stringify(createDefaultVvocConfig());
     const vvocPath = join(vvocDir, "vvoc.json");
     await writeFile(vvocPath, current);
-    const original = `${JSON.stringify({ enabled_providers: ["anthropic"] }, null, 2)}\n`;
+    const original = `${JSON.stringify(input, null, 2)}\n`;
     await writeFile(opencodePath, original, "utf8");
 
     await expect(

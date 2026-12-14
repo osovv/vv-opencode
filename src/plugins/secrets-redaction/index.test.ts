@@ -406,6 +406,8 @@ describe("SecretsRedactionPlugin", () => {
     expect(error!.code).toBe("SECRETS_POLICY_UNBOUND");
     expect(error!.reason).toBe("settings-lineage-unresolvable");
     expect(error!.message).toContain("settings lineage");
+    expect(error!.message).toContain("new root session");
+    expect(error!.message).not.toContain("disable");
     expect(error!.message).not.toContain(EMAIL);
     restored = true;
     const retry: ContextMessage[] = [

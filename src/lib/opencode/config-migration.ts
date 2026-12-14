@@ -1,13 +1,18 @@
 import { applyEdits, modify } from "jsonc-parser";
 import { dirname, join } from "node:path";
+import { parseRoleReference, ROLE_REFERENCE_PREFIX } from "../model-roles.js";
+import { PACKAGE_NAME, PACKAGE_VERSION } from "../package.js";
 import {
   assertNativeOpenCodeDocument,
   ensureTrailingNewline,
   isJsonObject,
+  isManagedPluginTarget,
+  MODEL_INTENT_OPTION_KEY,
   normalizeNativeModelSelection,
   OPENCODE_SCHEMA_URL,
   parseObjectDocument,
   readOptionalText,
+  readPluginEntries,
   type JsonObject,
 } from "./shared-utils.js";
 import type { ResolvedPaths } from "./paths.js";
@@ -94,8 +99,8 @@ export type OpenCodeConfigMigrationResult = {
 
 type Collector = { reportOnly: string[]; unmappable: string[] };
 
-function isRoleReference(value: unknown): boolean {
-  return typeof value === "string" && value.trim().startsWith("vv-role:");
+function isRoleReference(value: unknown): value is string {
+  return typeof value === "string" && value.trim().startsWith(ROLE_REFERENCE_PREFIX);
 }
 
 function cloneJson<T>(value: T): T {
@@ -122,6 +127,10 @@ export function classifyOpenCodeConfig(document: JsonObject): MigrationClassific
     if (Object.hasOwn(document, key)) reasons.push(`report-only field "${key}"`);
   }
   if (isRoleReference(document.model)) reasons.push('role reference in "model"');
+  for (const [name, entry] of Object.entries(asObject(document.commands))) {
+    if (isJsonObject(entry) && isRoleReference(entry.model))
+      reasons.push(`role reference in "commands.${name}.model"`);
+  }
   if (Object.hasOwn(document, "small_model")) reasons.push('top-level V1 field "small_model"');
 
   const agents = asObject(document.agents);
@@ -242,12 +251,6 @@ function convertAgentEntry(
           ...(Array.isArray(out.permissions) ? out.permissions : []),
           ...converted,
         ];
-    } else if (key === "model") {
-      if (isRoleReference(value)) {
-        // vvoc role intent; rebuilt from vvoc config by the existing pipeline.
-        continue;
-      }
-      out.model = value;
     } else {
       out[key] = value;
     }
@@ -282,8 +285,6 @@ function convertCommandEntry(
     } else if (key === "variant") {
       if (typeof value === "string") variant = value;
       else collector.unmappable.push(`"commands.${name}.variant" is not a string`);
-    } else if (key === "model") {
-      out.model = value;
     } else {
       out[key] = value;
     }
@@ -545,6 +546,58 @@ function migrationConflicts(document: JsonObject): string[] {
   return conflicts;
 }
 
+// Run on the private, converted document so V1 aliases have one destination.
+function migrateRoleIntent(out: JsonObject, small: unknown, collector: Collector): void {
+  // The host can add commands, not change an existing command's model.
+  for (const [name, entry] of Object.entries(asObject(out.commands))) {
+    if (isJsonObject(entry) && isRoleReference(entry.model))
+      collector.unmappable.push(
+        `"commands.${name}.model" needs a native provider/model, not a role`,
+      );
+  }
+  const intent: JsonObject = {};
+  function move(entry: JsonObject, target: JsonObject, key: string, path: string) {
+    if (!isRoleReference(entry.model)) return;
+    try {
+      target[key] = ROLE_REFERENCE_PREFIX + parseRoleReference(entry.model);
+      delete entry.model;
+    } catch {
+      collector.unmappable.push(`"${path}" needs a valid role reference without a variant`);
+    }
+  }
+  move(out, intent, "model", "model");
+  move({ model: small }, intent, "smallModel", "small_model");
+  const agents: JsonObject = {};
+  for (const [name, entry] of Object.entries(asObject(out.agents))) {
+    if (isJsonObject(entry)) move(entry, agents, name, `agents.${name}.model`);
+  }
+  if (Object.keys(agents).length) intent.agents = agents;
+  // Keep the conversion checklist instead of re-parsing a rejected plugin list.
+  if (collector.unmappable.length || !Object.keys(intent).length) return;
+
+  const plugins = readPluginEntries(out, "OpenCode config");
+  const managed = plugins.filter((entry) =>
+    isManagedPluginTarget(typeof entry === "string" ? entry : entry.package),
+  );
+  const entry = managed[0];
+  const options = typeof entry === "string" ? undefined : entry?.options;
+  if (managed.length > 1 || options?.[MODEL_INTENT_OPTION_KEY] !== undefined) {
+    collector.unmappable.push(
+      "consolidate role references into one vvoc plugin options.modelIntent",
+    );
+    return;
+  }
+  const index = entry === undefined ? plugins.length : plugins.indexOf(entry);
+  const updated = Array.isArray(out.plugins) ? out.plugins : [];
+  updated[index] = {
+    ...asObject(updated[index]),
+    package:
+      typeof entry === "string" ? entry : (entry?.package ?? `${PACKAGE_NAME}@${PACKAGE_VERSION}`),
+    options: { ...options, [MODEL_INTENT_OPTION_KEY]: intent },
+  };
+  out.plugins = updated;
+}
+
 export function planOpenCodeConfigMigration(document: JsonObject): OpenCodeConfigMigrationPlan {
   const conflicts = migrationConflicts(document);
   if (conflicts.length > 0) {
@@ -577,11 +630,9 @@ export function planOpenCodeConfigMigration(document: JsonObject): OpenCodeConfi
         if (typeof entry === "string") {
           plugins.push(entry);
         } else if (Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string") {
-          plugins.push(
-            isJsonObject(entry[1])
-              ? { package: entry[0], options: entry[1] }
-              : { package: entry[0] },
-          );
+          if (!isJsonObject(entry[1]))
+            collector.unmappable.push('"plugins" tuple options must be an object');
+          else plugins.push({ package: entry[0], options: entry[1] });
         } else if (isJsonObject(entry)) {
           plugins.push(entry);
         } else {
@@ -616,16 +667,12 @@ export function planOpenCodeConfigMigration(document: JsonObject): OpenCodeConfi
   mergeAgentMap(legacyModeMap, true);
 
   // small_model / title agent.
-  if (Object.hasOwn(document, "small_model")) {
-    const small = document.small_model;
-    if (isRoleReference(small)) {
-      // dropped; rebuilt as modelIntent
-    } else {
-      const selection = normalizeNativeModelSelection(small, "small_model");
-      if (selection !== undefined) {
-        const title = asObject(agents.title);
-        agents.title = { ...title, model: selection };
-      }
+  const small = document.small_model;
+  if (small !== undefined && !isRoleReference(small)) {
+    const selection = normalizeNativeModelSelection(small, "small_model");
+    if (selection !== undefined) {
+      const title = asObject(agents.title);
+      agents.title = { ...title, model: selection };
     }
   }
   if (Object.keys(agents).length > 0) out.agents = agents;
@@ -704,10 +751,8 @@ export function planOpenCodeConfigMigration(document: JsonObject): OpenCodeConfi
     else out.update = update;
   }
 
-  // root model role reference is dropped (rebuilt as modelIntent); native model strings are preserved.
-  if (document.model !== undefined && !isRoleReference(document.model)) {
-    out.model = cloneJson(document.model);
-  }
+  if (document.model !== undefined) out.model = cloneJson(document.model);
+  migrateRoleIntent(out, small, collector);
 
   const changed = JSON.stringify(out) !== JSON.stringify(document);
   return {

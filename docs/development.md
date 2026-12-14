@@ -40,6 +40,12 @@ misattributed tools or lost diagnostics.
 
 ## Source graph and duplication
 
+`bun run lint` uses Oxlint's `no-restricted-imports` to keep static imports
+pointing inward. `lib` cannot import runtime, plugins or UI/CLI code; runtime
+cannot import plugins or UI/CLI code; plugins cannot import UI/CLI code.
+Tests may arrange cross-layer fixtures. These patterns check import specifiers,
+not the resolved graph or dynamically loaded modules.
+
 `bun run graph:check` runs Knip on the repository and then on production
 sources alone. Both passes reject unreachable files, unresolved imports and
 static import cycles. A test import alone must not keep a production file alive.

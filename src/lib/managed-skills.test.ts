@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import {
-  getManagedSkillFilePath,
-  loadManagedSkillTemplate,
-  loadManagedSkillText,
-} from "./managed-skills.js";
-import { getGlobalVvocDir, getProjectVvocDir, getVvocSkillsDir } from "./vvoc-paths.js";
+import { readdir } from "node:fs/promises";
+import { loadManagedSkillTemplate } from "./managed-skills.js";
 
 function splitFrontmatter(template: string): { frontmatter: string; body: string } {
   const closing = template.indexOf("\n---\n", 4);
@@ -28,40 +21,6 @@ describe("managed native skills", () => {
     expect((await readdir(new URL("../../templates/skills/", import.meta.url))).sort()).toEqual(
       names,
     );
-  });
-  test("managed skill text lookup prefers project and falls back to global", async () => {
-    const configHome = await mkdtemp(join(tmpdir(), "vvoc-managed-skill-home-"));
-    const projectDir = await mkdtemp(join(tmpdir(), "vvoc-managed-skill-project-"));
-    const previousConfigHome = process.env.XDG_CONFIG_HOME;
-
-    try {
-      process.env.XDG_CONFIG_HOME = configHome;
-      const globalPath = getManagedSkillFilePath(
-        getVvocSkillsDir(getGlobalVvocDir()),
-        "vvoc-project-session-history",
-      );
-      const projectPath = getManagedSkillFilePath(
-        getVvocSkillsDir(getProjectVvocDir(projectDir)),
-        "vvoc-project-session-history",
-      );
-      await mkdir(dirname(globalPath), { recursive: true });
-      await mkdir(dirname(projectPath), { recursive: true });
-      await writeFile(globalPath, "Global history skill.\n", "utf8");
-      await writeFile(projectPath, "Project history skill.\n", "utf8");
-
-      expect(await loadManagedSkillText(projectDir, "vvoc-project-session-history")).toBe(
-        "Project history skill.\n",
-      );
-      await rm(projectPath, { force: true });
-      expect(await loadManagedSkillText(projectDir, "vvoc-project-session-history")).toBe(
-        "Global history skill.\n",
-      );
-    } finally {
-      if (previousConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
-      else process.env.XDG_CONFIG_HOME = previousConfigHome;
-      await rm(configHome, { recursive: true, force: true });
-      await rm(projectDir, { recursive: true, force: true });
-    }
   });
 });
 

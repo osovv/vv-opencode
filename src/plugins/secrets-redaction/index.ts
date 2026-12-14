@@ -63,8 +63,12 @@ export class SecretsPolicyUnboundError extends Error {
       reason === "config-load-failed"
         ? "the family's vvoc configuration could not be loaded"
         : "no immutable secrets-redaction policy is bound to the session's settings lineage";
+    const recovery =
+      reason === "config-load-failed"
+        ? "Run `vvoc doctor`, repair the vvoc configuration and restart OpenCode."
+        : "Check the session history. If a parent is missing, restore it from a trusted backup or start a new root session.";
     super(
-      `SECRETS_POLICY_UNBOUND: ${cause} (session ${sessionID}); refusing to dispatch an unredacted provider request. Recovery: repair the vvoc configuration and restart OpenCode (run \`vvoc doctor\` to inspect the effective config), or explicitly disable the secrets-redaction plugin for this scope if you intend to work without credential redaction.`,
+      `SECRETS_POLICY_UNBOUND: ${cause} (session ${sessionID}); refusing to dispatch an unredacted provider request. Recovery: ${recovery}`,
     );
     this.name = "SecretsPolicyUnboundError";
     this.reason = reason;

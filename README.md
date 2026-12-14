@@ -141,6 +141,9 @@ After backup, native OpenCode migrations [stage a private replacement](docs/migr
 and recheck the original before renaming. On POSIX, the OpenCode file must be
 owned by you and writable by you.
 
+When converting OpenCode V1, `vvoc sync` moves root, small-model and agent
+roles into the VVOC plugin's `options.modelIntent`. Command models need native
+`provider/model` selections. This does not migrate `vvoc.json`.
 If `vvoc sync` reports [competing V1 and V2 settings](docs/migration.md#mixed-opencode-settings)
 in `opencode.json(c)`, consolidate the listed keys and rerun sync. For example,
 `plugin` and `plugins` require a manual choice even if the lists match.
@@ -209,7 +212,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc plugin list` | List configured OpenCode package entries, removal selectors and VVOC toggles |
 | `vvoc plugin enable\|disable` | Toggle a vvoc-managed plugin on or off |
 | `vvoc patch-provider stepfun-ai\|codex\|deepseek\|alibaba\|zai\|xiaomi\|all` | Patch OpenCode providers; `codex` adds real gpt-5.5/5.6/6 models with effort variants (also accepts `openai`), `deepseek`/`alibaba`/`zai`/`xiaomi` add `#variant` suffixes on real models, `stepfun-ai` sets the StepFun `.ai` baseURL, `all` patches every provider at once |
-| `vvoc completion` | Install shell completions |
+| `vvoc completion` | Install Bash, Zsh or Fish completions. Bash and Fish respect `XDG_CONFIG_HOME`. |
 | `vvoc telegram status\|log` | Diagnose the Telegram bridge (config, token, topics) and print the tail of its plugin log |
 | `vvoc upgrade` | Upgrade the global package and run follow-up sync; sync failure or an out-of-window host exits non-zero with best-effort method-aware host guidance |
 | `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
