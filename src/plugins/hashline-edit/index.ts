@@ -19,7 +19,7 @@ import { createUtf8FileExclusively, writeUtf8FileAtomically } from "./atomic-wri
 import { findFirstChangedLine, summarizeEditDiff } from "./diff-summary.js";
 import { applyHashlineEditsWithReport } from "./edit-operations.js";
 import { canonicalizeFileText, restoreFileText } from "./file-text-canonicalization.js";
-import { computeAnchorHash, computeLineHash } from "./hash-computation.js";
+import { anchorReadContent } from "./read-anchors.js";
 import { normalizeHashlineEdits } from "./normalize-edits.js";
 import { compatibleDshSchema, nativeDshInput, projectDshTools } from "./dsh.js";
 import {
@@ -44,14 +44,6 @@ import {
 } from "./str-replace-editor.js";
 import type { HashlineEdit } from "./types.js";
 import { HashlineMismatchError } from "./validation.js";
-
-const CONTENT_OPEN_TAG = "<content>";
-const CONTENT_CLOSE_TAG = "</content>";
-const FILE_OPEN_TAG = "<file>";
-const FILE_CLOSE_TAG = "</file>";
-const OPENCODE_LINE_TRUNCATION_SUFFIX = "... (line truncated to 2000 chars)";
-const COLON_READ_LINE_PATTERN = /^\s*(\d+): ?(.*)$/;
-const PIPE_READ_LINE_PATTERN = /^\s*(\d+)\| ?(.*)$/;
 
 const EDIT_TYPE_TOOLS = ["hashline_edit", "str_replace_editor"] as const;
 // Never add or remove native write. OpenCode decides when it is available.
@@ -458,47 +450,6 @@ function isReadTool(toolName: string): boolean {
   return toolName.toLowerCase() === "read";
 }
 
-function isTextFileOutput(output: string): boolean {
-  const firstLine = output.split("\n")[0] ?? "";
-  return COLON_READ_LINE_PATTERN.test(firstLine) || PIPE_READ_LINE_PATTERN.test(firstLine);
-}
-
-function hasNumberedReadLines(lines: readonly string[]): boolean {
-  return lines.some((line) => parseReadLineParsed(line) !== null);
-}
-
-function isHashlineEligibleReadOutput(output: string): boolean {
-  if (!output) {
-    return false;
-  }
-
-  const lines = output.split("\n");
-  const contentStart = lines.findIndex(
-    (line) => line === CONTENT_OPEN_TAG || line.startsWith(CONTENT_OPEN_TAG),
-  );
-  const contentEnd = lines.indexOf(CONTENT_CLOSE_TAG);
-  const fileStart = lines.findIndex(
-    (line) => line === FILE_OPEN_TAG || line.startsWith(FILE_OPEN_TAG),
-  );
-  const fileEnd = lines.indexOf(FILE_CLOSE_TAG);
-
-  const blockStart = contentStart !== -1 ? contentStart : fileStart;
-  const blockEnd = contentStart !== -1 ? contentEnd : fileEnd;
-  const openTag = contentStart !== -1 ? CONTENT_OPEN_TAG : FILE_OPEN_TAG;
-
-  if (blockStart !== -1 && blockEnd !== -1 && blockEnd > blockStart) {
-    const openLine = lines[blockStart] ?? "";
-    const inlineFirst =
-      openLine.startsWith(openTag) && openLine !== openTag ? openLine.slice(openTag.length) : null;
-    const firstFileLine = inlineFirst ?? lines[blockStart + 1] ?? "";
-    return isTextFileOutput(firstFileLine);
-  }
-
-  // Native read text prepends a human summary header ("Read file <path>, lines
-  // N-M"); anchors are still applicable when any numbered line is present.
-  return isTextFileOutput(lines[0] ?? "") || hasNumberedReadLines(lines);
-}
-
 function readArgFilePath(args: unknown): string | undefined {
   if (!args || typeof args !== "object") {
     return undefined;
@@ -524,181 +475,6 @@ async function readSourceLinesAt(filePath: string): Promise<string[] | undefined
   } catch {
     return undefined;
   }
-}
-
-interface ParsedReadLine {
-  lineNumber: number;
-  content: string;
-  isTruncated: boolean;
-}
-
-function parseReadLineParsed(line: string): ParsedReadLine | null {
-  const colonMatch = COLON_READ_LINE_PATTERN.exec(line);
-  if (colonMatch) {
-    const content = colonMatch[2] ?? "";
-    return {
-      lineNumber: Number.parseInt(colonMatch[1] ?? "0", 10),
-      content,
-      isTruncated: content.endsWith(OPENCODE_LINE_TRUNCATION_SUFFIX),
-    };
-  }
-  const pipeMatch = PIPE_READ_LINE_PATTERN.exec(line);
-  if (pipeMatch) {
-    const content = pipeMatch[2] ?? "";
-    return {
-      lineNumber: Number.parseInt(pipeMatch[1] ?? "0", 10),
-      content,
-      isTruncated: content.endsWith(OPENCODE_LINE_TRUNCATION_SUFFIX),
-    };
-  }
-  return null;
-}
-
-function sourceLineAt(sourceLines: string[] | undefined, lineNumber: number): string | undefined {
-  if (!sourceLines || lineNumber < 1 || lineNumber > sourceLines.length) {
-    return undefined;
-  }
-  return sourceLines[lineNumber - 1];
-}
-
-function sourceMatchesVisibleRows(
-  sourceLines: string[] | undefined,
-  parsedLines: ParsedReadLine[],
-): sourceLines is string[] {
-  if (!sourceLines) {
-    return false;
-  }
-  for (const parsed of parsedLines) {
-    if (parsed.isTruncated) {
-      continue;
-    }
-    if (sourceLineAt(sourceLines, parsed.lineNumber) !== parsed.content) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function formatParsedReadLine(
-  parsed: ParsedReadLine,
-  prevContent: string | undefined,
-  currentContent: string,
-  nextContent: string | undefined,
-): string {
-  return `${parsed.lineNumber}#${computeLineHash(parsed.lineNumber, currentContent)}#${computeAnchorHash(parsed.lineNumber, prevContent, currentContent, nextContent)}|${parsed.content}`;
-}
-
-function formatReadLines(
-  parsedLines: ParsedReadLine[],
-  rawLines: string[],
-  sourceLines?: string[],
-): string[] {
-  const result: string[] = [];
-  let parsedIndex = 0;
-
-  for (let i = 0; i < rawLines.length; i += 1) {
-    if (parsedIndex >= parsedLines.length) {
-      result.push(...rawLines.slice(i));
-      break;
-    }
-    const parsed = parsedLines[parsedIndex];
-    if (i !== parsedIndex || !parsed) {
-      result.push(...rawLines.slice(i));
-      break;
-    }
-    if (parsed.isTruncated) {
-      result.push(rawLines[i]!);
-      parsedIndex += 1;
-      continue;
-    }
-    const currentContent = sourceLineAt(sourceLines, parsed.lineNumber) ?? parsed.content;
-    const prevContent = sourceLines
-      ? sourceLineAt(sourceLines, parsed.lineNumber - 1)
-      : parsedIndex > 0
-        ? parsedLines[parsedIndex - 1]?.content
-        : undefined;
-    const nextContent = sourceLines
-      ? sourceLineAt(sourceLines, parsed.lineNumber + 1)
-      : parsedIndex + 1 < parsedLines.length
-        ? parsedLines[parsedIndex + 1]?.content
-        : undefined;
-    result.push(formatParsedReadLine(parsed, prevContent, currentContent, nextContent));
-    parsedIndex += 1;
-  }
-
-  return result;
-}
-
-function transformReadOutput(output: string, sourceLines?: string[]): string {
-  if (!output) {
-    return output;
-  }
-
-  const lines = output.split("\n");
-  const contentStart = lines.findIndex(
-    (line) => line === CONTENT_OPEN_TAG || line.startsWith(CONTENT_OPEN_TAG),
-  );
-  const contentEnd = lines.indexOf(CONTENT_CLOSE_TAG);
-  const fileStart = lines.findIndex(
-    (line) => line === FILE_OPEN_TAG || line.startsWith(FILE_OPEN_TAG),
-  );
-  const fileEnd = lines.indexOf(FILE_CLOSE_TAG);
-
-  const blockStart = contentStart !== -1 ? contentStart : fileStart;
-  const blockEnd = contentStart !== -1 ? contentEnd : fileEnd;
-  const openTag = contentStart !== -1 ? CONTENT_OPEN_TAG : FILE_OPEN_TAG;
-
-  if (blockStart !== -1 && blockEnd !== -1 && blockEnd > blockStart) {
-    const openLine = lines[blockStart] ?? "";
-    const inlineFirst =
-      openLine.startsWith(openTag) && openLine !== openTag ? openLine.slice(openTag.length) : null;
-    const fileLines =
-      inlineFirst !== null
-        ? [inlineFirst, ...lines.slice(blockStart + 1, blockEnd)]
-        : lines.slice(blockStart + 1, blockEnd);
-
-    if (!isTextFileOutput(fileLines[0] ?? "")) {
-      return output;
-    }
-
-    const parsedLines: ParsedReadLine[] = [];
-    for (const line of fileLines) {
-      const parsed = parseReadLineParsed(line);
-      if (!parsed) break;
-      parsedLines.push(parsed);
-    }
-    const result = formatReadLines(
-      parsedLines,
-      fileLines,
-      sourceMatchesVisibleRows(sourceLines, parsedLines) ? sourceLines : undefined,
-    );
-
-    const prefixLines =
-      inlineFirst !== null
-        ? [...lines.slice(0, blockStart), openTag]
-        : lines.slice(0, blockStart + 1);
-    return [...prefixLines, ...result, ...lines.slice(blockEnd)].join("\n");
-  }
-
-  // Native read text prepends a summary header and may append a truncation
-  // marker; transform the numbered block in place and keep every other line.
-  const numberedStart = lines.findIndex((line) => parseReadLineParsed(line) !== null);
-  if (numberedStart < 0) {
-    if (!isTextFileOutput(lines[0] ?? "")) return output;
-  }
-  const contentLines = lines.slice(Math.max(numberedStart, 0));
-  const parsedLines: ParsedReadLine[] = [];
-  for (const line of contentLines) {
-    const parsed = parseReadLineParsed(line);
-    if (!parsed) break;
-    parsedLines.push(parsed);
-  }
-  const result = formatReadLines(
-    parsedLines,
-    contentLines,
-    sourceMatchesVisibleRows(sourceLines, parsedLines) ? sourceLines : undefined,
-  );
-  return [...lines.slice(0, Math.max(numberedStart, 0)), ...result].join("\n");
 }
 
 type PublishMetadata = (metadata: Record<string, unknown>) => Promise<void> | void;
@@ -1205,27 +981,11 @@ export function createHashlineEditHandlers(
       const settings = await deps.settingsFor(event.sessionID);
       if (settings === undefined || !settings.enabled) return;
       if (resolveMode(event.sessionID, settings) !== "hashline_edit") return;
-      const sourceLines =
-        targetPath === undefined ? undefined : await readSourceLinesAt(targetPath);
       const content = event.result.content;
-      // Native Tool.Result.content is normalized to an array before execute.after.
-      if (typeof content === "string") {
-        if (isHashlineEligibleReadOutput(content)) {
-          event.result.content = transformReadOutput(content, sourceLines);
-        }
-        return;
-      }
-      if (!Array.isArray(content)) return;
-      let changed = false;
-      const next = content.map((part) => {
-        if (part === null || typeof part !== "object") return part;
-        const record = part as { type?: unknown; text?: unknown };
-        if (record.type !== "text" || typeof record.text !== "string") return part;
-        if (!isHashlineEligibleReadOutput(record.text)) return part;
-        changed = true;
-        return { ...record, text: transformReadOutput(record.text, sourceLines) };
-      });
-      if (changed) event.result.content = next;
+      const anchored = await anchorReadContent(content, async () =>
+        targetPath === undefined ? undefined : readSourceLinesAt(targetPath),
+      );
+      if (anchored !== content) event.result.content = anchored;
     },
   };
 
