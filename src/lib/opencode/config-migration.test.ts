@@ -185,6 +185,9 @@ describe("planOpenCodeConfigMigration", () => {
   });
 
   test("rejects ambiguous targets and invalid role references without printing values", () => {
+    expect(planOpenCodeConfigMigration({ model: "vv-role:smart", plugins: {} }).unmappable).toEqual(
+      ['"plugins" is not an array'],
+    );
     for (const input of [
       { model: "vv-role:private", plugins: ["@osovv/vv-opencode", "@osovv/vv-opencode/tui"] },
       { model: "vv-role:private", plugin: [["@osovv/vv-opencode", "private"]] },

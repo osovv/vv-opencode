@@ -659,8 +659,13 @@ describe("ModelRolesPlugin native delegation", () => {
     await registration.dispose();
   });
 
-  for (const native of [true, false]) {
-    test(`model transform respects ${native ? "a native default over role intent" : "the configured default role"}`, async () => {
+  for (const [source, role, providerID, modelID] of [
+    ["native default", "smart", "user", "native"],
+    ["configured role", "smart", "prov", "choice"],
+    ["unknown role", "missing", "prov", "fallback"],
+  ] as const) {
+    test(`model transform: ${source} selects ${providerID}/${modelID}`, async () => {
+      const native = source === "native default";
       await isolateDataHome();
       const project = await createProject({ default: "prov/fallback", smart: "prov/choice" });
       await writeFile(
@@ -668,7 +673,10 @@ describe("ModelRolesPlugin native delegation", () => {
         JSON.stringify({
           ...(native ? { model: "user/native" } : {}),
           plugins: [
-            { package: "@osovv/vv-opencode", options: { modelIntent: { model: "vv-role:smart" } } },
+            {
+              package: "@osovv/vv-opencode",
+              options: { modelIntent: { model: `vv-role:${role}` } },
+            },
           ],
         }),
       );
@@ -676,11 +684,7 @@ describe("ModelRolesPlugin native delegation", () => {
       if (native) context.setDefault("user", "native");
       const runtime = await acquireRuntime(context);
       try {
-        expect(context.modelEditor().default.get()).toEqual(
-          native
-            ? { providerID: "user", modelID: "native" }
-            : { providerID: "prov", modelID: "choice" },
-        );
+        expect(context.modelEditor().default.get()).toEqual({ providerID, modelID });
       } finally {
         await runtime.release();
       }

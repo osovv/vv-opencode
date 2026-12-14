@@ -716,7 +716,9 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         if (raw !== undefined && !isRoleReference(raw)) return;
         const roles = parseRoleSelections(state.config.roles);
         const selection =
-          raw === undefined ? roles.default : resolveRawIntent(raw, roles).selection;
+          raw === undefined
+            ? roles.default
+            : (resolveRawIntent(raw, roles).selection ?? roles.default);
         if (selection) editor.default.set(selection.providerID, selection.modelID);
       };
       // The agent transform applies role policies to agent definitions, so

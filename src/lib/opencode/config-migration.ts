@@ -572,7 +572,8 @@ function migrateRoleIntent(out: JsonObject, small: unknown, collector: Collector
     if (isJsonObject(entry)) move(entry, agents, name, `agents.${name}.model`);
   }
   if (Object.keys(agents).length) intent.agents = agents;
-  if (!Object.keys(intent).length) return;
+  // Keep the conversion checklist instead of re-parsing a rejected plugin list.
+  if (collector.unmappable.length || !Object.keys(intent).length) return;
 
   const plugins = readPluginEntries(out, "OpenCode config");
   const managed = plugins.filter((entry) =>

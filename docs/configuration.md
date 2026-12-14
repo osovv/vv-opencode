@@ -89,6 +89,7 @@ Put `vv-role:*` references in the pinned package entry's `options.modelIntent`
 `small_model` field and rejects role references as native model literals.
 An explicit native model in the same document takes precedence over that intent.
 The root `model` controls the server default, not an agent-specific choice.
+If the referenced root role has no assignment, VVOC keeps using `roles.default`.
 For example, `vv-controller` still uses `smart` unless it has its own override.
 Set `agents.vv-controller.model` to a native selection or use
 `options.modelIntent.agents.vv-controller` for another role.
