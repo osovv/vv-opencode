@@ -35,6 +35,17 @@ export type ResolvedPaths = {
   cliConfigPath: string;
 };
 
+export type ProfileWriteOptions = { cwd?: string; configDir?: string; scope?: Scope };
+
+/** Unqualified CLI mutations target the global profile, never an inherited read layer. */
+export function resolveProfileWritePaths(options: ProfileWriteOptions) {
+  return resolvePaths({
+    scope: options.scope ?? "global",
+    cwd: options.cwd ?? process.cwd(),
+    configDir: options.configDir,
+  });
+}
+
 export async function resolvePaths(options: {
   scope: Scope;
   cwd: string;

@@ -1,7 +1,7 @@
 import { applyEdits, format, modify } from "jsonc-parser";
 import { lstat, stat } from "node:fs/promises";
 import { dirname } from "node:path";
-import { getPinnedPackageSpecifier, PACKAGE_NAME, PACKAGE_VERSION } from "../package.js";
+import { getPinnedPackageSpecifier, PACKAGE_NAME } from "../package.js";
 import {
   isManagedPluginTarget as isManagedPackageTarget,
   assertNativeOpenCodeDocument,
@@ -13,7 +13,6 @@ import {
   renderJson,
   type NativeValidationContext,
   writeText,
-  type JsonObject,
   type OpenCodePluginEntry,
 } from "./shared-utils.js";
 import { assertManagedPinWriteAllowed, type ResolvedPaths } from "./paths.js";
@@ -24,9 +23,6 @@ export {
   SUPPORTED_OPENCODE_VERSION_RANGE,
   isSupportedOpenCodeVersion,
 } from "../host-compat.js";
-
-/** The combined base package is registered once in native `plugins` for both server and TUI consumption. */
-export const TUI_PACKAGE_SPECIFIER = `${PACKAGE_NAME}@${PACKAGE_VERSION}`;
 
 const JSON_FORMAT = {
   insertSpaces: true,
@@ -214,5 +210,3 @@ export function normalizePluginEntries(
 
   return nextPlugins;
 }
-
-export type { JsonObject };

@@ -333,6 +333,9 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
   const runtime = {
     client: async () => client,
     settings: {
+      async readOnly() {
+        return state.family;
+      },
       async configFor() {
         if (state.errors.family !== undefined) throw state.errors.family;
         return state.family;
@@ -855,6 +858,143 @@ describe("idle scheduling and dispatch", () => {
     await h.setup();
     await scheduleAndRun(h);
     expect(h.calls.compact).toHaveLength(0);
+    await h.cleanup();
+  });
+  test("live disable, activity or idle change during inspection prevents final admission", async () => {
+    for (const [mutate, reason] of [
+      [
+        (state: HarnessState) => {
+          state.config = liveConfig({ idleCompaction: false });
+        },
+        "idle_disabled",
+      ],
+      [
+        (state: HarnessState) => {
+          state.active = { [SESSION_ID]: { type: "running" } };
+        },
+        "activity_detected",
+      ],
+      [
+        (state: HarnessState) => {
+          state.session.time.idle = state.session.time.idle! - 1;
+        },
+        "activity_detected",
+      ],
+    ] as const) {
+      const h = createHarness();
+      h.state.onUsage = () => mutate(h.state);
+      await h.setup();
+      await scheduleAndRun(h);
+      expect(h.calls.compact).toHaveLength(0);
+      expect(h.skipReasons()).toContain(reason);
+      await h.cleanup();
+    }
+  });
+  test("a replacement model record with a shorter lifetime invalidates the estimate", async () => {
+    const h = createHarness();
+    h.state.onUsage = () => {
+      h.state.models = [modelInfo({ ttl: "10s" })];
+    };
+    await h.setup();
+    await scheduleAndRun(h);
+    expect(h.calls.compact).toHaveLength(0);
+    expect(h.skipReasons()).toContain("activity_detected");
+    await h.cleanup();
+  });
+  test("final confirmation cannot recreate a family removed during measurement", async () => {
+    const h = createHarness();
+    let births = 0;
+    h.state.onUsage = () => {
+      Object.assign(h.runtime.settings, {
+        readOnly: async () => undefined,
+        configFor: async () => {
+          births++;
+          return familyView();
+        },
+      });
+    };
+    await h.setup();
+    await scheduleAndRun(h);
+    expect(births).toBe(0);
+    expect(h.calls.compact).toHaveLength(0);
+    expect(h.skipReasons()).toContain("recorded_family_disabled");
+    await h.cleanup();
+  });
+  test("final activity wait cannot leave stale session, family or live policy", async () => {
+    for (const [mutate, reason] of [
+      [
+        (state: HarnessState) => {
+          state.session.time.idle = state.session.time.idle! - 1;
+        },
+        "activity_detected",
+      ],
+      [
+        (state: HarnessState) => {
+          state.session.model = { providerID: "provider-a", id: "model-b" };
+        },
+        "activity_detected",
+      ],
+      [
+        (state: HarnessState) => {
+          state.family = familyView({ plugins: { "context-management": false } });
+        },
+        "recorded_family_disabled",
+      ],
+      [
+        (state: HarnessState) => {
+          state.config = liveConfig({ idleCompaction: false });
+        },
+        "idle_disabled",
+      ],
+    ] as const) {
+      const h = createHarness();
+      const client = await h.runtime.client();
+      h.state.onUsage = () => {
+        // Inspection has already read activity and usage; arm the next
+        // activity check so the change happens while final admission waits.
+        const readActive = client.session.active;
+        Object.assign(client.session, {
+          active: async () => {
+            const active = await readActive();
+            mutate(h.state);
+            return active;
+          },
+        });
+      };
+      await h.setup();
+      await scheduleAndRun(h);
+      expect(h.calls.compact).toHaveLength(0);
+      expect(h.skipReasons()).toContain(reason);
+      await h.cleanup();
+    }
+  });
+  test("cancellation during final activity wait prevents admission", async () => {
+    const h = createHarness();
+    const client = await h.runtime.client();
+    h.state.onUsage = () => {
+      const readActive = client.session.active;
+      Object.assign(client.session, {
+        active: async () => {
+          const active = await readActive();
+          await h.hooks.get("prompt")?.({ sessionID: SESSION_ID });
+          return active;
+        },
+      });
+    };
+    await h.setup();
+    await scheduleAndRun(h);
+    expect(h.calls.compact).toHaveLength(0);
+    await h.cleanup();
+  });
+  test("recorded-family disable while the timer waits skips without admission", async () => {
+    const h = createHarness();
+    await h.setup();
+    await h.idle();
+    expect(h.clock.pending()).toBe(1);
+    h.state.family = familyView({ plugins: { "context-management": false } });
+    await h.runNextTimer();
+    expect(h.calls.compact).toHaveLength(0);
+    expect(h.skipReasons()).toContain("recorded_family_disabled");
     await h.cleanup();
   });
   test("active descendants without jobs and unresolved ancestors block idle dispatch; unrelated roots do not", async () => {

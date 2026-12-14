@@ -6,10 +6,10 @@ import type { Plugin } from "@opencode/plugin";
 import { Session } from "@opencode/schema/session";
 import {
   acquireNativeSnapshotRuntime,
-  rebuildAgentBindings,
   type NativeImportClient,
   type NativeSnapshotContext,
 } from "./context.js";
+import { rebuildAgentBindings } from "./model-registry.js";
 import { PermissionDeniedError } from "./permissions.js";
 import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js";
 import type { EffectiveRuntimeConfig } from "./types.js";

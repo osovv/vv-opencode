@@ -2,21 +2,18 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import {
   lstat,
   mkdir,
   mkdtemp,
   readFile,
   realpath,
-  rename,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { VERIFIED_HOST_VERSION } from "../../src/lib/host-compat.ts";
 
 /** OpenCode host version under test: VVOC_HOST_VERSION, else the newest verified host. */
@@ -335,53 +332,6 @@ export async function packWorkspace(input: {
   return { tarballPath: filename, sha256: await sha256File(filename) };
 }
 
-/** Symlink repository dependencies so the packed package resolves offline. */
-async function linkDependencyTree(
-  sourceNodeModules: string,
-  targetNodeModules: string,
-): Promise<void> {
-  if (!existsSync(sourceNodeModules)) return;
-  await mkdir(targetNodeModules, { recursive: true });
-  for (const entry of readdirSync(sourceNodeModules, { withFileTypes: true })) {
-    if (entry.name === "@osovv") continue;
-    const target = join(targetNodeModules, entry.name);
-    if (existsSync(target)) continue;
-    if (entry.name.startsWith("@") && entry.isDirectory()) {
-      await mkdir(target, { recursive: true });
-      for (const scoped of readdirSync(join(sourceNodeModules, entry.name), {
-        withFileTypes: true,
-      })) {
-        const scopedTarget = join(target, scoped.name);
-        if (existsSync(scopedTarget)) continue;
-        await symlink(join(sourceNodeModules, entry.name, scoped.name), scopedTarget, "dir");
-      }
-      continue;
-    }
-    await symlink(join(sourceNodeModules, entry.name), target, "dir");
-  }
-}
-
-/** Extract the packed tarball into an isolated node_modules tree. */
-export async function installPackedPackage(input: {
-  readonly tarballPath: string;
-  readonly nodeModulesDir: string;
-  readonly workspaceNodeModules: string;
-}): Promise<string> {
-  const { nodeModulesDir } = input;
-  const extractDir = join(nodeModulesDir, ".vvoc-e2e-extract");
-  await rm(extractDir, { recursive: true, force: true });
-  await mkdir(extractDir, { recursive: true });
-  const result = await runCommand("tar", ["xzf", input.tarballPath, "-C", extractDir]);
-  if (result.status !== 0) throw new Error(`tarball extract failed: ${result.stderr}`);
-  const packageDir = join(nodeModulesDir, "@osovv", "vv-opencode");
-  await mkdir(dirname(packageDir), { recursive: true });
-  await rm(packageDir, { recursive: true, force: true });
-  await rename(join(extractDir, "package"), packageDir);
-  await rm(extractDir, { recursive: true, force: true });
-  await linkDependencyTree(input.workspaceNodeModules, nodeModulesDir);
-  return packageDir;
-}
-
 /** Result of installing the packed tarball with its declared dependency graph. */
 export interface InstalledArtifact {
   readonly projectDir: string;
@@ -672,15 +622,4 @@ export function discoverHostBinary(env: NodeJS.ProcessEnv = process.env): string
   if (explicit !== undefined && explicit !== "" && existsSync(explicit)) return explicit;
   if (existsSync(DEFAULT_HOST_BINARY)) return DEFAULT_HOST_BINARY;
   return undefined;
-}
-
-/** Write one file, creating parent directories. */
-export async function writeFileEnsured(path: string, contents: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, contents, "utf8");
-}
-
-/** Expose the workspace file URL helper for fixture source generation. */
-export function fileUrl(path: string): string {
-  return pathToFileURL(path).href;
 }

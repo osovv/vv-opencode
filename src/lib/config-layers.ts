@@ -20,8 +20,6 @@ export const VVOC_CONFIG_ENV = "VVOC_CONFIG";
 export const OPENCODE_CONFIG_ENV = "OPENCODE_CONFIG";
 export const OPENCODE_CONFIG_DIR_ENV = "OPENCODE_CONFIG_DIR";
 
-export { MODEL_INTENT_OPTION_KEY, normalizeNativeModelSelection } from "./opencode/shared-utils.js";
-
 export type ConfigWriteScope = "global" | "project";
 export type ConfigReadScope = ConfigWriteScope | "effective";
 export type ConfigSourceKind = "env" | "project" | "global" | "default" | "missing";

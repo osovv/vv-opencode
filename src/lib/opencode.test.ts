@@ -24,7 +24,6 @@ import {
   ensurePackageInstalled,
   installManagedAgentPrompts,
   installManagedSkillFiles,
-  installVvocConfig,
   inspectInstallation,
   inspectOpenCodeRuntime,
   assertSupportedOpenCodeRuntime,
@@ -544,7 +543,7 @@ describe("canonical vvoc config helpers", () => {
 
       const pluginResult = await ensurePackageInstalled(paths);
       const registrationResult = await syncManagedAgentRegistrations(paths);
-      const vvocResult = await installVvocConfig(paths);
+      const vvocResult = await syncVvocConfig(paths);
 
       expect(pluginResult.changed).toBe(true);
       expect(registrationResult.changed).toBe(true);
@@ -1309,7 +1308,7 @@ describe("inspectInstallation", () => {
         configDir: configHome,
       });
       await ensurePackageInstalled(paths);
-      await installVvocConfig(paths);
+      await syncVvocConfig(paths);
 
       const inspection = await inspectInstallation(paths);
 
@@ -1354,7 +1353,7 @@ describe("inspectInstallation", () => {
       });
       await mkdir(dirname(paths.opencodeConfigPath), { recursive: true });
       await writeFile(paths.opencodeConfigPath, '{ "plugins": ["other"] }\n', "utf8");
-      await installVvocConfig(paths);
+      await syncVvocConfig(paths);
 
       const inspection = await inspectInstallation(paths);
       expect(inspection.opencode.pluginConfigured).toBe(false);
@@ -1459,7 +1458,7 @@ describe("inspectInstallation", () => {
     try {
       const paths = await resolvePaths({ scope: "project", cwd });
       await ensurePackageInstalled(paths);
-      await installVvocConfig(paths);
+      await syncVvocConfig(paths);
       const sync = () => syncManagedSkillFiles(paths, { force: true });
       const errors = async () => (await inspectInstallation(paths)).problems.join("\n");
       await sync();
@@ -1513,7 +1512,7 @@ describe("inspectInstallation", () => {
         configDir: configHome,
       });
       await ensurePackageInstalled(paths);
-      await installVvocConfig(paths);
+      await syncVvocConfig(paths);
       await installManagedSkillFiles(paths, { force: true });
 
       const scriptPath = join(

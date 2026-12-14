@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 
-import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -38,9 +37,6 @@ export interface RowResult {
     readonly crossReferences: readonly string[];
   };
 }
-
-/** The installed-artifact tiers that can verify a row. */
-export const FULL_TIERS = ["core", "tui", "installed", "aggregate"] as const;
 
 /** Which installed tier a row command belongs to, if any. */
 export function tierForCommand(
@@ -248,11 +244,6 @@ export function mandatoryRowFailures(results: readonly RowResult[]): string[] {
         result.status !== "unverified-paid",
     )
     .map((result) => `${result.id}: ${result.outcome}${result.detail ? ` (${result.detail})` : ""}`);
-}
-
-/** Hex SHA-256 of a string. */
-export function sha256Hex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 /** Inputs for the bounded parity-evidence document. */

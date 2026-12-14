@@ -4,6 +4,7 @@ import {
   BUILTIN_ROLE_NAMES,
   parseModelSelection,
   REFLECTOR_ROLE_NAME,
+  ROLE_ID_PATTERN,
   type BuiltInRoleName,
 } from "./model-roles.js";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package.js";
@@ -44,7 +45,8 @@ type JsonObject = Record<string, unknown>;
 type VvocConfigVersion = typeof VVOC_CONFIG_VERSION;
 
 export type VvocRoleAssignments = Partial<Record<string, string>>;
-export type VvocPresetAgents = VvocRoleAssignments;
+/** A partial preset omits roles; each present key has a concrete selection. */
+export type VvocPresetAgents = Record<string, string>;
 
 export type VvocPreset = {
   description?: string;
@@ -300,7 +302,7 @@ const SECRETS_REDACTION_CONFIG_SCHEMA = {
 
 const ROLE_ASSIGNMENTS_SCHEMA = {
   type: "object",
-  propertyNames: { minLength: 1, pattern: "^[a-z][a-z0-9-]*$" },
+  propertyNames: { minLength: 1, pattern: ROLE_ID_PATTERN.source },
   minProperties: 1,
   additionalProperties: { type: "string", minLength: 1 },
 };
@@ -391,7 +393,7 @@ export const VVOC_CONFIG_SCHEMA = {
     },
     roles: {
       type: "object",
-      propertyNames: { minLength: 1, pattern: "^[a-z][a-z0-9-]*$" },
+      propertyNames: { minLength: 1, pattern: ROLE_ID_PATTERN.source },
       required: [...BUILTIN_ROLE_NAMES],
       additionalProperties: { type: "string", minLength: 1 },
     },
@@ -1091,7 +1093,7 @@ function normalizeRoleModelSelection(value: unknown, label: string): string {
 
 function normalizeRoleId(value: unknown, label: string): string {
   const roleId = readNonEmptyString(value, label);
-  if (!/^[a-z][a-z0-9-]*$/.test(roleId)) {
+  if (!ROLE_ID_PATTERN.test(roleId)) {
     throw new Error(`${label}: expected lowercase letters, digits, and hyphens`);
   }
   return roleId;

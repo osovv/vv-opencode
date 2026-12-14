@@ -5,11 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Config as NativeConfig } from "@opencode/schema/config";
 import { parse } from "jsonc-parser";
-import {
-  applyAllPatchProviderPresets,
-  applyPatchProviderPreset,
-  resolvePatchProviderPreset,
-} from "./patch-provider.js";
+import { applyPatchProviderPreset, resolvePatchProviderPreset } from "./patch-provider.js";
+import { REGISTERED_CLI_TEST_TIMEOUT_MS, runRegisteredCli } from "./registered-cli.test-helpers.js";
 
 type PresetValue = Record<string, unknown>;
 type NativeModel = {
@@ -466,53 +463,69 @@ describe("applyPatchProviderPreset", () => {
     }
   });
 
-  test("applyAllPatchProviderPresets applies every registered native patch in order", async () => {
-    const configHome = await mkdtemp(join(tmpdir(), "vvoc-patch-provider-"));
+  test(
+    "patch-provider all applies every native patch in order and reruns cleanly",
+    async () => {
+      const configHome = await mkdtemp(join(tmpdir(), "vvoc-patch-provider-"));
 
-    try {
-      const results = await applyAllPatchProviderPresets({
-        cwd: "/workspace/project",
-        configDir: configHome,
-      });
-      expect(results.map((entry) => entry.preset)).toEqual([
-        "stepfun-ai",
-        "codex",
-        "deepseek",
-        "alibaba",
-        "zai",
-        "xiaomi",
-      ]);
-      expect(results.map((entry) => entry.result.action)).toEqual([
-        "created",
-        "updated",
-        "updated",
-        "updated",
-        "updated",
-        "updated",
-      ]);
+      try {
+        const run = async () => {
+          const result = await runRegisteredCli(
+            ["patch-provider", "all", "--config-dir", configHome],
+            {
+              cwd: configHome,
+              env: {
+                HOME: join(configHome, "home"),
+                XDG_CONFIG_HOME: join(configHome, "xdg"),
+                OPENCODE_CONFIG_DIR: "",
+              },
+            },
+          );
+          expect(result.exitCode).toBe(0);
+          return result.stdout
+            .trim()
+            .split("\n")
+            .map((line) => {
+              const match = /^(\w+) .+ \(providers\.([^.]+)\./.exec(line);
+              return match?.slice(1);
+            });
+        };
+        const providers = [
+          "stepfun",
+          "openai",
+          "deepseek",
+          "alibaba-token-plan",
+          "zai-coding-plan",
+          "xiaomi",
+        ];
+        expect(await run()).toEqual(providers.map((name, i) => [i ? "Updated" : "Created", name]));
+        expect(await run()).toEqual(providers.map((name) => ["Kept", name]));
 
-      const parsed = JSON.parse(
-        await readFile(join(configHome, "opencode", "opencode.json"), "utf8"),
-      ) as NativeConfig;
-      expect(
-        parsed.providers?.deepseek?.models?.["deepseek-flash"].variants?.[0]?.settings
-          ?.reasoningEffort,
-      ).toBe("max");
-      expect(
-        parsed.providers?.deepseek?.models?.["deepseek-flash"].variants?.[1]?.settings
-          ?.reasoningEffort,
-      ).toBe("high");
-      expect(variantIds(parsed.providers?.["zai-coding-plan"]?.models?.["glm-5.3"] ?? {})).toEqual([
-        "high",
-        "max",
-      ]);
-      const mimo = parsed.providers?.xiaomi?.models?.["mimo-v2.6-flash"];
-      expect(mimo?.variants).toEqual([{ id: "thinking", body: { thinking: { type: "enabled" } } }]);
-      expect(JSON.stringify(parsed.providers)).not.toContain("vv-");
-    } finally {
-      await rm(configHome, { recursive: true, force: true });
-    }
-  });
+        const parsed = JSON.parse(
+          await readFile(join(configHome, "opencode", "opencode.json"), "utf8"),
+        ) as NativeConfig;
+        expect(
+          parsed.providers?.deepseek?.models?.["deepseek-flash"].variants?.[0]?.settings
+            ?.reasoningEffort,
+        ).toBe("max");
+        expect(
+          parsed.providers?.deepseek?.models?.["deepseek-flash"].variants?.[1]?.settings
+            ?.reasoningEffort,
+        ).toBe("high");
+        expect(
+          variantIds(parsed.providers?.["zai-coding-plan"]?.models?.["glm-5.3"] ?? {}),
+        ).toEqual(["high", "max"]);
+        const mimo = parsed.providers?.xiaomi?.models?.["mimo-v2.6-flash"];
+        expect(mimo?.variants).toEqual([
+          { id: "thinking", body: { thinking: { type: "enabled" } } },
+        ]);
+        expect(JSON.stringify(parsed.providers)).not.toContain("vv-");
+      } finally {
+        await rm(configHome, { recursive: true, force: true });
+      }
+    },
+    REGISTERED_CLI_TEST_TIMEOUT_MS + 5_000,
+  );
 
   test("preserves user-added variants while applying the MiMo thinking variant, natively decodable", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-patch-variant-"));

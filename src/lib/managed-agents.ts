@@ -15,7 +15,6 @@ export const MANAGED_OPENCODE_AGENT_NAMES = [
   ...MANAGED_SUBAGENT_NAMES,
 ] as const;
 
-export type ManagedOpenCodeAgentName = (typeof MANAGED_OPENCODE_AGENT_NAMES)[number];
 export const MANAGED_AGENT_PROMPT_NAMES = ["guardian", ...MANAGED_OPENCODE_AGENT_NAMES] as const;
 
 export type ManagedAgentPromptName = (typeof MANAGED_AGENT_PROMPT_NAMES)[number];
@@ -105,9 +104,6 @@ export const MANAGED_OPENCODE_AGENTS = [...MANAGED_PRIMARY_AGENTS, ...MANAGED_SU
 const MANAGED_SUBAGENT_MAP = new Map(
   MANAGED_SUBAGENTS.map((definition) => [definition.name, definition]),
 );
-const MANAGED_OPENCODE_AGENT_MAP = new Map(
-  MANAGED_OPENCODE_AGENTS.map((definition) => [definition.name, definition]),
-);
 const MANAGED_AGENT_PROMPT_FILE_NAMES = new Map<
   ManagedAgentPromptName,
   `${ManagedAgentPromptName}.md`
@@ -155,28 +151,10 @@ export function getManagedNativeAgentFrontmatter(
   return frontmatter;
 }
 
-export function isManagedSubagentName(value: string): value is ManagedSubagentName {
-  return MANAGED_SUBAGENT_MAP.has(value as ManagedSubagentName);
-}
-
-export function isManagedOpenCodeAgentName(value: string): value is ManagedOpenCodeAgentName {
-  return MANAGED_OPENCODE_AGENT_MAP.has(value as ManagedOpenCodeAgentName);
-}
-
 export function getManagedSubagentDefinition(name: ManagedSubagentName): ManagedSubagentDefinition {
   const definition = MANAGED_SUBAGENT_MAP.get(name);
   if (!definition) {
     throw new Error(`unknown managed subagent: ${name}`);
-  }
-  return definition;
-}
-
-export function getManagedOpenCodeAgentDefinition(
-  name: ManagedOpenCodeAgentName,
-): ManagedPrimaryAgentDefinition | ManagedSubagentDefinition {
-  const definition = MANAGED_OPENCODE_AGENT_MAP.get(name);
-  if (!definition) {
-    throw new Error(`unknown managed OpenCode agent: ${name}`);
   }
   return definition;
 }

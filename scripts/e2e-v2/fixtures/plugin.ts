@@ -24,7 +24,6 @@ export interface HarnessRuntime {
   };
   client(): Promise<unknown>;
   readonly permissions: {
-    request(input: Record<string, unknown>, options?: Record<string, unknown>): Promise<string>;
     guard<T>(
       input: Record<string, unknown>,
       effect: () => Promise<T> | T,
@@ -59,8 +58,6 @@ export interface HarnessControlInfo {
   readonly pid: number;
   readonly pluginID: string;
 }
-
-const MAX_EVENT_QUEUE = 500;
 
 /** Assert an outgoing request URL stays on the owned loopback fixture origin. */
 function assertOwnedOrigin(rawUrl: string, providerOrigin: string, label: string): void {
@@ -122,12 +119,11 @@ function createControlHandler(input: {
   readonly runtime: HarnessRuntime;
   readonly nonce: string;
   readonly allowedProviders: ReadonlySet<string>;
-  readonly events: unknown[];
   readonly eventCounts: Record<string, number>;
   readonly hookProbe: () => Promise<Record<string, boolean>>;
   readonly guardState: Record<string, boolean>;
 }): (request: IncomingMessage, response: ServerResponse) => void {
-  const { runtime, nonce, allowedProviders, events, eventCounts, hookProbe, guardState } = input;
+  const { runtime, nonce, allowedProviders, eventCounts, hookProbe, guardState } = input;
   return (request, response) => {
     void (async () => {
       if (request.headers["x-e2e-nonce"] !== nonce) {
@@ -174,10 +170,6 @@ function createControlHandler(input: {
           });
           return;
         }
-        if (request.method === "GET" && url.pathname === "/events") {
-          sendJson(response, 200, { data: events });
-          return;
-        }
         if (request.method === "GET" && url.pathname === "/hook-probe") {
           sendJson(response, 200, { hooks: await hookProbe() });
           return;
@@ -185,23 +177,6 @@ function createControlHandler(input: {
         if (request.method === "GET" && url.pathname === "/client") {
           await runtime.client();
           sendJson(response, 200, { ok: true, instanceId: runtime.runtime.instanceId });
-          return;
-        }
-        if (request.method === "POST" && url.pathname === "/permission") {
-          const body = (await readBody(request)) as {
-            sessionID?: string;
-            action?: string;
-            resources?: string[];
-          };
-          if (body.sessionID === undefined || body.action === undefined) {
-            throw new Error("missing sessionID/action");
-          }
-          const decision = await runtime.permissions.request({
-            sessionID: body.sessionID,
-            action: body.action,
-            resources: body.resources ?? ["e2e://resource"],
-          });
-          sendJson(response, 200, { decision });
           return;
         }
         if (request.method === "POST" && url.pathname === "/permission-guard") {
@@ -279,7 +254,6 @@ export function createHarnessPlugin(deps: HarnessPluginDeps): {
       };
       const registrations: Registration[] = [];
       const cleanups: Array<() => Promise<void> | void> = [];
-      const events: unknown[] = [];
       const eventCounts: Record<string, number> = {};
       const guardState: Record<string, boolean> = {
         "http.request": false,
@@ -340,7 +314,6 @@ export function createHarnessPlugin(deps: HarnessPluginDeps): {
             const typed = event as {
               model?: { providerID?: unknown };
               baseURL?: unknown;
-              kind?: unknown;
             };
             const providerID = typed.model?.providerID;
             if (typeof providerID === "string" && !allowedProviders.has(providerID)) {
@@ -352,14 +325,6 @@ export function createHarnessPlugin(deps: HarnessPluginDeps): {
             if (typeof baseURL === "string") {
               assertOwnedOrigin(baseURL, deps.providerOrigin, "model.request baseURL");
             }
-            if (events.length >= MAX_EVENT_QUEUE) events.shift();
-            events.push({
-              type: "model.request",
-              kind: typed.kind,
-              providerID,
-              baseURL,
-              at: Date.now(),
-            });
           }),
         );
         guardState["model.request"] = true;
@@ -406,8 +371,6 @@ export function createHarnessPlugin(deps: HarnessPluginDeps): {
               const type = (event as { type?: unknown } | undefined)?.type;
               if (typeof type === "string") {
                 eventCounts[type] = (eventCounts[type] ?? 0) + 1;
-                if (events.length >= MAX_EVENT_QUEUE) events.shift();
-                events.push({ type: `event:${type}`, at: Date.now() });
               }
             }
           } catch {
@@ -443,7 +406,6 @@ export function createHarnessPlugin(deps: HarnessPluginDeps): {
             runtime,
             nonce,
             allowedProviders,
-            events,
             eventCounts,
             hookProbe,
             guardState,

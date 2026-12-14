@@ -1,3 +1,4 @@
+import { defineCommand } from "citty";
 import { assertManagedPinWriteAllowed } from "../lib/opencode/paths.js";
 import { lstat, stat } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -22,7 +23,6 @@ import {
   inspectInstallation,
   installManagedAgentPrompts,
   installManagedSkillFiles,
-  installVvocConfig,
   resolvePaths,
   syncManagedAgentPrompts,
   syncManagedAgentRegistrations,
@@ -195,7 +195,56 @@ export async function runSetup(options: SetupOptions): Promise<void> {
   if (profile.linked) {
     report({ action: "kept", path: paths.vvocConfigPath, reason: "symlink preserved" });
   } else {
-    report(await (sync ? syncVvocConfig(paths) : installVvocConfig(paths)));
+    report(await syncVvocConfig(paths));
   }
   if (scope === "global") report(await ensureManagedSkillSymlink(configDir));
+}
+
+function setupCommandArgs(scopeDescription: string) {
+  return {
+    scope: {
+      type: "enum" as const,
+      options: ["global", "project"],
+      default: "global",
+      description: scopeDescription,
+    },
+    "config-dir": {
+      type: "string" as const,
+      description: "Override the global config home used for opencode/ and vvoc/.",
+    },
+    force: {
+      type: "boolean" as const,
+      description:
+        "Compatibility flag. Verified prompts refresh automatically; custom files are preserved.",
+    },
+  };
+}
+
+export function defineSetupCommand(options: {
+  command: "install" | "sync";
+  description: string;
+  scopeDescription: string;
+}) {
+  function run(
+    args: Record<string, unknown>,
+    { inspectRuntime }: Pick<SetupOptions, "inspectRuntime"> = {},
+  ) {
+    return runSetup({
+      command: options.command,
+      scope: args.scope === "project" ? "project" : "global",
+      cwd: process.cwd(),
+      configDir: typeof args["config-dir"] === "string" ? args["config-dir"] : undefined,
+      force: Boolean(args.force),
+      inspectRuntime,
+    });
+  }
+  const command = defineCommand({
+    meta: {
+      name: options.command,
+      description: options.description,
+    },
+    args: setupCommandArgs(options.scopeDescription),
+    run: ({ args }) => run(args),
+  });
+  return { command, run };
 }

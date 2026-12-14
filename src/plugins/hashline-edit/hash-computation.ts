@@ -27,10 +27,6 @@ export function computeAnchorHash(
   return HASHLINE_DICT[index] ?? HASHLINE_DICT[0]!;
 }
 
-export function formatHashLine(lineNumber: number, content: string): string {
-  return `${lineNumber}#${computeLineHash(lineNumber, content)}|${content}`;
-}
-
 export function formatHashAnchoredLine(
   lineNumber: number,
   content: string,

@@ -7,10 +7,6 @@ import {
   type StrReplaceEditorToolArgs,
 } from "./schemas.js";
 import { throwIfAborted, withTargetLock } from "./target-lock.js";
-import { STR_REPLACE_EDITOR_DESCRIPTION } from "./tool-description.js";
-
-export { STR_REPLACE_EDITOR_DESCRIPTION };
-export type { StrReplaceEditorResult };
 
 /** Tool-facing command arguments; schema-derived from the registered contract. */
 export type StrReplaceEditorArgs = StrReplaceEditorToolArgs;

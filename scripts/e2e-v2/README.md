@@ -66,6 +66,12 @@ timeout 300 bun test scripts/e2e-v2.test.ts src/plugins/hashline-edit.integratio
 
 ## Modes
 
+Aggregate probes retry session creation while the native registry starts.
+The control-plane scenarios send their warm-up and tool prompts once each:
+a missing HTTP response does not prove that the tool did not run. They check
+the resulting provider trace or native session state separately. The focused
+test is `timeout 300 bun test scripts/e2e-v2.test.ts -t "control probe retries"`.
+
 ```bash
 bun run e2e:v2                  # full installed-artifact parity (core + real-PTY TUI + installed surface)
 bun scripts/e2e-v2.ts --core     # packed core real-host tier

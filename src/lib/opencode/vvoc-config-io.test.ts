@@ -3,12 +3,7 @@ import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  installVvocConfig,
-  resolvePaths,
-  syncVvocConfig,
-  writeGuardianConfig,
-} from "../opencode.js";
+import { resolvePaths, syncVvocConfig, writeGuardianConfig } from "../opencode.js";
 import {
   createDefaultVvocConfig,
   VVOC_CONFIG_SCHEMA_URL,
@@ -65,7 +60,7 @@ describe("vvoc config document boundary", () => {
         configDir: configHome,
       });
 
-      expect((await installVvocConfig(paths)).action).toBe("created");
+      expect((await syncVvocConfig(paths)).action).toBe("created");
 
       const raw = JSON.parse(await readFile(paths.vvocConfigPath, "utf8")) as VvocConfig;
       expect(raw.version).toBe(VVOC_CONFIG_VERSION);

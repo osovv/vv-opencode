@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 import { appendFileSync, mkdirSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { assertLoopbackHttpUrl } from "./host.js";
 
@@ -265,10 +265,4 @@ export async function readProviderTrace(tracePath: string): Promise<ProviderRequ
     .split("\n")
     .filter((line) => line.length > 0)
     .map((line) => JSON.parse(line) as ProviderRequestRecord);
-}
-
-/** Load the pinned model catalog fixture. */
-export async function providerCatalog(path: string): Promise<unknown> {
-  await mkdir(dirname(path), { recursive: true });
-  return JSON.parse(await readFile(path, "utf8")) as unknown;
 }

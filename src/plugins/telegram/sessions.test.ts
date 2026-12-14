@@ -1,14 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   compactToolArg,
   decodeFormEvent,
   decodeInboxEvent,
-  formatToolLine,
   decodePermissionEvent,
   decodeSessionEvent,
   decodeStepEvent,
   decodeTextStreamEvent,
   decodeToolCallEvent,
+  formatToolLine,
+  formatToolStatusLine,
+} from "./events.js";
+import {
   SessionBridge,
   type NativeEventEnvelope,
   type NativeSessionActions,
@@ -217,6 +220,7 @@ describe("pure decoders", () => {
       {
         sessionID: "s",
         assistantMessageID: "m",
+        ordinal: 0,
         delta: "he",
         text: undefined,
       },
@@ -244,13 +248,29 @@ describe("pure decoders", () => {
     expect(selfSubmitted.source).toBe("vvoc-telegram");
   });
 
-  test("tool decoders bound the argument summary", () => {
-    const decoded = decodeToolCallEvent({ sessionID: "s", name: "bash", input: { command: "ls" } });
-    expect(decoded.name).toBe("bash");
-    expect(decoded.argumentSummary).toContain("command");
+  test("tool decoders keep raw input and the status formatter bounds what is displayed", () => {
+    const decoded = decodeToolCallEvent({
+      sessionID: "s",
+      id: "call_1",
+      name: "bash",
+      input: { command: "a".repeat(150) },
+    });
+    expect(decoded).toEqual({
+      sessionID: "s",
+      callID: "call_1",
+      name: "bash",
+      input: { command: "a".repeat(150) },
+      error: undefined,
+    });
+    expect(formatToolLine("bash", decoded.input)).toBe(`💻 bash: \`${"a".repeat(100)}…\``);
     expect(
-      decodeToolCallEvent({ sessionID: "s", name: "read", input: {} }).argumentSummary,
-    ).toBeUndefined();
+      formatToolStatusLine({
+        phase: "failed",
+        name: "bash",
+        args: decoded.input,
+        error: "e".repeat(200),
+      }),
+    ).toBe(`❌ 💻 bash: \`${"a".repeat(100)}…\` — ${"e".repeat(120)}`);
   });
 
   test("permission decoders read the native asked shape", () => {
@@ -346,6 +366,61 @@ describe("resync", () => {
 });
 
 describe("event routing", () => {
+  test("a complete text part replaces only its deltas, not the other parts", async () => {
+    const ctx = makeBridge();
+    const sessionID = "ses_parts";
+    await ctx.topology.initialize("fp");
+    await ctx.bridge.adoptSession({ sessionID, title: "work" });
+    const data = { sessionID, assistantMessageID: "msg_parts" };
+    await ctx.bridge.handleEvent({ type: "session.step.started", data });
+    for (const [ordinal, text] of [
+      [2, "Answer"],
+      [0, "Checking"],
+    ] as const) {
+      await ctx.bridge.handleEvent({
+        type: "session.text.delta",
+        data: { ...data, ordinal, delta: text.slice(0, 2) },
+      });
+      await ctx.bridge.handleEvent({
+        type: "session.text.ended",
+        data: { ...data, ordinal, text },
+      });
+      await ctx.bridge.handleEvent({
+        type: "session.text.delta",
+        data: { ...data, ordinal, delta: "late" },
+      });
+    }
+    await ctx.bridge.handleEvent({ type: "session.step.ended", data });
+    expect(ctx.transport.sent.at(-1)).toBe("Checking\nAnswer");
+  });
+
+  test("inbox references alone never echo Telegram submissions or cancelled items", async () => {
+    const ctx = makeBridge();
+    const sessionID = "ses_inbox";
+    await ctx.topology.initialize("fp");
+    await ctx.bridge.adoptSession({ sessionID, title: "work" });
+    for (const inboxID of ["msg_telegram", "msg_cancelled"]) {
+      const data = { sessionID, inboxID };
+      const metadata = inboxID === "msg_telegram" ? { source: "vvoc-telegram" } : {};
+      await ctx.bridge.handleEvent({
+        type: "session.inbox.enqueued",
+        data: {
+          ...data,
+          item: {
+            type: "user",
+            delivery: "steer",
+            payload: { text: "do not echo", metadata },
+          },
+        },
+      });
+      if (inboxID === "msg_cancelled")
+        await ctx.bridge.handleEvent({ type: "session.inbox.cancelled", data });
+      await ctx.bridge.handleEvent({ type: "session.inbox.delivered", data });
+      expect(ctx.delivery.mirrorOf(inboxID)).toBeUndefined();
+    }
+    expect(ctx.transport.sent).toEqual([]);
+  });
+
   test("a streamed turn flows from step start through text deltas to a mirrored final", async () => {
     const ctx = makeBridge();
     await ctx.topology.initialize("fp");
@@ -544,7 +619,195 @@ describe("event routing", () => {
   });
 });
 
+describe("interleaving, scoping, and terminal cleanup", () => {
+  test.each(["fresh", "reused"])(
+    "a recreated topic with a %s ID does not inherit drafts or tool arguments",
+    async (identity) => {
+      const ctx = makeBridge();
+      await ctx.topology.initialize("fp");
+      const sessionID = "ses_evicted";
+      const previous = await ctx.bridge.adoptSession({ sessionID, title: "before" });
+      const data = { sessionID, assistantMessageID: "m_old" };
+      await ctx.bridge.handleEvent({ type: "session.step.started", data });
+      await ctx.bridge.handleEvent({
+        type: "session.text.delta",
+        data: { ...data, delta: "old answer" },
+      });
+      await ctx.bridge.handleEvent({
+        type: "session.tool.called",
+        data: { sessionID, id: "call", name: "read", input: { path: "old.ts" } },
+      });
+      await ctx.bridge.resync();
+      expect(ctx.topology.topicIdFor(sessionID)).toBeUndefined();
+      // Synthetic reuse distinguishes actual cleanup from just looking up a new key.
+      if (identity === "reused") ctx.transport.nextThreadId = previous;
+      const current = await ctx.bridge.adoptSession({ sessionID, title: "after" });
+      expect(current === previous).toBe(identity === "reused");
+      await ctx.bridge.handleEvent({ type: "session.step.ended", data });
+      expect(ctx.delivery.mirrorOf("m_old")).toBeUndefined();
+      await ctx.bridge.handleEvent({
+        type: "session.tool.success",
+        data: { sessionID, id: "call" },
+      });
+      expect(ctx.transport.sent.at(-1)).toBe("✅ 🔧 tool");
+    },
+  );
+  test("stale assistant message text and step end are ignored after a newer step starts", async () => {
+    const ctx = makeBridge();
+    await ctx.topology.initialize("fp");
+    await ctx.bridge.adoptSession({ sessionID: "ses_stale", title: "stale" });
+
+    const send = (type: string, assistantMessageID: string, content = {}) =>
+      ctx.bridge.handleEvent({
+        type,
+        data: { sessionID: "ses_stale", assistantMessageID, ...content },
+      });
+    await send("session.step.started", "msg_old");
+    await send("session.text.delta", "msg_old", { delta: "old " });
+    await send("session.step.started", "msg_new");
+    await send("session.text.delta", "msg_old", { delta: "stale " });
+    await send("session.text.ended", "msg_old", { text: "stale final" });
+    await send("session.step.ended", "msg_old", { finish: "stop" });
+    await send("session.text.delta", "msg_new", { delta: "new " });
+    await send("session.text.delta", "msg_new", { delta: "answer" });
+    await send("session.step.ended", "msg_new", { finish: "stop" });
+
+    expect(ctx.transport.sent.filter((text) => text.includes("new answer"))).toHaveLength(1);
+    expect(ctx.transport.sent.some((text) => text.includes("stale"))).toBe(false);
+    expect(ctx.delivery.mirrorOf("msg_new")).toBeDefined();
+    expect(ctx.delivery.mirrorOf("msg_old")).toBeUndefined();
+  });
+
+  test("tool call state is scoped by session and call id", async () => {
+    const ctx = makeBridge();
+    await ctx.topology.initialize("fp");
+    await ctx.bridge.adoptSession({ sessionID: "ses_a", title: "a" });
+    await ctx.bridge.adoptSession({ sessionID: "ses_b", title: "b" });
+
+    const tool = (type: string, sessionID: string, data: Record<string, unknown> = {}) =>
+      ctx.bridge.handleEvent({
+        type,
+        data: { sessionID, id: "call_1", ...data },
+      });
+
+    await tool("session.tool.input.started", "ses_a", { name: "edit" });
+    await tool("session.tool.input.started", "ses_b", { name: "bash" });
+    await tool("session.tool.called", "ses_a", { input: { filePath: "a.ts" } });
+    await tool("session.tool.called", "ses_b", { input: { command: "ls" } });
+    await tool("session.tool.success", "ses_a");
+    await tool("session.tool.success", "ses_b");
+
+    expect(ctx.transport.sent).toContain("⏳ ✏️ edit");
+    expect(ctx.transport.sent).toContain("⏳ 💻 bash");
+    expect(ctx.transport.edits.map((edit) => edit.text)).toEqual([
+      "✏️ edit: `a.ts`",
+      "💻 bash: `ls`",
+      "✅ ✏️ edit: `a.ts`",
+      "✅ 💻 bash: `ls`",
+    ]);
+  });
+
+  test("step terminal clears turn state and closes the stream even when delivery throws", async () => {
+    const ctx = makeBridge();
+    await ctx.topology.initialize("fp");
+    await ctx.bridge.adoptSession({ sessionID: "ses_fail", title: "fail" });
+    await ctx.bridge.handleEvent({
+      type: "session.step.started",
+      data: { sessionID: "ses_fail", assistantMessageID: "msg_1" },
+    });
+    await ctx.bridge.handleEvent({
+      type: "session.text.delta",
+      data: { sessionID: "ses_fail", assistantMessageID: "msg_1", delta: "hello" },
+    });
+
+    const deliverFinal = spyOn(ctx.delivery, "deliverFinal").mockRejectedValue(
+      new Error("delivery boom"),
+    );
+    const endTurn = spyOn(ctx.delivery, "endTurn");
+    try {
+      await expect(
+        ctx.bridge.handleEvent({
+          type: "session.step.ended",
+          data: { sessionID: "ses_fail", assistantMessageID: "msg_1", finish: "stop" },
+        }),
+      ).rejects.toThrow("delivery boom");
+      expect(endTurn).toHaveBeenCalledTimes(1);
+
+      deliverFinal.mockClear();
+      await ctx.bridge.handleEvent({
+        type: "session.step.ended",
+        data: { sessionID: "ses_fail", assistantMessageID: "msg_1", finish: "stop" },
+      });
+      expect(deliverFinal).not.toHaveBeenCalled();
+    } finally {
+      deliverFinal.mockRestore();
+      endTurn.mockRestore();
+    }
+  });
+
+  for (const reason of ["delivery failed", "display disabled", "topic gone"]) {
+    test(`tool completion forgets arguments even when ${reason}`, async () => {
+      const ctx = makeBridge();
+      await ctx.topology.initialize("fp");
+      const sessionID = "ses_tool";
+      await ctx.bridge.adoptSession({ sessionID, title: "tools" });
+      const data = { sessionID, id: "call_1" };
+      const complete = () => ctx.bridge.handleEvent({ type: "session.tool.success", data });
+      await ctx.bridge.handleEvent({
+        type: "session.tool.input.started",
+        data: { ...data, name: "edit" },
+      });
+      await ctx.bridge.handleEvent({
+        type: "session.tool.called",
+        data: { ...data, input: { filePath: "old.ts" } },
+      });
+      expect(ctx.transport.edits.at(-1)?.text).toBe("✏️ edit: `old.ts`");
+
+      if (reason === "delivery failed") {
+        const status = spyOn(ctx.delivery, "updateStatusLine").mockRejectedValue(
+          new Error("status boom"),
+        );
+        try {
+          await expect(complete()).rejects.toThrow("status boom");
+        } finally {
+          status.mockRestore();
+        }
+      } else if (reason === "display disabled") {
+        await ctx.delivery.updateSettings({ showToolCalls: false });
+        await complete();
+        await ctx.delivery.updateSettings({ showToolCalls: true });
+      } else {
+        await ctx.bridge.resync();
+        expect(ctx.topology.topicIdFor(sessionID)).toBeUndefined();
+        await complete();
+        await ctx.bridge.adoptSession({ sessionID, title: "returned" });
+      }
+      await complete();
+      const line =
+        reason === "topic gone" ? ctx.transport.sent.at(-1) : ctx.transport.edits.at(-1)?.text;
+      expect(line).toBe("✅ 🔧 tool");
+    });
+  }
+});
+
 describe("pump containment and resync on stream end", () => {
+  test("stopping during the initial read cannot create topics or start a late pump", async () => {
+    const ctx = makeBridge();
+    await ctx.topology.initialize("fp");
+    const pending = Promise.withResolvers<NativeSessionSummary[]>();
+    ctx.reads.listSessions = () => pending.promise;
+    const started = ctx.bridge.start();
+    await ctx.bridge.stop();
+    ctx.queue.close();
+    pending.resolve([summary("late")]);
+    await started;
+    try {
+      expect(ctx.topology.topicIdFor("late")).toBeUndefined();
+    } finally {
+      await ctx.bridge.stop();
+    }
+  });
+
   test("one throwing handler does not stop later events, and stream end triggers a resync", async () => {
     const ctx = makeBridge();
     await ctx.topology.initialize("fp");
