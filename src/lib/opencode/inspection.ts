@@ -38,7 +38,12 @@ import {
   type OpenCodePluginEntry,
   type WriteResult,
 } from "./shared-utils.js";
-import { resolvePaths, type ResolvedPaths } from "./paths.js";
+import {
+  resolvePaths,
+  resolveOpenCodeAlternates,
+  findManagedPinConflict,
+  type ResolvedPaths,
+} from "./paths.js";
 import {
   isManagedPackageTarget,
   isSupportedOpenCodeVersion,
@@ -46,6 +51,7 @@ import {
 } from "./plugin-registration.js";
 import {
   openCodeHostSupport,
+  VERIFIED_HOST_VERSION,
   VERIFIED_HOST_VERSIONS,
   type OpenCodeHostSupport,
 } from "../host-compat.js";
@@ -344,9 +350,19 @@ export async function inspectInstallation(
     problems.push(
       `OpenCode ${runtime.version ?? "unknown"} is not supported; vvoc requires ${runtime.supportedRange}`,
     );
+  } else if (runtime.versionSupported && runtime.version !== VERIFIED_HOST_VERSION) {
+    warnings.push(
+      `VVOC automatic warming and idle compaction are inactive on this host; they require OpenCode ${VERIFIED_HOST_VERSION}. Explicit OpenCode schedules are independent.`,
+    );
   }
 
   if (paths.opencodeAlternatePaths.length > 0) {
+    try {
+      const conflict = await findManagedPinConflict(paths);
+      if (conflict) problems.push(conflict.guidance);
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
     warnings.push(
       `multiple OpenCode config files exist: ${[paths.opencodeConfigPath, ...paths.opencodeAlternatePaths].join(", ")}`,
     );
@@ -524,7 +540,10 @@ export async function inspectInstallationForScope(options: {
     vvocBaseDir,
     opencodeConfigPath,
     vvocConfigPath,
-    opencodeAlternatePaths: [],
+    opencodeAlternatePaths:
+      opencodeSource.kind === "env"
+        ? []
+        : await resolveOpenCodeAlternates(opencodeBaseDir, opencodeConfigPath),
     managedAgentsDirPath: join(opencodeBaseDir, "agents"),
     managedSkillsDirPath: getVvocSkillsDir(vvocBaseDir),
     opencodeSkillsDirPath: join(opencodeBaseDir, "skills"),

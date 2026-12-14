@@ -83,7 +83,7 @@ describe("launch planning", () => {
         join(configHome, "vvoc", "vvoc.json"),
         JSON.stringify({
           $schema: "https://example.com/schema.json",
-          version: 3,
+          version: 4,
           roles: { default: "openai/gpt-5.6-terra#high" },
           guardian: { timeoutMs: 1, approvalRiskThreshold: 1, reviewToastDurationMs: 1 },
           secretsRedaction: {
@@ -148,7 +148,7 @@ async function writeProjectLayer(projectDir: string): Promise<void> {
     JSON.stringify(
       {
         $schema: "https://example.com/schema.json",
-        version: 3,
+        version: 4,
         roles: {
           default: "openai/gpt-5.4",
           smart: "openai/gpt-5.5#xhigh",

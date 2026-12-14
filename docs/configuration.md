@@ -7,6 +7,16 @@ Mutating commands default to global scope for backward compatibility; add `--sco
 3. global layer
 4. built-in defaults when the command/runtime permits defaults
 
+When both `opencode.json` and `opencode.jsonc` are present, OpenCode reads JSON
+before JSONC. VVOC prefers an existing JSONC file for writes. Keep one managed
+package registration across the two documents. If the pin is in the lower-priority
+JSON file, move the entry **including its options** into JSONC before setup. This
+check covers siblings, not separate installations at different directory levels.
+A nearer `.opencode` directory
+alone does not hide a parent `.vvoc/vvoc.json` during effective reads within
+one repository. Explicit project reads and writes stay together at the nearest
+setup layer. To edit an inherited profile, run the command at its root.
+
 Canonical project-local paths:
 
 ```text
@@ -44,7 +54,7 @@ to `cli.json`. VVOC mirrors an existing managed client pin without adding
 one or changing preferences. `doctor` and `status` warn about pin drift.
 
 When the server plugin is registered and `vvoc.json` exists, `vvoc init --non-interactive`
-still [migrates obsolete settings](migration.md) in the selected profile. In global scope
+validates the selected profile without migrating old VVOC settings. In global scope
 it then appends only the [built-in removals](../README.md#opencode-built-ins) not covered
 by an exact or wildcard selector in `opencode.json(c)`. This defaults-only write
 refuses linked server files and aliases of `cli.json`. Project reruns skip this step.
@@ -84,13 +94,25 @@ A family changes only when you explicitly ask: run `vvoc session set --session <
 
 OpenCode replaces the whole metadata object. VVOC checks the root again under a per-family lock, applies the change to fresh settings and merges unrelated fields before writing. Run the server, CLI and TUI as the same user with the same local `XDG_DATA_HOME` and PID namespace. Writers temporarily create `.family-<hash>.lock` under the VVOC data directory. They wait up to five seconds for contention and can reclaim a lock if the owning process is gone. A busy error is a reason to check for another writer and retry, not to delete a live lock. This does not serialize older clients, unrelated plugins or processes using another data home.
 
-The first start after upgrading converts the previous version's family bindings into root metadata once and then removes the old stores; a migrated family keeps its previously recorded profile as a transition marker. A family with a recorded profile still receives its legacy policy at the request tail rather than inside the system prefix, so its cached prefix stays stable.
+Applying a preset to a session updates only its listed roles. Existing session
+metadata remains authoritative for recorded roles and current toggles. Old
+orchestration profiles are ignored. File-based binding stores are left untouched.
 
 ## Strict schema, loud failures
 
-The config contract is versioned and published with the package — source of truth at `schemas/vvoc/v3.json`. `vvoc.json` must be canonical version 3 and include required sections such as `plugins`. The [documented migrations](migration.md) for retired keys are exceptions. Unsupported v1/v2 configs, missing required sections and malformed documents are not repaired. `vvoc install` and `vvoc sync` may create a fresh canonical config when no config exists, but they refuse to rewrite an invalid existing `vvoc.json`; fix the file manually and rerun `vvoc sync`.
+Use [schema 4](../schemas/vvoc/v4.json). Plugin names are closed, and each plugin
+accepts only its own settings. Role, preset, Guardian and toggle edits validate
+the document before and after the edit, without writing unrelated runtime defaults.
+Setup can create a missing config. For an incompatible document, follow the
+[migration guide](migrate-to-v3.md) before syncing.
 
-The optional schema-v3 `web` section follows the same layer precedence and is omitted from generated defaults — see [Web tools](plugins.md#web-tools) for provider selection:
+Setup validates a linked `vvoc.json` but does not refresh its target. Direct
+edits such as `vvoc role set` require a regular, unlinked file or create a new
+profile if none exists. Confirm the scope before running them. A changed
+document is written privately and checked against the original before
+replacement. Avoid concurrent edits; this is not a lock or a multi-file transaction.
+
+The optional schema-v4 `web` section follows the same layer precedence and is omitted from generated defaults — see [Web tools](plugins.md#web-tools) for provider selection:
 
 ```json
 "web": {

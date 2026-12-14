@@ -1,6 +1,6 @@
 # @osovv/vv-opencode
 
-**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up eleven server plugins, a TUI extension and two OpenCode-specific skills.
+**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up nine server plugins, a TUI extension and two OpenCode-specific skills.
 
 <p>
   <a href="https://www.npmjs.com/package/@osovv/vv-opencode"><img src="https://img.shields.io/npm/v/%40osovv%2Fvv-opencode?style=flat&label=npm&color=blue" alt="npm"></a>
@@ -52,12 +52,12 @@ directly. If you supply your own prompt, VVOC no longer fills in missing section
 
 ### Upgrading from VVOC 2.x to 3.0
 
-Use `vvoc upgrade --rc` to opt into `rc`. Plain `vvoc upgrade` follows `latest`.
-Neither downgrades a newer installation. After the
-global upgrade, run `vvoc sync --scope project` in each project with its own installation.
+**Before upgrading, [migrate your profiles](docs/migrate-to-v3.md).** This build
+requires `vvoc.json` version 4, including for users of 3.0.0-rc.7 and earlier.
+Setup refuses incompatible files instead of rewriting them. Back up both scopes
+before updating; `vvoc upgrade` can install the CLI before sync reports an error.
+Use `vvoc sync --scope project` in each project with its own installation.
 
-- Sync backs up affected global and project profiles and removes `plugins.spec-guard`
-  automatically, even if disabled. Keep backups private and out of Git.
 - VVOC no longer provides `vvoc lint`, Spec Guard or eleven portable skills.
   Existing files stay in place. Check for old skill copies that could shadow new ones.
 - VVOC manages `vvoc-usage-analytics` and `vvoc-project-session-history`.
@@ -105,9 +105,11 @@ on new user prompts, not access to existing history. See [coverage and version l
 `vvoc install` and `vvoc sync` default to global scope. Add `--scope project` to
 configure the current project. `vvoc status --scope effective` shows which sources
 are in use. The CLI version, OpenCode host window and `vvoc.json` schema version are
-independent. VVOC uses schema v3 and requires stable OpenCode `>=2.5.1 <3.0.0`.
+independent. VVOC uses schema v4 and requires stable OpenCode `>=2.5.1 <3.0.0`.
 Upgrade older OpenCode installations before running setup. Newer stable 2.x versions
-outside the [verified list](src/hosts.json) run with a warning.
+outside the [verified list](src/hosts.json) run with a warning. VVOC's automatic
+warming and idle compaction require the newest verified host. `vvoc status`
+and `vvoc doctor` warn when the installed version disables those features.
 
 ```text
                          Global (default)                    Project
@@ -120,17 +122,13 @@ in the `plugins["context-management"]` object in `vvoc.json`. The default `true`
 plugin toggle keeps [OpenCode's native listing](docs/plugins.md#compact-skill-discovery).
 
 New profiles use `plugins["edit-routing"]` for [per-model editor selection](docs/plugins.md#edit-format-routing).
-Existing `hashline-edit` entries and routing rules stay in place. Use one name per
-file. Both names work with `vvoc plugin enable` and `disable`. The tool is still
-called `hashline_edit`; don't rename permission rules. The standalone imports
-`@osovv/vv-opencode/plugins/edit-routing` and `@osovv/vv-opencode/plugins/hashline-edit`
-refer to the same plugin. Load only one.
+Use `@osovv/vv-opencode/plugins/edit-routing` for the standalone plugin.
+The tool is still `hashline_edit`; don't rename permission rules.
 
-Project setup can mirror an existing global `cli.json` pin. Sync checks both scopes
-for retired settings. `vvoc sync` preserves `vvoc.json` symlinks and [migrates the
-target](docs/migration.md#linked-vvocjson) only when retired settings are present.
-Broken local config links stop setup before it can write to a parent project.
-Project and linked backups go under `$XDG_DATA_HOME/vvoc/backups` (default `~/.local/share/vvoc/backups`).
+Setup validates the selected VVOC profile before writing. Sync preserves valid
+`vvoc.json` symlinks and leaves their targets unchanged. Project setup can still
+mirror an existing global `cli.json` pin. The [migration guide](docs/migrate-to-v3.md)
+lists retired settings, plugin exports and controller policies.
 
 `install`, `init` and `sync` share setup checks and the same registration and asset
 order. A configured noninteractive `init` still leaves existing pins alone. Unknown
@@ -139,7 +137,7 @@ alone doesn't establish ownership. Review skipped paths before replacing a local
 Use regular files for the native OpenCode server and CLI configs. Setup refuses
 symbolic and hard links there; the linked `vvoc.json` sync policy above is separate.
 
-After backup, OpenCode and VVOC migrations [stage a private replacement](docs/migration.md#config-replacement)
+After backup, native OpenCode migrations [stage a private replacement](docs/migration.md#config-replacement)
 and recheck the original before renaming. On POSIX, the OpenCode file must be
 owned by you and writable by you.
 
@@ -174,9 +172,9 @@ To turn a feature back on, **remove the leading minus**, e.g. change
 instead lets the next global install, init or sync restore the default. VVOC respects existing
 selectors in that file, including `*` and namespace wildcards such as `opencode.tool.*`.
 
-On an already configured global profile, `vvoc init --non-interactive` migrates
-obsolete settings, then adds only missing built-in removals. Use `vvoc sync` to
-refresh package pins, agents, routing defaults and managed files.
+On an already configured global profile, `vvoc init --non-interactive` validates
+the profile and adds only missing built-in removals. Use `vvoc sync` to refresh
+package pins, managed presets, agents and skills. Existing routing rules stay yours.
 
 ## Documentation
 
@@ -217,7 +215,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
 | `vvoc version` | Print installed version |
 
-**Idle decisions are automatic.** If the session provider has no enabled decision model, VVOC can send [recent dialogue](docs/plugins.md#idle-decisions) to another enabled provider and incur charges. In `vvoc.json`, set top-level `decisionModel` to `false` to disable native decisions, or pin an exact route such as `"typesafe/jev-latest"`. [Guardian](docs/plugins.md#native-decision-backend) shares this selector only when `guardian.decisionBackend` is `"native"`; its default stays `fast`. Legacy `"systemone"` selections defer to manual approval [until migrated](docs/migration.md#system-one).
+**Idle decisions are automatic.** If the session provider has no enabled decision model, VVOC can send [recent dialogue](docs/plugins.md#idle-decisions) to another enabled provider and incur charges. In `vvoc.json`, set top-level `decisionModel` to `false` to disable native decisions, or pin an exact route such as `"typesafe/jev-latest"`. [Guardian](docs/plugins.md#native-decision-backend) shares this selector only when `guardian.decisionBackend` is `"native"`; its default stays `fast`. See [migration instructions](docs/migrate-to-v3.md) for old decision backends.
 
 Guardian duration overrides use positive whole milliseconds. Both `--timeout-ms` and `--review-toast-duration-ms` reject zero, negative, fractional, missing, or malformed values:
 

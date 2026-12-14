@@ -13,7 +13,7 @@ and TUI smoke test, see [local development](docs/development.md).
 | A decision that depends on native behavior, even without a version bump | [Check host semantics](docs/host-updates.md#check-host-semantics). Distinguish an SDK type from a decision the host actually makes. |
 | A host fixture, tool validator or package boundary | [Independent observations](scripts/e2e-v2/README.md#independent-observations) and [artifact checks](scripts/e2e-v2/README.md#check-which-artifact-ran). Decide what would expose a false pass before editing the fixture. |
 | Native prompts or skills | `templates/`, the corresponding `src/lib/managed-*.ts` loader and `src/lib/opencode/agent-registrations.ts`. Test a clean install, a second sync and a customized copy. [Scope of the integration](docs/decisions/0001-independent-skills.md). |
-| Commands and configuration | `src/cli.ts`, `src/commands/`, `src/lib/opencode/` and `schemas/vvoc/v3.json`. Test both scopes in isolated directories; never use a real profile as a fixture. |
+| Commands and configuration | `src/cli.ts`, `src/commands/`, `src/lib/opencode/` and `schemas/vvoc/v4.json`. Test both scopes in isolated directories; never use a real profile as a fixture. |
 | Host support | [Host update procedure](docs/host-updates.md) and [installed-package tests](scripts/e2e-v2/README.md). A local CLI version is not a verified build pin. |
 | Releases | [Release and recovery procedure](docs/releases.md). Run release commands only with explicit permission. |
 
@@ -36,7 +36,7 @@ at 900 seconds. A synchronous busy loop blocks Bun's own timeout.
 | Documentation only | Check the diff against the named commands, paths and current code or schema. | Run `bun run docs:check` if plugin counts, host or pin versions, or the CLI table change. Code tests are optional unless the text makes an uncertain behavior claim. |
 | Implementation helper | Its callers and nearby tests. | `timeout 300 bun test <test-file>`; add `bun run typecheck` if types changed. |
 | CLI command, flag, output or setup | `src/cli.ts`, command tests, README and applicable checks below. | Targeted command test, `bun run check`, `bun run build`. |
-| Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v3.json`, README and applicable configuration guides. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
+| Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v4.json`, README and applicable configuration guides. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
 | Module, dependency, data flow or public export | Callers, dependency boundaries and tests; for exports, `src/index.ts` and `package.json`. Keep the root, server, TUI and plugin subpaths importable. | `bun run check`, `bun run build`; add `bun run pack:check` for package surface changes. |
 | Test strategy, critical scenario, verification command or log marker | This table and the guide for the affected check. | Targeted tests and the affected check, including a negative control. |
 | Managed agent or skill | Templates under `templates/`, their loader tests and README if user-facing behavior changes. | Agents: `timeout 300 bun test src/lib/managed-agents.test.ts`. Skills: `timeout 300 bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (includes install/sync file counts). Then `bun run check`. |

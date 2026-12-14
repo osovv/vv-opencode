@@ -15,13 +15,13 @@ import {
 } from "./release-summary.ts";
 
 const PKG_PATH = fileURLToPath(new URL("../package.json", import.meta.url));
-const SCHEMA_PATH = fileURLToPath(new URL("../schemas/vvoc/v3.json", import.meta.url));
+const SCHEMA_PATH = fileURLToPath(new URL("../schemas/vvoc/v4.json", import.meta.url));
 const CHANGELOG_PATH = fileURLToPath(new URL("../CHANGELOG.md", import.meta.url));
 
 const PACKAGE_NAME = "@osovv/vv-opencode";
 export const ALLOWED_RELEASE_FILES: readonly string[] = Object.freeze([
   "package.json",
-  "schemas/vvoc/v3.json",
+  "schemas/vvoc/v4.json",
   "CHANGELOG.md",
 ]);
 const CAPTURE_MAX_BUFFER = 128 * 1024 * 1024;
@@ -43,7 +43,7 @@ const RELEASE_TYPES = new Set([
 ]);
 const SEMVER_PATTERN = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const SCHEMA_ID_PATTERN =
-  /("\$id"\s*:\s*")https:\/\/cdn\.jsdelivr\.net\/npm\/@osovv\/vv-opencode@[^"/]+\/schemas\/vvoc\/v3\.json(")/;
+  /("\$id"\s*:\s*")https:\/\/cdn\.jsdelivr\.net\/npm\/@osovv\/vv-opencode@[^"/]+\/schemas\/vvoc\/v4\.json(")/;
 
 interface PackageJson {
   version?: string;
@@ -288,7 +288,7 @@ function prependToChangelog(entry: string): void {
   writeFileSync(CHANGELOG_PATH, content, "utf8");
 }
 function updateSchemaId(newVersion: string): void {
-  const expectedSchemaId = `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${newVersion}/schemas/vvoc/v3.json`;
+  const expectedSchemaId = `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${newVersion}/schemas/vvoc/v4.json`;
   const schemaText = readFileSync(SCHEMA_PATH, "utf8");
   let replacements = 0;
 
@@ -302,7 +302,7 @@ function updateSchemaId(newVersion: string): void {
 
   if (replacements !== 1) {
     console.error(
-      "✗ Could not update schema $id. Expected exactly one hosted vvoc schema URL in schemas/vvoc/v3.json.",
+      "✗ Could not update schema $id. Expected exactly one hosted vvoc schema URL in schemas/vvoc/v4.json.",
     );
     process.exit(1);
   }

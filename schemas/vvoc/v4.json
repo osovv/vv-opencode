@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cdn.jsdelivr.net/npm/@osovv/vv-opencode@3.0.0-rc.7/schemas/vvoc/v3.json",
+  "$id": "https://cdn.jsdelivr.net/npm/@osovv/vv-opencode@3.0.0-rc.7/schemas/vvoc/v4.json",
   "title": "vvoc config",
   "description": "Canonical vvoc configuration document.",
   "type": "object",
@@ -22,7 +22,7 @@
     },
     "version": {
       "type": "integer",
-      "const": 3
+      "const": 4
     },
     "decisionModel": {
       "anyOf": [
@@ -44,7 +44,12 @@
         "minLength": 1,
         "pattern": "^[a-z][a-z0-9-]*$"
       },
-      "minProperties": 4,
+      "required": [
+        "default",
+        "smart",
+        "fast",
+        "reviewer"
+      ],
       "additionalProperties": {
         "type": "string",
         "minLength": 1
@@ -80,23 +85,13 @@
           "type": "string",
           "enum": [
             "fast",
-            "systemone",
             "native"
           ]
         },
-        "systemone": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "lowRiskThreshold"
-          ],
-          "properties": {
-            "lowRiskThreshold": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            }
-          }
+        "lowRiskThreshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
@@ -231,16 +226,140 @@
     },
     "plugins": {
       "type": "object",
-      "not": {
-        "required": ["edit-routing", "hashline-edit"]
-      },
-      "propertyNames": {
-        "minLength": 1,
-        "not": {
-          "const": "spec-guard"
-        }
-      },
+      "additionalProperties": false,
       "properties": {
+        "guardian": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "edit-routing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "routing": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "default": {
+                      "type": "string",
+                      "enum": [
+                        "apply_patch",
+                        "edit",
+                        "str_replace_editor",
+                        "hashline_edit",
+                        "native",
+                        "dsh"
+                      ]
+                    },
+                    "rules": {
+                      "type": "object",
+                      "propertyNames": {
+                        "not": {
+                          "pattern": "^=?\\s*$"
+                        }
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "enum": [
+                          "apply_patch",
+                          "edit",
+                          "str_replace_editor",
+                          "hashline_edit",
+                          "native",
+                          "dsh"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "model-roles": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "secrets-redaction": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "web-tools": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "context-management": {
           "anyOf": [
             {
@@ -285,205 +404,123 @@
               "additionalProperties": false
             }
           ]
-        }
-      },
-      "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "object",
-            "description": "Preserve generic plugin mode settings without activating any VVOC feature.",
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "mode": {
-                "type": "string",
-                "enum": [
-                  "warn",
-                  "enforce"
-                ]
-              }
+        },
+        "analytics": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
               },
-              "routing": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "default": {
-                    "type": "string",
-                    "enum": [
-                      "apply_patch",
-                      "edit",
-                      "str_replace_editor",
-                      "hashline_edit",
-                      "native",
-                      "dsh",
-                      "hashline",
-                      "replace",
-                      "passthrough"
-                    ]
+              "additionalProperties": false
+            }
+          ]
+        },
+        "peak-hours": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "description": "peak-hours plugin entry: enabled, mode, graceActiveSessions, and provider peak-window schedules.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "soft",
+                    "hard"
+                  ]
+                },
+                "graceActiveSessions": {
+                  "type": "boolean"
+                },
+                "schedules": {
+                  "type": "object",
+                  "propertyNames": {
+                    "minLength": 1
                   },
-                  "rules": {
+                  "additionalProperties": {
                     "type": "object",
-                    "propertyNames": {
-                      "not": {
-                        "pattern": "^=?\\s*$"
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "soft",
+                          "hard"
+                        ]
+                      },
+                      "windows": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "string",
+                              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                            },
+                            "end": {
+                              "type": "string",
+                              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                            },
+                            "tz": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "days": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 6
+                              }
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "end"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
-                    "additionalProperties": {
-                      "type": "string",
-                      "enum": [
-                        "apply_patch",
-                        "edit",
-                        "str_replace_editor",
-                        "hashline_edit",
-                        "native",
-                        "dsh",
-                        "hashline",
-                        "replace",
-                        "passthrough"
-                      ]
-                    }
+                    "required": [
+                      "windows"
+                    ],
+                    "additionalProperties": false
                   }
                 }
-              }
+              },
+              "additionalProperties": false
             }
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "protectLastCalls": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "protectRecentMessages": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "savePrunedOutput": {
-                "type": "boolean"
-              },
-              "minSavingsChars": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "outputMaxChars": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "headChars": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "tailChars": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "readSlim": {
-                "type": "boolean"
-              },
-              "retainTools": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "peak-hours plugin entry: enabled, mode, graceActiveSessions, and provider peak-window schedules.",
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "mode": {
-                "type": "string",
-                "enum": [
-                  "soft",
-                  "hard"
-                ]
-              },
-              "graceActiveSessions": {
-                "type": "boolean"
-              },
-              "schedules": {
-                "type": "object",
-                "propertyNames": {
-                  "minLength": 1
-                },
-                "additionalProperties": {
-                  "type": "object",
-                  "properties": {
-                    "mode": {
-                      "type": "string",
-                      "enum": [
-                        "soft",
-                        "hard"
-                      ]
-                    },
-                    "windows": {
-                      "type": "array",
-                      "minItems": 1,
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "start": {
-                            "type": "string",
-                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-                          },
-                          "end": {
-                            "type": "string",
-                            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-                          },
-                          "tz": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "days": {
-                            "type": "array",
-                            "minItems": 1,
-                            "items": {
-                              "type": "integer",
-                              "minimum": 0,
-                              "maximum": 6
-                            }
-                          }
-                        },
-                        "required": [
-                          "start",
-                          "end"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "windows"
-                  ],
-                  "additionalProperties": false
-                }
-              }
+          ]
+        },
+        "telegram": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
-            "additionalProperties": false
-          }
-        ]
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
       }
     },
     "web": {
@@ -581,42 +618,6 @@
               }
             }
           ]
-        }
-      }
-    },
-    "systemone": {
-      "type": "object",
-      "description": "Legacy connection retained for migration only. Configure decision providers in OpenCode.",
-      "additionalProperties": false,
-      "required": [
-        "baseUrl",
-        "model"
-      ],
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "baseUrl": {
-          "type": "string",
-          "minLength": 1
-        },
-        "model": {
-          "type": "string",
-          "minLength": 1
-        },
-        "apiKey": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Provider API key. Either a literal value or ${VAR} placeholders resolved from the OpenCode process environment at startup."
-        },
-        "timeoutMs": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "maxRetries": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 5
         }
       }
     },

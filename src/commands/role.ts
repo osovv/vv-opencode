@@ -1,13 +1,12 @@
 import { defineCommand } from "citty";
-import { writeFile } from "node:fs/promises";
 import {
   loadVvocConfigForRead,
   type ConfigReadScope,
   type ConfigWriteScope,
 } from "../lib/config-layers.js";
 import { BUILTIN_ROLE_NAMES, SEEDED_ROLE_NAMES, parseModelSelection } from "../lib/model-roles.js";
-import { readVvocConfig, resolvePaths, syncVvocConfig } from "../lib/opencode.js";
-import { renderVvocConfig, type VvocConfig } from "../lib/vvoc-config.js";
+import { resolvePaths, type ResolvedPaths } from "../lib/opencode.js";
+import { updateVvocConfigDocument } from "../lib/opencode/vvoc-config-io.js";
 
 const ROLE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
@@ -164,22 +163,12 @@ export async function setRoleAssignment(
 ): Promise<RoleWriteResult> {
   const normalizedRoleId = normalizeRoleId(roleId, "set");
   const normalizedModel = parseModelSelection(modelSelection).normalized;
-  const { config, paths } = await loadScopedVvocConfigForWrite(options);
+  const paths = await resolveWritePaths(options);
+  const { write } = await updateVvocConfigDocument(paths, (config) => {
+    config.roles[normalizedRoleId] = normalizedModel;
+  });
 
-  if (config.roles[normalizedRoleId] === normalizedModel) {
-    return { action: "kept", path: paths.vvocConfigPath };
-  }
-
-  const nextConfig: VvocConfig = {
-    ...config,
-    roles: {
-      ...config.roles,
-      [normalizedRoleId]: normalizedModel,
-    },
-  };
-
-  await writeFile(paths.vvocConfigPath, renderVvocConfig(nextConfig), "utf8");
-  return { action: "updated", path: paths.vvocConfigPath };
+  return { action: write.action === "kept" ? "kept" : "updated", path: write.path };
 }
 
 export async function unsetRoleAssignment(
@@ -192,20 +181,13 @@ export async function unsetRoleAssignment(
     throw new Error(`cannot unset seeded role: ${normalizedRoleId}`);
   }
 
-  const { config, paths } = await loadScopedVvocConfigForWrite(options);
+  const paths = await resolveWritePaths(options);
+  const { write } = await updateVvocConfigDocument(paths, (config) => {
+    if (!Object.hasOwn(config.roles, normalizedRoleId)) return;
+    delete config.roles[normalizedRoleId];
+  });
 
-  if (!Object.hasOwn(config.roles, normalizedRoleId)) {
-    return { action: "kept", path: paths.vvocConfigPath };
-  }
-
-  const { [normalizedRoleId]: _removed, ...remainingRoles } = config.roles;
-  const nextConfig: VvocConfig = {
-    ...config,
-    roles: remainingRoles,
-  };
-
-  await writeFile(paths.vvocConfigPath, renderVvocConfig(nextConfig), "utf8");
-  return { action: "updated", path: paths.vvocConfigPath };
+  return { action: write.action === "kept" ? "kept" : "updated", path: write.path };
 }
 
 function normalizeRoleId(value: unknown, action: string): string {
@@ -218,25 +200,16 @@ function normalizeRoleId(value: unknown, action: string): string {
   return roleId;
 }
 
-async function loadScopedVvocConfigForWrite(options: {
+async function resolveWritePaths(options: {
   cwd?: string;
   configDir?: string;
   scope?: ConfigWriteScope;
-}) {
-  const paths = await resolvePaths({
+}): Promise<Pick<ResolvedPaths, "vvocConfigPath">> {
+  return resolvePaths({
     scope: options.scope ?? "global",
     cwd: options.cwd ?? process.cwd(),
     configDir: options.configDir,
   });
-
-  await syncVvocConfig(paths);
-
-  const config = await readVvocConfig(paths);
-  if (!config) {
-    throw new Error(`failed to load vvoc config at ${paths.vvocConfigPath}`);
-  }
-
-  return { config, paths };
 }
 
 async function loadScopedVvocConfigForRead(options: {

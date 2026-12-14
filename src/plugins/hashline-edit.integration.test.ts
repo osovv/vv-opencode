@@ -25,7 +25,6 @@ import {
   createHashlineEditHandlers,
   createHashlineEditPlugin,
   EditRoutingPlugin,
-  HashlineEditPlugin,
   type HashlineEditHandlers,
   type HashlineEditRegistration,
   type HashlinePermissionGuard,
@@ -1552,14 +1551,12 @@ describe("HashlineEditPlugin cold-start request inventory", () => {
     };
   }
 
-  test("one registration and identical explicit routing under either name", async () => {
-    expect(EditRoutingPlugin).toBe(HashlineEditPlugin);
-    expect(EditRoutingPlugin.id).toBe("vvoc.hashline-edit");
-    for (const key of ["edit-routing", "hashline-edit"]) {
-      const { runContext } = await setupPlugin(
-        { routing: { default: "native", rules: { "=gpt-test": "hashline_edit" } } },
-        key,
-      );
+  test("canonical registration and explicit routing", async () => {
+    expect(EditRoutingPlugin.id).toBe("vvoc.edit-routing");
+    {
+      const { runContext } = await setupPlugin({
+        routing: { default: "native", rules: { "=gpt-test": "hashline_edit" } },
+      });
       const { handlers } = createHarness();
       const { patch } = nativeTools();
       expect(await runContext("gpt-test", { ...handlers.tools, patch })).toEqual({

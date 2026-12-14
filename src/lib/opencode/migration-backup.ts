@@ -20,13 +20,13 @@ async function inRepository(path: string) {
 
 export class BackupSafetyError extends Error {}
 
-export function assertNativeWritable(info: Stats) {
+export function assertConfigWritable(info: Stats) {
   if (process.getuid && (info.uid !== process.getuid() || !(info.mode & 0o200))) {
-    throw new BackupSafetyError("OpenCode configuration is read-only or owned by another user");
+    throw new BackupSafetyError("Configuration is read-only or owned by another user");
   }
 }
 
-export async function readMigrationInput(path: string) {
+export async function readConfigInput(path: string) {
   const info = await entry(path);
   if (!info) return undefined;
   if (!info.isFile() || info.nlink !== 1 || (await lstat(dirname(path))).isSymbolicLink())
@@ -37,7 +37,7 @@ export async function readMigrationInput(path: string) {
   try {
     const current = await handle.stat();
     if (current.dev !== info.dev || current.ino !== info.ino || current.nlink !== 1)
-      throw new BackupSafetyError(`${path}: original changed during migration`);
+      throw new BackupSafetyError(`${path}: original changed during update`);
     return { info: current, bytes: await handle.readFile() };
   } finally {
     await handle.close();
@@ -67,22 +67,17 @@ async function writePrivate(path: string, data: Buffer | string) {
   return created;
 }
 
-export async function saveMigrationBackup(
-  path: string,
-  original: Buffer,
-  source: string,
-  projectRoot?: string,
-) {
+export async function saveMigrationBackup(path: string, original: Buffer, projectRoot?: string) {
   const file = resolve(path);
-  const input = await readMigrationInput(file);
+  const input = await readConfigInput(file);
   if (!input?.bytes.equals(original))
     throw new BackupSafetyError(`Unsafe or changed migration input: ${file}`);
   const name = `${basename(file)}.vvoc-backup-${Date.now()}`;
   let dir = dirname(file);
   const parent = await realpath(dir);
-  if (projectRoot || resolve(source) !== file || (await inRepository(parent))) {
+  if (projectRoot || (await inRepository(parent))) {
     const root = getGlobalVvocDataDir();
-    const key = createHash("sha256").update(resolve(source)).digest("hex");
+    const key = createHash("sha256").update(file).digest("hex");
     dir = join(root, "backups", key);
     if (!isAbsolute(root) || (await inRepository(dir)))
       throw new BackupSafetyError(`Unsafe backup location: ${dir}`);
@@ -116,33 +111,39 @@ export async function saveMigrationBackup(
   return {
     backupPath,
     file,
-    source: resolve(source),
     original,
     dev: input.info.dev,
     ino: input.info.ino,
   };
 }
 
-export async function replaceMigrationFile(
-  backup: Awaited<ReturnType<typeof saveMigrationBackup>>,
+/** Refuse a stale write, a link substitution or a newly created destination. */
+export async function commitConfigFile(
+  file: string,
   edited: string,
-  kind: "opencode" | "vvoc",
+  input: { original: Buffer; dev: number; ino: number } | undefined,
 ) {
-  const { file, source, original, dev, ino } = backup;
+  if (!input) {
+    await mkdir(dirname(file), { recursive: true });
+    if ((await lstat(dirname(file))).isSymbolicLink())
+      throw new BackupSafetyError(`${file}: linked configuration directory`);
+    await writePrivate(file, edited);
+    return;
+  }
+  const { original, dev, ino } = input;
   const temp = `${file}.${randomUUID()}.tmp`;
   const staged = await writePrivate(temp, edited);
   try {
-    const current = await readMigrationInput(file);
+    const current = await readConfigInput(file);
     if (
       !current ||
       current.info.dev !== dev ||
       current.info.ino !== ino ||
-      !current.bytes.equals(original) ||
-      (source !== file && (await realpath(source)) !== file)
+      !current.bytes.equals(original)
     )
-      throw new BackupSafetyError("original changed during migration");
+      throw new BackupSafetyError("original changed during update");
     // Directory write access alone would otherwise allow replacing read-only files.
-    if (kind === "opencode") assertNativeWritable(current.info);
+    assertConfigWritable(current.info);
     if (!(await stillOwned(temp, staged))) throw new BackupSafetyError("staging file changed");
     await rename(temp, file);
   } catch (error) {

@@ -1,17 +1,7 @@
 import { withFamilyLock } from "./coordination.js";
 import { createHash } from "node:crypto";
-import { readdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { parseOrchestrationProfile, type OrchestrationProfile } from "../lib/orchestration.js";
-import {
-  canonicalPluginName,
-  familyPluginName,
-  isPluginEnabled,
-  PLUGIN_TOGGLE_NAMES,
-  storedPluginName,
-} from "../lib/plugin-toggle-config.js";
+import { isPluginEnabled, PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
 import type { VvocConfig } from "../lib/vvoc-config.js";
-import { getGlobalVvocDataDir } from "../lib/vvoc-paths.js";
 import type { NativeSessionView } from "./types.js";
 
 /** Native session metadata key holding the family settings record. */
@@ -41,9 +31,7 @@ export interface FamilySettings {
   readonly preset?: string | undefined;
   /** Resolved role-id to canonical model-selection strings. */
   readonly roles: Readonly<Record<string, string>>;
-  /** Legacy recorded orchestration profile; new and rewritten records never carry one. */
-  readonly profile?: OrchestrationProfile | undefined;
-  /** Resolved plugin toggle booleans for the vvoc-managed plugin names. */
+  /** Resolved plugin toggle booleans keyed by canonical plugin name. */
   readonly plugins: Readonly<Record<string, boolean>>;
 }
 
@@ -101,10 +89,15 @@ function isToggleMap(value: unknown): value is Record<string, boolean> {
 }
 
 /**
- * Strictly decode an unknown metadata value into a settings record. Any shape
- * mismatch, unknown version, or invalid profile yields undefined so callers can
+ * Strictly decode an unknown metadata value into a settings record. Shape
+ * mismatches, unknown versions and invalid maps yield undefined so callers can
  * fail soft to the live configuration; the reason is returned for bounded
  * diagnostics.
+ *
+ * Fields retired from the record format - notably the recorded orchestration
+ * `profile` - are ignored rather than rejected, so an older record that still
+ * carries one keeps its recorded roles and toggles instead of falling back to
+ * live defaults.
  */
 export function decodeFamilySettings(value: unknown):
   | { readonly settings: FamilySettings; readonly error?: undefined }
@@ -118,20 +111,17 @@ export function decodeFamilySettings(value: unknown):
   }
   if (!isRoleMap(value.roles)) return { error: "roles are not a nonempty-string map" };
   if (!isToggleMap(value.plugins)) return { error: "plugins are not a boolean map" };
-  const plugins = { ...value.plugins };
-  if (plugins["edit-routing"] !== undefined) {
-    const key = familyPluginName("edit-routing");
-    if (Object.hasOwn(plugins, key)) return { error: "duplicate editor plugin aliases" };
-    plugins[key] = plugins["edit-routing"];
-    delete plugins["edit-routing"];
-  }
-  let profile: OrchestrationProfile | undefined;
-  if (value.profile !== undefined) {
-    try {
-      profile = parseOrchestrationProfile(value.profile, "decode family settings");
-    } catch {
-      return { error: `unknown orchestration profile ${String(value.profile)}` };
-    }
+  const stored = value.plugins;
+  const plugins = Object.fromEntries(
+    PLUGIN_TOGGLE_NAMES.filter((name) => Object.hasOwn(stored, name)).map((name) => [
+      name,
+      stored[name],
+    ]),
+  );
+  // OpenCode's existing v1 family records used this wire key, even when
+  // the user selected edit-routing. Reading a record never rewrites it.
+  if (!Object.hasOwn(plugins, "edit-routing") && Object.hasOwn(stored, "hashline-edit")) {
+    plugins["edit-routing"] = stored["hashline-edit"];
   }
   const preset = value.preset;
   if (preset !== undefined && (typeof preset !== "string" || preset.trim().length === 0)) {
@@ -141,7 +131,6 @@ export function decodeFamilySettings(value: unknown):
     settings: {
       version: FAMILY_SETTINGS_VERSION,
       roles: { ...value.roles },
-      ...(profile === undefined ? {} : { profile }),
       plugins,
       ...(preset === undefined ? {} : { preset: preset.trim() }),
     },
@@ -154,7 +143,7 @@ export function settingsFromConfig(config: VvocConfig): FamilySettings {
     version: FAMILY_SETTINGS_VERSION,
     roles: { ...config.roles },
     plugins: Object.fromEntries(
-      PLUGIN_TOGGLE_NAMES.map((name) => [familyPluginName(name), isPluginEnabled(config, name)]),
+      PLUGIN_TOGGLE_NAMES.map((name) => [name, isPluginEnabled(config, name)]),
     ),
   };
 }
@@ -206,8 +195,7 @@ export function mergeSettingsIntoMetadata(
  * consumers. The live document is deep-cloned and only the family-governed
  * fields are overridden: roles and plugin toggle booleans. Detail inside
  * object-valued plugin entries (schedules, modes, budgets) and every credential
- * keep coming from the live configuration. A recorded legacy profile is read
- * from the settings record itself, never projected into the config document.
+ * keep coming from the live configuration.
  */
 export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig): VvocConfig {
   const projected = structuredClone(live);
@@ -216,11 +204,9 @@ export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig):
   if (!Object.hasOwn(settings.plugins, "context-management")) {
     livePlugins["context-management"] = false;
   }
-  for (const [familyName, enabled] of Object.entries(settings.plugins)) {
-    const canonical = canonicalPluginName(familyName);
-    const name = storedPluginName(livePlugins, canonical);
+  for (const [name, enabled] of Object.entries(settings.plugins)) {
     const liveEntry = livePlugins[name];
-    if (enabled === false && canonical !== "edit-routing") {
+    if (enabled === false && name !== "edit-routing") {
       livePlugins[name] = false;
       continue;
     }
@@ -385,195 +371,4 @@ export async function updateFamilySettingsViaClient(input: {
     await input.client.session.update({ sessionID: id, metadata });
     return { rootID: id, settings: next };
   });
-}
-
-/** One legacy family-binding pointer read from a bindings scope. */
-export interface LegacyFamilyBinding {
-  readonly familyId: string;
-  readonly snapshotHash: string;
-}
-
-/**
- * Injectable reader over the legacy bindings and content-addressed snapshot
- * directories. The default implementation reads the project-scoped directories
- * under the global vvoc data dir.
- */
-export interface LegacyBindingsReader {
-  listFamilies(): Promise<readonly LegacyFamilyBinding[]>;
-  /** Missing or malformed snapshots return undefined. Other I/O errors must propagate. */
-  readSnapshot(hash: string): Promise<unknown>;
-}
-
-/** Bounded migration summary for one scope. */
-export interface MigrationOutcome {
-  /** No family inventory could be read. Unlike cleanup failure, this prevents safe birth. */
-  readonly inventoryUnavailable?: true;
-  /** Families whose settings were written into live root metadata. */
-  readonly converted: readonly string[];
-  /** Families with nothing convertible (dead root, unreadable or invalid snapshot). */
-  readonly skipped: readonly string[];
-  /** Families whose read or write failed; legacy directories are kept for retry. */
-  readonly failed: readonly string[];
-  /** Whether the legacy directories were removed after a fully successful pass. */
-  readonly pruned: boolean;
-}
-
-/**
- * Read the orchestration profile declared by a legacy binding snapshot. A
- * migrated family was previously bound to that profile, so the converted record
- * keeps it as the documented boundary marker unless it is unreadable.
- */
-function legacyRecordedProfile(policy: Record<string, unknown>): OrchestrationProfile | undefined {
-  const orchestration = policy.orchestration;
-  if (!isRecord(orchestration)) return undefined;
-  try {
-    return parseOrchestrationProfile(orchestration.profile, "legacy bindings snapshot");
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Convert legacy family bindings into root metadata and prune the legacy
- * directories only after every convertible family was written. Dead roots and
- * unreadable legacy snapshots are skipped (there is nothing to convert), while
- * a host read or metadata write failure keeps the directories for retry.
- * Already converted records take precedence over the legacy snapshot.
- */
-export async function migrateFamilyBindings(deps: {
-  readonly reader: LegacyBindingsReader;
-  readSession(sessionID: string): Promise<NativeSessionView | undefined>;
-  /** Read-modify-write the settings key into the root's metadata. */
-  writeSettings(sessionID: string, settings: FamilySettings): Promise<void>;
-}): Promise<MigrationOutcome> {
-  const converted: string[] = [];
-  const skipped: string[] = [];
-  const failed: string[] = [];
-
-  let families: readonly LegacyFamilyBinding[];
-  try {
-    families = await deps.reader.listFamilies();
-  } catch {
-    // No legacy scope readable: migration is a no-op and nothing is pruned.
-    return { converted, skipped, failed, pruned: false, inventoryUnavailable: true };
-  }
-
-  for (const family of families) {
-    try {
-      const root = await deps.readSession(family.familyId);
-      if (
-        root === undefined ||
-        !isFamilyRootView(root) ||
-        readSettingsFromMetadata(root.metadata) !== undefined
-      ) {
-        skipped.push(family.familyId);
-        continue;
-      }
-      const snapshot = await deps.reader.readSnapshot(family.snapshotHash);
-      if (!isRecord(snapshot) || !isRecord(snapshot.policy)) {
-        skipped.push(family.familyId);
-        continue;
-      }
-      const legacyPolicy = snapshot.policy;
-      const captured = settingsFromConfig(legacyPolicy as unknown as VvocConfig);
-      // These snapshots predate context management. Birth defaults apply only to new families.
-      const resolvedSettings = {
-        ...captured,
-        plugins: { ...captured.plugins, "context-management": false },
-      };
-      const recordedProfile = legacyRecordedProfile(legacyPolicy);
-      await deps.writeSettings(
-        family.familyId,
-        recordedProfile === undefined
-          ? resolvedSettings
-          : { ...resolvedSettings, profile: recordedProfile },
-      );
-      converted.push(family.familyId);
-    } catch {
-      failed.push(family.familyId);
-    }
-  }
-
-  let pruned = false;
-  if (failed.length === 0) {
-    try {
-      await pruneLegacyDirs(deps.reader);
-      pruned = true;
-    } catch {
-      // The settings are already durable. Retry cleanup at the next startup
-      // without treating the whole inventory as unknown.
-    }
-  }
-  return { converted, skipped, failed, pruned };
-}
-
-/** Default file-backed legacy reader plus its directory pruning. */
-export function fileLegacyBindingsReader(paths: {
-  readonly bindingsDir?: string | undefined;
-  readonly snapshotsDir?: string | undefined;
-  readonly rebindDir?: string | undefined;
-  readonly scopeKey: string;
-}): LegacyBindingsReader & { prune(): Promise<void> } {
-  const dataDir = getGlobalVvocDataDir();
-  // Scope hashing mirrors the legacy binding-store layout.
-  const scope = createHash("sha256").update(paths.scopeKey).digest("hex").slice(0, 32);
-  const bindingsDir = paths.bindingsDir ?? join(dataDir, "bindings", scope);
-  const snapshotsDir = paths.snapshotsDir ?? join(dataDir, "snapshots", scope);
-  const rebindDir = paths.rebindDir ?? join(dataDir, "rebind");
-
-  const reader: LegacyBindingsReader & { prune(): Promise<void> } = {
-    async listFamilies() {
-      let names: string[];
-      try {
-        names = await readdir(join(bindingsDir, "families"));
-      } catch (error) {
-        if (isRecord(error) && error.code === "ENOENT") return [];
-        throw error;
-      }
-      const families: LegacyFamilyBinding[] = [];
-      for (const name of names) {
-        if (!name.endsWith(".json")) continue;
-        try {
-          const value = JSON.parse(
-            await readFile(join(bindingsDir, "families", name), "utf8"),
-          ) as unknown;
-          if (
-            isRecord(value) &&
-            typeof value.familyId === "string" &&
-            typeof value.snapshotHash === "string"
-          ) {
-            families.push({ familyId: value.familyId, snapshotHash: value.snapshotHash });
-          }
-        } catch (error) {
-          if (!(error instanceof SyntaxError)) throw error;
-        }
-      }
-      return families;
-    },
-
-    async readSnapshot(hash) {
-      // Legacy projections lived beside the pointers, inside the binding scope.
-      try {
-        return JSON.parse(await readFile(join(bindingsDir, "policies", `${hash}.json`), "utf8"));
-      } catch (error) {
-        if (error instanceof SyntaxError || (isRecord(error) && error.code === "ENOENT")) {
-          return undefined;
-        }
-        throw error;
-      }
-    },
-
-    async prune() {
-      await rm(bindingsDir, { recursive: true, force: true });
-      await rm(snapshotsDir, { recursive: true, force: true });
-      await rm(rebindDir, { recursive: true, force: true });
-    },
-  };
-  return reader;
-}
-
-async function pruneLegacyDirs(reader: LegacyBindingsReader): Promise<void> {
-  const prunable = reader as { prune?: (() => Promise<void>) | undefined };
-  if (typeof prunable.prune !== "function") return;
-  await prunable.prune();
 }

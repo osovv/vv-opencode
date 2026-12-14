@@ -79,18 +79,9 @@ describe("hashline routing config", () => {
     expect(() => parseRoutingConfig("hashline_edit")).toThrow(/must be an object/);
   });
 
-  test("legacy routing values normalize to the canonical vocabulary", () => {
-    const parsed = parseRoutingConfig({
-      default: "passthrough",
-      rules: { glm: "replace", qwen: "replace", gpt: "passthrough", minimax: "hashline" },
-    });
-    expect(parsed.default).toBe("edit");
-    expect(parsed.rules).toEqual([
-      { pattern: "glm", mode: "edit" },
-      { pattern: "qwen", mode: "edit" },
-      { pattern: "gpt", mode: "edit" },
-      { pattern: "minimax", mode: "hashline_edit" },
-    ]);
+  test("legacy routing values require an explicit migration", () => {
+    for (const mode of ["hashline", "replace", "passthrough"])
+      expect(() => parseRoutingConfig({ default: mode })).toThrow(/must be one of/);
   });
 
   test("parseHashlineEditPluginEntry resolves the boolean-or-object union", () => {

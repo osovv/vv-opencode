@@ -48,11 +48,7 @@ import {
   writeProviderBaseUrl,
   writeOpenCodeProviderObject,
 } from "./opencode.js";
-import {
-  materializeHashlineEditEntry,
-  materializeToolHistoryCompactionEntry,
-  materializePeakHoursEntry,
-} from "./plugin-toggle-config.js";
+import { DEFAULT_HASHLINE_EDIT_ROUTING, DEFAULT_PEAK_HOURS_ENTRY } from "./plugin-toggle-config.js";
 import {
   createDefaultVvocConfig,
   parseVvocConfigText,
@@ -225,6 +221,19 @@ describe("OpenCode runtime compatibility", () => {
     expect(verified.verifiedHosts).toContain("2.5.1");
     expect(tolerated.versionSupported).toBe(true);
     expect(tolerated.support).toBe("tolerated");
+    const configDir = await mkdtemp(join(tmpdir(), "vvoc-host-report-"));
+    try {
+      const paths = await resolvePaths({ scope: "global", cwd: configDir, configDir });
+      const warning = "automatic warming and idle compaction are inactive";
+      expect(
+        (await inspectInstallation(paths, { runtime: tolerated })).warnings.join("\n"),
+      ).toContain(warning);
+      expect(
+        (await inspectInstallation(paths, { runtime: verified })).warnings.join("\n"),
+      ).not.toContain(warning);
+    } finally {
+      await rm(configDir, { recursive: true, force: true });
+    }
     expect(older.versionSupported).toBe(false);
     expect(older.support).toBe("unsupported");
     expect(nextMajor.versionSupported).toBe(false);
@@ -437,7 +446,7 @@ describe("managed native agent registration", () => {
 describe("canonical vvoc config helpers", () => {
   test("ships a versioned schema file at the canonical hosted URL", async () => {
     const schemaText = await readFile(
-      new URL("../../schemas/vvoc/v3.json", import.meta.url),
+      new URL("../../schemas/vvoc/v4.json", import.meta.url),
       "utf8",
     );
     const schema = JSON.parse(schemaText) as {
@@ -457,7 +466,7 @@ describe("canonical vvoc config helpers", () => {
     };
 
     expect(schema.$id).toBe(VVOC_CONFIG_SCHEMA_URL);
-    expect(schema.properties?.version?.const).toBe(3);
+    expect(schema.properties?.version?.const).toBe(4);
     expect(schema.required).toContain("plugins");
     expect(schema.required).not.toContain("orchestration");
     expect(schema.properties?.plugins).toBeDefined();
@@ -473,7 +482,7 @@ describe("canonical vvoc config helpers", () => {
     expect(() => parseVvocConfigText(rendered, "rendered vvoc config")).not.toThrow();
 
     const publishedSchema = JSON.parse(
-      await readFile(new URL("../../schemas/vvoc/v3.json", import.meta.url), "utf8"),
+      await readFile(new URL("../../schemas/vvoc/v4.json", import.meta.url), "utf8"),
     ) as Record<string, unknown>;
     const ajv = new Ajv2020({ allErrors: true, strict: false });
     const validate = ajv.compile(publishedSchema);
@@ -487,7 +496,7 @@ describe("canonical vvoc config helpers", () => {
     expect(renderedConfig.presets["vv-deepseek"]).not.toHaveProperty("orchestration");
   });
 
-  test("a v3 config that still carries orchestration sections fails loudly", () => {
+  test("a v4 config that still carries orchestration sections fails loudly", () => {
     const legacy = createDefaultVvocConfig() as ReturnType<typeof createDefaultVvocConfig> &
       Record<string, unknown>;
     legacy.orchestration = { profile: "balanced" };
@@ -497,7 +506,7 @@ describe("canonical vvoc config helpers", () => {
       orchestration: { profile: "single-session" },
     };
 
-    expect(() => parseVvocConfigText(JSON.stringify(legacy), "legacy v3 config")).toThrow(
+    expect(() => parseVvocConfigText(JSON.stringify(legacy), "legacy v4 config")).toThrow(
       /orchestration/,
     );
   });
@@ -531,8 +540,8 @@ describe("canonical vvoc config helpers", () => {
     }
   });
 
-  test("fresh install creates schema v3 vvoc config and pins package in plugin array", async () => {
-    const configHome = await mkdtemp(join(tmpdir(), "vvoc-fresh-install-v3-"));
+  test("fresh install creates schema v4 vvoc config and pins package in plugin array", async () => {
+    const configHome = await mkdtemp(join(tmpdir(), "vvoc-fresh-install-v4-"));
 
     try {
       const paths = await resolvePaths({
@@ -574,7 +583,7 @@ describe("canonical vvoc config helpers", () => {
       expect(openCodeConfig.agent).toBeUndefined();
       expect(openCodeConfig.skills).toContain(join(configHome, "vvoc", "skills"));
 
-      expect(vvocConfig?.version).toBe(3);
+      expect(vvocConfig?.version).toBe(4);
       expect(vvocConfig?.$schema).toBe(VVOC_CONFIG_SCHEMA_URL);
       expect(vvocConfig?.roles.default).toBeDefined();
       expect(vvocConfig?.roles.smart).toBeDefined();
@@ -601,7 +610,7 @@ describe("canonical vvoc config helpers", () => {
   });
 
   test("syncVvocConfig preserves unrelated sections, restores drifted vv-deepseek, and keeps custom presets", async () => {
-    const configHome = await mkdtemp(join(tmpdir(), "vvoc-v3-preset-refresh-"));
+    const configHome = await mkdtemp(join(tmpdir(), "vvoc-v4-preset-refresh-"));
 
     try {
       const paths = await resolvePaths({
@@ -733,7 +742,7 @@ describe("canonical vvoc config helpers", () => {
       await writeFile(paths.vvocConfigPath, `${JSON.stringify(savedConfig, null, 2)}\n`, "utf8");
 
       const first = await syncVvocConfig(paths);
-      expect(first.action).toBe("updated");
+      expect(first.action).toBe("kept");
       const firstText = await readFile(paths.vvocConfigPath, "utf8");
       expect(firstText).toContain("vv-osovv-sol");
       expect(firstText).toContain("vv-osovv-flash");
@@ -754,8 +763,8 @@ describe("canonical vvoc config helpers", () => {
       expect(synced.presets["vv-osovv-zai"]).toBeDefined();
       expect(synced.presets["vv-zai"]?.agents.default).toBe("zai-coding-plan/glm-5.3-flash#max");
 
-      // The first write materializes boolean plugin toggles into objects; the
-      // next writes must then settle to byte-identical output.
+      // Existing plugin entries are never materialized; repeated syncs settle
+      // without rewriting the source document.
       await syncVvocConfig(paths);
       const settledText = await readFile(paths.vvocConfigPath, "utf8");
       const repeated = await syncVvocConfig(paths);
@@ -784,11 +793,13 @@ describe("canonical vvoc config helpers", () => {
       const syncResult = await syncVvocConfig(paths);
       expect(syncResult.action).toBe("created");
       const created = await readVvocConfig(paths);
-      expect(created?.version).toBe(3);
+      expect(created?.version).toBe(4);
       const expectedPlugins = { ...createDefaultVvocConfig().plugins };
-      expectedPlugins["edit-routing"] = materializeHashlineEditEntry(true);
-      expectedPlugins["tool-history-compaction"] = materializeToolHistoryCompactionEntry(true);
-      expectedPlugins["peak-hours"] = materializePeakHoursEntry(true);
+      expectedPlugins["edit-routing"] = {
+        enabled: true,
+        routing: structuredClone(DEFAULT_HASHLINE_EDIT_ROUTING),
+      };
+      expectedPlugins["peak-hours"] = structuredClone(DEFAULT_PEAK_HOURS_ENTRY);
       expect(created?.plugins).toEqual(expectedPlugins);
       expect(created?.plugins["context-management"]).toBe(true);
       const settings = {
@@ -799,14 +810,11 @@ describe("canonical vvoc config helpers", () => {
       };
       const custom = createDefaultVvocConfig();
       custom.plugins["context-management"] = settings;
-      custom.plugins["tool-history-compaction"] = { enabled: true, protectRecentMessages: 17 };
       await writeFile(paths.vvocConfigPath, JSON.stringify(custom));
       await syncVvocConfig(paths);
       const synced = await readVvocConfig(paths);
       expect(synced?.plugins["context-management"]).toEqual(settings);
-      expect(synced?.plugins["tool-history-compaction"]).toMatchObject({
-        protectRecentMessages: 17,
-      });
+      expect(synced?.plugins).not.toHaveProperty("tool-history-compaction");
       expect((await syncVvocConfig(paths)).action).toBe("kept");
       settings.cacheTtl.openai = "0m";
       const broken = JSON.stringify(custom);

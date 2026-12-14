@@ -5,17 +5,15 @@ import {
   createDefaultSecretsRedactionConfig,
   createDefaultVvocConfig,
   createGuardianConfig,
-  createSystemOneConfig,
   createWebConfig,
   parseVvocConfigText,
-  renderSystemOneConfig,
   renderVvocConfig,
   validateVvocConfigDocument,
   VVOC_CONFIG_SCHEMA,
   type VvocConfig,
 } from "./vvoc-config.js";
 
-const SCHEMA_PATH = join(import.meta.dir, "..", "..", "schemas", "vvoc", "v3.json");
+const SCHEMA_PATH = join(import.meta.dir, "..", "..", "schemas", "vvoc", "v4.json");
 
 test("compact skill discovery accepts only explicit booleans and stays sparse", () => {
   const config = createDefaultVvocConfig();
@@ -179,7 +177,7 @@ describe("optional telegram section parsing", () => {
 });
 
 describe("telegram schema parity", () => {
-  test("embedded TELEGRAM_CONFIG_SCHEMA matches schemas/vvoc/v3.json telegram property", () => {
+  test("embedded TELEGRAM_CONFIG_SCHEMA matches schemas/vvoc/v4.json telegram property", () => {
     const fileSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as {
       properties: Record<string, unknown>;
     };
@@ -322,7 +320,7 @@ describe("createWebConfig normalization", () => {
   });
 });
 
-describe("optional systemone section and guardian decision backend", () => {
+describe("guardian decisions", () => {
   test("only the top-level decision selector round-trips, including false", () => {
     const config = createDefaultVvocConfig();
     config.guardian.decisionBackend = "native";
@@ -341,166 +339,32 @@ describe("optional systemone section and guardian decision backend", () => {
       }).length,
     ).toBeGreaterThan(0);
   });
-  function docWithSystemone(systemone: unknown, guardian?: Record<string, unknown>): string {
-    const base = createDefaultVvocConfig();
-    return JSON.stringify(
-      {
-        ...base,
-        guardian: guardian ? { ...base.guardian, ...guardian } : base.guardian,
-        systemone,
-      },
-      null,
-      2,
+  test("native threshold round trips without an obsolete provider", () => {
+    const config = createDefaultVvocConfig();
+    config.guardian = createGuardianConfig({ decisionBackend: "native", lowRiskThreshold: 0.91 });
+    expect(parseVvocConfigText(renderVvocConfig(config), "fixture").guardian).toEqual(
+      config.guardian,
     );
-  }
-
-  test("defaults carry no systemone section and no backend override", () => {
-    const defaults = createDefaultVvocConfig();
-    expect(defaults.systemone).toBeUndefined();
-    expect(defaults.guardian.decisionBackend).toBeUndefined();
-    expect(defaults.guardian.systemone).toBeUndefined();
-    const rendered = JSON.parse(renderVvocConfig(defaults)) as Record<string, unknown>;
-    expect(rendered.systemone).toBeUndefined();
-    expect((rendered.guardian as Record<string, unknown>).decisionBackend).toBeUndefined();
-  });
-
-  test("a full systemone section parses and round-trips", () => {
-    const parsed = parseVvocConfigText(
-      docWithSystemone({
-        enabled: true,
-        baseUrl: "http://localhost:8790",
-        model: "example",
-        apiKey: "${SYSTEMONE_KEY}",
-        timeoutMs: 2500,
-        maxRetries: 2,
-      }),
-      "test",
-    );
-    expect(parsed.systemone).toEqual({
-      enabled: true,
-      baseUrl: "http://localhost:8790",
-      model: "example",
-      apiKey: "${SYSTEMONE_KEY}",
-      timeoutMs: 2500,
-      maxRetries: 2,
-    });
-    const rendered = renderVvocConfig(parsed);
-    expect(parseVvocConfigText(rendered, "test").systemone).toEqual(parsed.systemone);
-  });
-
-  test("a minimal systemone section seeds enabled, timeout, and retries", () => {
-    const parsed = parseVvocConfigText(
-      docWithSystemone({ baseUrl: "https://api.example.test", model: "example" }),
-      "test",
-    );
-    expect(parsed.systemone).toEqual({
-      enabled: true,
-      baseUrl: "https://api.example.test",
-      model: "example",
-      timeoutMs: 5_000,
-      maxRetries: 1,
-    });
-  });
-
-  test("rejects a missing baseUrl or model, unknown keys, and an out-of-range retry count", () => {
-    expect(() => parseVvocConfigText(docWithSystemone({ model: "example" }), "test")).toThrow();
-    expect(() => parseVvocConfigText(docWithSystemone({ baseUrl: "http://x" }), "test")).toThrow();
-    expect(() =>
-      parseVvocConfigText(
-        docWithSystemone({ baseUrl: "http://x", model: "m", bogus: true }),
-        "test",
-      ),
-    ).toThrow();
-    expect(() =>
-      parseVvocConfigText(
-        docWithSystemone({ baseUrl: "http://x", model: "m", maxRetries: 6 }),
-        "test",
-      ),
-    ).toThrow();
-  });
-
-  test("guardian decisionBackend and systemone policy parse and round-trip", () => {
-    const parsed = parseVvocConfigText(
-      docWithSystemone(
-        { baseUrl: "http://localhost:8790", model: "example" },
-        { decisionBackend: "systemone", systemone: { lowRiskThreshold: 0.9 } },
-      ),
-      "test",
-    );
-    expect(parsed.guardian.decisionBackend).toBe("systemone");
-    expect(parsed.guardian.systemone).toEqual({ lowRiskThreshold: 0.9 });
-    const rendered = renderVvocConfig(parsed);
-    const reparsed = parseVvocConfigText(rendered, "test");
-    expect(reparsed.guardian.decisionBackend).toBe("systemone");
-    expect(reparsed.guardian.systemone).toEqual({ lowRiskThreshold: 0.9 });
-  });
-
-  test("rejects an invalid decisionBackend and an invalid guardian systemone policy", () => {
-    expect(() =>
-      parseVvocConfigText(
-        docWithSystemone({ baseUrl: "http://x", model: "m" }, { decisionBackend: "both" }),
-        "test",
-      ),
-    ).toThrow();
-    expect(() =>
-      parseVvocConfigText(
-        docWithSystemone({ baseUrl: "http://x", model: "m" }, { systemone: {} }),
-        "test",
-      ),
-    ).toThrow();
-    expect(() =>
-      parseVvocConfigText(
-        docWithSystemone(
-          { baseUrl: "http://x", model: "m" },
-          { systemone: { lowRiskThreshold: 2 } },
-        ),
-        "test",
-      ),
-    ).toThrow();
-  });
-
-  test("createSystemOneConfig normalizes defaults and returns undefined when absent", () => {
-    expect(createSystemOneConfig(undefined)).toBeUndefined();
-    expect(createSystemOneConfig("nope")).toBeUndefined();
-    expect(createSystemOneConfig({ baseUrl: "http://x", model: "m" })).toEqual({
-      enabled: true,
-      baseUrl: "http://x",
-      model: "m",
-      timeoutMs: 5_000,
-      maxRetries: 1,
-    });
-    expect(() => renderSystemOneConfig({ baseUrl: "http://x" })).toThrow();
+    for (const fields of [
+      { lowRiskThreshold: 2 },
+      { decisionBackend: "systemone" },
+      { systemone: { lowRiskThreshold: 0.9 } },
+    ]) {
+      expect(
+        validateVvocConfigDocument({ ...config, guardian: { ...config.guardian, ...fields } }),
+      ).not.toEqual([]);
+    }
+    expect(validateVvocConfigDocument({ ...config, systemone: {} })).not.toEqual([]);
   });
 
   test("createGuardianConfig keeps backend fields absent unless provided", () => {
     expect(createGuardianConfig().decisionBackend).toBeUndefined();
     expect(createGuardianConfig({ decisionBackend: "fast" }).decisionBackend).toBe("fast");
   });
-
-  test("a pre-change document without systemone fields still validates", () => {
-    const legacy = createDefaultVvocConfig();
-    expect(validateVvocConfigDocument(legacy)).toEqual([]);
-  });
 });
 
-describe("schema parity", () => {
-  test("embedded WEB_CONFIG_SCHEMA matches schemas/vvoc/v3.json web property", () => {
-    const fileSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as {
-      properties: Record<string, unknown>;
-    };
-    expect((VVOC_CONFIG_SCHEMA.properties as Record<string, unknown>).web).toEqual(
-      fileSchema.properties.web,
-    );
-  });
-
-  test("embedded guardian and systemone schemas match schemas/vvoc/v3.json", () => {
-    const fileSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as {
-      properties: Record<string, unknown>;
-    };
-    const properties = VVOC_CONFIG_SCHEMA.properties as Record<string, unknown>;
-    expect(properties.guardian).toEqual(fileSchema.properties.guardian);
-    expect(properties.systemone).toEqual(fileSchema.properties.systemone);
-  });
+test("the published schema matches the runtime contract", () => {
+  expect(JSON.parse(readFileSync(SCHEMA_PATH, "utf8"))).toEqual(VVOC_CONFIG_SCHEMA);
 });
 
 describe("plugins union parsing and schema", () => {
@@ -508,44 +372,26 @@ describe("plugins union parsing and schema", () => {
     return JSON.stringify({ ...createDefaultVvocConfig(), plugins }, null, 2);
   }
 
-  test("exactly one editor name survives defaults and round trips", () => {
-    for (const key of ["hashline-edit", "edit-routing"]) {
-      const entry = {
-        enabled: false,
-        routing: { default: "native", rules: { "=special": "dsh", qwen: "edit" } },
-      };
-      const parsed = parseVvocConfigText(docWithPlugins({ [key]: entry }), "test");
-      const plugins = JSON.parse(renderVvocConfig(parsed)).plugins;
-      expect(plugins[key]).toEqual(entry);
-      expect(
-        Object.keys(plugins).filter((k) => ["hashline-edit", "edit-routing"].includes(k)),
-      ).toEqual([key]);
-    }
-    expect(() =>
-      parseVvocConfigText(docWithPlugins({ "hashline-edit": false, "edit-routing": true }), "test"),
-    ).toThrow(/edit-routing.*hashline-edit/);
-  });
-
   test("boolean plugin entries parse unchanged (backward compatible)", () => {
     const parsed = parseVvocConfigText(
-      docWithPlugins({ guardian: false, "hashline-edit": true }),
+      docWithPlugins({ guardian: false, "edit-routing": true }),
       "test",
     );
     expect(parsed.plugins.guardian).toBe(false);
-    expect(parsed.plugins["hashline-edit"]).toBe(true);
+    expect(parsed.plugins["edit-routing"]).toBe(true);
   });
 
   test("object plugin entries parse with enabled and routing preserved", () => {
     const parsed = parseVvocConfigText(
       docWithPlugins({
-        "hashline-edit": {
+        "edit-routing": {
           enabled: true,
           routing: { default: "hashline_edit", rules: { qwen: "edit" } },
         },
       }),
       "test",
     );
-    expect(parsed.plugins["hashline-edit"]).toEqual({
+    expect(parsed.plugins["edit-routing"]).toEqual({
       enabled: true,
       routing: { default: "hashline_edit", rules: { qwen: "edit" } },
     });
@@ -554,8 +400,8 @@ describe("plugins union parsing and schema", () => {
   test("native and dsh round-trip as defaults and rules, including exact exceptions", () => {
     for (const mode of ["native", "dsh"]) {
       const routing = { default: mode, rules: { family: "edit", "=Family-X": mode } };
-      const text = docWithPlugins({ "hashline-edit": { routing } });
-      expect(parseVvocConfigText(text, "test").plugins["hashline-edit"]).toEqual({ routing });
+      const text = docWithPlugins({ "edit-routing": { routing } });
+      expect(parseVvocConfigText(text, "test").plugins["edit-routing"]).toEqual({ routing });
     }
   });
 
@@ -567,25 +413,23 @@ describe("plugins union parsing and schema", () => {
       { default: "constructor" },
       { rules: { glm: "toString" } },
     ]) {
-      const document = JSON.parse(docWithPlugins({ "hashline-edit": { routing } }));
+      const document = JSON.parse(docWithPlugins({ "edit-routing": { routing } }));
       expect(validateVvocConfigDocument(document).length).toBeGreaterThan(0);
     }
   });
 
   test("schema rejects invalid routing modes and unknown routing keys", () => {
     const invalidMode = JSON.parse(
-      docWithPlugins({ "hashline-edit": { routing: { default: "patch" } } }),
+      docWithPlugins({ "edit-routing": { routing: { default: "patch" } } }),
     );
     expect(validateVvocConfigDocument(invalidMode).length).toBeGreaterThan(0);
 
     const invalidRule = JSON.parse(
-      docWithPlugins({ "hashline-edit": { routing: { rules: { qwen: "patch" } } } }),
+      docWithPlugins({ "edit-routing": { routing: { rules: { qwen: "patch" } } } }),
     );
     expect(validateVvocConfigDocument(invalidRule).length).toBeGreaterThan(0);
 
-    const unknownKey = JSON.parse(
-      docWithPlugins({ "hashline-edit": { routing: { bogus: true } } }),
-    );
+    const unknownKey = JSON.parse(docWithPlugins({ "edit-routing": { routing: { bogus: true } } }));
     expect(validateVvocConfigDocument(unknownKey).length).toBeGreaterThan(0);
 
     const nonBoolean = JSON.parse(docWithPlugins({ guardian: "yes" }));
@@ -596,86 +440,26 @@ describe("plugins union parsing and schema", () => {
     const valid = JSON.parse(
       docWithPlugins({
         guardian: false,
-        "hashline-edit": { enabled: true, routing: { default: "hashline_edit" } },
+        "edit-routing": { enabled: true, routing: { default: "hashline_edit" } },
       }),
     );
     expect(validateVvocConfigDocument(valid)).toEqual([]);
   });
 
-  test("schema accepts legacy hashline-edit routing values from pre-rc.4 configs", () => {
-    const legacy = JSON.parse(
-      docWithPlugins({
-        "hashline-edit": {
-          enabled: false,
-          routing: {
-            default: "passthrough",
-            rules: {
-              deepseek: "str_replace_editor",
-              kimi: "replace",
-              qwen: "replace",
-              glm: "passthrough",
-              gpt: "passthrough",
-              codex: "passthrough",
-            },
-          },
-        },
-      }),
-    );
-    expect(validateVvocConfigDocument(legacy)).toEqual([]);
-
-    const parsed = parseVvocConfigText(
-      docWithPlugins({
-        "hashline-edit": {
-          enabled: false,
-          routing: { default: "passthrough", rules: { qwen: "replace" } },
-        },
-      }),
-      "test",
-    );
-    expect(parsed.plugins["hashline-edit"]).toEqual({
-      enabled: false,
-      routing: { default: "passthrough", rules: { qwen: "replace" } },
-    });
+  test("one plugin cannot borrow another plugin's schema or an obsolete setting", () => {
+    for (const plugins of [
+      { "peak-hours": { mode: "warn" } },
+      { "edit-routing": { mode: "enforce" } },
+      { guardian: { routing: {} } },
+      { "edit-routing": { routing: { default: "passthrough" } } },
+      { "tool-history-compaction": false },
+      { "system-context-injection": true },
+      { systemone: false },
+    ])
+      expect(() => parseVvocConfigText(docWithPlugins(plugins), "fixture")).toThrow();
   });
 
-  test("schema accepts tool-history-compaction recent-window and saved-output keys", () => {
-    const valid = JSON.parse(
-      docWithPlugins({
-        "tool-history-compaction": {
-          enabled: true,
-          protectLastCalls: 3,
-          protectRecentMessages: 8,
-          savePrunedOutput: true,
-          minSavingsChars: 2000,
-          outputMaxChars: 2048,
-          headChars: 1200,
-          tailChars: 400,
-          readSlim: true,
-          retainTools: ["webfetch", "search", "skill", "task", "agent"],
-        },
-      }),
-    );
-    expect(validateVvocConfigDocument(valid)).toEqual([]);
-  });
-
-  test("schema rejects invalid tool-history-compaction key values", () => {
-    const negativeWindow = JSON.parse(
-      docWithPlugins({ "tool-history-compaction": { protectRecentMessages: -1 } }),
-    );
-    expect(validateVvocConfigDocument(negativeWindow).length).toBeGreaterThan(0);
-
-    const nonBooleanSave = JSON.parse(
-      docWithPlugins({ "tool-history-compaction": { savePrunedOutput: "yes" } }),
-    );
-    expect(validateVvocConfigDocument(nonBooleanSave).length).toBeGreaterThan(0);
-
-    const unknownKey = JSON.parse(
-      docWithPlugins({ "tool-history-compaction": { bogusBudget: 1 } }),
-    );
-    expect(validateVvocConfigDocument(unknownKey).length).toBeGreaterThan(0);
-  });
-
-  test("embedded plugins schema matches schemas/vvoc/v3.json plugins property", () => {
+  test("embedded plugins schema matches schemas/vvoc/v4.json plugins property", () => {
     const fileSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as {
       properties: Record<string, unknown>;
     };
@@ -745,15 +529,10 @@ describe("plugins union parsing and schema", () => {
     expect(validateVvocConfigDocument(absent)).toEqual([]);
   });
 
-  test("rejects obsolete settings even when disabled but accepts unrelated plugin keys", () => {
-    for (const value of [false, true, null, { enabled: false }, { mode: "enforce" }]) {
-      expect(() =>
-        parseVvocConfigText(docWithPlugins({ "spec-guard": value }), "fixture.json"),
-      ).toThrow(/fixture.json: plugins.spec-guard.*vvoc sync/);
+  test("unknown and retired names are rejected even if disabled", () => {
+    for (const name of ["spec-guard", "other-plugin", "hashline-edit"]) {
+      expect(() => parseVvocConfigText(docWithPlugins({ [name]: false }), "fixture")).toThrow(name);
     }
-    expect(
-      validateVvocConfigDocument(JSON.parse(docWithPlugins({ "other-plugin": false }))),
-    ).toEqual([]);
   });
 });
 
@@ -848,7 +627,7 @@ describe("secrets-redaction section", () => {
     expect(validateVvocConfigDocument(invalid).length).toBeGreaterThan(0);
   });
 
-  test("embedded secretsRedaction schema matches schemas/vvoc/v3.json", () => {
+  test("embedded secretsRedaction schema matches schemas/vvoc/v4.json", () => {
     const fileSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as {
       properties: Record<string, unknown>;
     };

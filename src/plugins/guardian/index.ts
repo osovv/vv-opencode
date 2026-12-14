@@ -34,6 +34,7 @@ const MAX_ACTION_JSON_CHARS = 12_000;
 const MAX_PROMPT_CHARS = 32_000;
 const MAX_LOG_CHARS = 2_000;
 const GUARDIAN_TRUNCATION_TAG = "guardian_truncated";
+const DEFAULT_LOW_RISK_THRESHOLD = 0.95;
 
 // Ordered risk rubric for the optional native decision backend. The score answer is a
 // probability-weighted level index; it is mapped linearly onto 0..100 so the
@@ -258,22 +259,22 @@ function resolveGuardianRuntimeConfig(loaded: VvocConfigSnapshot): GuardianRunti
   const sources = [loaded.source.path ?? loaded.source.kind];
   const warnings = [...loaded.warnings];
   const canonicalConfig = loaded.config;
-  const resolvedRoleSelection = resolveGuardianRoleSelection(canonicalConfig.roles);
-  const baseConfig = canonicalConfig.guardian;
-  const envConfig = readGuardianEnvConfig(sources, warnings);
-  const merged = createGuardianConfig({
-    ...baseConfig,
-    ...resolvedRoleSelection,
-    ...envConfig,
-  });
-
+  const env = readGuardianEnvConfig(sources, warnings);
+  const merged = createGuardianConfig({ ...canonicalConfig.guardian, ...env });
+  const decisionBackend = merged.decisionBackend ?? "fast";
+  // Only auxiliary inference needs a fast binding. Native and manual paths
+  // must not fail because a family explicitly removed that role.
+  const model =
+    decisionBackend === "fast"
+      ? (env.model ?? resolveGuardianRoleSelection(canonicalConfig.roles).model)
+      : undefined;
   return {
-    model: merged.model,
+    model,
     timeoutMs: merged.timeoutMs,
     approvalRiskThreshold: merged.approvalRiskThreshold,
     reviewToastDurationMs: merged.reviewToastDurationMs,
-    decisionBackend: merged.decisionBackend ?? "fast",
-    lowRiskThreshold: merged.systemone?.lowRiskThreshold ?? 0.95,
+    decisionBackend,
+    lowRiskThreshold: merged.lowRiskThreshold ?? DEFAULT_LOW_RISK_THRESHOLD,
     decisionModel: canonicalConfig.decisionModel,
     sources,
     warnings,
@@ -531,7 +532,8 @@ function applyGuardianAssessment(
  * uncertain, failing or invalid outcome as manual. The authoritative backend is
  * the fast auxiliary model by default; when the native backend is selected
  * and available it is used instead. A per-family recursion guard keeps the
- * snapshot-bound auxiliary inference from re-reviewing itself.
+ * snapshot-bound auxiliary inference from re-reviewing itself. A family policy
+ * that fails to resolve defers to manual approval instead of rejecting.
  */
 export function createGuardianEvaluateHandler(
   deps: GuardianReviewDependencies,
@@ -540,19 +542,20 @@ export function createGuardianEvaluateHandler(
 
   return async function evaluate(event) {
     if (event.effect !== "ask") return;
-    const policy = await deps.policyFor(event.sessionID);
+    let policy: GuardianReviewPolicy | undefined;
+    try {
+      policy = await deps.policyFor(event.sessionID);
+    } catch {
+      deps.log({
+        level: "error",
+        message: "guardian policy resolution failed; deferring to manual approval",
+      });
+      return;
+    }
     if (policy === undefined) return;
     if (reviewing.has(policy.familyId)) return;
     reviewing.add(policy.familyId);
     try {
-      if (policy.config.decisionBackend === "systemone") {
-        deps.log({
-          level: "warn",
-          message:
-            "Legacy System One retired; select the native Guardian backend. Deferring to manual approval.",
-        });
-        return;
-      }
       const config = policy.config;
       if (config.decisionBackend === "native" && config.decisionModel === false) return;
       const mask =

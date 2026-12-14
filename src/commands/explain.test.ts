@@ -17,7 +17,7 @@ function fixture() {
   const settings = {
     version: 1,
     preset: "CANARY",
-    plugins: { "model-roles": false, guardian: true, "hashline-edit": false, CANARY: true },
+    plugins: { "model-roles": false, guardian: true, "edit-routing": false, CANARY: true },
     roles: { default: "local/selected", CANARY: "local/CANARY" } as Record<string, string>,
     apiKey: "CANARY",
   };

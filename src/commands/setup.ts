@@ -1,6 +1,8 @@
-import { dirname, resolve } from "node:path";
+import { assertManagedPinWriteAllowed } from "../lib/opencode/paths.js";
+import { lstat, stat } from "node:fs/promises";
+import { dirname } from "node:path";
 import { getPinnedPackageSpecifier } from "../lib/package.js";
-import { assertNativeWritable, readMigrationInput } from "../lib/opencode/migration-backup.js";
+import { assertConfigWritable, readConfigInput } from "../lib/opencode/migration-backup.js";
 import { ensureCliPackageConfigText } from "../lib/opencode/cli-plugin-registration.js";
 import { assertSetupRoots, skillDiscoveryWarnings } from "../lib/managed-skills.js";
 import { prepareOpenCodeConfigMigration } from "../lib/opencode/config-migration.js";
@@ -9,7 +11,8 @@ import {
   planGlobalPluginDefaults,
   ensurePackageConfigText,
 } from "../lib/opencode/plugin-registration.js";
-import { migrateVvocConfig } from "../lib/opencode/vvoc-orchestration-migration.js";
+import { readOptionalText } from "../lib/opencode/shared-utils.js";
+import { MIGRATION_GUIDE, parseVvocConfigText } from "../lib/vvoc-config.js";
 import {
   assertSupportedOpenCodeRuntime,
   describeWriteResult,
@@ -20,7 +23,6 @@ import {
   installManagedAgentPrompts,
   installManagedSkillFiles,
   installVvocConfig,
-  readVvocConfig,
   resolvePaths,
   syncManagedAgentPrompts,
   syncManagedAgentRegistrations,
@@ -70,6 +72,54 @@ async function configuredForInit(paths: ResolvedPaths) {
   return inspection.opencode.pluginConfigured && inspection.vvoc.exists;
 }
 
+type ProfileState = { readonly linked: boolean };
+
+/**
+ * Reject a stale or unsupported selected vvoc.json before setup writes any
+ * profile. A linked profile is validated through its target and then left
+ * alone, so setup preserves both its bytes and the link.
+ */
+async function validateSelectedVvocProfile(path: string): Promise<ProfileState> {
+  const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (!entry) return { linked: false };
+  const linked = entry.isSymbolicLink();
+  const target = linked
+    ? await stat(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      })
+    : entry;
+  if (!target) {
+    throw new Error(
+      `${path}: the configuration link target is missing; repair the link before running setup. No files were changed.`,
+    );
+  }
+  if (!target.isFile() || target.nlink !== 1) {
+    throw new Error(
+      `${path}: refuse linked or non-regular vvoc.json; repair the profile before running setup. No files were changed.`,
+    );
+  }
+  const text = await readOptionalText(path);
+  if (text === undefined) {
+    throw new Error(
+      `${path}: the configuration link target is missing; repair the link before running setup. No files were changed.`,
+    );
+  }
+  try {
+    parseVvocConfigText(text, path);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    const guide = detail.includes(MIGRATION_GUIDE)
+      ? ""
+      : `\nMigrate the profile using ${MIGRATION_GUIDE}.`;
+    throw new Error(`${detail}${guide}\nNo files were changed.`);
+  }
+  return { linked };
+}
+
 export async function runSetup(options: SetupOptions): Promise<void> {
   await assertSupportedOpenCodeRuntime(options.inspectRuntime);
   const { command, cwd, configDir } = options;
@@ -77,12 +127,11 @@ export async function runSetup(options: SetupOptions): Promise<void> {
     command === "interactive" ? await options.selectScope(options.scope) : options.scope;
   const paths = await resolvePaths({ scope, cwd, configDir });
   const sync = command === "sync";
-  const other = sync
-    ? await resolvePaths({ scope: scope === "project" ? "global" : "project", cwd, configDir })
-    : undefined;
-  await assertSetupRoots(paths, other?.vvocBaseDir);
-  const native = await readMigrationInput(paths.opencodeConfigPath);
-  const client = await readMigrationInput(paths.cliConfigPath);
+  await assertSetupRoots(paths);
+  await assertManagedPinWriteAllowed(paths);
+  const profile = await validateSelectedVvocProfile(paths.vvocConfigPath);
+  const native = await readConfigInput(paths.opencodeConfigPath);
+  const client = await readConfigInput(paths.cliConfigPath);
 
   const init = command === "interactive" || command === "batch";
   const configured = init && (await configuredForInit(paths));
@@ -96,7 +145,7 @@ export async function runSetup(options: SetupOptions): Promise<void> {
     native &&
     (!defaultsOnly || planGlobalPluginDefaults(paths, native.bytes.toString()) !== undefined)
   )
-    assertNativeWritable(native.info);
+    assertConfigWritable(native.info);
   if (!defaultsOnly) {
     const pin = await getPinnedPackageSpecifier();
     if (!applyNative)
@@ -107,12 +156,9 @@ export async function runSetup(options: SetupOptions): Promise<void> {
     if (client) {
       const current = client.bytes.toString();
       const next = ensureCliPackageConfigText(current, pin);
-      if (next !== undefined && next !== current) assertNativeWritable(client.info);
+      if (next !== undefined && next !== current) assertConfigWritable(client.info);
     }
   }
-  const profiles = !other ? [paths] : scope === "project" ? [paths, other] : [other, paths];
-  const { linked } = await migrateVvocConfig(profiles, sync ? "sync" : "setup");
-  await readVvocConfig(paths);
   if (defaultsOnly) {
     await ensureGlobalPluginDefaults(paths);
     console.log("Already configured. Run `vvoc sync` to update configs.");
@@ -146,7 +192,7 @@ export async function runSetup(options: SetupOptions): Promise<void> {
   const skills = sync ? syncManagedSkillFiles : installManagedSkillFiles;
   for (const result of await prompts(paths, { force })) report(result);
   for (const result of await skills(paths, { force })) report(result);
-  if (linked.has(resolve(paths.vvocConfigPath))) {
+  if (profile.linked) {
     report({ action: "kept", path: paths.vvocConfigPath, reason: "symlink preserved" });
   } else {
     report(await (sync ? syncVvocConfig(paths) : installVvocConfig(paths)));

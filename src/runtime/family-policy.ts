@@ -3,8 +3,6 @@ import { parseRoleSelections } from "./snapshot-config.js";
 import {
   isFamilyRootView,
   mergeSettingsIntoMetadata,
-  migrateFamilyBindings,
-  fileLegacyBindingsReader,
   projectFamilyConfig,
   readSettingsFromMetadata,
   resolveSessionFamily,
@@ -15,8 +13,7 @@ import {
 } from "./session-settings.js";
 import type { EffectiveRuntimeConfig, NativeSessionView } from "./types.js";
 
-export async function createFamilyPolicy(deps: {
-  projectID: string;
+export function createFamilyPolicy(deps: {
   readSession(id: string): Promise<NativeSessionView>;
   update(sessionID: string, metadata: Record<string, unknown>): Promise<void>;
   ownsDirectory(directory: string | undefined): boolean;
@@ -67,34 +64,31 @@ export async function createFamilyPolicy(deps: {
     });
   }
   // The inspection handler already checked the requester against both project
-  // and directory. No defaults, migration retries or creation on this path.
+  // and directory. No defaults or creation on this path.
   async function inspect(requester: NativeSessionView) {
     const root = await rootOf(requester);
     const recorded = readSettingsFromMetadata(root.metadata)?.settings;
     return recorded && view(root, recorded, "metadata");
   }
 
-  // Migration and first use compete with explicit CLI/TUI edits. Only the
-  // owner can initialize a root. An intervening valid record always wins.
-  async function initialize(id: string, legacy?: FamilySettings) {
+  // First use competes with explicit CLI/TUI edits. Only the owner can
+  // initialize a root. An intervening valid record always wins.
+  async function initialize(id: string) {
     return withFamilyLock(id, async () => {
-      let settings = legacy;
-      if (!settings) {
-        const config = await deps.freshConfig().catch(() => {
-          diagnostic("Fresh config read failed at birth; using cached configuration.");
-          return deps.config();
-        });
-        settings = settingsFromConfig(config.vvoc);
-      }
+      const config = await deps.freshConfig().catch(() => {
+        diagnostic("Fresh config read failed at birth; using cached configuration.");
+        return deps.config();
+      });
+      const settings = settingsFromConfig(config.vvoc);
+      // Re-read after the async config lookup, immediately before replacing metadata.
       const root = await readSession(id);
       if (root.id !== id || !isFamilyRootView(root) || !ownsDirectory(root.locationDirectory))
         throw Error("Family initialization requires a locally owned root.");
       const current = readSettingsFromMetadata(root.metadata);
-      if (current?.settings || (legacy && current)) return current.settings;
+      if (current?.settings) return current.settings;
       try {
         await deps.update(id, mergeSettingsIntoMetadata(root.metadata, settings));
-      } catch (error) {
-        if (legacy) throw error;
+      } catch {
         diagnostic("Family settings write failed; using live configuration until retry.");
         return undefined;
       }
@@ -102,35 +96,6 @@ export async function createFamilyPolicy(deps: {
     });
   }
 
-  let deferred: ReadonlySet<string> | undefined;
-  let migration: Promise<void> | undefined;
-  const ensureMigration = () =>
-    (migration ??= migrateFamilyBindings({
-      reader: fileLegacyBindingsReader({ scopeKey: deps.projectID }),
-      readSession: async (id) => {
-        try {
-          return await readSession(id);
-        } catch (error) {
-          if ((error as { _tag?: string })?._tag === "Session.NotFoundError") return undefined;
-          throw error;
-        }
-      },
-      writeSettings: async (id, settings) => {
-        await initialize(id, settings);
-      },
-    })
-      .then((outcome) => {
-        deferred = outcome.inventoryUnavailable ? undefined : new Set(outcome.failed);
-        if (!outcome.pruned) diagnostic("Legacy migration or cleanup remains pending.");
-      })
-      .catch(() => {
-        deferred = undefined;
-        diagnostic("Legacy migration deferred.");
-      })
-      .finally(() => {
-        migration = undefined;
-      }));
-  await ensureMigration();
   const births = new Map<string, Promise<FamilySettings | undefined>>();
   async function configFor(id: string): Promise<FamilySettingsView | undefined> {
     try {
@@ -142,10 +107,6 @@ export async function createFamilyPolicy(deps: {
       if (recorded?.error) diagnostic("Family settings are invalid.");
       if (!settings && isFamilyRootView(root)) {
         if (!ownsDirectory(root.locationDirectory)) return undefined;
-        if (!deferred || deferred.has(root.id)) {
-          await ensureMigration();
-          if (!deferred || deferred.has(root.id)) return undefined;
-        }
         let birth = births.get(root.id);
         if (!birth) {
           birth = initialize(root.id).finally(() => {

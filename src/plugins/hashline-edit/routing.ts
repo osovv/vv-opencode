@@ -1,25 +1,8 @@
 import { DEFAULT_HASHLINE_EDIT_ROUTING } from "../../lib/plugin-toggle-config.js";
 
-export const EDIT_MODES = [
-  "apply_patch",
-  "edit",
-  "str_replace_editor",
-  "hashline_edit",
-  "native",
-  "dsh",
-] as const;
-
+import { EDIT_MODES } from "../../lib/plugin-toggle-config.js";
+export { EDIT_MODES };
 export type EditMode = (typeof EDIT_MODES)[number];
-
-// Legacy pre-1.3.6-rc.4 routing values accepted for backward compatibility and
-// normalized to the canonical vocabulary. `passthrough` meant "leave the host
-// editing path in charge", which the canonical `edit` (and the host apply_patch
-// gate for gpt/codex cohorts) now expresses.
-const LEGACY_MODE_ALIASES: Record<string, EditMode> = {
-  hashline: "hashline_edit",
-  replace: "edit",
-  passthrough: "edit",
-};
 
 export interface RoutingRule {
   pattern: string;
@@ -43,9 +26,6 @@ function parseEditMode(value: unknown, where: string): EditMode {
   if (typeof value === "string") {
     if ((EDIT_MODES as readonly string[]).includes(value)) {
       return value as EditMode;
-    }
-    if (Object.hasOwn(LEGACY_MODE_ALIASES, value)) {
-      return LEGACY_MODE_ALIASES[value];
     }
   }
   throw new Error(

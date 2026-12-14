@@ -182,7 +182,7 @@ test("runUpgradeFlow - keeps secret-like changelog text intact", async () => {
   expect(logger.logLines.join("\n")).toContain(changelog);
 });
 
-test("runUpgradeFlow - reports a partial upgrade if the migration backup fails", async () => {
+test("runUpgradeFlow - reports a partial upgrade if post-install sync fails on a backup", async () => {
   const logger = createLoggerCapture();
   const commands: string[][] = [];
   let callCount = 0;
@@ -215,6 +215,39 @@ test("runUpgradeFlow - reports a partial upgrade if the migration backup fails",
     "Could not create backup fixture/vvoc.json.vvoc-backup-123 (EACCES).",
   );
   expect(logger.warnLines.join("\n")).toContain("Upgrade partial");
+  expect(logger.warnLines.join("\n")).toContain("Fix vvoc.json manually, then run `vvoc sync`.");
+});
+
+test("runUpgradeFlow - surfaces the migration guide when sync rejects an old profile", async () => {
+  const logger = createLoggerCapture();
+  const commands: string[][] = [];
+
+  const result = await runUpgradeFlow({
+    fetchLatestVersion: async () => "0.15.0",
+    fetchChangelog: async () => null,
+    getCurrentVersion: async () => "0.14.0",
+    inspectHost: async () => ({ version: "2.5.1", versionSupported: true }),
+    logger,
+    runSubprocess: async (command) => {
+      commands.push([...command]);
+      return command[0] === "bun"
+        ? { exitCode: 0, stderr: "", stdout: "installed" }
+        : {
+            exitCode: 1,
+            stderr:
+              "vvoc.json: Expected vvoc.json version 4. Migrate the profile using https://github.com/osovv/vv-opencode/blob/main/docs/migrate-to-v3.md.\nNo files were changed.",
+            stdout: "",
+          };
+    },
+  });
+
+  expect(result).toEqual({ exitCode: 1, status: "sync-warning" });
+  expect(commands).toEqual([
+    ["bun", "add", "-g", "@osovv/vv-opencode@0.15.0"],
+    ["vvoc", "sync"],
+  ]);
+  expect(logger.warnLines.join("\n")).toContain("docs/migrate-to-v3.md");
+  expect(logger.warnLines.join("\n")).toContain("No files were changed.");
   expect(logger.warnLines.join("\n")).toContain("Fix vvoc.json manually, then run `vvoc sync`.");
 });
 

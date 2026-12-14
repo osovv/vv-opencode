@@ -22,7 +22,7 @@ update portable `vv-*` skills here. See [the decision](docs/decisions/0001-indep
 ## Where to go for a specific change
 
 - **Config or setup:** use [README → Configuration](README.md#configuration) for the public
-  contract and [the vvoc schema](schemas/vvoc/v3.json) for the `vvoc.json` format.
+  contract and [the vvoc schema](schemas/vvoc/v4.json) for the `vvoc.json` format.
 - **Public CLI, setup, examples, config paths or exports:** update `README.md` in the same
   change. `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
 - **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);

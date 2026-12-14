@@ -444,11 +444,9 @@ function smokePluginSource(distRoot: string): string {
     `import ${local} from ${JSON.stringify(join(distRoot, "plugins", name, "index.js"))};`;
   return [
     importLine("model-roles", "modelRoles"),
-    importLine("system-context-injection", "systemContext"),
-    importLine("tool-history-compaction", "toolHistory"),
     importLine("analytics", "analytics"),
     importLine("peak-hours", "peakHours"),
-    `const plugins = [modelRoles, systemContext, toolHistory, analytics, peakHours];`,
+    `const plugins = [modelRoles, analytics, peakHours];`,
     `export default {`,
     `  id: "vvoc.aggregate.smoke",`,
     `  async setup(ctx) {`,

@@ -1,9 +1,13 @@
-import { join } from "node:path";
-import { resolveConfigWriteTargets } from "../config-layers.js";
+import { dirname, join } from "node:path";
+import { resolveConfigWriteTargets, OPENCODE_CONFIG_FILE_NAMES } from "../config-layers.js";
+import { PACKAGE_NAME } from "../package.js";
 import { getConfigHome, getGlobalOpencodeDir, getVvocSkillsDir } from "../vvoc-paths.js";
-import { readOptionalText } from "./shared-utils.js";
-
-const OPENCODE_CONFIG_FILE_NAMES = ["opencode.json", "opencode.jsonc"] as const;
+import {
+  readOptionalText,
+  parseObjectDocument,
+  readPluginEntries,
+  isManagedPluginTarget,
+} from "./shared-utils.js";
 
 const CLI_CONFIG_FILE_NAME = "cli.json";
 
@@ -64,7 +68,7 @@ export async function resolvePaths(options: {
   };
 }
 
-async function resolveOpenCodeAlternates(
+export async function resolveOpenCodeAlternates(
   opencodeBaseDir: string,
   selectedPath: string,
 ): Promise<string[]> {
@@ -85,4 +89,61 @@ async function resolveConfigAlternates(
   }
 
   return alternates;
+}
+
+export type ManagedPinConflict = Readonly<{
+  /** The file a vvoc write would target. */
+  targetPath: string;
+  /** Sibling files that also declare a managed vvoc package entry. */
+  conflictPaths: readonly string[];
+  guidance: string;
+}>;
+
+/**
+ * Native OpenCode 2.5.1 reads sibling `opencode.json` and `opencode.jsonc`
+ * documents. A vvoc write can update only one file; when another sibling
+ * already carries the pin, the edit must be declined with guidance instead of
+ * silently producing a duplicate or leaving a stale pin behind.
+ */
+export async function findManagedPinConflict(
+  paths: Pick<ResolvedPaths, "opencodeConfigPath">,
+): Promise<ManagedPinConflict | undefined> {
+  const conflictPaths: string[] = [];
+  const candidates = OPENCODE_CONFIG_FILE_NAMES.map((name) =>
+    join(dirname(paths.opencodeConfigPath), name),
+  );
+
+  for (const candidate of candidates) {
+    if (candidate === paths.opencodeConfigPath) continue;
+    if (await declaresManagedPin(candidate)) conflictPaths.push(candidate);
+  }
+
+  if (conflictPaths.length === 0) return undefined;
+
+  return {
+    targetPath: paths.opencodeConfigPath,
+    conflictPaths,
+    guidance:
+      `A sibling OpenCode config already declares a ${PACKAGE_NAME} package pin: ` +
+      `${[paths.opencodeConfigPath, ...conflictPaths].join(", ")}. Native OpenCode loads both files, ` +
+      `so a write could duplicate the package. Keep exactly one managed pin in ${paths.opencodeConfigPath}; ` +
+      `merge any options from ${conflictPaths.join(", ")} before removing the old entry.`,
+  };
+}
+
+/** Declines a managed-pin write before any file is touched. */
+export async function assertManagedPinWriteAllowed(
+  paths: Pick<ResolvedPaths, "opencodeConfigPath">,
+): Promise<void> {
+  const conflict = await findManagedPinConflict(paths);
+  if (conflict) throw new Error(conflict.guidance);
+}
+
+async function declaresManagedPin(path: string): Promise<boolean> {
+  const text = await readOptionalText(path);
+  if (text === undefined) return false;
+  const document = parseObjectDocument(text, path);
+  return readPluginEntries(document, path).some((entry) =>
+    isManagedPluginTarget(typeof entry === "string" ? entry : entry.package),
+  );
 }

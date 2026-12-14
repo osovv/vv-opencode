@@ -31,31 +31,34 @@ describe("native entry shape", () => {
 });
 
 describe("export requirements", () => {
-  test("derives every plugin export name including tool-history-compaction", () => {
-    expect(pluginExportName("./plugins/tool-history-compaction")).toBe(
-      "ToolHistoryCompactionPlugin",
-    );
+  test("derives every plugin export name including the telegram bridge alias", () => {
+    expect(pluginExportName("./plugins/edit-routing")).toBe("EditRoutingPlugin");
     expect(pluginExportName("./plugins/model-roles")).toBe("ModelRolesPlugin");
+    expect(pluginExportName("./plugins/telegram")).toBe("TelegramBridgePlugin");
   });
 
-  test("the real manifest requires the aggregate, TUI, and all plugin subpaths", () => {
+  test("the real manifest requires the aggregate, TUI, and nine canonical plugin subpaths", () => {
     const requirements = packageExportRequirements(realManifest);
     const subpaths = requirements.map((requirement) => requirement.subpath);
     expect(subpaths).toContain(".");
     expect(subpaths).toContain("./server");
     expect(subpaths).toContain("./tui");
     const plugins = subpaths.filter((subpath) => subpath.startsWith("./plugins/"));
-    expect(plugins).toHaveLength(12);
-    for (const path of ["./plugins/edit-routing", "./plugins/hashline-edit"]) {
-      expect(plugins).toContain(path);
-      expect(realManifest.exports?.[path]).toEqual({
-        types: "./dist/plugins/hashline-edit/index.d.ts",
-        import: "./dist/plugins/hashline-edit/index.js",
-      });
+    expect(plugins).toHaveLength(9);
+    expect(plugins).toContain("./plugins/edit-routing");
+    expect(realManifest.exports?.["./plugins/edit-routing"]).toEqual({
+      types: "./dist/plugins/hashline-edit/index.d.ts",
+      import: "./dist/plugins/hashline-edit/index.js",
+    });
+    for (const subpath of [
+      "./plugins/hashline-edit",
+      "./plugins/system-context-injection",
+      "./plugins/tool-history-compaction",
+      "./plugins/spec-guard",
+    ]) {
+      expect(plugins).not.toContain(subpath);
     }
     expect(plugins).toContain("./plugins/context-management");
-    expect(plugins).not.toContain("./plugins/spec-guard");
-    expect(plugins).toContain("./plugins/tool-history-compaction");
     expect(plugins).toContain("./plugins/telegram");
   });
 });
@@ -72,6 +75,47 @@ describe("export verification", () => {
       distUrl: (target) => target,
     });
     expect(failures.some((failure) => failure.includes("ExtraPlugin"))).toBe(true);
+  });
+
+  test("fails when the aggregate still publishes a retired plugin alias", async () => {
+    const manifest: PackageManifest = {
+      name: "fixture",
+      version: "0.0.1",
+      exports: { ".": { import: "./dist/index.js" } },
+    };
+    const failures = await verifyPackageExports(manifest, {
+      importModule: async () => ({
+        default: { id: "vvoc", setup: () => undefined },
+        HashlineEditPlugin: { id: "vvoc.edit-routing", setup: () => undefined },
+      }),
+      distUrl: (target) => target,
+    });
+    expect(failures).toEqual(["obsolete HashlineEditPlugin export"]);
+  });
+
+  test("fails when a plugin subpath still publishes its retired alias", async () => {
+    const manifest: PackageManifest = {
+      name: "fixture",
+      version: "0.0.1",
+      exports: {
+        ".": { import: "./dist/index.js" },
+        "./plugins/edit-routing": { import: "./dist/plugins/hashline-edit/index.js" },
+      },
+    };
+    const failures = await verifyPackageExports(manifest, {
+      importModule: async (specifier) =>
+        specifier.endsWith("dist/index.js")
+          ? { default: { id: "vvoc", setup: () => undefined } }
+          : {
+              default: { id: "vvoc.edit-routing", setup: () => undefined },
+              EditRoutingPlugin: { id: "vvoc.edit-routing", setup: () => undefined },
+              HashlineEditPlugin: { id: "vvoc.edit-routing", setup: () => undefined },
+            },
+      distUrl: (target) => target,
+    });
+    expect(failures).toEqual([
+      "obsolete HashlineEditPlugin export from ./plugins/edit-routing",
+    ]);
   });
 
   test("fails when the aggregate default is not a native entry", async () => {
@@ -126,11 +170,27 @@ describe("manifest and tarball gates", () => {
     expect(manifestIssues(realManifest)).toEqual([]);
   });
 
+  test("rejects retired plugin subpaths and legacy aliases in the manifest", () => {
+    for (const subpath of [
+      "./plugins/hashline-edit",
+      "./plugins/system-context-injection",
+      "./plugins/tool-history-compaction",
+      "./plugins/spec-guard",
+    ]) {
+      const failures = manifestIssues({
+        ...realManifest,
+        exports: { ...realManifest.exports, [subpath]: { import: "./dist/legacy.js" } },
+      });
+      expect(failures).toContain(`obsolete plugin subpath ${subpath}`);
+    }
+  });
+
   test("requires the packed forwarders and every declared dist target", () => {
     const required = expectedTarballEntries(realManifest);
     expect(required).toContain("package/server.js");
     expect(required).toContain("package/tui.js");
-    expect(required).toContain("package/dist/plugins/tool-history-compaction/index.js");
+    expect(required).toContain("package/dist/plugins/context-management/index.js");
+    expect(required).toContain("package/schemas/vvoc/v4.json");
     const missing = verifyTarballEntries(["package/package.json"], realManifest);
     expect(missing).toContain("package/dist/tui.js");
     expect(missing).toContain("package/tui.js");
@@ -147,7 +207,7 @@ describe("manifest and tarball gates", () => {
     }
   });
 
-  test("rejects extra templates, retired runtime and absent native readers", () => {
+  test("rejects extra templates, retired runtime, retired schema and absent native readers", () => {
     const required = expectedTarballEntries(realManifest);
     for (const entry of [
       "templates/skills/vv-spec/SKILL.md",
@@ -158,11 +218,22 @@ describe("manifest and tarball gates", () => {
       "templates/.hidden/file",
       "templates/references/tool-contracts.md",
       "dist/plugins/spec-guard/index.js",
+      "dist/plugins/system-context-injection/index.js",
+      "dist/plugins/tool-history-compaction/index.js",
+      "dist/lib/orchestration.js",
+      "dist/lib/opencode/vvoc-orchestration-migration.js",
       "dist/lib/spec-lint-cache.js",
       "dist/commands/lint.js",
+      "schemas/vvoc/v3.json",
     ]) {
       expect(verifyTarballEntries([...required, `package/${entry}`], realManifest)).toHaveLength(1);
     }
+    expect(
+      verifyTarballEntries(
+        required.filter((entry) => !entry.endsWith("schemas/vvoc/v4.json")),
+        realManifest,
+      ),
+    ).toEqual(["package/schemas/vvoc/v4.json"]);
     for (const name of [
       "session-graph.py",
       "context_history.py",

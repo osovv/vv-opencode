@@ -1,9 +1,7 @@
 import { defineCommand } from "citty";
-import { parse, type ParseError } from "jsonc-parser";
 import { readFileSync } from "node:fs";
 import { resolveVvocConfigSource, type ConfigReadScope } from "../lib/config-layers.js";
-import { parseModelSelection } from "../lib/model-roles.js";
-import { VVOC_CONFIG_VERSION, validateVvocConfigDocument } from "../lib/vvoc-config.js";
+import { parseVvocConfigText } from "../lib/vvoc-config.js";
 
 type ConfigValidateResult = {
   path: string;
@@ -62,38 +60,16 @@ export async function validateVvocConfig(
 }
 
 export function validateVvocConfigContent(content: string, filePath: string): ConfigValidateResult {
-  const errors: string[] = [];
-  const parseErrors: ParseError[] = [];
-  const parsed = parse(content, parseErrors, {
-    allowEmptyContent: false,
-    allowTrailingComma: false,
-    disallowComments: true,
-  });
-
-  if (parseErrors.length > 0) {
-    for (const err of parseErrors) {
-      const lineCol = offsetToLineCol(content, err.offset);
-      errors.push(`${filePath}:${lineCol.line}:${lineCol.col} - invalid JSON (${err.error})`);
-    }
-    return { path: filePath, valid: false, errors };
+  try {
+    parseVvocConfigText(content, filePath);
+    return { path: filePath, valid: true, errors: [] };
+  } catch (error) {
+    return {
+      path: filePath,
+      valid: false,
+      errors: [error instanceof Error ? error.message : String(error)],
+    };
   }
-
-  const schemaErrors = validateVvocConfigDocument(parsed).map(
-    (message) => `${filePath} - ${message}`,
-  );
-  const unsupportedVersionErrors = collectUnsupportedVersionErrors(parsed).map(
-    (message) => `${filePath} - ${message}`,
-  );
-  const roleAssignmentErrors = collectRoleAssignmentErrors(parsed).map(
-    (message) => `${filePath} - ${message}`,
-  );
-  const allErrors = [...schemaErrors, ...unsupportedVersionErrors, ...roleAssignmentErrors];
-
-  return {
-    path: filePath,
-    valid: allErrors.length === 0,
-    errors: [...new Set(allErrors)],
-  };
 }
 
 export function validateVvocConfigFile(filePath: string): ConfigValidateResult {
@@ -112,90 +88,12 @@ function printResult(result: ConfigValidateResult): void {
   }
 }
 
-function offsetToLineCol(text: string, offset: number): { line: number; col: number } {
-  let line = 1;
-  let col = 1;
-
-  for (let index = 0; index < offset && index < text.length; index += 1) {
-    if (text[index] === "\n") {
-      line += 1;
-      col = 1;
-      continue;
-    }
-    col += 1;
-  }
-
-  return { line, col };
-}
-
 function readFileOrEmpty(filePath: string): string {
   try {
     return readFileSync(filePath, "utf8");
   } catch {
     return "";
   }
-}
-
-function collectUnsupportedVersionErrors(document: unknown): string[] {
-  if (!isObjectRecord(document) || !Object.hasOwn(document, "version")) {
-    return [];
-  }
-
-  const version = document.version;
-  if (version === VVOC_CONFIG_VERSION) {
-    return [];
-  }
-
-  const formattedVersion = typeof version === "number" ? String(version) : JSON.stringify(version);
-  return [
-    `/version unsupported-version: expected ${VVOC_CONFIG_VERSION} but received ${formattedVersion}`,
-  ];
-}
-
-function collectRoleAssignmentErrors(document: unknown): string[] {
-  if (!isObjectRecord(document)) {
-    return [];
-  }
-
-  const errors: string[] = [];
-  collectRoleAssignmentMapErrors(document.roles, "/roles", errors);
-
-  if (!isObjectRecord(document.presets)) {
-    return errors;
-  }
-
-  for (const [presetName, presetValue] of Object.entries(document.presets)) {
-    if (!isObjectRecord(presetValue)) {
-      continue;
-    }
-    collectRoleAssignmentMapErrors(presetValue.agents, `/presets/${presetName}/agents`, errors);
-  }
-
-  return errors;
-}
-
-function collectRoleAssignmentMapErrors(value: unknown, basePath: string, errors: string[]): void {
-  if (!isObjectRecord(value)) {
-    return;
-  }
-
-  for (const [roleId, modelSelection] of Object.entries(value)) {
-    if (typeof modelSelection !== "string") {
-      continue;
-    }
-
-    try {
-      parseModelSelection(modelSelection);
-    } catch (error) {
-      errors.push(
-        `${basePath}/${roleId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function resolveReadScope(value: unknown): ConfigReadScope {

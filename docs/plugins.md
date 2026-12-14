@@ -9,11 +9,9 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) instead of hardcoded model IDs in agents, subagents, and commands — resolved from the family settings recorded in the root session's metadata (with the live configuration as the fallback) each time a session or its children are created. A model chosen explicitly when a child session is created (for example the subagent tool's `model` parameter) always wins and is never rewritten by role resolution. |
 | **GuardianPlugin** | Auto-approves bounded low-risk requests using the captured `fast` auxiliary model by default or an explicitly selected [native decision model](#native-decision-backend). |
 | **EditRoutingPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
-| **SystemContextInjectionPlugin** | Replays a recorded legacy work policy on the final user turn of a `vv-controller` request. It does not modify the system prompt or stored messages. |
 | **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
 | **WebToolsPlugin** | Two provider-neutral tools — `web_search` and `web_fetch` — over Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, with permission checks and normalized output. |
 | **ContextManagementPlugin** | Provides session workspaces, pressure notices and cache-stable replay with host checkpoints. |
-| **ToolHistoryCompactionPlugin** | Shrinks old tool outputs when context management is off or when loaded standalone. |
 | **AnalyticsPlugin** | Marks new user prompts with the VVOC version when enabled. No usage collector. |
 | **PeakHoursPlugin** | Warns or blocks models whose provider is in peak-priced hours right now, suggests connected off-peak providers, and shows a persistent orange banner in the TUI. |
 | **TelegramBridgePlugin** | Runs a single-owner Telegram bot inside the OpenCode server process: one private-chat DM topic per active session with a live status emoji in the topic title, a General control topic, manual permission and question buttons, and durable state that survives `opencode service restart`. |
@@ -23,9 +21,8 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 
 `EditRoutingPlugin` matches the session model ID, not the provider name. Matching ignores case. An exact `=model-id` rule wins regardless of position. Otherwise the first matching substring wins, then `routing.default`.
 
-The policy is `edit-routing`; `hashline_edit` is one of its tools. Older profiles use the key `hashline-edit`. Leave that key in place if older servers or CLIs share the profile. An old CLI can add the legacy key even when the new one is present. Upgrade all readers and writers before renaming the key. If both keys exist, compare the rules and keep one entry; VVOC won't guess which to use.
-
-CLI and session toggles accept either spelling. VVOC keeps the v1 family storage key and native registration ID `vvoc.hashline-edit` so existing families and native selectors still work. `HashlineEditPlugin` and the old package subpath are aliases, not additional plugins.
+Use `edit-routing` in the config, CLI and session settings. The native ID is
+`vvoc.edit-routing`. The tool name `hashline_edit` is unchanged.
 
 - `native` — leave OpenCode in charge of native editor selection (default for `gpt` and `codex`).
 - `dsh` — expose DeepSeek-style fields on compatible direct `read`, `write` and `edit` tools (default for `deepseek`).
@@ -107,7 +104,11 @@ Do not disable redaction to work around missing history.
 
 ## Context management
 
-New session families use `plugins["context-management"]` by default. Families with a recorded toggle map from before this feature keep their old replay policy until explicitly enabled. In the aggregate, context management takes priority over tool-history compaction, even with both toggles on. Turning off idle summaries alone doesn't activate pruning. Disabling context management restores the family's tool-history settings. The standalone tool-history plugin is unchanged; do not load a second copy alongside the aggregate.
+New session families use `plugins["context-management"]` by default. Turning it off
+leaves context handling to OpenCode. VVOC does not retroactively shorten earlier
+tool results. Native tool-output limits still apply. For large documents, use
+search or extract selected text locally when appropriate; use `read` directly for
+visual inspection on a PDF-capable model. No confirmation turn or OCR is required.
 
 Each session has a directory under `$XDG_DATA_HOME/vvoc/workspaces/<sessionID>/` (normally `~/.local/share/vvoc/workspaces/<sessionID>/`). Ask the agent to keep `state.md` there for long tasks or name your own file. No template is required. VVOC advertises the path through a keyed session instruction, not the contents. The agent uses ordinary file tools and permissions. Notes are not approvals. Keep secrets out of them. Files survive restarts and are not automatically deleted; remove them yourself when no longer needed. Forks and children get distinct paths, not a filesystem sandbox or a new permission grant.
 
@@ -301,50 +302,6 @@ For a confirmed delayed return, the economic check runs independently of the pin
 
 Reproduce the synthetic cases with `timeout 300 bun test src/plugins/context-management/idle.test.ts -t "native idle decisions"`. These tests inject scores; they verify policy, not provider accuracy or actual savings.
 
-## Tool history compaction
-
-`ToolHistoryCompactionPlugin` can shorten old completed tool results in the outgoing request. It does not rewrite the stored conversation. Saved-output recovery can write a separate local copy. The native session `context` hook changes only `output`, not inputs, call IDs, types or order.
-
-| Loading mode | Family policy | Result |
-| --- | --- | --- |
-| Aggregate | Context management on (default), even with idle summaries off | Stable replay; no tool-history rewrites |
-| Aggregate | Context management off, tool-history compaction on | Prune eligible old outputs |
-| Aggregate | Both off or family unavailable | No rewrite |
-| Standalone tool-history plugin | Bound family with tool-history compaction on | Pruning is independent of the aggregate guard |
-
-Don't load the standalone plugin alongside the aggregate. Pruning can reduce replay size but changes a previously sent prefix. A checkpoint changes the window at a distinct boundary instead. Choose one policy rather than making both compete.
-
-The recent working context is never touched: the newest message and the last `protectRecentMessages` messages (default 8, measured by message recency time with array-order fallback) are always replayed verbatim, regardless of call count, output size, tool class, or parallel batching. Compaction only applies to messages older than that window.
-
-Compaction is tool-classified, not blanket:
-
-- **Retained (never compacted):** results that stay relevant for the whole session — `webfetch`/`web_fetch`/web readers, web/search tools, `skill`, and subagent (`task`/`agent`) outputs. Retained tools also never consume the per-call protection budget.
-- **Old reads** collapse to `[Read <file>, lines X-Y]` (range recovered from the line-numbered output; missing file or range falls back to head/tail pruning, never a fabricated summary).
-- **Other ephemeral outputs** (`bash`, `grep`, `glob`, …) past `outputMaxChars` are pruned to `headChars` + a fixed marker + `tailChars`. With `savePrunedOutput` (default on), the full output is written once to `$XDG_DATA_HOME/vvoc/tool-output/tool-<callID>.txt` and the marker embeds `Full output saved to: <path>`, so the model can re-read the full content instead of reconstructing it from fragments.
-
-Outside the recent window, the last `protectLastCalls` completed calls are also protected; error parts and parts already compacted by OpenCode are skipped. Rewrites are deterministic and idempotent (each part is rewritten at most once, and the saved path is deterministic per callID), and a `minSavingsChars` guard skips rewrites that would churn the prompt cache for a tiny gain.
-
-Config lives in `vvoc.json` under `plugins["tool-history-compaction"]` (boolean or object). Initial setup and `vvoc sync` fill in missing defaults:
-
-```json
-"plugins": {
-  "tool-history-compaction": {
-    "enabled": true,
-    "protectLastCalls": 3,
-    "protectRecentMessages": 8,
-    "savePrunedOutput": true,
-    "minSavingsChars": 2000,
-    "outputMaxChars": 2048,
-    "headChars": 1200,
-    "tailChars": 400,
-    "readSlim": true,
-    "retainTools": ["webfetch", "web_fetch", "web-reader", "webreader", "search", "brave", "skill", "task", "agent"]
-  }
-}
-```
-
-Set `outputMaxChars` to `0` to disable pruning, `protectRecentMessages` to `0` to disable the message window (only the newest message stays protected), `savePrunedOutput` to `false` to skip disk persistence, or `"enabled": false` to disable the plugin entirely. Changes require an OpenCode restart.
-
 ## Cache hit rate analytics
 
 For project usage, start with `opencode stats --project . --full`. `vvoc inspect --tree` reads native session counters. Neither needs local VVOC history. The `/context` dialog reads native session state and combines it with VVOC's current catalog and in-memory hook evidence, not the analytics files.
@@ -390,7 +347,7 @@ Nothing already in flight is ever killed:
 
 Schedules match **providers, not models**. Subscription plan provider ids from the OpenCode catalog (models.dev) are gated: `zai-coding-plan` and `zhipuai-coding-plan` map to the `z-ai` schedule, `alibaba-token-plan` and `alibaba-token-plan-cn` map to the `qwen` schedule. Bare pay-per-token API providers (`zai`, `zhipuai`, `alibaba`, `alibaba-cn`, `openai`, …) publish no peak surcharge and are never gated. Unknown providers are never warned about or blocked, and a malformed schedule logs a warning and disables that provider's schedule instead of blocking anything (fail-open).
 
-Config lives in `vvoc.json` under `plugins["peak-hours"]`. Initial setup and `vvoc sync` fill in missing defaults without overwriting your edits. The built-in defaults carry a revision date because providers move these clocks (verified 2026-08-21: DeepSeek ×2 surcharge effective 2026-08-16; Z.AI weekday coding-plan clock; Qwen 22:00–08:00 UTC+8 off-peak plan window):
+Config lives in `vvoc.json` under `plugins["peak-hours"]`. New installations include editable defaults without overwriting your edits. The built-in defaults carry a revision date because providers move these clocks (verified 2026-08-21: DeepSeek ×2 surcharge effective 2026-08-16; Z.AI weekday coding-plan clock; Qwen 22:00–08:00 UTC+8 off-peak plan window):
 
 ```json
 "plugins": {
@@ -432,7 +389,7 @@ Commands:
 
 Permissions and agent questions arrive as inline-button prompts in the owning session topic — `✅ Once / ♾ Always / ❌ Reject` for permissions, the offered options plus `✍️ Custom` for questions. Choosing Custom holds the topic's input gate so your next plain message becomes the answer (`/cancel` aborts); nothing is ever auto-approved and no decision is fabricated when a prompt is resolved outside Telegram. Subagent activity renders as bounded cards in the parent topic. Images, PDFs, and text files (bounded, albums included) can be attached to prompts; oversized files are rejected with an explicit notice.
 
-Configuration is an optional top-level section of `vvoc.json` (schema v3). The bot never starts without it:
+Configuration is an optional top-level section of `vvoc.json` (schema v4). The bot never starts without it:
 
 ```json
 "telegram": {
@@ -517,11 +474,11 @@ Guardian defaults to the captured `fast` auxiliary model. To send bounded action
 ```json
 { "guardian": {
   "decisionBackend": "native",
-  "systemone": { "lowRiskThreshold": 0.95 }
+  "lowRiskThreshold": 0.95
 } }
 ```
 
-Both checks must pass: the low-risk predicate meets `lowRiskThreshold` (default 0.95) and the ordered risk score scaled to 0–100 is below `approvalRiskThreshold`. An unavailable route, timeout or malformed verdict leaves the request for manual review. Neither Guardian nor idle decisions require enabling the agent-facing `classify` tool. See [System One migration](migration.md#system-one) for legacy settings.
+Both checks must pass: the low-risk predicate meets `lowRiskThreshold` (default 0.95) and the ordered risk score scaled to 0–100 is below `approvalRiskThreshold`. An unavailable route, timeout or malformed verdict leaves the request for manual review. Neither Guardian nor idle decisions require enabling the agent-facing `classify` tool. See [System One migration](migrate-to-v3.md) for legacy settings.
 
 ## `/context` inspector
 

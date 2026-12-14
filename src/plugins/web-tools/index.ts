@@ -29,38 +29,20 @@ export interface WebToolsDiagnostic {
   readonly extra?: Readonly<Record<string, unknown>>;
 }
 
-/** Legacy definition shape retained for callers of the visibility helper. */
-export interface NativeToolDefinition {
-  readonly description: string;
-  readonly input: unknown;
-}
-
-/** Per-session policy resolver and diagnostics. */
-export interface WebToolsSessionDependencies {
-  resolve(sessionID: string): Promise<WebToolsPolicyDecision>;
-  log(event: WebToolsDiagnostic): void;
-}
-
-/** Registration inputs; policy is resolved per session at execution time. */
-export interface WebToolsRegistrationDependencies {
-  readonly runtime: WebToolsRuntime;
-}
-
 /**
  * Register exactly the two owned native tools. Registration is stable and
  * independent of startup configuration so a disabled capture can never remove
  * a tool another family still uses.
  */
-export function registerWebTools(editor: ToolEditor, deps: WebToolsRegistrationDependencies): void {
-  editor.add(createWebSearchTool(deps.runtime));
-  editor.add(createWebFetchTool(deps.runtime));
+function registerWebTools(editor: ToolEditor, runtime: WebToolsRuntime): void {
+  editor.add(createWebSearchTool(runtime));
+  editor.add(createWebFetchTool(runtime));
 }
 
 /** Select from this request only. An earlier definition cannot restore a missing executor. */
 export function applyWebToolVisibility(
   decision: WebToolsPolicyDecision,
   tools: Record<string, unknown>,
-  _legacyDefinitions?: Map<string, NativeToolDefinition>,
 ): void {
   if (decision === "disabled") {
     for (const id of OWNED_WEB_TOOL_IDS) delete tools[id];
@@ -195,11 +177,7 @@ export function createWebToolsPlugin(options: WebToolsPluginOptions = {}): Plugi
         const runtimeSurface: WebToolsRuntime = {
           resolve: (sessionID) => resolvePolicy(runtime, sessionID, log),
         };
-        own(
-          await ctx.tool.transform((editor) =>
-            registerWebTools(editor, { runtime: runtimeSurface }),
-          ),
-        );
+        own(await ctx.tool.transform((editor) => registerWebTools(editor, runtimeSurface)));
         const selectVisibility = async (event: {
           sessionID: string;
           tools?: Record<string, unknown>;

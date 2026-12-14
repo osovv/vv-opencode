@@ -19,12 +19,12 @@ describe("plugin toggle", () => {
     expect(names.includes("context")).toBe(true);
     expect(names.includes(WEB_TOOLS_PLUGIN_NAME)).toBe(true);
     expect(names.includes("spec-guard")).toBe(false);
-    expect(names.includes("systemone")).toBe(true);
+    expect(names.includes("systemone")).toBe(false);
     expect(names.includes("telegram")).toBe(true);
     // The workflow plugin was removed; its toggle must not be a managed choice.
     expect(names.find((name) => name === "workflow")).toBeUndefined();
     expect(names).toContain("context-management");
-    expect(names.length).toBe(13);
+    expect(names.length).toBe(10);
   });
 
   test("both editor commands preserve the configured key and rules", async () => {
@@ -33,87 +33,47 @@ describe("plugin toggle", () => {
     const routing = { default: "native", rules: { kimi: "edit" } };
     try {
       mkdirSync(join(configHome, "vvoc"));
-      for (const [key, alias] of [
-        ["hashline-edit", "edit-routing"],
-        ["edit-routing", "hashline-edit"],
+      const key = "edit-routing";
+      const config = createDefaultVvocConfig();
+      config.plugins = { [key]: { enabled: true, routing } };
+      await writeFile(path, JSON.stringify(config));
+      for (const [command, enabled] of [
+        [disableCommand, false],
+        [enableCommand, true],
       ] as const) {
-        const config = createDefaultVvocConfig();
-        config.plugins = { [key]: { enabled: true, routing } };
-        await writeFile(path, JSON.stringify(config));
-        for (const [command, enabled] of [
-          [disableCommand, false],
-          [enableCommand, true],
-        ] as const) {
-          await (
-            command as { run: (context: { args: Record<string, unknown> }) => Promise<void> }
-          ).run({
-            args: { plugin: alias, scope: "global", "config-dir": configHome },
-          });
-          const { plugins } = JSON.parse(await readFile(path, "utf8"));
-          expect(plugins[key]).toEqual({ enabled, routing });
-          expect(plugins).not.toHaveProperty(alias);
-        }
+        await (
+          command as { run: (context: { args: Record<string, unknown> }) => Promise<void> }
+        ).run({
+          args: { plugin: key, scope: "global", "config-dir": configHome },
+        });
+        const { plugins } = JSON.parse(await readFile(path, "utf8"));
+        expect(plugins[key]).toEqual({ enabled, routing });
+        expect(plugins).not.toHaveProperty("hashline-edit");
       }
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }
   });
 
-  test("an unrelated toggle preserves v3 generic editor settings without injecting routing", async () => {
-    const configHome = mkdtempSync(join(tmpdir(), "vvoc-legacy-editor-"));
+  test("invalid profiles cannot be rewritten by unrelated toggle commands", async () => {
+    const configHome = mkdtempSync(join(tmpdir(), "vvoc-invalid-"));
     const path = join(configHome, "vvoc", "vvoc.json");
     try {
       mkdirSync(join(configHome, "vvoc"));
-      for (const key of ["edit-routing", "hashline-edit"]) {
-        const entry = { enabled: false, mode: "enforce" };
-        await writeFile(
-          path,
-          JSON.stringify({ ...createDefaultVvocConfig(), plugins: { [key]: entry } }),
-        );
-        for (const command of [disableCommand, enableCommand]) {
-          await (
-            command as { run: (context: { args: Record<string, unknown> }) => Promise<void> }
-          ).run({
-            args: { plugin: "guardian", scope: "global", "config-dir": configHome },
-          });
-          expect(JSON.parse(await readFile(path, "utf8")).plugins[key]).toEqual(entry);
-        }
-      }
+      const original = JSON.stringify({
+        ...createDefaultVvocConfig(),
+        plugins: { "peak-hours": { mode: "warn" } },
+      });
+      await writeFile(path, original);
+      await expect(
+        (
+          disableCommand as { run: (input: { args: Record<string, unknown> }) => Promise<void> }
+        ).run({ args: { plugin: "guardian", scope: "global", "config-dir": configHome } }),
+      ).rejects.toThrow();
+      expect(await readFile(path, "utf8")).toBe(original);
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }
-  });
-
-  test("vvoc.json toggle write round-trips", async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), "vvoc-toggle-cli-"));
-    const vvocDir = join(tmpDir, "vvoc");
-    mkdirSync(vvocDir, { recursive: true });
-    const configPath = join(vvocDir, "vvoc.json");
-
-    const initialConfig = {
-      $schema: "https://example.com/schema.json",
-      version: 3,
-      roles: { default: "openai/gpt-4" },
-      guardian: { timeoutMs: 90_000, approvalRiskThreshold: 80, reviewToastDurationMs: 5000 },
-      secretsRedaction: {
-        secret: "test",
-        ttlMs: 3600,
-        maxMappings: 100,
-        patterns: { keywords: [], regex: [], builtin: [], exclude: [] },
-        debug: false,
-      },
-      presets: {},
-    };
-    await writeFile(configPath, JSON.stringify(initialConfig, null, 2));
-
-    const config = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-    config.plugins = { guardian: false, "hashline-edit": true };
-    await writeFile(configPath, JSON.stringify(config, null, 2));
-
-    const updated = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-    const plugins = updated.plugins as Record<string, unknown>;
-    expect(plugins.guardian).toBe(false);
-    expect(plugins["hashline-edit"]).toBe(true);
   });
 
   test("disable command with project scope writes project-local toggles only", async () => {

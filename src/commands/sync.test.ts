@@ -19,7 +19,6 @@ import { runInstall } from "./install.js";
 import { runSync } from "./sync.js";
 import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js";
 import { buildLaunchPlan } from "./launch.js";
-import { runUpgradeFlow } from "./upgrade.js";
 import {
   inspectInstallation,
   inspectOpenCodeRuntime,
@@ -52,21 +51,24 @@ async function backupsIn(dir: string) {
     .map((name) => join(dir, name));
 }
 
-test("sync command rejects invalid existing global vvoc config without rewriting it", async () => {
+test("sync rejects an old-version global profile with the migration guide and no writes", async () => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-invalid-global-"));
 
   try {
     const vvocDir = join(configHome, "vvoc");
     const vvocConfigPath = join(vvocDir, "vvoc.json");
     await mkdir(vvocDir, { recursive: true });
-    const invalidText =
-      JSON.stringify({ ...createDefaultVvocConfig(), version: 2 }, null, 2) + "\n";
-    await writeFile(vvocConfigPath, invalidText, "utf8");
+    const staleText = JSON.stringify({ ...createDefaultVvocConfig(), version: 3 }, null, 2) + "\n";
+    await writeFile(vvocConfigPath, staleText, "utf8");
 
     await expect(
       captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configHome })),
-    ).rejects.toThrow();
-    expect(await readFile(vvocConfigPath, "utf8")).toBe(invalidText);
+    ).rejects.toThrow("docs/migrate-to-v3.md");
+    expect(await readFile(vvocConfigPath, "utf8")).toBe(staleText);
+    expect(await readdir(configHome)).toEqual(["vvoc"]);
+    expect(await readdir(vvocDir)).toEqual(["vvoc.json"]);
+    expect(await backupsIn(configHome)).toEqual([]);
+    expect(await backupsIn(dataHome)).toEqual([]);
   } finally {
     await rm(configHome, { recursive: true, force: true });
   }
@@ -78,7 +80,7 @@ test("broken child config links never redirect setup to the parent profile", asy
   const child = join(root, "child");
   const configDir = join(root, "config");
   const parent = join(root, ".vvoc", "vvoc.json");
-  const original = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
+  const original = JSON.stringify(createDefaultVvocConfig());
   const inspectRuntime = async () => SUPPORTED_RUNTIME;
   try {
     await mkdir(join(root, ".vvoc"));
@@ -96,7 +98,6 @@ test("broken child config links never redirect setup to the parent profile", asy
       const args = { scope: "project", "config-dir": configDir };
       for (const run of [
         () => runSyncCommand(args),
-        () => runSyncCommand({ ...args, scope: "global" }),
         () => runInstall(args, { inspectRuntime }),
         () =>
           runInit({
@@ -110,7 +111,6 @@ test("broken child config links never redirect setup to the parent profile", asy
         await expect(captureConsoleLog(run)).rejects.toThrow(path);
         expect(await readFile(parent, "utf8")).toBe(original);
         expect(await readdir(join(root, ".vvoc"))).toEqual(["vvoc.json"]);
-        expect((await readdir(root)).sort()).toEqual([".vvoc", "child"]);
         expect(await readlink(path)).toBe("missing");
       }
       await rm(path);
@@ -125,38 +125,33 @@ test("broken child config links never redirect setup to the parent profile", asy
   }
 });
 
-test("unsafe backup diagnostics identify the destination without config values", async () => {
-  const root = await mkdtemp(join(tmpdir(), "vvoc-unsafe-destination-"));
+test("global sync leaves an unrelated stale project profile byte-identical", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vvoc-unrelated-stale-"));
   const previous = process.cwd();
+  const project = join(root, "project");
+  const configDir = join(root, "config");
+  const projectProfile = join(project, ".vvoc", "vvoc.json");
   try {
-    process.chdir(root);
-    await mkdir(".vvoc");
-    const text = JSON.stringify({
-      ...createDefaultVvocConfig(),
-      orchestration: { value: "private-fixture" },
-    });
-    await writeFile(".vvoc/vvoc.json", text);
-    process.env.XDG_DATA_HOME = join(root, "unsafe");
-    const failure = await runSyncCommand({
-      scope: "project",
-      "config-dir": join(root, "config"),
-    }).then(
-      () => "",
-      (error) => String(error),
-    );
-    expect(failure).toContain("Backup location inside configuration or project");
-    expect(failure).toContain(join(root, "unsafe"));
-    expect(failure).not.toContain("private-fixture");
-    expect(await readFile(".vvoc/vvoc.json", "utf8")).toBe(text);
+    await mkdir(join(project, ".vvoc"), { recursive: true });
+    const stale = JSON.stringify({ ...createDefaultVvocConfig(), version: 3 });
+    await writeFile(projectProfile, stale);
+    process.chdir(project);
+
+    await captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configDir }));
+
+    expect(await readFile(projectProfile, "utf8")).toBe(stale);
+    expect(await readdir(join(project, ".vvoc"))).toEqual(["vvoc.json"]);
+    expect(await readdir(join(configDir, "vvoc"))).toContain("vvoc.json");
+    expect(await backupsIn(join(project, ".vvoc"))).toEqual([]);
+    expect(await backupsIn(dataHome)).toEqual([]);
   } finally {
-    process.env.XDG_DATA_HOME = dataHome;
     process.chdir(previous);
     await rm(root, { recursive: true, force: true });
   }
 });
 
 for (const scope of ["global", "project"]) {
-  test(`sync preserves ${scope} dotfiles links and backs up only actual migrations`, async () => {
+  test(`sync preserves ${scope} profile links and validates stale bytes without writing`, async () => {
     const root = await mkdtemp(join(tmpdir(), "vvoc-dotfiles-"));
     const cwd = process.cwd();
     const home = join(root, "config");
@@ -166,8 +161,8 @@ for (const scope of ["global", "project"]) {
     const target = join(dotfiles, "vvoc.json");
     const path = join(dir, "vvoc.json");
     const link = scope === "project" ? "../../dotfiles/vvoc.json" : target;
-    const sync = (selected = scope) =>
-      captureConsoleLog(() => runSyncCommand({ scope: selected, "config-dir": "../config" }));
+    const sync = () =>
+      captureConsoleLog(() => runSyncCommand({ scope, "config-dir": "../config" }));
     try {
       for (const folder of [project, dir, dotfiles]) await mkdir(folder, { recursive: true });
       process.chdir(project);
@@ -188,19 +183,16 @@ for (const scope of ["global", "project"]) {
       await writeFile(target, compact);
       await sync();
       expect(await readFile(target, "utf8")).toBe(compact);
-      expect(await readdir(dotfiles)).toEqual(["vvoc.json"]);
-      const old = JSON.stringify({ ...current, orchestration: { profile: "balanced" } });
-      await writeFile(target, old);
-      await sync(scope === "global" ? "project" : "global");
-      const migrated = await readFile(target, "utf8");
-      expect(JSON.parse(migrated)).toEqual(JSON.parse(compact));
-      await sync();
       expect(await readlink(path)).toBe(link);
-      expect(await readFile(target, "utf8")).toBe(migrated);
+      expect(await readdir(dotfiles)).toEqual(["vvoc.json"]);
+      const stale = JSON.stringify({ ...current, version: 3 });
+      await writeFile(target, stale);
+      await expect(sync()).rejects.toThrow("docs/migrate-to-v3.md");
+      expect(await readlink(path)).toBe(link);
+      expect(await readFile(target, "utf8")).toBe(stale);
+      expect(await readdir(dotfiles)).toEqual(["vvoc.json"]);
       expect(await backupsIn(dotfiles)).toEqual([]);
-      const backups = await backupsIn(dataHome);
-      expect(backups).toHaveLength(1);
-      expect(await readFile(backups[0]!, "utf8")).toBe(old);
+      expect(await backupsIn(dataHome)).toEqual([]);
     } finally {
       process.chdir(cwd);
       await rm(root, { recursive: true, force: true });
@@ -313,15 +305,15 @@ test("sync command materializes a V1 OpenCode config with a backup", async () =>
 });
 
 for (const kind of ["symlink", "hardlink", "read-only", "linked-client"]) {
-  test(`preflight rejects ${kind} before migrating VVOC`, async () => {
+  test(`preflight rejects ${kind} before writing either profile`, async () => {
     if (kind === "read-only" && !process.getuid) return;
     const home = await mkdtemp(join(tmpdir(), "vvoc-native-preflight-"));
     try {
       await mkdir(join(home, "opencode"));
       await mkdir(join(home, "vvoc"));
       const profile = join(home, "vvoc", "vvoc.json");
-      const legacy = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
-      await writeFile(profile, legacy);
+      const current = JSON.stringify(createDefaultVvocConfig());
+      await writeFile(profile, current);
       const target = join(home, "original");
       const path = join(home, "opencode", kind === "linked-client" ? "cli.json" : "opencode.json");
       const original =
@@ -338,16 +330,17 @@ for (const kind of ["symlink", "hardlink", "read-only", "linked-client"]) {
       await expect(runSyncCommand({ scope: "global", "config-dir": home })).rejects.toThrow(
         /linked|read-only/,
       );
-      expect(await readFile(profile, "utf8")).toBe(legacy);
+      expect(await readFile(profile, "utf8")).toBe(current);
       expect(await readFile(path, "utf8")).toBe(original);
       expect(await backupsIn(home)).toEqual([]);
+      expect(await backupsIn(dataHome)).toEqual([]);
     } finally {
       await rm(home, { recursive: true, force: true });
     }
   });
 }
 
-test("sync aborts before VVOC migration when V1 OpenCode fields need manual work", async () => {
+test("sync aborts before writing profiles when V1 OpenCode fields need manual work", async () => {
   const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-migrate-abort-"));
 
   try {
@@ -356,9 +349,9 @@ test("sync aborts before VVOC migration when V1 OpenCode fields need manual work
     const opencodePath = join(opencodeDir, "opencode.json");
     await mkdir(vvocDir, { recursive: true });
     await mkdir(opencodeDir, { recursive: true });
-    const legacy = JSON.stringify({ ...createDefaultVvocConfig(), orchestration: {} });
+    const current = JSON.stringify(createDefaultVvocConfig());
     const vvocPath = join(vvocDir, "vvoc.json");
-    await writeFile(vvocPath, legacy);
+    await writeFile(vvocPath, current);
     const original = `${JSON.stringify({ enabled_providers: ["anthropic"] }, null, 2)}\n`;
     await writeFile(opencodePath, original, "utf8");
 
@@ -366,7 +359,7 @@ test("sync aborts before VVOC migration when V1 OpenCode fields need manual work
       captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configHome })),
     ).rejects.toThrow("migration needs manual work");
     expect(await readFile(opencodePath, "utf8")).toBe(original);
-    expect(await readFile(vvocPath, "utf8")).toBe(legacy);
+    expect(await readFile(vvocPath, "utf8")).toBe(current);
     expect(await backupsIn(configHome)).toEqual([]);
     expect(await backupsIn(dataHome)).toEqual([]);
   } finally {
@@ -409,64 +402,72 @@ test("sync command leaves a V1 config untouched when the host is out of window",
   }
 });
 
-test("sync migrates legacy orchestration sections with a backup and completes", async () => {
-  const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-orchestration-"));
+for (const [label, staleDocument] of [
+  [
+    "old-schema",
+    (current: ReturnType<typeof createDefaultVvocConfig>) => ({ ...current, version: 3 }),
+  ],
+  [
+    "retired-orchestration",
+    (current: ReturnType<typeof createDefaultVvocConfig>) => ({
+      ...current,
+      orchestration: { profile: "balanced" },
+    }),
+  ],
+  [
+    "retired-spec-guard",
+    (current: ReturnType<typeof createDefaultVvocConfig>) => ({
+      ...current,
+      plugins: { ...current.plugins, "spec-guard": false },
+    }),
+  ],
+] as const) {
+  test(`sync rejects a ${label} profile with the migration guide and no writes`, async () => {
+    const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-stale-"));
 
-  try {
-    const vvocDir = join(configHome, "vvoc");
-    const vvocConfigPath = join(vvocDir, "vvoc.json");
-    await mkdir(vvocDir, { recursive: true });
-    const legacy = createDefaultVvocConfig() as ReturnType<typeof createDefaultVvocConfig> &
-      Record<string, unknown>;
-    legacy.orchestration = { profile: "balanced" };
-    const legacyPresets = legacy.presets as unknown as Record<string, Record<string, unknown>>;
-    legacyPresets["vv-codex"] = {
-      ...legacyPresets["vv-codex"],
-      orchestration: { profile: "single-session" },
-    };
-    const original = `${JSON.stringify(legacy, null, 2)}\n`;
-    await writeFile(vvocConfigPath, original, "utf8");
+    try {
+      const vvocDir = join(configHome, "vvoc");
+      const vvocConfigPath = join(vvocDir, "vvoc.json");
+      await mkdir(vvocDir, { recursive: true });
+      const stale = `${JSON.stringify(staleDocument(createDefaultVvocConfig()), null, 2)}\n`;
+      await writeFile(vvocConfigPath, stale, "utf8");
 
-    await captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configHome }));
+      await expect(
+        captureConsoleLog(() => runSyncCommand({ scope: "global", "config-dir": configHome })),
+      ).rejects.toThrow("docs/migrate-to-v3.md");
+      expect(await readFile(vvocConfigPath, "utf8")).toBe(stale);
+      expect(await readdir(configHome)).toEqual(["vvoc"]);
+      expect(await readdir(vvocDir)).toEqual(["vvoc.json"]);
+      expect(await backupsIn(configHome)).toEqual([]);
+      expect(await backupsIn(dataHome)).toEqual([]);
+    } finally {
+      await rm(configHome, { recursive: true, force: true });
+    }
+  });
+}
 
-    const synced = JSON.parse(await readFile(vvocConfigPath, "utf8")) as Record<string, unknown>;
-    expect(synced).not.toHaveProperty("orchestration");
-    const syncedPresets = synced.presets as Record<string, Record<string, unknown>>;
-    expect(syncedPresets["vv-codex"]).not.toHaveProperty("orchestration");
-    const backups = (await readdir(vvocDir)).filter((name) => name.includes("vvoc-backup"));
-    expect(backups).toHaveLength(1);
-    expect(await readFile(join(vvocDir, backups[0]!), "utf8")).toBe(original);
-  } finally {
-    await rm(configHome, { recursive: true, force: true });
-  }
-});
-
-test("a project-scope sync also migrates the global document", async () => {
-  const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-orchestration-project-"));
-  const projectDir = await mkdtemp(join(tmpdir(), "vvoc-sync-orchestration-project-cwd-"));
+test("project-scope sync leaves a stale unrelated global profile byte-identical", async () => {
+  const configHome = await mkdtemp(join(tmpdir(), "vvoc-sync-unrelated-project-"));
+  const projectDir = await mkdtemp(join(tmpdir(), "vvoc-sync-unrelated-cwd-"));
   const initialCwd = process.cwd();
 
   try {
     const vvocDir = join(configHome, "vvoc");
     const globalConfigPath = join(vvocDir, "vvoc.json");
     await mkdir(vvocDir, { recursive: true });
-    const legacy = createDefaultVvocConfig() as ReturnType<typeof createDefaultVvocConfig> &
-      Record<string, unknown>;
-    legacy.orchestration = { profile: "balanced" };
-    const original = `${JSON.stringify(legacy, null, 2)}\n`;
-    await writeFile(globalConfigPath, original, "utf8");
+    const stale = JSON.stringify({ ...createDefaultVvocConfig(), version: 3 });
+    await writeFile(globalConfigPath, stale, "utf8");
 
     process.chdir(projectDir);
     await captureConsoleLog(() => runSyncCommand({ scope: "project", "config-dir": configHome }));
 
-    const migrated = JSON.parse(await readFile(globalConfigPath, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    expect(migrated).not.toHaveProperty("orchestration");
-    const backups = (await readdir(vvocDir)).filter((name) => name.includes("vvoc-backup"));
-    expect(backups).toHaveLength(1);
-    expect(await readFile(join(vvocDir, backups[0]!), "utf8")).toBe(original);
+    expect(await readFile(globalConfigPath, "utf8")).toBe(stale);
+    expect(await readdir(vvocDir)).toEqual(["vvoc.json"]);
+    expect(await backupsIn(vvocDir)).toEqual([]);
+    const projectProfile = JSON.parse(
+      await readFile(join(projectDir, ".vvoc", "vvoc.json"), "utf8"),
+    ) as { version?: number };
+    expect(projectProfile.version).toBe(4);
   } finally {
     process.chdir(initialCwd);
     await rm(configHome, { recursive: true, force: true });
@@ -490,8 +491,8 @@ async function captureConsoleLog(fn: () => Promise<void>): Promise<void> {
 
 for (const scope of ["global", "project"] as const) {
   for (const command of ["install", "init"]) {
-    test(`${command} migrates only the selected ${scope} profile`, async () => {
-      const root = await mkdtemp(join(tmpdir(), "vvoc-guard-setup-"));
+    test(`${command} rejects a stale ${scope} profile before writing either profile`, async () => {
+      const root = await mkdtemp(join(tmpdir(), "vvoc-stale-setup-"));
       const cwd = process.cwd();
       const configDir = join(root, "cfg");
       try {
@@ -502,41 +503,26 @@ for (const scope of ["global", "project"] as const) {
           cwd: root,
           configDir,
         });
-        const original = JSON.stringify({
-          ...createDefaultVvocConfig(),
-          plugins: { "spec-guard": { enabled: false, mode: "enforce" }, other: false },
-        });
+        const stale = JSON.stringify({ ...createDefaultVvocConfig(), version: 3 });
+        const current = JSON.stringify(createDefaultVvocConfig());
         for (const target of [selected, other]) {
           await mkdir(target.vvocBaseDir, { recursive: true });
-          await writeFile(target.vvocConfigPath, original);
         }
+        await writeFile(selected.vvocConfigPath, stale);
+        await writeFile(other.vvocConfigPath, current);
         const inspectRuntime = async () => SUPPORTED_RUNTIME;
         const run = () =>
           command === "init"
             ? runInit({ scope, cwd: root, configDir, nonInteractive: true, inspectRuntime })
             : runInstall({ scope, "config-dir": configDir }, { inspectRuntime });
-        await captureConsoleLog(run);
-        const server = JSON.parse(await readFile(selected.opencodeConfigPath, "utf8"));
-        expect(server.plugins.filter((entry: unknown) => typeof entry === "string")).toEqual(
-          scope === "global"
-            ? [
-                "-opencode.prompt.identity",
-                "-opencode.tool.image-generate",
-                "-opencode.tool.video-generate",
-                "-opencode.tool.automation",
-                "-opencode.tool.classify",
-              ]
-            : [],
-        );
-        const parsed = JSON.parse(await readFile(selected.vvocConfigPath, "utf8"));
-        expect(parsed.plugins).not.toHaveProperty("spec-guard");
-        expect(parsed.plugins.other).toBe(false);
-        await captureConsoleLog(run);
-        expect(await backupsIn(scope === "project" ? dataHome : selected.vvocBaseDir)).toHaveLength(
-          1,
-        );
+        await expect(captureConsoleLog(run)).rejects.toThrow("docs/migrate-to-v3.md");
+        expect(await readFile(selected.vvocConfigPath, "utf8")).toBe(stale);
+        expect(await readFile(other.vvocConfigPath, "utf8")).toBe(current);
+        expect(await readdir(selected.vvocBaseDir)).toEqual(["vvoc.json"]);
         expect(await readdir(other.vvocBaseDir)).toEqual(["vvoc.json"]);
-        expect(await readFile(other.vvocConfigPath, "utf8")).toBe(original);
+        expect(await backupsIn(selected.vvocBaseDir)).toEqual([]);
+        expect(await backupsIn(other.vvocBaseDir)).toEqual([]);
+        expect(await backupsIn(dataHome)).toEqual([]);
       } finally {
         process.chdir(cwd);
         await rm(root, { force: true, recursive: true });
@@ -544,82 +530,34 @@ for (const scope of ["global", "project"] as const) {
     });
   }
 
-  test(`${scope} sync backs up both legacy profiles once and preserves unrelated plugin modes`, async () => {
-    const root = await mkdtemp(join(tmpdir(), "vvoc-retired-"));
+  test(`${scope} sync writes only the selected profile and leaves the other byte-identical`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "vvoc-selected-"));
     const cwd = process.cwd();
     const configDir = join(root, "config");
-    const inspectRuntime = async () => SUPPORTED_RUNTIME;
     try {
       process.chdir(root);
-      const files = new Map<string, string>();
-      for (const layer of ["project", "global"]) {
-        const native = layer === "project" ? join(root, ".opencode") : join(configDir, "opencode");
-        const dir = layer === "project" ? join(root, ".vvoc") : join(configDir, "vvoc");
-        await mkdir(native, { recursive: true });
-        await mkdir(dir, { recursive: true });
-        files.set(
-          join(native, "opencode.json"),
-          '{ "plugins": ["other", "opencode.tool.automation"] }\n',
-        );
-        files.set(
-          join(dir, "vvoc.json"),
-          JSON.stringify({
-            ...createDefaultVvocConfig(),
-            orchestration: { profile: "balanced" },
-            plugins: {
-              other: false,
-              reports: { enabled: true, mode: "warn" },
-              checks: { enabled: false, mode: "enforce" },
-              "spec-guard": scope === layer ? false : { enabled: true, mode: "warn" },
-            },
-          }),
-        );
-      }
-      files.set(
-        join(configDir, "opencode", "cli.json"),
-        '{ "plugins": ["@osovv/vv-opencode@2.0.0"] }\n',
-      );
-      for (const [path, text] of files) await writeFile(path, text);
-      const args = { scope, force: true, "config-dir": configDir };
-      const before = await inspectInstallation(
-        await resolvePaths({ scope, cwd: root, configDir }),
-        { runtime: await inspectRuntime() },
-      );
-      expect(before.vvoc.parseError).toContain("vvoc sync");
-      for (const [path, text] of files) expect(await readFile(path, "utf8")).toBe(text);
-      await captureConsoleLog(() => runSyncCommand(args));
-      const { opencodeConfigPath } = await resolvePaths({ scope, cwd: root, configDir });
-      const serverText = await readFile(opencodeConfigPath, "utf8");
-      const plugins = JSON.parse(serverText).plugins;
-      expect(plugins).toContain("opencode.tool.automation");
-      expect(plugins).not.toContain("-opencode.tool.automation");
-      expect(plugins.includes("-opencode.prompt.identity")).toBe(scope === "global");
-      expect(plugins.includes("-opencode.tool.classify")).toBe(scope === "global");
-      const client = JSON.parse(await readFile(join(configDir, "opencode", "cli.json"), "utf8"));
-      expect(client.plugins).toHaveLength(1);
-      for (const dir of [join(root, ".vvoc"), join(configDir, "vvoc")]) {
-        const path = join(dir, "vvoc.json");
-        const backup = await backupsIn(dir === join(root, ".vvoc") ? dataHome : dir);
-        expect(backup).toHaveLength(1);
-        expect(await readFile(backup[0]!, "utf8")).toBe(files.get(path)!);
-        const current = JSON.parse(await readFile(path, "utf8"));
-        expect(current.plugins).not.toHaveProperty("spec-guard");
-        expect(current).not.toHaveProperty("orchestration");
-      }
-      const fixed = join(
-        scope === "project" ? join(root, ".vvoc") : join(configDir, "vvoc"),
-        "vvoc.json",
-      );
-      const synced = await readFile(fixed, "utf8");
-      expect(JSON.parse(synced).plugins.other).toBe(false);
-      expect(JSON.parse(synced).plugins.reports).toEqual({ enabled: true, mode: "warn" });
-      expect(JSON.parse(synced).plugins.checks).toEqual({ enabled: false, mode: "enforce" });
-      await captureConsoleLog(() => runSyncCommand(args));
-      expect(await readFile(fixed, "utf8")).toBe(synced);
-      expect(await readFile(opencodeConfigPath, "utf8")).toBe(serverText);
-      expect(await backupsIn(join(root, ".vvoc"))).toEqual([]);
-      expect(await backupsIn(dataHome)).toHaveLength(1);
-      expect(await backupsIn(join(configDir, "vvoc"))).toHaveLength(1);
+      const selected = await resolvePaths({ scope, cwd: root, configDir });
+      const other = await resolvePaths({
+        scope: scope === "project" ? "global" : "project",
+        cwd: root,
+        configDir,
+      });
+      const otherText = JSON.stringify(createDefaultVvocConfig());
+      await mkdir(other.vvocBaseDir, { recursive: true });
+      await writeFile(other.vvocConfigPath, otherText);
+      const run = () => runSyncCommand({ scope, force: true, "config-dir": configDir });
+
+      await captureConsoleLog(run);
+
+      expect(await readFile(other.vvocConfigPath, "utf8")).toBe(otherText);
+      expect(await readdir(other.vvocBaseDir)).toEqual(["vvoc.json"]);
+      expect(await backupsIn(other.vvocBaseDir)).toEqual([]);
+      expect(await backupsIn(dataHome)).toEqual([]);
+      const selectedText = await readFile(selected.vvocConfigPath, "utf8");
+      expect((JSON.parse(selectedText) as { version?: number }).version).toBe(4);
+      await captureConsoleLog(run);
+      expect(await readFile(selected.vvocConfigPath, "utf8")).toBe(selectedText);
+      expect(await readFile(other.vvocConfigPath, "utf8")).toBe(otherText);
     } finally {
       process.chdir(cwd);
       await rm(root, { recursive: true, force: true });
@@ -735,33 +673,6 @@ for (const scope of ["project", "global"] as const) {
         expect(logs.filter((line) => line.includes(join(managed, "vv-spec")))).toHaveLength(1);
         expect(logs.join(" ")).toContain("shadow");
         expect(logs.join(" ")).toContain("manually");
-      }
-      if (scope === "global") {
-        const config = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
-        config.plugins["spec-guard"] = { enabled: true, mode: "warn" };
-        const preUpgrade = JSON.stringify(config);
-        await writeFile(paths.vvocConfigPath, preUpgrade);
-        await captureConsoleLog(async () => {
-          const result = await runUpgradeFlow({
-            getCurrentVersion: async () => "2.14.2",
-            fetchLatestVersion: async () => "3.0.0",
-            fetchChangelog: async () => null,
-            inspectHost: async () => SUPPORTED_RUNTIME,
-            runSubprocess: async (command) => {
-              if (command[1] === "sync") await runSyncCommand({ scope, "config-dir": configDir });
-              return { exitCode: 0, stdout: "", stderr: "" };
-            },
-          });
-          expect(result.status).toBe("upgraded");
-        });
-        expect(JSON.parse(await readFile(paths.vvocConfigPath, "utf8")).plugins).not.toHaveProperty(
-          "spec-guard",
-        );
-        const backups = (await readdir(paths.vvocBaseDir)).filter((n) =>
-          n.includes(".vvoc-backup-"),
-        );
-        expect(backups).toHaveLength(1);
-        expect(await readFile(join(paths.vvocBaseDir, backups[0]!), "utf8")).toBe(preUpgrade);
       }
       if (scope === "global") {
         await rm(native);

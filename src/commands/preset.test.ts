@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { applyPreset, formatPreset, listConfiguredPresets, resolvePreset } from "./preset.js";
 import { readVvocConfig, resolvePaths } from "../lib/opencode.js";
-import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js";
+import {
+  createDefaultVvocConfig,
+  renderVvocConfig,
+  VVOC_CONFIG_VERSION,
+} from "../lib/vvoc-config.js";
 import { REGISTERED_CLI_TEST_TIMEOUT_MS, runRegisteredCli } from "./registered-cli.test-helpers.js";
 
 describe("preset helpers", () => {
@@ -216,6 +220,26 @@ describe("preset helpers", () => {
 });
 
 describe("applyPreset", () => {
+  test("a managed preset visible at runtime works without materializing it on disk", async () => {
+    const configHome = await mkdtemp(join(tmpdir(), "vvoc-preset-sparse-"));
+    try {
+      const { vvocConfigPath } = await resolvePaths({
+        scope: "global",
+        cwd: configHome,
+        configDir: configHome,
+      });
+      const config = createDefaultVvocConfig();
+      await mkdir(dirname(vvocConfigPath), { recursive: true });
+      await writeFile(vvocConfigPath, JSON.stringify({ ...config, presets: {} }));
+      await applyPreset("vv-zai", { configDir: configHome });
+      const saved = JSON.parse(await readFile(vvocConfigPath, "utf8"));
+      expect(saved.roles).toMatchObject(config.presets["vv-zai"].agents);
+      expect(saved.presets).toEqual({});
+    } finally {
+      await rm(configHome, { recursive: true, force: true });
+    }
+  });
+
   test("applies only the roles listed in the selected preset", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-preset-config-"));
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-preset-project-"));
@@ -411,7 +435,7 @@ describe("applyPreset", () => {
       });
 
       const bootstrapped = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
-      expect(bootstrapped.version).toBe(3);
+      expect(bootstrapped.version).toBe(VVOC_CONFIG_VERSION);
       expect(bootstrapped.roles.default).toBe("openai/gpt-5.6-terra#high");
       expect(bootstrapped.roles.smart).toBe("openai/gpt-5.6-sol#xhigh");
       expect(bootstrapped.presets["vv-codex"]?.agents.default).toBe("openai/gpt-5.6-terra#high");
