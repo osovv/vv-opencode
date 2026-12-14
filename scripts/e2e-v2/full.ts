@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaultEvidencePath, runCore, requireHostBinary, type CoreRunSummary } from "./core.js";
+import { defaultEvidencePath, runCore, type CoreRunSummary } from "./core.js";
 import {
   buildParityEvidence,
   evaluateParityRows,
@@ -58,25 +58,6 @@ export function readParityInventory(workspaceRoot: string): ParityRow[] {
   const path = join(workspaceRoot, "scripts", "e2e-v2", "parity.json");
   const parsed = JSON.parse(readFileSync(path, "utf8")) as { rows?: ParityRow[] };
   return parsed.rows ?? [];
-}
-
-const RUNTIME_DEPENDENCIES = ["@opencode/plugin", "effect", "zod"] as const;
-
-/** Exact content hashes of the installed runtime dependencies under test. */
-export async function dependencyHashes(
-  workspaceRoot: string,
-  hostSha256: (path: string) => Promise<string> = sha256File,
-): Promise<Record<string, string>> {
-  const hashes: Record<string, string> = {};
-  for (const name of RUNTIME_DEPENDENCIES) {
-    const manifest = join(workspaceRoot, "node_modules", name, "package.json");
-    try {
-      hashes[name] = await hostSha256(manifest);
-    } catch {
-      hashes[name] = "unavailable";
-    }
-  }
-  return hashes;
 }
 
 /**
@@ -244,6 +225,3 @@ export async function runFull(
   await writer(options.evidencePath, document);
   return { ok: failures.length === 0 && coreSummary.error === undefined, rows: results, failures, evidencePath: options.evidencePath, error: coreSummary.error };
 }
-
-/** Resolve the pinned host binary or throw the shared configuration error. */
-export { requireHostBinary };

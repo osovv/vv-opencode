@@ -1290,40 +1290,56 @@ export async function bootAggregateHost(input: {
   };
 }
 
-/** Send one prompt through the native API and return the created session id. */
-async function aggregatePrompt(
+/** A registered service may not yet have a usable location registry. */
+async function openProbeSession(
   api: ReturnType<typeof createNativeApi>,
   projectDir: string,
-  text: string,
-  timeoutMs = 60_000,
+  deadline: number,
 ): Promise<string> {
-  // Service registration is not registry readiness; retry until the location
-  // registry accepts a session, then prompt once it accepts.
-  const deadline = Date.now() + timeoutMs;
-  let sessionID = "";
   for (;;) {
     const opened = await api("/api/session", {
       method: "POST",
       body: JSON.stringify({ location: { directory: projectDir } }),
     }).catch(() => undefined);
     const id = (opened?.body as { data?: { id?: string } } | undefined)?.data?.id;
-    if (typeof id === "string") {
-      sessionID = id;
-      break;
+    if (typeof id === "string" && id.length > 0) return id;
+    if (Date.now() > deadline) {
+      const last = opened ? `HTTP ${opened.status}, missing session ID` : "no response";
+      throw new Error(`session did not open before the probe deadline: ${last}`);
     }
-    if (Date.now() > deadline)
-      throw new Error(`session did not open: ${opened?.text ?? "no response"}`);
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
+    await controlDelay(500);
   }
+}
+
+async function promptSession(
+  api: ReturnType<typeof createNativeApi>,
+  sessionID: string,
+  text: string,
+  deadline: number,
+): Promise<void> {
   for (;;) {
     const result = await api(`/api/session/${sessionID}/prompt`, {
       method: "POST",
       body: JSON.stringify({ text }),
     }).catch(() => undefined);
-    if (result?.status !== undefined && result.status < 400) return sessionID;
-    if (Date.now() > deadline) return sessionID;
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
+    if (result?.status !== undefined && result.status < 400) return;
+    if (Date.now() > deadline) {
+      const last = result ? `HTTP ${result.status}` : "no response";
+      throw new Error(`host did not accept the probe prompt: ${last}`);
+    }
+    await controlDelay(500);
   }
+}
+
+async function aggregatePrompt(
+  api: ReturnType<typeof createNativeApi>,
+  projectDir: string,
+  text: string,
+  timeoutMs = 60_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const sessionID = await openProbeSession(api, projectDir, deadline);
+  await promptSession(api, sessionID, text, deadline);
 }
 
 /** Match the first primary dispatch, never a title quoting the probe or a tool reply. */
@@ -1484,44 +1500,6 @@ export async function runAggregateParity(input: {
       return record.path?.endsWith("/chat/completions") && tail?.role === "user" &&
         tail.content === probe;
     }).length;
-  const openSession = async (
-    api: ReturnType<typeof createNativeApi>,
-    projectDir: string,
-  ): Promise<string> => {
-    // Service registration is not app/registry readiness: retry until the
-    // location/agent/model registry actually accepts a session.
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const opened = await api("/api/session", {
-        method: "POST",
-        body: JSON.stringify({ location: { directory: projectDir } }),
-      }).catch(() => undefined);
-      const sessionID = (opened?.body as { data?: { id?: string } } | undefined)?.data?.id;
-      if (typeof sessionID === "string") return sessionID;
-      if (Date.now() > deadline) {
-        throw new Error(`session did not open: ${opened?.text ?? "no response"}`);
-      }
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
-    }
-  };
-  const promptSession = async (
-    api: ReturnType<typeof createNativeApi>,
-    sessionID: string,
-    text: string,
-  ): Promise<void> => {
-    const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const result = await api(`/api/session/${sessionID}/prompt`, {
-        method: "POST",
-        body: JSON.stringify({ text }),
-      }).catch(() => undefined);
-      const code = (result?.body as { code?: string } | undefined)?.code;
-      if (result?.status !== undefined && result.status < 400) return;
-      if (Date.now() > deadline) return;
-      void code;
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
-    }
-  };
   const measureSecondPrompt = async (label: string, mode: "soft" | "hard"): Promise<number> => {
     const host = await bootAggregateHost({
       ...input,
@@ -1529,10 +1507,10 @@ export async function runAggregateParity(input: {
       vvocOverrides: peakHoursOverrides(mode),
     });
     try {
-      const sessionID = await openSession(host.api, host.projectDir);
+      const sessionID = await openProbeSession(host.api, host.projectDir, Date.now() + timeoutMs);
       const probe = `peak ${mode} probe`;
       for (const [index,text] of ["peak binding warmup",probe].entries()) {
-        await promptSession(host.api, sessionID, text);
+        await promptSession(host.api, sessionID, text, Date.now() + timeoutMs);
         const terminal = await pollFor(async () => {
           const response = await host.api(`/api/session/${sessionID}/message`);
           const data = (response.body as {data?:Array<{type:string; outcome?:string;error?:{message?:string}}>})?.data;
@@ -1658,29 +1636,17 @@ export async function controlPrompt(
   text: string,
   timeoutMs: number,
 ): Promise<string | undefined> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const opened = await api("/api/session", {
-      method: "POST",
-      body: JSON.stringify({ location: { directory: projectDir } }),
-    }).catch(() => undefined);
-    const sessionID = (opened?.body as { data?: { id?: string } } | undefined)?.data?.id;
-    if (typeof sessionID === "string") {
-      // Bind the family first, then send the tool-call prompt.
-      await api(`/api/session/${sessionID}/prompt`, {
-        method: "POST",
-        body: JSON.stringify({ text: "control plane binding warmup" }),
-      }).catch(() => undefined);
-      await controlDelay(2_000);
-      await api(`/api/session/${sessionID}/prompt`, {
-        method: "POST",
-        body: JSON.stringify({ text }),
-      }).catch(() => undefined);
-      return sessionID;
-    }
-    if (Date.now() > deadline) return undefined;
-    await controlDelay(500);
-  }
+  const sessionID = await openProbeSession(api, projectDir, Date.now() + timeoutMs).catch(() => undefined);
+  if (!sessionID) return undefined;
+  // Control-plane probes observe the result separately. Never replay a tool call.
+  const prompt = (message: string) => api(`/api/session/${sessionID}/prompt`, {
+    method: "POST",
+    body: JSON.stringify({ text: message }),
+  }).catch(() => undefined);
+  await prompt("control plane binding warmup");
+  await controlDelay(2_000);
+  await prompt(text);
+  return sessionID;
 }
 
 /** Inspect resolved host rules, not just the frontmatter written by setup. */

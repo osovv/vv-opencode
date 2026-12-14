@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, runCli } from "./e2e-v2.js";
 import { pluginSmoke, smokeTurn } from "./e2e-v2/plugin-smoke.js";
-import { childCancellationOutcome, defaultEvidencePath, hasNativeAgentInventory, NATIVE_FINDING_MARKER } from "./e2e-v2/core.js";
+import { childCancellationOutcome, controlPrompt, defaultEvidencePath, hasNativeAgentInventory, NATIVE_FINDING_MARKER } from "./e2e-v2/core.js";
 import { PACKED_SEMVER_PATTERN } from "./e2e-v2/cases.js";
 import { createHarnessPlugin } from "./e2e-v2/fixtures/plugin.js";
 import {
@@ -33,6 +33,26 @@ import {
 } from "./e2e-v2/host.js";
 
 const scratchDirs: string[] = [];
+
+test("control probe retries session discovery, not a possibly delivered tool prompt", async () => {
+  const calls: string[] = [];
+  const id = await controlPrompt(async (path, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (path === "/api/session") {
+      calls.push(body.location.directory);
+      if (calls.length === 1) throw Error("not ready");
+      return { status: 200, text: "", body: { data: { id: "s1" } } };
+    }
+    calls.push(`${path}: ${body.text}`);
+    throw Error("response lost");
+  }, "/project", "run probe", 3000);
+  expect(id).toBe("s1");
+  expect(calls).toEqual([
+    "/project", "/project",
+    "/api/session/s1/prompt: control plane binding warmup",
+    "/api/session/s1/prompt: run probe",
+  ]);
+}, 10_000);
 afterEach(async () => {
   for (const dir of scratchDirs.splice(0)) {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
@@ -92,10 +112,6 @@ function fakeRuntime(calls: string[]): unknown {
       return {};
     },
     permissions: {
-      async request() {
-        calls.push("permissions.request");
-        return "allow";
-      },
       async guard(_input: unknown, effect: () => void) {
         calls.push("permissions.guard");
         effect();
