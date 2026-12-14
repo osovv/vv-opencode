@@ -1,7 +1,28 @@
+import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import type { ModelSelection } from "../../runtime/types.js";
 import { cacheLifetime, type CacheOverrides } from "./cache-policy.js";
-import { finitePositive, isRecord, readString } from "./host-context.js";
-import { IDLE_MIN_CACHE_TTL_MS, type IdleReason } from "./idle-decision.js";
+import {
+  finitePositive,
+  isRecord,
+  type readSession,
+  readString,
+  sameModel,
+  sameModelIdentity,
+  type ContextUsage,
+} from "./host-context.js";
+import {
+  estimateSummaryOutputTokens,
+  IDLE_MIN_CACHE_TTL_MS,
+  idlePolicyKey,
+  readCostRates,
+  readRetainedTailTokens,
+  type IdleEconomicsInput,
+  type IdlePolicy,
+  type IdlePolicyRead,
+  type IdleReason,
+} from "./idle-decision.js";
+
+const IDLE_MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /** Host default keep-alive duration used to validate the warming horizon. */
 export const IDLE_WARMING_DEFAULT_DURATION_MS = 1_800_000;
@@ -100,13 +121,13 @@ export function readWarmingTiming(raw: unknown, nativeLifetime: unknown): Warmin
   return { enabled: true, intervalMs, horizonMs: durationMs };
 }
 
-export function nativeTtl(modelInfo: Record<string, unknown>): unknown {
+function nativeTtl(modelInfo: Record<string, unknown>): unknown {
   const settings = readModelSettings(modelInfo);
   const cache = isRecord(settings?.cache) ? settings.cache : undefined;
   return cache?.ttl;
 }
 
-export function readModelWarming(modelInfo: Record<string, unknown>): unknown {
+function readModelWarming(modelInfo: Record<string, unknown>): unknown {
   const settings = readModelSettings(modelInfo);
   const cache = isRecord(settings?.cache) ? settings.cache : undefined;
   return cache?.warming;
@@ -182,6 +203,223 @@ export function readIdleCacheLifetime(
 /** Stable identity for the host timing a candidate was scheduled against. */
 export function idleTimingKey(ttlMs: number, warming: WarmingTiming, prompt: unknown): string {
   return JSON.stringify([ttlMs, warming, prompt]);
+}
+
+type IdleSessionSnapshot = Awaited<ReturnType<typeof readSession>>;
+
+function failed<Reason extends IdleReason>(reason: Reason) {
+  return { ok: false as const, reason };
+}
+
+export function planIdleSchedule(input: {
+  readonly modelInfo: Record<string, unknown>;
+  readonly documentWarming: unknown;
+  readonly ttlMs: number;
+  readonly start: number;
+  readonly now: number;
+  readonly defaultWarmPrompt: string;
+}) {
+  const warming = readWarmingTiming(
+    readModelWarming(input.modelInfo) ?? input.documentWarming,
+    nativeTtl(input.modelInfo),
+  );
+  if (warming.invalid) return failed("warming_horizon_unknown");
+  const intervalMs = warming.intervalMs ?? 0;
+  const horizonMs = warming.horizonMs ?? 0;
+  const expectWarm = warming.enabled && intervalMs > 0 && intervalMs < horizonMs;
+  if (expectWarm && intervalMs >= input.ttlMs) return { ok: false as const, reason: undefined };
+  const delayMs =
+    input.start + (expectWarm ? horizonMs : idleDispatchDelayMs(input.ttlMs)) - input.now;
+  if (delayMs <= 0 || delayMs > IDLE_MAX_TIMER_DELAY_MS) {
+    return { ok: false as const, reason: undefined };
+  }
+  const documentWarming = isRecord(input.documentWarming) ? input.documentWarming : undefined;
+  const prompt = documentWarming?.prompt;
+  return {
+    ok: true as const,
+    intervalMs,
+    horizonMs,
+    expectWarm,
+    delayMs,
+    warmingUntil: input.start + (expectWarm ? horizonMs : 0),
+    timingKey: idleTimingKey(input.ttlMs, warming, prompt),
+    ...(expectWarm ? { warmPrompt: readString(prompt) ?? input.defaultWarmPrompt } : {}),
+  };
+}
+
+export function checkIdleSession(
+  session: IdleSessionSnapshot,
+  expected: {
+    readonly model: ModelSelection;
+    readonly scheduledAt: number;
+    readonly suppress?: boolean | undefined;
+  },
+  options: { readonly toleranceMs: number; readonly allowLateWhenSuppressed?: boolean },
+) {
+  if (session === undefined) return failed("session_unavailable");
+  if (!session.root) return failed("not_family_root");
+  if (session.idleAt === undefined) return failed("not_idle");
+  const late =
+    session.idleAt - expected.scheduledAt > options.toleranceMs &&
+    !(options.allowLateWhenSuppressed && expected.suppress === true);
+  if (session.idleAt < expected.scheduledAt || late) return failed("not_idle");
+  if (session.model === undefined) return failed("model_missing");
+  if (!sameModel(session.model, expected.model)) return failed("model_changed");
+  return { ok: true as const, model: session.model, idleAt: session.idleAt };
+}
+
+export function checkRecordedFamily(view: FamilySettingsView | undefined, sessionID: string) {
+  if (view === undefined) return failed("family_unavailable");
+  if (view.familyId !== sessionID) return failed("not_family_root");
+  if (view.source !== "metadata") return failed("family_not_recorded");
+  if (view.settings.plugins["context-management"] !== true) {
+    return failed("recorded_family_disabled");
+  }
+  return { ok: true as const };
+}
+
+export function checkIdleCacheWindow(
+  candidate: {
+    readonly lastRequest: number;
+    readonly warmingUntil: number;
+    readonly suppress?: boolean | undefined;
+    readonly warmingSent?: unknown;
+  },
+  ttlMs: number,
+  now: number,
+) {
+  const expires = candidate.lastRequest + ttlMs;
+  if (
+    candidate.warmingSent !== undefined ||
+    now >= expires ||
+    (!candidate.suppress && now < candidate.warmingUntil)
+  ) {
+    return failed("cache_expired");
+  }
+  return { ok: true as const, expires };
+}
+
+export function checkFinalAdmission(
+  inspected: {
+    readonly sessionID: string;
+    readonly session: { readonly model: ModelSelection; readonly idleAt: number };
+    readonly policyKey: string;
+    readonly modelInfo: Record<string, unknown>;
+    readonly ttlMs: number;
+  },
+  final: {
+    readonly policy: IdlePolicyRead;
+    readonly session: IdleSessionSnapshot;
+    readonly family: FamilySettingsView | undefined;
+  },
+) {
+  if (!final.policy.ok) return failed(final.policy.reason);
+  const policy = final.policy.policy;
+  // The host can update the model record while usage and activity are read.
+  const lifetime = readIdleCacheLifetime(
+    inspected.modelInfo,
+    inspected.session.model,
+    policy.overrides,
+  );
+  if (
+    idlePolicyKey(policy) !== inspected.policyKey ||
+    !lifetime.ok ||
+    lifetime.ttlMs !== inspected.ttlMs
+  ) {
+    return failed("activity_detected");
+  }
+  if (
+    final.session === undefined ||
+    !final.session.root ||
+    final.session.idleAt !== inspected.session.idleAt ||
+    final.session.model === undefined ||
+    !sameModel(final.session.model, inspected.session.model)
+  ) {
+    return failed("activity_detected");
+  }
+  if (!checkRecordedFamily(final.family, inspected.sessionID).ok) {
+    return failed("recorded_family_disabled");
+  }
+  return { ok: true as const };
+}
+
+export function readIdleCompactionEligibility(input: {
+  readonly candidateTiming: string;
+  readonly modelInfo: Record<string, unknown>;
+  readonly entries: readonly unknown[];
+  readonly documentWarming: unknown;
+  readonly sessionModel: ModelSelection;
+  readonly policy: IdlePolicy;
+  readonly ttlMs: number;
+  readonly usage: ContextUsage | undefined;
+}) {
+  const contextTokens = input.usage?.window?.measured;
+  // Pressure can display a measured zero or an estimate; neither can fund a summary.
+  if (!contextTokens) return failed("usage_unknown");
+  const measuredModel = input.usage?.window?.model;
+  if (!measuredModel || !sameModelIdentity(measuredModel, input.sessionModel)) {
+    return failed("model_changed");
+  }
+  if (
+    !isTextVariant(input.modelInfo, input.sessionModel.variant) ||
+    !isTextVariant(input.modelInfo, measuredModel.variant)
+  ) {
+    return failed("native_compaction_mode");
+  }
+  const measuredCacheTokens = input.usage?.cacheRead;
+  if (measuredCacheTokens === undefined || measuredCacheTokens === 0) {
+    return failed("cache_evidence_missing");
+  }
+
+  const modelWarming = readModelWarming(input.modelInfo);
+  const warmingTiming = readWarmingTiming(
+    modelWarming === undefined ? input.documentWarming : modelWarming,
+    nativeTtl(input.modelInfo),
+  );
+  if (
+    input.candidateTiming !==
+    idleTimingKey(
+      input.ttlMs,
+      warmingTiming,
+      isRecord(input.documentWarming) ? input.documentWarming.prompt : undefined,
+    )
+  ) {
+    return failed("warming_horizon_unknown");
+  }
+
+  // A distinct compaction model cannot reuse this model's cached prefix.
+  if (
+    input.entries.some(
+      (entry) =>
+        isRecord(entry) &&
+        isRecord(entry.info) &&
+        isRecord(entry.info.agents) &&
+        isRecord(entry.info.agents.compaction) &&
+        entry.info.agents.compaction.model !== undefined,
+    )
+  ) {
+    return failed("cost_unknown");
+  }
+  const cost = readCostRates(input.modelInfo.cost, contextTokens);
+  if (cost === undefined) return failed("cost_unknown");
+  const retainedTailTokens = readRetainedTailTokens(contextTokens, input.entries);
+  const inputs: IdleEconomicsInput = {
+    contextTokens,
+    measuredCacheTokens,
+    cacheTtlMs: input.ttlMs,
+    resumeProbability: input.policy.resumeProbability,
+    inputUsdPerMillion: cost.inputUsdPerMillion,
+    outputUsdPerMillion: cost.outputUsdPerMillion,
+    cacheReadUsdPerMillion: cost.cacheReadUsdPerMillion,
+    cacheWriteUsdPerMillion: cost.cacheWriteUsdPerMillion,
+    summaryOutputTokens: estimateSummaryOutputTokens(contextTokens),
+    retainedTailTokens,
+    warming: {
+      enabled: warmingTiming.enabled,
+      ...(warmingTiming.horizonMs === undefined ? {} : { horizonMs: warmingTiming.horizonMs }),
+    },
+  };
+  return { ok: true as const, inputs };
 }
 
 function readModelSettings(

@@ -7,7 +7,6 @@ import {
   readModels,
   findModel,
   readModel,
-  sameModelIdentity,
   sameModel,
   isControlAgent,
   readString,
@@ -16,6 +15,7 @@ import {
   finiteNonNegative,
 } from "./host-context.js";
 import { disposeAll } from "../../runtime/dispose.js";
+import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import type { Plugin } from "@opencode/plugin";
 import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
@@ -26,25 +26,23 @@ import { assessDisposition, conversationTail, type Disposition } from "./disposi
 import { decisionMask } from "../secrets-redaction/index.js";
 import {
   evaluateIdleCompaction,
-  estimateSummaryOutputTokens,
-  readCostRates,
+  idlePolicyKey,
   readIdlePolicy,
-  readRetainedTailTokens,
-  type IdleEconomicsInput,
   type IdlePolicyRead,
   type IdleReason,
 } from "./idle-decision.js";
 import {
+  checkFinalAdmission,
+  checkIdleCacheWindow,
+  checkIdleSession,
+  checkRecordedFamily,
   documentConfiguresNativeCompaction,
   idleDispatchDelayMs,
-  idleTimingKey,
-  isTextVariant,
-  nativeTtl,
+  planIdleSchedule,
   readDocumentWarming,
   readIdleCacheLifetime,
+  readIdleCompactionEligibility,
   readModelCompactionType,
-  readModelWarming,
-  readWarmingTiming,
 } from "./idle-eligibility.js";
 
 const IDLE_IDLE_CONFIRM_TOLERANCE_MS = 60_000;
@@ -353,52 +351,50 @@ export async function registerIdle(
       return;
     }
     if (state.disposed || state.candidates.has(sessionID) || sent.get(sessionID) !== start) return;
-    const warming = readWarmingTiming(
-      readModelWarming(modelInfo) ?? config.warming,
-      nativeTtl(modelInfo),
-    );
-    if (warming.invalid) {
-      emit({ stage: "skipped", reason: "warming_horizon_unknown", sessionID });
+    const timing = planIdleSchedule({
+      modelInfo,
+      documentWarming: config.warming,
+      ttlMs,
+      start,
+      now: now(),
+      defaultWarmPrompt: DEFAULT_WARM_PROMPT,
+    });
+    if (!timing.ok) {
+      if (timing.reason !== undefined) {
+        emit({ stage: "skipped", reason: timing.reason, sessionID });
+      }
       return;
     }
-    const interval = warming.intervalMs ?? 0;
-    const horizon = warming.horizonMs ?? 0;
-    const expectWarm = warming.enabled && interval > 0 && interval < horizon;
-    if (expectWarm && interval >= ttlMs) return;
-    const delay = start + (expectWarm ? horizon : idleDispatchDelayMs(ttlMs)) - now();
-    if (delay <= 0 || delay > 2147483647) return;
     const candidate: IdleCandidate = {
       controller: new AbortController(),
       decisionModel: policy.policy.decisionModel ?? "auto",
-      policyKey: JSON.stringify(policy.policy),
-      warmInterval: interval,
-      horizon,
+      policyKey: idlePolicyKey(policy.policy),
+      warmInterval: timing.intervalMs,
+      horizon: timing.horizonMs,
       route: `${session.model.providerID}/${session.model.modelID}`,
       sessionID,
-      timing: idleTimingKey(
-        ttlMs,
-        warming,
-        isRecord(config.warming) ? config.warming.prompt : undefined,
-      ),
+      timing: timing.timingKey,
       model: session.model,
       scheduledAt: now(),
       lastRequest: start,
-      warmingUntil: start + (expectWarm ? horizon : 0),
-      warmPrompt: expectWarm
-        ? ((isRecord(config.warming) ? readString(config.warming.prompt) : undefined) ??
-          DEFAULT_WARM_PROMPT)
-        : undefined,
+      warmingUntil: timing.warmingUntil,
+      warmPrompt: timing.warmPrompt,
       timer: undefined,
     };
     state.candidates.set(sessionID, candidate);
     sent.delete(sessionID);
-    schedule(candidate, delay);
-    if (!expectWarm) scheduleForecast(candidate, start + idleDispatchDelayMs(ttlMs));
+    schedule(candidate, timing.delayMs);
+    if (!timing.expectWarm) scheduleForecast(candidate, start + idleDispatchDelayMs(ttlMs));
     else if (
       candidate.warmPrompt === DEFAULT_WARM_PROMPT &&
       options.managed?.has(candidate.route)
     ) {
-      scheduleForecast(candidate, start + interval, client, start + idleDispatchDelayMs(ttlMs));
+      scheduleForecast(
+        candidate,
+        start + timing.intervalMs,
+        client,
+        start + idleDispatchDelayMs(ttlMs),
+      );
     }
   }
 
@@ -506,25 +502,20 @@ export async function registerIdle(
     if (
       !policy.ok ||
       !candidate.decisionModel ||
-      JSON.stringify(policy.policy) !== candidate.policyKey
+      idlePolicyKey(policy.policy) !== candidate.policyKey
     )
       return;
     const session = await readSession(ctx, id, "location");
     if (
-      !session?.model ||
-      !session.root ||
-      session.idleAt === undefined ||
-      session.idleAt < candidate.scheduledAt ||
-      (!candidate.suppress &&
-        session.idleAt - candidate.scheduledAt > IDLE_IDLE_CONFIRM_TOLERANCE_MS) ||
-      !sameModel(session.model, candidate.model)
+      !checkIdleSession(session, candidate, {
+        toleranceMs: IDLE_IDLE_CONFIRM_TOLERANCE_MS,
+        allowLateWhenSuppressed: true,
+      }).ok
     )
       return;
     const family = await runtime.settings.configFor(id);
     if (
-      family?.source !== "metadata" ||
-      family.familyId !== id ||
-      family.settings.plugins["context-management"] !== true ||
+      !checkRecordedFamily(family, id).ok ||
       !(await readActivity(client, id)).ok ||
       state.disposed ||
       (!isCurrent(candidate) && suppressed.get(id) !== candidate)
@@ -575,46 +566,24 @@ export async function registerIdle(
     if (!isCurrent(candidate)) return;
 
     const session = await readSession(ctx, candidate.sessionID, "location");
-    if (session === undefined) {
-      return "session_unavailable";
-    }
-    if (!session.root) {
-      return "not_family_root";
-    }
-    if (session.idleAt === undefined) {
-      return "not_idle";
-    }
-    if (
-      session.idleAt < candidate.scheduledAt ||
-      session.idleAt - candidate.scheduledAt > IDLE_IDLE_CONFIRM_TOLERANCE_MS
-    ) {
-      return "not_idle";
-    }
-    if (session.model === undefined) {
-      return "model_missing";
-    }
-    if (!sameModel(session.model, candidate.model)) {
-      return "model_changed";
+    const sessionGate = checkIdleSession(session, candidate, {
+      toleranceMs: IDLE_IDLE_CONFIRM_TOLERANCE_MS,
+      allowLateWhenSuppressed: false,
+    });
+    if (!sessionGate.ok) {
+      return sessionGate.reason;
     }
     if (!isCurrent(candidate)) return;
 
-    let view: Awaited<ReturnType<NativeSnapshotRuntime["settings"]["configFor"]>>;
+    let view: FamilySettingsView | undefined;
     try {
       view = await runtime.settings.configFor(candidate.sessionID);
     } catch {
       return "family_unavailable";
     }
-    if (view === undefined) {
-      return "family_unavailable";
-    }
-    if (view.familyId !== candidate.sessionID) {
-      return "not_family_root";
-    }
-    if (view.source !== "metadata") {
-      return "family_not_recorded";
-    }
-    if (view.settings.plugins["context-management"] !== true) {
-      return "recorded_family_disabled";
+    const familyGate = checkRecordedFamily(view, candidate.sessionID);
+    if (!familyGate.ok) {
+      return familyGate.reason;
     }
     if (!isCurrent(candidate)) return;
 
@@ -629,7 +598,7 @@ export async function registerIdle(
     }
     if (!isCurrent(candidate)) return;
 
-    const modelInfo = findModel(await readModels(client, ctx), session.model);
+    const modelInfo = findModel(await readModels(client, ctx), sessionGate.model);
     if (modelInfo?.enabled !== true) {
       return "model_unknown";
     }
@@ -640,103 +609,45 @@ export async function registerIdle(
     }
     if (
       compactionType === "native" ||
-      documentConfiguresNativeCompaction(hostConfig.entries, session.model)
+      documentConfiguresNativeCompaction(hostConfig.entries, sessionGate.model)
     ) {
       return "native_compaction_mode";
     }
 
-    const lifetime = readIdleCacheLifetime(modelInfo, session.model, policy.policy.overrides);
+    const lifetime = readIdleCacheLifetime(modelInfo, sessionGate.model, policy.policy.overrides);
     if (!lifetime.ok) {
       return lifetime.reason;
     }
     const ttlMs = lifetime.ttlMs;
-    const expires = candidate.lastRequest + ttlMs;
-    if (
-      candidate.warmingSent !== undefined ||
-      now() >= expires ||
-      (!candidate.suppress && now() < candidate.warmingUntil)
-    ) {
-      return "cache_expired";
+    const cacheWindow = checkIdleCacheWindow(candidate, ttlMs, now());
+    if (!cacheWindow.ok) {
+      return cacheWindow.reason;
     }
     if (!isCurrent(candidate)) return;
 
     const usage = await readUsage(client, candidate.sessionID);
-    // Pressure can display a measured zero or an estimate; neither can fund a summary.
-    if (!usage?.window?.measured) {
-      return "usage_unknown";
-    }
-    const { measured: contextTokens, model: measuredModel } = usage.window;
-    if (!measuredModel || !sameModelIdentity(measuredModel, session.model)) {
-      return "model_changed";
-    }
-    if (
-      !isTextVariant(modelInfo, session.model.variant) ||
-      !isTextVariant(modelInfo, measuredModel.variant)
-    ) {
-      return "native_compaction_mode";
-    }
-    if (usage.cacheRead === undefined || usage.cacheRead === 0) {
-      return "cache_evidence_missing";
-    }
-
-    const modelWarming = readModelWarming(modelInfo);
-    const warmingTiming = readWarmingTiming(
-      modelWarming === undefined ? hostConfig.warming : modelWarming,
-      nativeTtl(modelInfo),
-    );
-    if (
-      candidate.timing !==
-      idleTimingKey(
-        ttlMs,
-        warmingTiming,
-        isRecord(hostConfig.warming) ? hostConfig.warming.prompt : undefined,
-      )
-    ) {
-      return "warming_horizon_unknown";
-    }
-
-    // A distinct compaction model cannot reuse this model's cached prefix.
-    if (
-      hostConfig.entries.some(
-        (entry) =>
-          isRecord(entry) &&
-          isRecord(entry.info) &&
-          isRecord(entry.info.agents) &&
-          isRecord(entry.info.agents.compaction) &&
-          entry.info.agents.compaction.model !== undefined,
-      )
-    ) {
-      return "cost_unknown";
-    }
-    const cost = readCostRates(modelInfo.cost, contextTokens);
-    if (cost === undefined) {
-      return "cost_unknown";
-    }
-    const retainedTailTokens = readRetainedTailTokens(contextTokens, hostConfig.entries);
-    const inputs: IdleEconomicsInput = {
-      contextTokens,
-      measuredCacheTokens: usage.cacheRead,
-      cacheTtlMs: ttlMs,
-      resumeProbability: policy.policy.resumeProbability,
-      inputUsdPerMillion: cost.inputUsdPerMillion,
-      outputUsdPerMillion: cost.outputUsdPerMillion,
-      cacheReadUsdPerMillion: cost.cacheReadUsdPerMillion,
-      cacheWriteUsdPerMillion: cost.cacheWriteUsdPerMillion,
-      summaryOutputTokens: estimateSummaryOutputTokens(contextTokens),
-      retainedTailTokens,
-      warming: {
-        enabled: warmingTiming.enabled,
-        ...(warmingTiming.horizonMs === undefined ? {} : { horizonMs: warmingTiming.horizonMs }),
-      },
-    };
-    return {
-      inputs,
-      policy,
-      session: { model: session.model, idleAt: session.idleAt },
-      client,
+    const eligibility = readIdleCompactionEligibility({
+      candidateTiming: candidate.timing,
       modelInfo,
+      entries: hostConfig.entries,
+      documentWarming: hostConfig.warming,
+      sessionModel: sessionGate.model,
+      policy: policy.policy,
       ttlMs,
-      expires,
+      usage,
+    });
+    if (!eligibility.ok) {
+      return eligibility.reason;
+    }
+    return {
+      inputs: eligibility.inputs,
+      sessionID: candidate.sessionID,
+      policyKey: idlePolicyKey(policy.policy),
+      modelInfo,
+      session: { model: sessionGate.model, idleAt: sessionGate.idleAt },
+      client,
+      ttlMs,
+      expires: cacheWindow.expires,
     };
   }
 
@@ -744,12 +655,11 @@ export async function registerIdle(
     const result = await inspectCompaction(candidate);
     if (!result || !isCurrent(candidate)) return;
     if (typeof result === "string") return skip(candidate, result);
-    const { inputs, policy, session, client, modelInfo, ttlMs, expires } = result;
+    const { inputs, policyKey, client, ttlMs, expires } = result;
     if (
       candidate.suppress &&
       now() < candidate.warmingUntil &&
-      (candidate.policyKey !== JSON.stringify(policy.policy) ||
-        !options.managed?.has(candidate.route))
+      (candidate.policyKey !== policyKey || !options.managed?.has(candidate.route))
     ) {
       clearSuppression(candidate.sessionID);
       candidate.suppress = false;
@@ -764,8 +674,7 @@ export async function registerIdle(
       scheduleForecast(candidate, due);
       return;
     }
-    const disposition =
-      candidate.policyKey === JSON.stringify(policy.policy) ? candidate.forecast : undefined;
+    const disposition = candidate.policyKey === policyKey ? candidate.forecast : undefined;
     if (disposition === "closed") return skip(candidate, "thread_closed");
     const probability =
       disposition === "pending" && inputs.resumeProbability > 0
@@ -779,50 +688,30 @@ export async function registerIdle(
       return;
     }
 
-    // The paid admission is the last irreversible step: re-read the uncached
-    // policy once more so an intervening disable cannot authorize the summary.
+    // The paid admission is the last irreversible step. Activity can wait, so
+    // re-read the base session and family after it, and the live policy last.
+    const finalActivity = await readActivity(client, candidate.sessionID);
+    if (!isCurrent(candidate)) return;
+    if (!finalActivity.ok) return skip(candidate, "activity_detected");
+    const finalSession = await readSession(ctx, candidate.sessionID, "location");
+    if (!isCurrent(candidate)) return;
+    const finalFamily = await runtime.settings
+      .configFor(candidate.sessionID)
+      .catch(() => undefined);
+    if (!isCurrent(candidate)) return;
     const finalPolicy = await readLivePolicy();
-    if (!finalPolicy.ok) {
-      skip(candidate, finalPolicy.reason);
-      return;
-    }
     if (!isCurrent(candidate)) return;
 
-    const finalLifetime = readIdleCacheLifetime(
-      modelInfo,
-      session.model,
-      finalPolicy.policy.overrides,
-    );
-    if (
-      JSON.stringify(finalPolicy.policy) !== JSON.stringify(policy.policy) ||
-      !finalLifetime.ok ||
-      finalLifetime.ttlMs !== ttlMs ||
-      !(await readActivity(client, candidate.sessionID)).ok
-    ) {
-      skip(candidate, "activity_detected");
+    const finalGate = checkFinalAdmission(result, {
+      policy: finalPolicy,
+      session: finalSession,
+      family: finalFamily,
+    });
+    if (!finalGate.ok) {
+      skip(candidate, finalGate.reason);
       return;
     }
-    const finalSession = await readSession(ctx, candidate.sessionID, "location");
-    if (
-      finalSession === undefined ||
-      !finalSession.root ||
-      finalSession.idleAt !== session.idleAt ||
-      finalSession.model === undefined ||
-      !sameModel(finalSession.model, session.model)
-    ) {
-      skip(candidate, "activity_detected");
-      return;
-    }
-    const confirmed = await runtime.settings.configFor(candidate.sessionID).catch(() => undefined);
-    if (
-      confirmed?.familyId !== candidate.sessionID ||
-      confirmed.source !== "metadata" ||
-      confirmed.settings.plugins["context-management"] !== true
-    ) {
-      skip(candidate, "recorded_family_disabled");
-      return;
-    }
-    if (!isCurrent(candidate) || candidate.warmingSent !== undefined || now() >= expires) {
+    if (candidate.warmingSent !== undefined || now() >= expires) {
       finishCandidate(candidate);
       return;
     }

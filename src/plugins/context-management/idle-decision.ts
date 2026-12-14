@@ -61,6 +61,11 @@ export type IdlePolicyRead =
   | { readonly ok: true; readonly policy: IdlePolicy }
   | { readonly ok: false; readonly reason: IdleReason };
 
+/** Stable snapshot key for comparing live policy reads across waits. */
+export function idlePolicyKey(policy: IdlePolicy): string {
+  return JSON.stringify(policy);
+}
+
 /**
  * Explicit pricing, usage, reuse, expiry, retained-tail and warming inputs.
  * `warming` is required only so an enabled keep-alive horizon is known and can

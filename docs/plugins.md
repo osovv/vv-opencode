@@ -120,6 +120,11 @@ The aggregate avoids pruning previously sent tool results as they age. This can 
 
 `context_management inspect` uses the session's explicit model or the model of its selected agent, including the default agent. If the agent has no preference or its preferred model is unavailable, the last measured model can still supply the window. An unrelated change to the server default does not replace that measurement. For example, 45,000 measured tokens occupy 90% of a 50,000-token destination window even if the previous model allowed 200,000. Estimates can inform the indicator but never qualify a session for automatic idle compaction.
 
+Automatic idle compaction requires both an enabled family record and permission
+from the current configuration. After checking for ongoing work, VVOC rechecks
+the idle period, model, family and live policy before asking the host to compact.
+A scheduled timer alone does not authorize a summary.
+
 Inspection reads existing family settings only. Before a family's first work, its recorded policy may be unavailable. Neither the inspection RPC nor `context_management` with `action: "inspect"` initializes or migrates that policy. The tool requires an enabled family. Requesting a checkpoint is a separate action.
 
 Run `vvoc inspect` in an OpenCode shell tool, or pass an explicit session ID from another terminal. The explicit ID wins over `OPENCODE_SESSION_ID`. The command discovers the running OpenCode service and uses the session's project directory, not the shell's working directory. It does not start a service or request the raw transcript.
@@ -369,6 +374,13 @@ Windows use `HH:MM` in an explicit timezone (default UTC), may cross midnight (`
 ## Telegram bridge
 
 `TelegramBridgePlugin` runs a single-owner Telegram bot inside the OpenCode server process — no second process, no exposed ports. Enable forum topics for the bot in @BotFather first; the bridge uses the private chat between you and the bot only.
+
+Draft replies and tool progress belong to the current topic. A late text or
+completion event for an older assistant message cannot finish a newer reply.
+Reopening a session after its topic was evicted starts with a fresh draft.
+The bridge quotes prompts submitted outside Telegram, but does not echo
+messages you sent through the bot. Replies with several text parts keep
+those parts in the order specified by OpenCode.
 
 The layout is one Telegram DM topic per **top-level** session, with a fixed **General** topic as the control lane. Child sessions and helper sessions — subagents, and the auto-title `vvoc title` session — never get a topic; their activity renders as a bounded card inside the parent topic. Topic titles carry a live status emoji (⚙️ running, 💤 idle, ❓ question, 🔐 permission, ‼️ error, ⏹ aborted) ahead of the session title. The surface is capped at General plus the `maxTopics` (default 20) most recent top-level sessions: when a newer session pushes an older one out, that topic is **deleted** — the Bot API rejects closing a topic in a private chat, so deletion is the only way to bound the surface, and the evicted thread and its history are removed. New sessions are adopted immediately on creation and a periodic reconcile keeps the surface in sync; `/sync` reconciles on demand.
 
