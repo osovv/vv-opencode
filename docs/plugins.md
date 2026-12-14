@@ -6,7 +6,7 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 
 | Plugin | What it does |
 |---|---|
-| **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) instead of hardcoded model IDs in agents, subagents, and commands — resolved from the family settings recorded in the root session's metadata (with the live configuration as the fallback) each time a session or its children are created. A model chosen explicitly when a child session is created (for example the subagent tool's `model` parameter) always wins and is never rewritten by role resolution. |
+| **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) for agents and subagents. Children inherit the family's recorded roles unless an agent override or an explicit selection takes precedence. Commands use native model IDs. |
 | **GuardianPlugin** | Auto-approves bounded low-risk requests using the captured `fast` auxiliary model by default or an explicitly selected [native decision model](#native-decision-backend). |
 | **EditRoutingPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
 | **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
@@ -94,7 +94,7 @@ Native `str_replace_editor` calls targeting the same canonical path are serializ
 
 **Strict restoration.** Placeholders flow back into tool arguments before local execution (read/write/edit, shell, nested MCP calls, Code Mode). If a tool argument still contains a well-formed placeholder with no mapping in the session's family — expired, evicted, from another session family, or invented by the model — the plugin refuses the tool with a `SECRETS_REFERENCE_UNRESOLVED` error naming the tool, session, and the safe placeholder token before any side effect. There is no fuzzy matching and no borrowing of another family's mappings. To write about placeholders literally (docs, tests), use a single leading underscore: `_VVOC_SECRET_…__` never matches the reference grammar and passes through untouched. Text that merely contains the prefix also passes; only full well-formed references are treated as credentials.
 
-**Policy errors.** `SECRETS_POLICY_UNBOUND` means no trustworthy policy is bound to the session's family and provider-bound requests are refused (fail-closed). The error names the reason — an unresolvable settings lineage or a configuration load failure — and recovery guidance (`vvoc doctor`, config repair + restart, or an explicit plugin disable for the scope). Disabling the plugin via `vvoc plugin disable secrets-redaction` is the supported explicit bypass.
+**Policy errors.** `SECRETS_POLICY_UNBOUND` means no trustworthy policy is bound to the session's family and provider-bound requests are refused (fail-closed). For configuration load failures, run `vvoc doctor`, repair the configuration and restart OpenCode.
 
 If an imported or forked session references a missing parent, `vvoc doctor`
 can check your configuration but cannot restore that parent. Restore the

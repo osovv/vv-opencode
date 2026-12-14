@@ -1,8 +1,7 @@
 import { z, type ZodRawShape } from "zod";
 import {
-  MAX_CONTRACT_ISSUES,
-  MAX_ISSUE_MESSAGE_CHARS,
-  MAX_ISSUE_PATH_CHARS,
+  pushIssue,
+  truncateChars,
   MAX_ISSUE_VALUE_CHARS,
   defineOwnedToolContract,
   ownedToolAttachmentSchema,
@@ -285,30 +284,6 @@ export const webToolContracts: readonly OwnedToolContract<ZodRawShape>[] = [
   webSearchContract,
   webFetchContract,
 ];
-
-function truncateChars(value: string, max: number): string {
-  if (value.length <= max) return value;
-  return `${value.slice(0, Math.max(0, max - 1))}…`;
-}
-
-function boundedIssue(issue: ContractIssue): ContractIssue {
-  return {
-    code: issue.code,
-    path: truncateChars(issue.path, MAX_ISSUE_PATH_CHARS),
-    message: truncateChars(issue.message, MAX_ISSUE_MESSAGE_CHARS),
-    ...(issue.expected !== undefined
-      ? { expected: truncateChars(issue.expected, MAX_ISSUE_MESSAGE_CHARS) }
-      : {}),
-    ...(issue.received !== undefined
-      ? { received: truncateChars(issue.received, MAX_ISSUE_VALUE_CHARS) }
-      : {}),
-  };
-}
-
-function pushIssue(issues: ContractIssue[], issue: ContractIssue): void {
-  if (issues.length >= MAX_CONTRACT_ISSUES) return;
-  issues.push(boundedIssue(issue));
-}
 
 /** Successful parsed search args or bounded structural issues. */
 export type WebSearchValidation =
