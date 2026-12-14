@@ -21,87 +21,33 @@ import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
-import { cacheLifetime, cacheOverrides, type CacheOverrides } from "./cache-policy.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
 import { assessDisposition, conversationTail, type Disposition } from "./disposition.js";
 import { decisionMask } from "../secrets-redaction/index.js";
+import {
+  evaluateIdleCompaction,
+  estimateSummaryOutputTokens,
+  readCostRates,
+  readIdlePolicy,
+  readRetainedTailTokens,
+  type IdleEconomicsInput,
+  type IdlePolicyRead,
+  type IdleReason,
+} from "./idle-decision.js";
+import {
+  documentConfiguresNativeCompaction,
+  idleDispatchDelayMs,
+  idleTimingKey,
+  isTextVariant,
+  nativeTtl,
+  readDocumentWarming,
+  readIdleCacheLifetime,
+  readModelCompactionType,
+  readModelWarming,
+  readWarmingTiming,
+} from "./idle-eligibility.js";
 
-/** Conservative expected-reuse probability when the config omits one. */
-export const IDLE_DEFAULT_RESUME_PROBABILITY = 0.5;
-/** Shortest cache TTL that still leaves a safe pre-expiry dispatch window. */
-export const IDLE_MIN_CACHE_TTL_MS = 2_000;
-/** Host default keep-alive duration used to validate the warming horizon. */
-export const IDLE_WARMING_DEFAULT_DURATION_MS = 1_800_000;
-
-const IDLE_WARMING_AUTO_TTL_RATIO = 0.9;
-const IDLE_DISPATCH_MARGIN_RATIO = 0.1;
-const IDLE_DISPATCH_MIN_MARGIN_MS = 1_000;
-const IDLE_SUMMARY_OUTPUT_RATIO = 0.1;
-const IDLE_SUMMARY_MIN_OUTPUT_TOKENS = 512;
-const IDLE_SUMMARY_MAX_OUTPUT_TOKENS = 4_096;
-const DEFAULT_KEEP_TOKENS = 15_000;
 const IDLE_IDLE_CONFIRM_TOLERANCE_MS = 60_000;
-const MILLISECONDS_PER_UNIT: Readonly<Record<string, number>> = {
-  ms: 1,
-  millis: 1,
-  millisecond: 1,
-  seconds: 1_000,
-  second: 1_000,
-  secs: 1_000,
-  sec: 1_000,
-  s: 1_000,
-  minutes: 60_000,
-  minute: 60_000,
-  mins: 60_000,
-  min: 60_000,
-  m: 60_000,
-  hours: 3_600_000,
-  hour: 3_600_000,
-  hrs: 3_600_000,
-  hr: 3_600_000,
-  h: 3_600_000,
-  days: 86_400_000,
-  day: 86_400_000,
-  d: 86_400_000,
-};
-const DURATION_PATTERN = /^\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*$/iu;
-
-/** Bounded, user-content-free reason and lifecycle code. */
-export type IdleReason =
-  | "idle_disabled"
-  | "config_unavailable"
-  | "resume_probability_invalid"
-  | "not_family_root"
-  | "family_unavailable"
-  | "family_not_recorded"
-  | "recorded_family_disabled"
-  | "session_unavailable"
-  | "not_idle"
-  | "cache_expired"
-  | "activity_detected"
-  | "activity_unknown"
-  | "session_active"
-  | "pending_inbox"
-  | "descendant_work"
-  | "background_work"
-  | "model_missing"
-  | "model_unknown"
-  | "model_changed"
-  | "native_compaction_mode"
-  | "host_config_unavailable"
-  | "cache_ttl_unknown"
-  | "cache_ttl_too_short"
-  | "cost_unknown"
-  | "usage_unknown"
-  | "cache_evidence_missing"
-  | "warming_horizon_unknown"
-  | "not_beneficial"
-  | "thread_closed"
-  | "duplicate_candidate"
-  | "admitted"
-  | "admission_failed"
-  | "compaction_completed"
-  | "compaction_failed";
 
 /** Bounded admission, completion, failure or skip observation. */
 export interface IdleOutcome {
@@ -114,62 +60,6 @@ export interface IdleOutcome {
   readonly cacheTtlMs?: number;
 }
 
-/** The live policy; expiry is an estimate, not guaranteed eviction. */
-export interface IdlePolicy {
-  readonly decisionModel?: string | false;
-  readonly resumeProbability: number;
-  readonly overrides?: CacheOverrides;
-}
-
-/** Readable policy or a bounded skip reason. */
-export type IdlePolicyRead =
-  | { readonly ok: true; readonly policy: IdlePolicy }
-  | { readonly ok: false; readonly reason: IdleReason };
-
-/**
- * Explicit pricing, usage, reuse, expiry, retained-tail and warming inputs.
- * `warming` is required only so an enabled keep-alive horizon is known and can
- * be validated; future pings are never assumed to succeed or to extend savings.
- */
-export interface IdleEconomicsInput {
-  /** Measured current context tokens. */
-  readonly contextTokens: number;
-  /** Measured cache tokens from the last request; zero means no cache evidence. */
-  readonly measuredCacheTokens: number;
-  /** Parsed provider cache TTL. */
-  readonly cacheTtlMs: number;
-  /** Expected probability that the session resumes after the cache would expire. */
-  readonly resumeProbability: number;
-  readonly inputUsdPerMillion: number;
-  readonly outputUsdPerMillion: number;
-  readonly cacheReadUsdPerMillion: number;
-  readonly cacheWriteUsdPerMillion?: number;
-  readonly cacheLossProbability?: number;
-  /** Estimated summary output tokens. */
-  readonly summaryOutputTokens: number;
-  /** Estimated recent context the host retains after compaction. */
-  readonly retainedTailTokens: number;
-  readonly warming?:
-    | {
-        readonly enabled: boolean;
-        /** Parsed keep-alive duration when enabled; never used to extend savings. */
-        readonly horizonMs?: number | undefined;
-      }
-    | undefined;
-}
-
-/** Estimated component costs, savings and the admission decision. */
-export interface IdleEconomics {
-  readonly admitted: boolean;
-  readonly reason: IdleReason;
-  readonly summaryInputUsd: number;
-  readonly summaryOutputUsd: number;
-  readonly compactedColdReadUsd: number;
-  readonly expectedBaselineUsd: number;
-  readonly expectedCompactedUsd: number;
-  readonly estimatedSavingsUsd: number;
-}
-
 /** Injectable clock, timer, config reader and bounded outcome sink. */
 export interface IdleOptions {
   readonly managed?: ReadonlySet<string>;
@@ -180,171 +70,6 @@ export interface IdleOptions {
   readonly clearTimer?: ((handle: unknown) => void) | undefined;
   readonly loadConfig?: ((cwd: string) => Promise<VvocConfig>) | undefined;
   readonly report?: ((outcome: IdleOutcome) => void | Promise<void>) | undefined;
-}
-
-/**
- * Parse a host duration string such as `5m`, `1 second` or `1000 millis`.
- * Returns undefined for `auto`, malformed text and non-positive durations; the
- * caller decides whether an absent value is acceptable.
- */
-export function parseDurationMs(value: unknown): number | undefined {
-  if (typeof value !== "string") return undefined;
-  const match = DURATION_PATTERN.exec(value);
-  if (match === null) return undefined;
-  const amount = Number(match[1]);
-  const unit = match[2]?.toLowerCase();
-  const factor = unit === undefined ? undefined : MILLISECONDS_PER_UNIT[unit];
-  if (!Number.isFinite(amount) || amount <= 0 || factor === undefined) return undefined;
-  const milliseconds = Math.round(amount * factor);
-  return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds : undefined;
-}
-
-/**
- * The existing boolean true entry and an enabled object both opt into
- * evaluation. Missing or malformed effective settings cannot authorize work.
- */
-export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
-  const plugins = isRecord(config) && isRecord(config.plugins) ? config.plugins : undefined;
-  const raw = plugins?.["context-management"];
-  const entry = raw === true ? {} : raw;
-  if (!isRecord(entry)) return { ok: false, reason: "idle_disabled" };
-  if (entry.enabled !== undefined && typeof entry.enabled !== "boolean") {
-    return { ok: false, reason: "idle_disabled" };
-  }
-  if (entry.enabled === false) return { ok: false, reason: "idle_disabled" };
-  if (entry.idleCompaction !== undefined && entry.idleCompaction !== true)
-    return { ok: false, reason: "idle_disabled" };
-  const rawProbability =
-    entry.resumeProbability === undefined
-      ? IDLE_DEFAULT_RESUME_PROBABILITY
-      : entry.resumeProbability;
-  if (
-    typeof rawProbability !== "number" ||
-    !Number.isFinite(rawProbability) ||
-    rawProbability < 0 ||
-    rawProbability > 1
-  ) {
-    return { ok: false, reason: "resume_probability_invalid" };
-  }
-  return {
-    ok: true,
-    policy: {
-      resumeProbability: rawProbability,
-      ...(isRecord(config) &&
-      (typeof config.decisionModel === "string" || config.decisionModel === false)
-        ? { decisionModel: config.decisionModel }
-        : {}),
-      ...(entry.cacheTtl === undefined ? {} : { overrides: cacheOverrides(entry) }),
-    },
-  };
-}
-
-/**
- * Decide admission from explicit economics with no host, clock or config
- * access. Compare a certain summary and a cold checkpoint read on resume
- * against a mixture of warm and cold resumes. Never assume eviction at TTL.
- */
-export function evaluateIdleCompaction(input: IdleEconomicsInput): IdleEconomics {
-  const zero = {
-    summaryInputUsd: 0,
-    summaryOutputUsd: 0,
-    compactedColdReadUsd: 0,
-    expectedBaselineUsd: 0,
-    expectedCompactedUsd: 0,
-    estimatedSavingsUsd: 0,
-  } as const;
-  if (!isFinitePositive(input.contextTokens)) {
-    return { admitted: false, reason: "usage_unknown", ...zero };
-  }
-  if (!isFinitePositive(input.measuredCacheTokens)) {
-    return { admitted: false, reason: "cache_evidence_missing", ...zero };
-  }
-  if (!isFinitePositive(input.cacheTtlMs)) {
-    return { admitted: false, reason: "cache_ttl_unknown", ...zero };
-  }
-  if (input.cacheTtlMs < IDLE_MIN_CACHE_TTL_MS) {
-    return { admitted: false, reason: "cache_ttl_too_short", ...zero };
-  }
-  if (
-    !Number.isFinite(input.resumeProbability) ||
-    input.resumeProbability < 0 ||
-    input.resumeProbability > 1
-  ) {
-    return { admitted: false, reason: "resume_probability_invalid", ...zero };
-  }
-  if (
-    !isFiniteNonNegative(input.inputUsdPerMillion) ||
-    !isFiniteNonNegative(input.outputUsdPerMillion) ||
-    !isFiniteNonNegative(input.cacheReadUsdPerMillion) ||
-    !isFiniteNonNegative(input.summaryOutputTokens) ||
-    !isFiniteNonNegative(input.retainedTailTokens)
-  ) {
-    return { admitted: false, reason: "cost_unknown", ...zero };
-  }
-  if (input.warming?.enabled === true && !isFinitePositive(input.warming.horizonMs)) {
-    return { admitted: false, reason: "warming_horizon_unknown", ...zero };
-  }
-
-  const perMillion = 1_000_000;
-  // Sensitivity assumption, not measured provider eviction probability.
-  const loss = input.cacheLossProbability ?? 0.5;
-  const write = input.cacheWriteUsdPerMillion ?? input.inputUsdPerMillion;
-  if (!isFiniteNonNegative(loss) || loss > 1 || !isFiniteNonNegative(write))
-    return { admitted: false, reason: "cost_unknown", ...zero };
-  const cold = Math.max(input.inputUsdPerMillion, write);
-  const cached = Math.min(input.measuredCacheTokens, input.contextTokens);
-  const summaryInputUsd =
-    (cached * input.cacheReadUsdPerMillion + (input.contextTokens - cached) * cold) / perMillion;
-  const summaryOutputUsd = (input.summaryOutputTokens / perMillion) * input.outputUsdPerMillion;
-  const compactedColdReadUsd =
-    ((input.summaryOutputTokens + input.retainedTailTokens) / perMillion) * cold;
-  const expectedBaselineUsd =
-    input.resumeProbability *
-    (input.contextTokens / perMillion) *
-    (loss * input.inputUsdPerMillion + (1 - loss) * input.cacheReadUsdPerMillion);
-  const expectedCompactedUsd =
-    summaryInputUsd + summaryOutputUsd + input.resumeProbability * compactedColdReadUsd;
-  const estimatedSavingsUsd = expectedBaselineUsd - expectedCompactedUsd;
-  const admitted = Number.isFinite(estimatedSavingsUsd) && estimatedSavingsUsd > 0;
-  return {
-    admitted,
-    reason: admitted ? "admitted" : "not_beneficial",
-    summaryInputUsd,
-    summaryOutputUsd,
-    compactedColdReadUsd,
-    expectedBaselineUsd,
-    expectedCompactedUsd,
-    estimatedSavingsUsd,
-  };
-}
-
-/** Choose a delay that keeps dispatch before the expected cache expiry. */
-export function idleDispatchDelayMs(cacheTtlMs: number): number {
-  if (!isFinitePositive(cacheTtlMs)) return 0;
-  const margin = Math.min(
-    Math.max(IDLE_DISPATCH_MIN_MARGIN_MS, Math.round(cacheTtlMs * IDLE_DISPATCH_MARGIN_RATIO)),
-    Math.floor(cacheTtlMs / 2),
-  );
-  return Math.max(1, cacheTtlMs - margin);
-}
-
-function estimateSummaryOutputTokens(contextTokens: number): number {
-  const scaled = Math.ceil(contextTokens * IDLE_SUMMARY_OUTPUT_RATIO);
-  return Math.min(IDLE_SUMMARY_MAX_OUTPUT_TOKENS, Math.max(IDLE_SUMMARY_MIN_OUTPUT_TOKENS, scaled));
-}
-
-interface CostRates {
-  readonly cacheWriteUsdPerMillion: number;
-  readonly inputUsdPerMillion: number;
-  readonly outputUsdPerMillion: number;
-  readonly cacheReadUsdPerMillion: number;
-}
-
-interface WarmingTiming {
-  readonly enabled: boolean;
-  readonly intervalMs?: number | undefined;
-  readonly horizonMs?: number | undefined;
-  readonly invalid?: boolean | undefined;
 }
 
 interface IdleCandidate {
@@ -374,148 +99,6 @@ interface IdleRuntimeState {
   readonly candidates: Map<string, IdleCandidate>;
   readonly admitted: Set<string>;
   readonly completed: Set<string>;
-}
-
-function readModelSettings(
-  modelInfo: Record<string, unknown>,
-): Record<string, unknown> | undefined {
-  return isRecord(modelInfo.settings) ? modelInfo.settings : undefined;
-}
-
-function nativeTtl(modelInfo: Record<string, unknown>): unknown {
-  const settings = readModelSettings(modelInfo);
-  const cache = isRecord(settings?.cache) ? settings.cache : undefined;
-  return cache?.ttl;
-}
-
-function readModelWarming(modelInfo: Record<string, unknown>): unknown {
-  const settings = readModelSettings(modelInfo);
-  const cache = isRecord(settings?.cache) ? settings.cache : undefined;
-  return cache?.warming;
-}
-
-function readModelCompactionType(modelInfo: Record<string, unknown>): string | undefined {
-  const settings = readModelSettings(modelInfo);
-  const compaction = isRecord(settings?.compaction) ? settings.compaction : undefined;
-  return readString(compaction?.type);
-}
-
-function isTextVariant(model: Record<string, unknown>, id?: string): boolean {
-  if (!id) return true;
-  if (!Array.isArray(model.variants)) return false;
-  const variant = model.variants.find((v) => isRecord(v) && v.id === id);
-  if (!isRecord(variant)) return false;
-  const policy = readModelSettings(variant)?.compaction;
-  return policy === undefined || (isRecord(policy) && policy.type === "summary");
-}
-
-function readCostRates(cost: unknown, contextTokens: number): CostRates | undefined {
-  if (!Array.isArray(cost) || cost.length === 0) return undefined;
-  const entries = cost.filter(isRecord);
-  if (entries.length === 0) return undefined;
-  const tiered: Array<{ readonly entry: Record<string, unknown>; readonly size: number }> = [];
-  for (const entry of entries) {
-    const tier = isRecord(entry.tier) ? entry.tier : undefined;
-    if (tier?.type !== "context") continue;
-    const size = finiteNonNegative(tier.size);
-    if (size !== undefined) tiered.push({ entry, size });
-  }
-  let chosen: Record<string, unknown> | undefined;
-  if (tiered.length > 0) {
-    const eligible = tiered
-      .filter((candidate) => contextTokens >= candidate.size)
-      .sort((left, right) => right.size - left.size);
-    chosen = eligible[0]?.entry;
-  }
-  chosen ??= entries.find((entry) => entry.tier === undefined);
-  if (chosen === undefined) return undefined;
-  const input = finiteNonNegative(chosen.input);
-  const output = finiteNonNegative(chosen.output);
-  const cache = isRecord(chosen.cache) ? chosen.cache : undefined;
-  if (input === undefined || output === undefined) return undefined;
-  return {
-    inputUsdPerMillion: input,
-    cacheWriteUsdPerMillion: finiteNonNegative(cache?.write) ?? input,
-    outputUsdPerMillion: output,
-    cacheReadUsdPerMillion: finiteNonNegative(cache?.read) ?? input,
-  };
-}
-
-function readDocumentRetainedTailTokens(entries: readonly unknown[]): number | undefined {
-  let tokens: number | undefined;
-  for (const entry of entries) {
-    if (!isRecord(entry) || entry.type !== "document") continue;
-    const info = isRecord(entry.info) ? entry.info : undefined;
-    const compaction = isRecord(info?.compaction) ? info.compaction : undefined;
-    const keep = isRecord(compaction?.keep) ? compaction.keep : undefined;
-    const value = finiteNonNegative(keep?.tokens);
-    if (value !== undefined) tokens = value;
-  }
-  return tokens;
-}
-
-function readDocumentWarming(entries: readonly unknown[]): unknown {
-  let warming: unknown;
-  for (const entry of entries) {
-    if (!isRecord(entry) || entry.type !== "document") continue;
-    const info = isRecord(entry.info) ? entry.info : undefined;
-    if (info !== undefined && Object.hasOwn(info, "warming")) warming = info.warming;
-  }
-  return warming;
-}
-
-function documentConfiguresNativeCompaction(
-  entries: readonly unknown[],
-  model: ModelSelection,
-): boolean {
-  for (const entry of entries) {
-    if (!isRecord(entry) || entry.type !== "document") continue;
-    const info = isRecord(entry.info) ? entry.info : undefined;
-    const providers = isRecord(info?.providers) ? info.providers : undefined;
-    const rawProvider = providers?.[model.providerID];
-    const provider = isRecord(rawProvider) ? rawProvider : undefined;
-    const providerSettings = isRecord(provider?.settings) ? provider.settings : undefined;
-    const providerCompaction = isRecord(providerSettings?.compaction)
-      ? providerSettings.compaction
-      : undefined;
-    if (providerCompaction?.type === "native") return true;
-    const models = isRecord(provider?.models) ? provider.models : undefined;
-    const rawModelEntry = models?.[model.modelID];
-    const modelEntry = isRecord(rawModelEntry) ? rawModelEntry : undefined;
-    const modelSettings = isRecord(modelEntry?.settings) ? modelEntry.settings : undefined;
-    const modelCompaction = isRecord(modelSettings?.compaction)
-      ? modelSettings.compaction
-      : undefined;
-    if (modelCompaction?.type === "native") return true;
-  }
-  return false;
-}
-
-function readWarmingTiming(raw: unknown, nativeLifetime: unknown): WarmingTiming {
-  if (raw === undefined || raw === null || raw === false) return { enabled: false };
-  const ttlMs = parseDurationMs(nativeLifetime);
-  const autoInterval =
-    ttlMs === undefined ? 240_000 : Math.max(1, Math.round(ttlMs * IDLE_WARMING_AUTO_TTL_RATIO));
-  if (raw === true) {
-    return {
-      enabled: true,
-      intervalMs: autoInterval,
-      horizonMs: IDLE_WARMING_DEFAULT_DURATION_MS,
-    };
-  }
-  if (!isRecord(raw)) return { enabled: true, invalid: true };
-  const rawInterval = raw.interval;
-  const intervalMs =
-    rawInterval === undefined || rawInterval === "auto"
-      ? autoInterval
-      : parseDurationMs(rawInterval);
-  const rawDuration = raw.duration;
-  const durationMs =
-    rawDuration === undefined ? IDLE_WARMING_DEFAULT_DURATION_MS : parseDurationMs(rawDuration);
-  if (intervalMs === undefined || durationMs === undefined || intervalMs <= 0 || durationMs <= 0) {
-    return { enabled: true, invalid: true };
-  }
-  return { enabled: true, intervalMs, horizonMs: durationMs };
 }
 
 /**
@@ -757,20 +340,12 @@ export async function registerIdle(
       emit({ stage: "skipped", reason: "model_unknown", sessionID });
       return;
     }
-    const ttlMs = cacheLifetime(
-      session.model.providerID,
-      session.model.modelID,
-      nativeTtl(modelInfo),
-      policy.policy.overrides,
-    );
-    if (ttlMs === undefined) {
-      emit({ stage: "skipped", reason: "cache_ttl_unknown", sessionID });
+    const lifetime = readIdleCacheLifetime(modelInfo, session.model, policy.policy.overrides);
+    if (!lifetime.ok) {
+      emit({ stage: "skipped", reason: lifetime.reason, sessionID });
       return;
     }
-    if (ttlMs < IDLE_MIN_CACHE_TTL_MS) {
-      emit({ stage: "skipped", reason: "cache_ttl_too_short", sessionID });
-      return;
-    }
+    const ttlMs = lifetime.ttlMs;
 
     const config = await readHostConfig(client, ctx);
     if (!config.readable) {
@@ -800,11 +375,11 @@ export async function registerIdle(
       horizon,
       route: `${session.model.providerID}/${session.model.modelID}`,
       sessionID,
-      timing: JSON.stringify([
+      timing: idleTimingKey(
         ttlMs,
         warming,
         isRecord(config.warming) ? config.warming.prompt : undefined,
-      ]),
+      ),
       model: session.model,
       scheduledAt: now(),
       lastRequest: start,
@@ -1070,18 +645,11 @@ export async function registerIdle(
       return "native_compaction_mode";
     }
 
-    const ttlMs = cacheLifetime(
-      session.model.providerID,
-      session.model.modelID,
-      nativeTtl(modelInfo),
-      policy.policy.overrides,
-    );
-    if (ttlMs === undefined) {
-      return "cache_ttl_unknown";
+    const lifetime = readIdleCacheLifetime(modelInfo, session.model, policy.policy.overrides);
+    if (!lifetime.ok) {
+      return lifetime.reason;
     }
-    if (ttlMs < IDLE_MIN_CACHE_TTL_MS) {
-      return "cache_ttl_too_short";
-    }
+    const ttlMs = lifetime.ttlMs;
     const expires = candidate.lastRequest + ttlMs;
     if (
       candidate.warmingSent !== undefined ||
@@ -1118,11 +686,11 @@ export async function registerIdle(
     );
     if (
       candidate.timing !==
-      JSON.stringify([
+      idleTimingKey(
         ttlMs,
         warmingTiming,
         isRecord(hostConfig.warming) ? hostConfig.warming.prompt : undefined,
-      ])
+      )
     ) {
       return "warming_horizon_unknown";
     }
@@ -1144,11 +712,7 @@ export async function registerIdle(
     if (cost === undefined) {
       return "cost_unknown";
     }
-    const configuredRetainedTail = readDocumentRetainedTailTokens(hostConfig.entries);
-    const retainedTailTokens = Math.min(
-      contextTokens,
-      configuredRetainedTail ?? DEFAULT_KEEP_TOKENS,
-    );
+    const retainedTailTokens = readRetainedTailTokens(contextTokens, hostConfig.entries);
     const inputs: IdleEconomicsInput = {
       contextTokens,
       measuredCacheTokens: usage.cacheRead,
@@ -1224,14 +788,15 @@ export async function registerIdle(
     }
     if (!isCurrent(candidate)) return;
 
+    const finalLifetime = readIdleCacheLifetime(
+      modelInfo,
+      session.model,
+      finalPolicy.policy.overrides,
+    );
     if (
       JSON.stringify(finalPolicy.policy) !== JSON.stringify(policy.policy) ||
-      cacheLifetime(
-        session.model.providerID,
-        session.model.modelID,
-        nativeTtl(modelInfo),
-        finalPolicy.policy.overrides,
-      ) !== ttlMs ||
+      !finalLifetime.ok ||
+      finalLifetime.ttlMs !== ttlMs ||
       !(await readActivity(client, candidate.sessionID)).ok
     ) {
       skip(candidate, "activity_detected");
@@ -1496,8 +1061,4 @@ function defaultLoadConfig(cwd: string): Promise<VvocConfig> {
 
 function isFiniteNonNegative(value: unknown): value is number {
   return finiteNonNegative(value) !== undefined;
-}
-
-function isFinitePositive(value: unknown): value is number {
-  return finitePositive(value) !== undefined;
 }

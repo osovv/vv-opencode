@@ -226,6 +226,7 @@ test("runUpgradeFlow - surfaces the migration guide when sync rejects an old pro
     fetchLatestVersion: async () => "0.15.0",
     fetchChangelog: async () => null,
     getCurrentVersion: async () => "0.14.0",
+    inspectHost: async () => ({ version: "2.5.1", versionSupported: true }),
     logger,
     runSubprocess: async (command) => {
       commands.push([...command]);

@@ -9,6 +9,12 @@ optional platform packages so the native binaries for tsrs, Oxlint and Oxfmt
 are available. `typescript` is still a development dependency: the tool-contract
 checker uses its JavaScript AST API, not a second compiler pass.
 
+`typecheck` reads `tsconfig.json`, which covers `src/**/*.ts`, `src/**/*.tsx`
+and `scripts/**/*.ts` (harness code and its tests). `build` reads
+`tsconfig.build.json`, emits only `src/**/*.ts` and `src/**/*.tsx`, and excludes
+`*.test.ts`, `*.test.tsx` and `*.test-helpers.ts`. Harness code is checked but
+never shipped; keep both configs in sync when adding a new source root.
+
 ```bash
 bun install --frozen-lockfile # Install dependencies
 bun run check                # Typecheck + lint + format check + tool-contract check + docs-sync check + test
