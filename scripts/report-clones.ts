@@ -1,32 +1,64 @@
-import ts from "typescript";
+import { parseSync, visitorKeys, type Node } from "oxc-parser";
 
-// Compare function bodies, not signatures. Keep property accesses distinct but
-// ignore local names and literal values. Matches are review leads, not failures.
+// OXC's visitor keys enumerate only child nodes, optional nodes and lists.
+function children(node: Node, visit: (child: Node) => void) {
+  for (const key of visitorKeys[node.type]) {
+    const value = (node as unknown as Record<string, Node | (Node | null)[] | null>)[key];
+    if (Array.isArray(value)) {
+      for (const child of value) if (child) visit(child);
+    } else if (value) visit(value);
+  }
+}
+
+// Compare bodies, not signatures. Ignore local names and literal values.
+function bodyShape(body: Node) {
+  const shape: string[] = [];
+  function record(node: Node) {
+    shape.push(node.type);
+    if (node.type === "MemberExpression" && !node.computed) shape.push(node.property.name);
+    if ("operator" in node) shape.push(node.operator);
+    if (node.type === "Literal") shape.push(typeof node.value);
+    children(node, record);
+  }
+  record(body);
+  return shape;
+}
+
 const groups = new Map<string, string[]>();
-const files = new Bun.Glob("src/**/*.{ts,tsx}").scanSync(".");
-for (const path of [...files].sort()) {
+for (const path of [...new Bun.Glob("src/**/*.{ts,tsx}").scanSync(".")].sort()) {
   if (/\.(test|test-helpers|d)\.tsx?$/.test(path)) continue;
-  const file = ts.createSourceFile(path, await Bun.file(path).text(), ts.ScriptTarget.Latest);
-  function visit(node: ts.Node): void {
-    if (ts.isFunctionLike(node) && "body" in node && node.body && ts.isBlock(node.body)) {
-      const shape: (number | string)[] = [];
-      function record(child: ts.Node): void {
-        shape.push(child.kind);
-        if (ts.isPropertyAccessExpression(child)) shape.push(child.name.text);
-        ts.forEachChild(child, record);
-      }
-      record(node.body);
+  const text = await Bun.file(path).text();
+  const { program, errors } = parseSync(path, text, { astType: "ts" });
+  if (errors.length) throw new Error(`Cannot parse ${path}: ${errors[0].message}`);
+
+  // Preorder visits functions in source order. Count each newline only once.
+  let offset = 0;
+  let line = 1;
+  function visit(node: Node, parent?: Node): void {
+    if (
+      (node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression") &&
+      node.body?.type === "BlockStatement"
+    ) {
+      const shape = bodyShape(node.body);
       if (shape.length >= 60) {
+        const method =
+          parent?.type === "MethodDefinition" || (parent?.type === "Property" && parent.method);
+        const start = method ? parent.start : node.start;
+        const name =
+          node.id?.name ?? (method ? text.slice(parent.key.start, parent.key.end) : "(anonymous)");
+        line += text.slice(offset, start).match(/\r\n|[\n\r\u2028\u2029]/g)?.length ?? 0;
+        offset = start;
         const key = JSON.stringify(shape);
-        const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
         const matches = groups.get(key) ?? [];
-        matches.push(`${path}:${line} ${node.name?.getText(file) ?? "(anonymous)"}`);
+        matches.push(`${path}:${line} ${name}`);
         groups.set(key, matches);
       }
     }
-    ts.forEachChild(node, visit);
+    children(node, (child) => visit(child, node));
   }
-  visit(file);
+  visit(program);
 }
 for (const matches of groups.values()) {
   if (matches.length > 1) console.log(matches.join("\n") + "\n");

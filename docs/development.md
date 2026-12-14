@@ -5,9 +5,10 @@ and a `timeout` executable. For host checks, follow [host updates](host-updates.
 and use disposable profiles. Never run the release wrapper as a test.
 
 `typecheck` and `build` use the pinned `tsrs` compiler in default mode. Install
-optional platform packages so the native binaries for tsrs, Oxlint and Oxfmt
-are available. `typescript` is still a development dependency: the tool-contract
-checker uses its JavaScript AST API, not a second compiler pass.
+optional platform packages so the native binaries for tsrs, OXC Parser, Oxlint
+and Oxfmt are available. The tool-contract check and clone report use
+`oxc-parser` directly; neither starts the TypeScript compiler. `typescript`
+can still appear in the lockfile through peer dependencies.
 
 `typecheck` reads `tsconfig.json`, which covers `src/**/*.ts`, `src/**/*.tsx`
 and `scripts/**/*.ts` (harness code and its tests). `build` reads
@@ -29,6 +30,14 @@ bun run release:check        # Verify package/schema release consistency
 
 `bun run contracts:check` is a repository-only, read-only gate. It counts owned tool registrations independently of the catalog, executes catalog fixtures through the real validators and result schemas, and fails on a fake tool, a missing fixture or result variant, an opaque known object, or a changed default. It runs as part of `bun run check` without a network or host process.
 
+During a check, each source snapshot carries its own syntax tree. Discovery,
+registration and dispatch checks reuse it. Parsing errors fail the check:
+a broken source is not an empty registration list. When changing the analysis,
+run `timeout 300 bun test scripts/check-tool-contracts.test.ts scripts/report-clones.test.ts`
+and compare `bun run contracts:check` and `bun run clones:report` with the base
+revision on identical `src/` inputs. Matching totals alone cannot detect
+misattributed tools or lost diagnostics.
+
 ## Source graph and duplication
 
 `bun run graph:check` runs Knip on the repository and then on production
@@ -45,8 +54,9 @@ Two reports are for investigation, not CI:
   nonzero on findings. Compare with `bun run knip-bun --production --exports`
   to find test-only consumers. Check public exports, scripts and dynamic host
   loading before removing anything.
-- `bun run clones:report` groups nontrivial TypeScript function bodies by AST
-  shape, ignoring local names and literal values. It cannot detect partial
+- `bun run clones:report` groups nontrivial block-bodied functions in TS and
+  TSX by OXC syntax shape. It keeps static member names, operators and literal
+  kinds but ignores local names and literal values. It cannot detect partial
   matches or prove equal behavior. Share a rule only if it has the same owner.
 
 ## Native checks
