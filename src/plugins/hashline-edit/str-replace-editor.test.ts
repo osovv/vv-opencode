@@ -1,29 +1,3 @@
-// FILE: src/plugins/hashline-edit/str-replace-editor.test.ts
-// VERSION: 0.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the dsh str_replace_editor contract: view formatting, view_range validation (exact shape before dispatch, file-length in the editor), exact-verbatim str_replace, ambiguity line numbers, insert validation, create guard, path hints, directory listing, truncation, structural/command rejection at the direct entry, result-envelope production, and view-cache drift rejection.
-//   SCOPE: Deterministic in-memory filesystem coverage of every str_replace_editor command, structural rejection path, and error path.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/session-state.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeFile - In-memory file record with content and snapshot.
-//   FakeFs - In-memory StrReplaceEditorFs implementation with mutable snapshots.
-//   SESSION - Fixed session identifier used across editor fixtures.
-//   makeEditor - Build a StrReplaceEditor wired to a FakeFs and a shared or fresh session file cache.
-//   Deferred - Promise plus resolver used as a deterministic test barrier.
-//   deferred - Create a deterministic test barrier and its resolver.
-//   GatedFakeFs - FakeFs whose first read blocks until released, exposing lock overlap.
-//   PathGateFakeFs - FakeFs that blocks reads of one path only, proving per-target independence.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added deterministic barrier coverage for per-target serialization, different-target independence, and repeated non-noop replacement semantics.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   STR_REPLACE_TRUNCATION_MARKER,

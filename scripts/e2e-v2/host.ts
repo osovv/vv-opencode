@@ -1,61 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/host.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Provide the isolated, owned, loopback-only process, scratch, and packaging primitives for the v2 real-host harness.
-//   SCOPE: Pinned host identity, an ownership-marked mkdtemp scratch with guarded removal, workspace packing into a tarball, offline packed-package installation, allow-listed child environments, exact live-handle PID ownership that never signals an exited or foreign process, bounded subprocess and HTTP helpers, non-loopback URL refusal, native service-registration password discovery, and authenticated native HTTP helpers. It never downloads a host, never calls service ensure/stop, and never kills by process name.
-//   DEPENDS: [node:child_process, node:crypto, node:fs, node:fs/promises, node:path, node:url]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PINNED_HOST_VERSION - OpenCode host version under test (VVOC_HOST_VERSION or the newest verified host).
-//   PINNED_HOST_SHA256 - SHA-256 of the verified OpenCode 2.5.1 binary unless explicitly overridden.
-//   PINNED_SOURCE_COMMIT - Pinned native host source commit recorded in evidence.
-//   DEFAULT_HOST_BINARY - Default pinned host binary location for local acceptance.
-//   LOOPBACK_HOSTNAMES - Hostnames accepted as loopback for provider dispatch.
-//   HOST_ENV_KEYS - Allow-listed environment keys passed to the owned host process.
-//   OWNERSHIP_MARKER - Marker file proving the harness created a scratch directory.
-//   OwnedScratch - Ownership-marked scratch directory created by the harness.
-//   sha256File - Stream a file and return its lowercase SHA-256 hex digest.
-//   isLoopbackHostname - True when a hostname is a literal loopback address.
-//   assertLoopbackHttpUrl - Throw unless a URL points at a loopback HTTP endpoint.
-//   assertSafeScratchBase - Reject a scratch base at the filesystem/workspace/home root.
-//   assertSafeCleanupTarget - Reject a cleanup target that is the base, outside it, a root, or a symlink.
-//   createOwnedScratch - Create a fresh mkdtemp child with an ownership marker.
-//   removeOwnedScratch - Remove only a marked, guarded scratch child.
-//   buildHostEnv - Build an allow-listed child environment from scratch.
-//   redactEnv - Redact private environment values before they reach evidence or logs.
-//   CommandResult - Result of one bounded short-lived command.
-//   DEFAULT_COMMAND_TIMEOUT_MS - Default timeout for one bounded short-lived command.
-//   DEFAULT_HTTP_TIMEOUT_MS - Default timeout for one bounded native HTTP request.
-//   DEFAULT_MAX_BYTES - Default output cap for one bounded command or HTTP response.
-//   runCommand - Run one bounded short-lived command and capture status and output.
-//   packedArtifactIssues - Expected top-level entries that make a packed workspace a valid installable artifact.
-//   verifyPackedArtifact - Prove the tarball is readable and carries the expected manifest identity.
-//   packWorkspace - Create the packed workspace tarball used by the isolated fixture.
-//   linkDependencyTree - Symlink repository dependencies so the packed package resolves offline.
-//   installPackedPackage - Extract the packed tarball into an isolated node_modules tree.
-//   InstalledArtifact - Real installed package/dependency paths and resolved versions.
-//   installPackedPackageWithDependencies - Install the packed tarball with its declared dependency graph (no workspace symlinks).
-//   installedArtifactPathIssues - Prove installed paths resolve inside the isolated project, never the workspace.
-//   OwnedProcesses - Exact live-handle process registry that refuses foreign or exited processes.
-//   waitForRegisteredService - Read the native service registration password from XDG state.
-//   NativeHttpResponse - One decoded native HTTP response.
-//   NativeHttpApi - Authenticated bounded fetch helper bound to one owned host.
-//   readBoundedText - Read a response body up to a byte cap.
-//   createNativeApi - Build the authenticated native HTTP helper for an owned host.
-//   discoverHostBinary - Resolve the pinned host binary from environment or the pinned location.
-//   writeFileEnsured - Write one file, creating parent directories.
-//   fileUrl - Expose the workspace file URL helper for fixture source generation.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009-FULL - Added declared-dependency install of the packed tarball plus installed-path verification, so acceptance runs the real installed artifact instead of workspace dependency symlinks.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-003 correction - Added ownership-marked scratch, live-handle PID ownership, bounded commands/HTTP, and precise loopback guards.]
-// END_CHANGE_SUMMARY
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -124,16 +67,13 @@ const DEFAULT_COMMAND_TIMEOUT_MS = 180_000;
 const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_BYTES = 512 * 1024;
 
-// START_BLOCK_HASHING
 /** Stream a file and return its lowercase SHA-256 hex digest. */
 export async function sha256File(path: string): Promise<string> {
   const hash = createHash("sha256");
   hash.update(await readFile(path));
   return hash.digest("hex");
 }
-// END_BLOCK_HASHING
 
-// START_BLOCK_LOOPBACK_GUARD
 /** True when a hostname is a literal loopback address. */
 export function isLoopbackHostname(hostname: string): boolean {
   const normalized = hostname
@@ -159,9 +99,7 @@ export function assertLoopbackHttpUrl(raw: string, label = "url"): URL {
   }
   return url;
 }
-// END_BLOCK_LOOPBACK_GUARD
 
-// START_BLOCK_SCRATCH_LIFECYCLE
 /** Ownership-marked scratch directory created by the harness. */
 export interface OwnedScratch {
   readonly dir: string;
@@ -241,9 +179,7 @@ export async function removeOwnedScratch(scratch: OwnedScratch): Promise<void> {
   }
   await rm(resolved, { recursive: true, force: true });
 }
-// END_BLOCK_SCRATCH_LIFECYCLE
 
-// START_BLOCK_ENV
 /** Build an allow-listed child environment from scratch. */
 export function buildHostEnv(
   base: Readonly<Record<string, string>>,
@@ -265,9 +201,7 @@ export function redactEnv(env: Readonly<Record<string, string>>): Record<string,
   }
   return redacted;
 }
-// END_BLOCK_ENV
 
-// START_BLOCK_COMMAND
 /** Result of one bounded short-lived command. */
 export interface CommandResult {
   readonly status: number;
@@ -321,9 +255,7 @@ export async function runCommand(
   clearTimeout(timer);
   return { status, stdout, stderr, timedOut };
 }
-// END_BLOCK_COMMAND
 
-// START_BLOCK_PACK
 /** Expected top-level entries that make a packed workspace a valid installable artifact. */
 export function packedArtifactIssues(
   entries: readonly string[],
@@ -550,9 +482,7 @@ export function installedArtifactPathIssues(
   }
   return issues;
 }
-// END_BLOCK_PACK
 
-// START_BLOCK_OWNERSHIP
 /**
  * Exact live-handle process registry. Only processes spawned through this
  * registry are tracked, handles are dropped the moment a child exits, and
@@ -644,9 +574,7 @@ export class OwnedProcesses {
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
   }
 }
-// END_BLOCK_OWNERSHIP
 
-// START_BLOCK_SERVICE
 /** Read the native service registration password from XDG state, never from logs. */
 export async function waitForRegisteredService(input: {
   readonly servicePath: string;
@@ -669,9 +597,7 @@ export async function waitForRegisteredService(input: {
     await new Promise((resolvePromise) => setTimeout(resolvePromise, pollMs));
   }
 }
-// END_BLOCK_SERVICE
 
-// START_BLOCK_NATIVE_API
 /** One decoded native HTTP response. */
 export interface NativeHttpResponse {
   readonly status: number;
@@ -739,9 +665,7 @@ export function createNativeApi(input: {
     }
   };
 }
-// END_BLOCK_NATIVE_API
 
-// START_BLOCK_DISCOVERY
 /** Resolve the pinned host binary from the environment or the pinned location. */
 export function discoverHostBinary(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const explicit = env.VVOC_E2E_V2_HOST;
@@ -760,4 +684,3 @@ export async function writeFileEnsured(path: string, contents: string): Promise<
 export function fileUrl(path: string): string {
   return pathToFileURL(path).href;
 }
-// END_BLOCK_DISCOVERY

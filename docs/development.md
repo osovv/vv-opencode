@@ -6,7 +6,7 @@ and use disposable profiles. Never run the release wrapper as a test.
 
 ```bash
 bun install --frozen-lockfile # Install dependencies
-bun run check                # Typecheck + lint + format check + GRACE markup + tool-contract check + docs-sync check + test
+bun run check                # Typecheck + lint + format check + tool-contract check + docs-sync check + test
 bun run fmt                  # Auto-format source files
 bun run contracts:check      # Read-only owned-tool contract completeness gate
 bun run contracts:host       # Isolated live-host contract gate (see below)

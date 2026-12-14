@@ -1,29 +1,3 @@
-// FILE: src/plugins/hashline-edit/str-replace-editor.ts
-// VERSION: 0.3.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Implement the DeepSeek dsh str_replace_editor contract (view/create/str_replace/insert) as a native edit profile.
-//   SCOPE: Command dispatch, dsh-verbatim view formatting and file-dependent error texts, exact-verbatim str_replace matching with occurrence line numbers, insert_line file-length validation, create guard, absolute-path hint, directory listing, output truncation, and view-cache freshness checks. Registered argument shapes and args-only command validation come from schemas.ts; this module reruns that validation at its direct entry before any filesystem access. Every command runs under a process-global lock keyed by the canonical target so the complete existence/freshness/read/match/write/cache cycle is serialized across editor instances and sessions. Callbacks receive caller-visible paths; the native adapter maps both read and editor observations to shared canonical freshness keys. Cancellation is rechecked after the queue wait and before mutation. The model-facing description is owned by tool-description.ts and re-exported here.
-//   DEPENDS: [src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/target-lock.ts, src/plugins/hashline-edit/tool-description.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   STR_REPLACE_EDITOR_DESCRIPTION - Model-facing dsh tool description (verbatim, MIT attribution); re-exported from tool-description.ts.
-//   STR_REPLACE_TRUNCATION_MARKER - dsh response-clipped marker appended to truncated view output.
-//   StrReplaceEditorArgs - Tool-facing command arguments; schema-derived from schemas.ts.
-//   StrReplaceEditorResult - Ok output or fail-closed error text; schema-derived from schemas.ts.
-//   StrReplaceEditorFs - Filesystem seam used by the editor (node:fs-backed in production, fake in tests), including optional canonicalization and exclusive create.
-//   StrReplaceEditorFsEntry - Directory entry name and type returned by the filesystem seam.
-//   StrReplaceEditorOptions - Editor options: filesystem seam, output cap, cancellation signal, and view-cache callbacks.
-//   StrReplaceEditor - Executes str_replace_editor commands with dsh semantics and view-cache freshness checks.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Serialize complete command cycles by canonical target across editor instances, preserve caller-visible paths, and recheck cancellation before mutation.]
-// END_CHANGE_SUMMARY
-
 import { formatContractIssues } from "../../lib/agent-tool-contract.js";
 import { resolve } from "node:path";
 import type { FileCacheVerdict, FileSnapshot } from "./session-state.js";
@@ -41,14 +15,11 @@ export type { StrReplaceEditorResult };
 /** Tool-facing command arguments; schema-derived from the registered contract. */
 export type StrReplaceEditorArgs = StrReplaceEditorToolArgs;
 
-// START_BLOCK_CONSTANTS
 export const STR_REPLACE_TRUNCATION_MARKER =
   "<response clipped><NOTE>To save on context only part of this file was been shown to you. You should retry this tool after you have searched inside the file with `grep -n` in order to find the line numbers of what you are looking for.</NOTE>";
 
 const DEFAULT_MAX_OUTPUT_CHARS = 16_000;
-// END_BLOCK_CONSTANTS
 
-// START_BLOCK_TYPES
 export interface StrReplaceEditorFsEntry {
   name: string;
   type: "file" | "directory";
@@ -79,9 +50,7 @@ export interface StrReplaceEditorOptions {
   onViewed?: (path: string, snapshot: FileSnapshot) => void;
   checkFreshness?: (path: string, current: FileSnapshot | undefined) => FileCacheVerdict;
 }
-// END_BLOCK_TYPES
 
-// START_BLOCK_HELPERS
 function ok(output: string): StrReplaceEditorResult {
   return { ok: true, output };
 }
@@ -126,9 +95,7 @@ function lineNumbersAt(content: string, offsets: readonly number[]): number[] {
 function codepointCompare(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
-// END_BLOCK_HELPERS
 
-// START_BLOCK_EDITOR
 export class StrReplaceEditor {
   private readonly maxOutputChars: number;
 
@@ -437,4 +404,3 @@ export class StrReplaceEditor {
     return ok(`The file ${path} has been edited successfully.`);
   }
 }
-// END_BLOCK_EDITOR

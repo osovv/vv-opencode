@@ -1,22 +1,3 @@
-// FILE: src/plugins/hashline-edit/edit-operations.test.ts
-// VERSION: 0.7.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify hashline batch edit ordering, deduplication, and primitive failure handling.
-//   SCOPE: Overlapping and non-overlapping range edits, range/delete insert conflict rejection, same-line precedence, same-anchor insert ordering, repeated BOF prepends, dedupe across anchor normalization, empty anchored insert rejection, BOF/EOF insertion into empty files, trailing-newline sentinel appending, and echo-trim warning propagation.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/types.ts]
-//   LINKS: M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   anchorFor - Build a current line/hash anchor for test fixtures.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.7.0 - Added trailing-newline sentinel append and batch warning-propagation coverage for literal application.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   applyAppend,

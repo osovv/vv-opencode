@@ -1,22 +1,3 @@
-// FILE: src/plugins/hashline-edit/tool-description.test.ts
-// VERSION: 0.3.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the LLM-facing edit-tool descriptions: hashline structural-insertion safety and literal payload semantics, and the str_replace_editor description surface.
-//   SCOPE: Operation-choice guidance for adjacent insertions, consumed closing syntax, literal application, physical single-line entries, blank-payload rejection, post-edit diff verification, and the shared str_replace_editor description constant.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/tool-description.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Edit tool-description coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-005 - Added coverage for the str_replace_editor description constant moved into this module.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { HASHLINE_EDIT_DESCRIPTION, STR_REPLACE_EDITOR_DESCRIPTION } from "./tool-description.js";
 

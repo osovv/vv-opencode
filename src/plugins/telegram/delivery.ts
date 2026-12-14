@@ -1,37 +1,3 @@
-// FILE: src/plugins/telegram/delivery.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own message delivery for the Telegram bridge: the durable mirror map, durable pending finals with boot-drain exactly-once semantics, draft streaming with a send-then-edit fallback, the adaptive stream throttle, the owner input merge window, persisted runtime settings, and final rendering including code-as-file extraction.
-//   SCOPE: Injectable transport, store, clock, and notice boundaries; versioned storage keys for mirrors, the bounded outbox, and settings; pure splitting, throttle-schedule, merge-window, and user-quote helpers; per-message failure containment with one bounded notice per pending record.
-//   DEPENDS: [src/plugins/telegram/bot-api.ts, src/plugins/telegram/config.ts, src/plugins/telegram/topology.ts]
-//   LINKS: [M-TELEGRAM-DELIVERY, M-TELEGRAM-BOT-API, M-TELEGRAM-TOPICS, V-M-TELEGRAM-DELIVERY]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-
-//   MIRROR_PREFIX - Storage key prefix for message mirror rows.
-//   OUTBOX_KEY - Storage key holding the bounded pending-finals queue.
-//   SETTINGS_KEY - Storage key holding persisted runtime settings.
-//   MAX_PENDING_FINALS - Hard cap on queued finals; the oldest entry drops beyond it.
-//   STREAM_DELAY_STEPS - Adaptive throttle schedule: elapsed-time brackets to edit intervals.
-//   DeliverySettings - Persisted runtime settings shape.
-//   PendingFinal - Durable final record with attempt counting.
-//   MirrorRow - Persisted native-to-Telegram message mirror row.
-//   SplitFinal - Pure rendering result: remaining text plus extracted code files.
-//   splitFinal - Extract oversized fenced code blocks into bounded file documents.
-//   nextStreamDelayMs - Pure adaptive throttle interval for streamed edits.
-//   formatUserQuote - Pure owner-quote projection for echoed prompts.
-//   MAX_STATUS_LINES - Hard cap on editable status lines with FIFO half-trim.
-//   TelegramInputMerger - Fixed-window owner-text coalescer with due/take semantics.
-//   TelegramDelivery - Delivery bound to injectable transport, store, and clock, including Hermes-style keyed status lines that edit their own message in place.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-004 - Added forgetThread to purge mirrors, outbox records, stream state, and status-line cache for a deleted topic.]
-// END_CHANGE_SUMMARY
-
 import type { TelegramTransport } from "./bot-api.js";
 import type { TelegramRuntimeSettings } from "./config.js";
 import type { TelegramStore } from "./topology.js";
@@ -90,7 +56,6 @@ export interface SplitFinal {
   readonly files: readonly { readonly filename: string; readonly content: string }[];
 }
 
-// START_BLOCK_PURE_HELPERS
 /** Extract fenced code blocks larger than the cap into bounded file documents. */
 export function splitFinal(text: string, codeFileMaxKb: number): SplitFinal {
   const maxChars = codeFileMaxKb * 1024;
@@ -132,7 +97,6 @@ export function formatUserQuote(text: string, voice: boolean): string {
   const body = text.trim().length > 0 ? text.trim() : "(empty)";
   return `${marker} ${body}`;
 }
-// END_BLOCK_PURE_HELPERS
 
 /** Fixed-window owner-text coalescer: the window opens on the first text and take() joins everything collected. */
 export class TelegramInputMerger {

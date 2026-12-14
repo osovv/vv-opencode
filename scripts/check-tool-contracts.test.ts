@@ -1,27 +1,3 @@
-// FILE: scripts/check-tool-contracts.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prove the tool-contract completeness gate fails on independent mutations: a fake owned tool in a new plugin, a dynamic registration, a new schema-only or dispatcher-only action, a missing positive/negative/result fixture, an opaque known object, and a changed default; and that the real repository inputs pass.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Pure checker functions over in-memory source maps and catalog mutations, including context-management actions; no repository writes or plugin execution.
-//   DEPENDS: [bun:test, scripts/check-tool-contracts, scripts/agent-tool-catalog.ts]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   repoRoot - Repository root used for the real-input checks.
-//   realSources - Real plugin sources loaded once for the repository-input checks.
-//   entryById - Catalog entry lookup that throws when a tool is missing.
-//   source - Build an in-memory SourceFile for a path and content.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Check the five-tool inventory and control actions.]
-//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 - Initial self-mutation coverage for registration census, vocabularies, dispatch branches, fixtures, defaults, opaque structures, and reference currency.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

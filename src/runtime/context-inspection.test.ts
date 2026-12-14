@@ -1,30 +1,3 @@
-// FILE: src/runtime/context-inspection.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Compare draft metadata without exposing request content, fingerprints or another session.
-//   PURPOSE: Verify the v2 context-inspection contract projections and the read-only server handler: strict versioned decoding, value-free errors, meaningful-capture validation, current-location session checks, bounded schedules, Schema-owned Effect conversion, and canary-free payloads.
-//   SCOPE: Pure projection/decoder tests plus fake structural contexts; no live host, no RPC transport.
-//   DEPENDS: [bun:test, @opencode/schema/token-usage, src/runtime/context-inspection.ts, src/runtime/context-inspection-contract.ts]
-//   LINKS: [V-M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CANARY - Sentinel secret that must never leak into the projection.
-//   LOCATION - Runtime location fixture.
-//   ToolRow - Record shape of one native tool row fixture.
-//   toolRow - Builds one native tool row fixture.
-//   makeContext - Builds a runtime client context fixture.
-//   makeRuntime - Builds a runtime client double.
-//   SAFE_PLUGINS - Plugin toggle fixture containing only allowlisted fields.
-//   baseCapture - Builds a family capture fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Cover bounded comparison, invalidation and RPC disclosure.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { TokenUsage } from "@opencode/schema/token-usage";
 import { RequestObservations } from "./request-observation.js";

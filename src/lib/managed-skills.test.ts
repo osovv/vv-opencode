@@ -1,23 +1,3 @@
-// FILE: src/lib/managed-skills.test.ts
-// VERSION: 1.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native skill discovery, assets, and scoped lookup.
-//   SCOPE: Exact bundled catalog, native SQLite usage and all-step cache denominator in the skill and reference, and read-only history scripts.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/managed-skills.ts, src/lib/vvoc-paths.ts]
-//   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   splitFrontmatter - Separates managed skill discovery metadata from loaded instructions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Support upgrades to the native usage skill.]
-//   PREVIOUS: [DIRECT-FIX - Check direct implementation retains its independent review obligations.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -1,28 +1,3 @@
-// FILE: src/commands/session.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Share discovery of an already running service with the read-only inspector.
-//   PURPOSE: Adapt `vvoc session set` to the runtime family settings actions.
-//   SCOPE: Discover the running service, translate flags into exactly one action and print its summary.
-//   DEPENDS: [citty, @opencode/client, @opencode/client/service, src/runtime/session-actions.ts, src/runtime/types.ts]
-//   LINKS: [M-CLI-COMMANDS, M-NATIVE-RUNTIME, V-M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   parseSessionSettingsAction - Parse the shared text action syntax used by the TUI.
-//   applySessionSettingsAction - Resolve the family root and read-modify-write its settings key.
-//   describeFamilySettings - Render a settings record as bounded summary lines.
-//   readFamilySettingsViaClient - Read the current settings of a session's family root.
-//   acquireSessionClient - Discover the running native service and build an authenticated client.
-//   default - Session command group with the `set` subcommand.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Delegate settings operations to the runtime and retain existing consumer exports.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { OpenCode } from "@opencode/client";
 import { Service } from "@opencode/client/service";

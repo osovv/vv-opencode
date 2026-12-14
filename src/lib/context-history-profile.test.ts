@@ -1,22 +1,3 @@
-// FILE: src/lib/context-history-profile.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify tool and shell-family accounting, bounded rankings and disclosure limits.
-//   SCOPE: Scripted raw metadata only, including hostile and incomplete responses.
-//   DEPENDS: [bun:test, @opencode/client, ./context-history.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   call - Construct an indexed assistant tool call.
-//   fixture - Stub metadata reader and capture request options.
-//   [test scenarios] - Verify accounting, classification, privacy and failures.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-001 - Test metadata-only tool history.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import type { OpenCodeClient } from "@opencode/client";
 import { formatContextHistory, readContextHistory } from "./context-history.js";

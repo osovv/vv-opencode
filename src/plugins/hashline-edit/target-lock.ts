@@ -1,25 +1,3 @@
-// FILE: src/plugins/hashline-edit/target-lock.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Serialize complete str_replace_editor command cycles per canonical target across independent editor and handler instances in one process.
-//   SCOPE: Process-global FIFO keyed asynchronous locks with cancellation-aware waiting, explicit abort rechecks, and release on success, error, or cancellation; no cross-process guarantee.
-//   DEPENDS: [none]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   abortError - Build the cancellation error used by queue waits and editor rechecks.
-//   throwIfAborted - Throw the signal reason or an AbortError when the signal is already cancelled.
-//   withTargetLock - Run one effect under the process-global FIFO lock for a canonical target key.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added process-global canonical-target coordination for the dsh str_replace_editor read-modify-write cycle.]
-// END_CHANGE_SUMMARY
-
-// START_BLOCK_ABORT
 /** Build a cancellation error that preserves an explicit abort reason. */
 export function abortError(signal?: AbortSignal): Error {
   const reason = signal?.reason;
@@ -37,9 +15,7 @@ export function throwIfAborted(signal?: AbortSignal): void {
     throw abortError(signal);
   }
 }
-// END_BLOCK_ABORT
 
-// START_BLOCK_LOCK
 interface LockEntry {
   /** Tail of the FIFO chain; resolves when the last queued holder releases. */
   tail: Promise<void>;
@@ -114,4 +90,3 @@ export async function withTargetLock<T>(
     }
   }
 }
-// END_BLOCK_LOCK

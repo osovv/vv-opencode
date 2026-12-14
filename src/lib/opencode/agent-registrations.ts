@@ -1,35 +1,3 @@
-// FILE: src/lib/opencode/agent-registrations.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native, raw and legacy prompt ownership independently of force, report conflicts without inline text, retire stock profiles, register managed skills and handle agent model IO.
-//   SCOPE: Native default agent and skill registration, agent markdown and model overrides, legacy inline prompt reconciliation and discovery alias. Deduplicate only the unlinked managed root. Create missing native assets and refresh only known shipped content; force never claims customized, linked or unrecognized skills, scripts or references.
-//   DEPENDS: [jsonc-parser, node:fs, node:fs/promises, node:path, src/lib/managed-agents.ts, src/lib/managed-skills.ts, src/lib/model-roles.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts, src/lib/opencode/agent-retirement.ts]
-//   LINKS: [M-CLI-CONFIG, M-CLI-MANAGED-AGENTS, M-CLI-MANAGED-SKILLS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ManagedAgentModelMap - Map of managed agent names to model selections.
-//   ManagedAgentOverrideMap - Map of agent override configs.
-//   ensureManagedAgentRegistrationsConfigText - Ensures native OpenCode config contains the managed default agent and skills registration.
-//   syncManagedAgentRegistrations - Syncs the canonical native default agent and managed skills registration into OpenCode config.
-//   installManagedAgentPrompts - Creates or upgrades verified native and raw prompts.
-//   syncManagedAgentPrompts - Rewrites managed native agent markdown and the guardian prompt body.
-//   installManagedSkillFiles - Creates managed vvoc skill files from bundled templates.
-//   syncManagedSkillFiles - Rewrites managed vvoc skill files from bundled templates.
-//   ensureManagedSkillSymlink - Creates symlink from the native OpenCode skills dir to the vvoc skills dir for skill discovery.
-//   readManagedAgentModels - Reads model overrides for the bundled vvoc-managed OpenCode agents from native config.
-//   readManagedAgentOverrides - Reads model overrides for the bundled vvoc-managed OpenCode agents.
-//   writeManagedAgentModel - Writes or removes a bundled vvoc-managed OpenCode agent model override in native config.
-//   readAgentMap - Reads the native `agents` object map from a parsed OpenCode config.
-//   ensureAgentConfigText - Ensures an OpenCode config document with a native `agents` object exists.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Require known bodies and safe paths for prompt delivery.]
-// END_CHANGE_SUMMARY
-
 import { applyEdits, format, modify } from "jsonc-parser";
 import { deliverNativeAssets } from "./native-assets.js";
 import {
@@ -93,7 +61,6 @@ const JSON_FORMAT = {
 
 export type ManagedAgentModelMap = Record<ManagedOpenCodeAgentName, string | undefined>;
 export type ManagedAgentOverrideMap = Record<ManagedOpenCodeAgentName, { model?: string }>;
-// START_BLOCK_ENSURE_MANAGED_AGENT_CONFIG
 export function ensureManagedAgentRegistrationsConfigText(
   text: string | undefined,
   paths: Pick<
@@ -159,9 +126,7 @@ export async function syncManagedAgentRegistrations(paths: ResolvedPaths): Promi
   await writeText(paths.opencodeConfigPath, nextText);
   return { path: paths.opencodeConfigPath, changed: true };
 }
-// END_BLOCK_ENSURE_MANAGED_AGENT_CONFIG
 
-// START_BLOCK_MANAGED_AGENT_MARKDOWN
 /** Managed frontmatter keys vvoc generates by default; users may override them. */
 const MANAGED_AGENT_FRONTMATTER_KEYS = new Set([
   "description",
@@ -609,9 +574,7 @@ async function renderManagedPrompt(agentName: ManagedAgentPromptName): Promise<s
 function renderPromptBody(template: string): string {
   return `${MANAGED_FILE_HEADER}${stripMarkdownFrontmatter(template).trim()}\n`;
 }
-// END_BLOCK_MANAGED_AGENT_MARKDOWN
 
-// START_BLOCK_MANAGED_SKILL_FUNCTIONS
 export async function installManagedSkillFiles(
   paths: ResolvedPaths,
   _options: { force: boolean },
@@ -627,9 +590,7 @@ export async function syncManagedSkillFiles(
   // Sync refreshes shipped files. Neither sync nor force can take ownership of unknown content.
   return installManagedSkillFiles(paths, { force: true });
 }
-// END_BLOCK_MANAGED_SKILL_FUNCTIONS
 
-// START_BLOCK_MANAGED_SKILL_SYMLINK
 export async function ensureManagedSkillSymlink(configDir?: string): Promise<WriteResult> {
   const globalSkillsDir = resolve(getVvocSkillsDir(getGlobalVvocDir(configDir)));
   const opencodeSkillsDir = getGlobalOpencodeSkillsDir(configDir);
@@ -664,7 +625,6 @@ export async function ensureManagedSkillSymlink(configDir?: string): Promise<Wri
   await symlink(globalSkillsDir, symlinkPath);
   return { action: "created", path: symlinkPath };
 }
-// END_BLOCK_MANAGED_SKILL_SYMLINK
 
 export async function readManagedAgentModels(
   paths: Pick<ResolvedPaths, "opencodeConfigPath">,
@@ -711,7 +671,6 @@ export async function readManagedAgentOverrides(
   return overrides;
 }
 
-// START_BLOCK_MANAGED_AGENT_MODEL_IO
 export async function writeManagedAgentModel(
   paths: Pick<
     ResolvedPaths,
@@ -810,9 +769,7 @@ function clearManagedAgentLiteralModel(text: string, label: string, agentName: s
     ? removeAgentEntryText(text, agentName)
     : updateAgentEntryText(text, agentName, nextEntry);
 }
-// END_BLOCK_MANAGED_AGENT_MODEL_IO
 
-// START_BLOCK_MANAGED_AGENT_HELPERS
 export function readAgentMap(document: JsonObject, label: string): Record<string, JsonObject> {
   return readNativeAgents(document, label);
 }
@@ -930,5 +887,3 @@ function ensureManagedSkillsPathConfigText(
 
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
 }
-
-// END_BLOCK_MANAGED_AGENT_HELPERS

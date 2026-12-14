@@ -1,30 +1,6 @@
-// FILE: src/plugins/hashline-edit/diff-summary.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Compute bounded before/after diff summaries shared by all edit profiles.
-//   SCOPE: First changed line detection and bounded rendered diff with addition/deletion counts.
-//   DEPENDS: [none]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EditDiffSummary - Addition/deletion counts plus bounded rendered diff lines.
-//   summarizeEditDiff - Produce a bounded unified-style diff between two file contents.
-//   findFirstChangedLine - Return the 1-based first differing line between two contents.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Extracted bounded diff helpers from the hashline plugin index for reuse across edit profiles.]
-// END_CHANGE_SUMMARY
-
-// START_BLOCK_CONSTANTS
 const DIFF_CONTEXT_LINES = 2;
 const DIFF_MAX_RENDERED_LINES = 40;
-// END_BLOCK_CONSTANTS
 
-// START_BLOCK_SUMMARY
 export interface EditDiffSummary {
   additions: number;
   deletions: number;
@@ -79,9 +55,7 @@ export function summarizeEditDiff(beforeContent: string, afterContent: string): 
   }
   return { additions: added.length, deletions: removed.length, rendered };
 }
-// END_BLOCK_SUMMARY
 
-// START_BLOCK_FIRST_CHANGED
 export function findFirstChangedLine(
   beforeContent: string,
   afterContent: string,
@@ -97,4 +71,3 @@ export function findFirstChangedLine(
   }
   return undefined;
 }
-// END_BLOCK_FIRST_CHANGED

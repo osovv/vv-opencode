@@ -1,22 +1,3 @@
-// FILE: src/plugins/hashline-edit/session-state.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify session model cache and session file cache behavior used by edit-mode routing.
-//   SCOPE: Invalidate owned session state on native deletion. Model cache set/get/delete, file cache unread/fresh/drifted verdicts, and per-session isolation.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/session-state.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Session state coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial session state coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { SessionFileCache, SessionModelCache } from "./session-state.js";
 

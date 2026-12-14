@@ -1,27 +1,3 @@
-// FILE: src/commands/telegram-status.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Diagnose the vvoc Telegram bridge: resolved config and toggle, token liveness, bot fingerprint, durable topic and offset state, and a plain verdict.
-//   SCOPE: Effective vvoc config loading with an injectable seam, value-free disabled-cause reporting, a bounded getMe probe, best-effort OpenCode kv state reading, restart-likelihood heuristics, and text or JSON rendering; the token is never printed.
-//   DEPENDS: [citty, node:fs, bun:sqlite, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-paths.ts, src/plugins/telegram/config.ts, src/plugins/telegram/log.ts]
-//   LINKS: [M-CLI-COMMANDS, M-TELEGRAM-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TelegramDurableState - Durable bridge state read from the OpenCode kv table.
-//   TelegramStatusReport - Full status report rendered by the command.
-//   TelegramStatusOptions - Injectable seams for the status report.
-//   collectTelegramStatus - Build the report from injectable config, probe, and state seams.
-//   renderTelegramStatus - Render a report as human-readable lines.
-//   default - The vvoc telegram status command definition.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-008 - Added the vvoc telegram status command for cross-machine diagnosis.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -192,13 +168,6 @@ async function probeToken(token: string, apiRoot: string | undefined): Promise<P
   }
 }
 
-// START_CONTRACT: collectTelegramStatus
-//   PURPOSE: Build the Telegram status report from the effective config plus injectable probe and state seams.
-//   INPUTS: { options: TelegramStatusOptions - cwd, config dir, env, and injectable seams }
-//   OUTPUTS: { TelegramStatusReport - resolved causes, token probe, durable state, and verdict }
-//   SIDE_EFFECTS: reads the vvoc config, the OpenCode kv table, and optionally calls the Telegram API
-//   LINKS: M-CLI-COMMANDS, M-TELEGRAM-CONFIG
-// END_CONTRACT: collectTelegramStatus
 export async function collectTelegramStatus(
   options: TelegramStatusOptions = {},
 ): Promise<TelegramStatusReport> {

@@ -1,23 +1,3 @@
-// FILE: src/plugins/web-tools/providers/native-fetch.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Fetch HTTP and HTTPS resources directly and dispatch the body to media, HTML conversion, or plain text passthrough.
-//   SCOPE: Require redirected resource authorization and enforce size limits via bounded transport, MIME and signature sniffing, local HTML conversion, and rejection of unsupported binaries.
-//   DEPENDS: [src/plugins/web-tools/http.ts, src/plugins/web-tools/html-markdown.ts, src/plugins/web-tools/media-loader.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-NATIVE-FETCH, M-WEB-HTTP, M-WEB-HTML-MARKDOWN, M-WEB-MEDIA-LOADER]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NativeFetchOutcome - Text or media outcome of a native fetch.
-//   fetchNative - Fetch one URL and dispatch its body by content.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Require a redirect guard on direct downloads.]
-// END_CHANGE_SUMMARY
-
 import type { OwnedToolAttachment } from "../../../lib/agent-tool-contract.js";
 import { convertHtmlToMarkdown, convertHtmlToText } from "../html-markdown.js";
 import {
@@ -57,7 +37,6 @@ const STRUCTURED_TEXT_TYPES = new Set([
   "text/javascript",
 ]);
 
-// START_BLOCK_HELPERS
 function normalizeContentType(declared?: string): string | undefined {
   if (!declared) {
     return undefined;
@@ -92,15 +71,7 @@ function looksLikeHtml(mime: string | undefined, text: string): boolean {
   }
   return false;
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: fetchNative
-//   PURPOSE: Fetch one URL through the bounded transport with redirects followed and dispatch the body by content.
-//   INPUTS: { input: authorized url, authorizeRedirect, format, abort, timeoutMs, optional maxBytes; fetchImpl: injectable fetch }
-//   OUTPUTS: { NativeFetchOutcome - text or media }
-//   SIDE_EFFECTS: performs network I/O through fetchImpl
-//   LINKS: M-WEB-FETCH-SERVICE
-// END_CONTRACT: fetchNative
 export async function fetchNative(
   input: {
     url: string;

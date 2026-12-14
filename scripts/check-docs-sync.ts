@@ -1,52 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/check-docs-sync.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify live registry claims and local Markdown routes in README, AGENTS and extracted guides.
-//   SCOPE: Offline registry, CLI table, host, pin, plugin, file and anchor checks; ignore explicitly historical or illustrative guide sections.
-//   DEPENDS: [node:fs, node:path, scripts/check-package]
-//   LINKS: [M-RELEASE-AUTOMATION]
-//   ROLE: SCRIPT
-//   INVARIANT: Validate all public paths and names, counting the shared editor once for server claims.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   DocsSyncIssueCode - Stable docs-sync failure codes.
-//   DocsSyncIssue - File-aware docs-sync validation result.
-//   DocsSyncRegistries - Live registries derived from repository code plus per-registry anchor issues.
-//   NUMBER_WORDS - English count words accepted inside documented numeric claims.
-//   COUNT_TOKEN_PATTERN - Alternation of accepted count tokens (digits or English words).
-//   TUI_PLUGIN_EXPORT - Non-server plugin allowed in the documented export list.
-//   COUNT_CLAIM_PATTERNS - Prose forms that state a server-plugin count.
-//   HOST_CLAIM_PATTERNS - Prose forms that identify a verified host.
-//   PIN_CLAIM_PATTERN - Dependency version in a documented SDK pin.
-//   CLI_META_COUNT_PATTERN - Plugin count in the CLI description.
-//   parsePluginSubpaths - Collect the ./plugins/* subpaths from manifest exports.
-//   parseCliCommands - Collect the top-level command names from the src/cli.ts subCommands block.
-//   parseVerifiedHostVersions - Read and sort the src/hosts.json verified-host list, newest first.
-//   parseOpencodePins - Collect the exact @opencode/* dependency pins from the manifest.
-//   parseRootPluginExports - Collect ROOT_PLUGIN_EXPORTS from scripts/e2e-v2/core.ts.
-//   parseInstalledSubpathCount - Collect the standalone-subpaths count literals from scripts/e2e-v2/core.ts.
-//   parseServerPlugins - Collect VVOC_SERVER_PLUGINS from src/index.ts.
-//   extractBalancedBlock - Slice a braced registry body.
-//   parseVersionParts - Split a stable version for numeric comparison.
-//   pluginDisplayName - Derive the prose display name of one plugin export ("hashline-edit" -> "Hashline Edit").
-//   countFromToken - Map a documented count token (digits or English word) to a number.
-//   readMarkdownSection - Slice one markdown section by its heading line.
-//   readDocsSyncRegistries - Derive every registry from the repository files under one root.
-//   sortedNames - Sort a copy for deterministic comparisons.
-//   sameNameSet - Compare sorted registry entries.
-//   nameSetDelta - Describe missing and unexpected entries.
-//   collectDocsSyncIssues - Assert README.md/AGENTS.md claims and cross-registry agreement, and return deterministic issues.
-//   readDoc - Report a missing documentation file.
-//   readFileIfPresent - Load optional text relative to the repository.
-//   checkDocsSync - Print docs-sync diagnostics and return a process-style status code.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Separate export and server counts.]
-// END_CHANGE_SUMMARY
 
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -110,7 +62,6 @@ export const COUNT_TOKEN_PATTERN = String.raw`\d+|${Object.keys(NUMBER_WORDS).jo
 
 const TUI_PLUGIN_EXPORT = "ContextTuiPlugin";
 
-// START_BLOCK_REGISTRY_PARSERS
 /** Collect the `./plugins/*` subpaths from manifest exports. */
 export function parsePluginSubpaths(exports: Record<string, unknown> | undefined): string[] {
   const subpaths = Object.keys(exports ?? {}).filter((subpath) => subpath.startsWith("./plugins/"));
@@ -215,9 +166,7 @@ function parseVersionParts(version: string): [number, number, number] | undefine
   if (match === null) return undefined;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
-// END_BLOCK_REGISTRY_PARSERS
 
-// START_BLOCK_NAME_DERIVATION
 /** Derive the prose display name of one plugin export ("GuardianPlugin" -> "Guardian"). */
 export function pluginDisplayName(pluginName: string): string {
   const stem = pluginName.replace(/Plugin$/, "");
@@ -230,9 +179,7 @@ export function countFromToken(token: string): number | undefined {
   if (/^\d+$/.test(lowered)) return Number(lowered);
   return NUMBER_WORDS[lowered];
 }
-// END_BLOCK_NAME_DERIVATION
 
-// START_BLOCK_DOCS_SCANS
 const COUNT_CLAIM_PATTERNS: readonly RegExp[] = [
   new RegExp(`(?:^|[^\\w])(${COUNT_TOKEN_PATTERN})\\s+native server plugins\\b`, "gi"),
   new RegExp(`(?:^|[^\\w])(${COUNT_TOKEN_PATTERN})\\s+native server plugin entry points\\b`, "gi"),
@@ -268,9 +215,7 @@ export function readMarkdownSection(markdown: string, heading: string): string |
   }
   return lines.slice(start, end).join("\n");
 }
-// END_BLOCK_DOCS_SCANS
 
-// START_BLOCK_REGISTRY_ASSEMBLY
 /** Derive every registry from the repository files under one root. */
 export function readDocsSyncRegistries(root: string): DocsSyncRegistries {
   const anchorIssues: DocsSyncIssue[] = [];
@@ -401,9 +346,7 @@ export function readDocsSyncRegistries(root: string): DocsSyncRegistries {
     anchorIssues,
   };
 }
-// END_BLOCK_REGISTRY_ASSEMBLY
 
-// START_BLOCK_ISSUE_COLLECTION
 function sortedNames(names: readonly string[]): string[] {
   return [...names].sort();
 }
@@ -643,9 +586,7 @@ function readFileIfPresent(root: string, path: string): string | undefined {
   const absolute = join(root, path);
   return existsSync(absolute) ? readFileSync(absolute, "utf8") : undefined;
 }
-// END_BLOCK_ISSUE_COLLECTION
 
-// START_BLOCK_CLI
 /** Print docs-sync diagnostics and return a process-style status code. */
 export function checkDocsSync(root = process.cwd()): number {
   const issues = collectDocsSyncIssues(root);
@@ -667,4 +608,3 @@ export function checkDocsSync(root = process.cwd()): number {
 if (import.meta.main) {
   process.exitCode = checkDocsSync();
 }
-// END_BLOCK_CLI

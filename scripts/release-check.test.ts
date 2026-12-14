@@ -1,21 +1,3 @@
-// FILE: scripts/release-check.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify release-check refuses missing, duplicated, stale and contradictory release notes while preserving package and schema checks.
-//   SCOPE: Pure collectReleaseConsistencyErrors tests with package, schema, and changelog fixtures.
-//   DEPENDS: [bun:test, scripts/release-check]
-//   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-
-// START_MODULE_MAP
-//   fixture - Builds a valid release consistency fixture with optional overrides.
-// END_MODULE_MAP
-
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial test coverage for release-check consistency validation.]
-// END_CHANGE_SUMMARY
 import { describe, expect, test } from "bun:test";
 import { collectReleaseConsistencyErrors, type ReleaseConsistencyInputs } from "./release-check.ts";
 

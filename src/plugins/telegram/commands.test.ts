@@ -1,28 +1,3 @@
-// FILE: src/plugins/telegram/commands.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the interaction and command surface: permission and question round-trips with truthful closure, the custom-answer input gate, restart resurfacing, General commands with the project picker and /sync, the model picker, rename, message revert and fork, abort, settings toggles, merge-window prompting, and bounded attachments.
-//   SCOPE: Fake transport, store, clock, native surfaces, bridge, and injected scheduler driving every command and callback flow with assertions on prompts, closures, and admitted actions; no network or real native dependency.
-//   DEPENDS: [src/plugins/telegram/commands.ts, src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts, src/plugins/telegram/sessions.ts, src/plugins/telegram/config.ts]
-//   LINKS: [M-TELEGRAM-GATEWAY, V-M-TELEGRAM-GATEWAY]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStore - In-memory durable store.
-//   RecordingTransport - Recording transport capturing markups and texts.
-//   FakeSurfaces - Scriptable native project, model, history, permission, and question surfaces.
-//   makeWorld - Assemble topology, delivery, bridge, interactions, and commands over fakes.
-//   cb - Build a callback query helper.
-//   Clock - Mutable injected clock.
-//   SentMessage - One recorded send with thread, text, and optional markup.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-006/T-007 - Covered permission and question round-trips, the custom-answer gate, resurfacing, General and session commands, pickers, revert and fork, settings, merge-window prompting, and attachment bounds.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   parseCallbackData,

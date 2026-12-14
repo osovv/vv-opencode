@@ -1,26 +1,3 @@
-// FILE: src/plugins/hashline-edit/atomic-write.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Publish str_replace_editor UTF-8 writes through a unique staging file in the target directory instead of truncating and rewriting the destination in place.
-//   SCOPE: Symlink-resolving atomic replacement with ordinary mode and POSIX ownership preservation, read-only, special-mode and multi-hardlink refusal, actionable ownership errors, pre-publication change and cancellation checks, byte-verified staged payloads, exclusive create publication, and cleanup after partial staging failures. No cross-process compare-and-swap or crash-durability guarantee.
-//   DEPENDS: [node:crypto, node:fs, node:fs/promises, node:path, src/plugins/hashline-edit/target-lock.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   AtomicWriteIo - Injectable filesystem operations used by the staging publisher.
-//   AtomicWriteStat - Minimal target metadata required for safe publication.
-//   nodeAtomicWriteIo - Default node:fs/promises-backed operation set; tests may wrap it for fault injection.
-//   writeUtf8FileAtomically - Replace an existing file through a verified staging file and atomic rename.
-//   createUtf8FileExclusively - Create a new file through a verified staging file without overwriting a racing creator.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Publish byte-verified UTF-8 atomically with metadata preservation, pre-commit cancellation and change checks, partial-write cleanup, and exclusive create.]
-// END_CHANGE_SUMMARY
-
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -38,7 +15,6 @@ import {
 import { basename, dirname, join } from "node:path";
 import { throwIfAborted } from "./target-lock.js";
 
-// START_BLOCK_TYPES
 export interface AtomicWriteStat {
   mode: number;
   nlink: number;
@@ -63,9 +39,7 @@ export interface AtomicWriteIo {
   link(existingPath: string, newPath: string): Promise<void>;
   unlink(path: string): Promise<void>;
 }
-// END_BLOCK_TYPES
 
-// START_BLOCK_DEFAULT_IO
 export const nodeAtomicWriteIo: AtomicWriteIo = {
   realpath: (path) => realpath(path),
   async stat(path) {
@@ -86,9 +60,7 @@ export const nodeAtomicWriteIo: AtomicWriteIo = {
   link: (existingPath, newPath) => link(existingPath, newPath),
   unlink: (path) => unlink(path),
 };
-// END_BLOCK_DEFAULT_IO
 
-// START_BLOCK_HELPERS
 function ioFailure(message: string, code: string, cause?: unknown): NodeJS.ErrnoException {
   const error = new Error(message, { cause }) as NodeJS.ErrnoException;
   error.code = code;
@@ -177,9 +149,7 @@ async function resolveParentRealpath(io: AtomicWriteIo, path: string): Promise<s
     return parent;
   }
 }
-// END_BLOCK_HELPERS
 
-// START_BLOCK_PUBLICATION
 /**
  * Replace `path` through a verified staging file. The canonical target (after
  * resolving symlinks) is replaced so a symlink itself is never turned into a
@@ -277,4 +247,3 @@ export async function createUtf8FileExclusively(
     await removeQuietly(io, temp);
   }
 }
-// END_BLOCK_PUBLICATION

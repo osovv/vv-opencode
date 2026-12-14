@@ -1,7 +1,7 @@
 # Release and recovery
 
 This is a maintainer procedure. `release:bump` publishes; it is **not a dry run**.
-Follow the [deployment policy](../.grace/context/deployment.xml). Never run publication as part of a test.
+Never run publication as part of a test. Release only with explicit permission.
 
 ## Before a release
 
@@ -71,7 +71,7 @@ Set `VERSION` without a leading `v` and `SHA` to the release commit before these
 If the run is active, watch that run. Registry metadata can lag publication.
 If a version or tag exists with another SHA, stop. Never move a published tag.
 If npm already reports the correct SHA, recover only missing tags or GitHub release notes
-using the [deployment policy](../.grace/context/deployment.xml). Check the annotated tag's
+for that exact release commit. Check the annotated tag's
 peeled commit, the prerelease flag, and that an RC left `latest` unchanged.
 
 ## Retiring an old release

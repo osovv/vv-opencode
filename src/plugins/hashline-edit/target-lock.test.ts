@@ -1,23 +1,3 @@
-// FILE: src/plugins/hashline-edit/target-lock.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify deterministic per-target FIFO coordination, cancellation while waiting, effect-error release, and independent keys for the str_replace_editor target lock.
-//   SCOPE: Unit coverage of target-lock.ts with deferred barriers only; no timing or stress assertions.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/target-lock.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   Deferred - Promise and resolver used as a deterministic barrier.
-//   deferred - Promise plus resolvers used as deterministic test barriers.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Added deterministic coverage for process-global canonical-target coordination.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { withTargetLock } from "./target-lock.js";
 

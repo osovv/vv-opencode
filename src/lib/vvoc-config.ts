@@ -1,68 +1,3 @@
-// FILE: src/lib/vvoc-config.ts
-// VERSION: 3.1.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Native decisions use one global auto, false or exact route; legacy System One settings remain readable only for migration. Accept one editor spelling per document and preserve legacy routing and toggle state without seeding a second default.
-//   PURPOSE: Define the canonical vvoc.json schema including native and dsh routing with nonempty exact selectors, sparse cache lifetime estimates, idle opt-out and opt-in compact skill discovery.
-//   SCOPE: Versioned schema constants, preset-aware default config generation including managed built-in presets, strict current config parsing including direct Z.AI provider regions, section rendering/parsing helpers, and schema plus semantic validation for vvoc-owned configuration including OpenCode alias-model defaults. Orchestration profiles are not part of the canonical document; legacy documents that still carry an orchestration section are rejected loudly and migrated only through the explicit vvoc sync step. Keep read-only rejection of the obsolete guard key and direct users to sync.
-//   DEPENDS: [ajv/dist/2020, src/lib/agent-models.ts, src/lib/package.ts, src/lib/vvoc-preset-registry.ts]
-//   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-ORCHESTRATION-PROFILES, M-CLI-CONFIG-VALIDATE, M-CLI-PRESET, M-PLUGIN-GUARDIAN, M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   VVOC_CONFIG_VERSION - Canonical vvoc config version number.
-//   VVOC_CONFIG_SCHEMA_URL - Hosted JSON Schema URL for vvoc config.
-//   VvocRoleAssignments - Role assignment record type.
-//   VvocPresetAgents - Preset agent assignment record type.
-//   VvocPreset - Named preset definition type.
-//   VvocPresets - Named preset map type.
-//   GuardianConfig - Guardian section configuration type.
-//   GuardianConfigOverrides - Guardian config override type.
-//   GuardianDecisionBackend - Selected Guardian assessment backend type.
-//   GuardianSystemOneConfig - Guardian System One policy type.
-//   SystemOneConfig - Optional provider-neutral System One connection type.
-//   SecretsRedactionKeywordRule - Keyword rule configuration type.
-//   SecretsRedactionRegexRule - Regex rule configuration type.
-//   SecretsRedactionConfig - Secrets redaction section configuration type.
-//   VvocConfig - Fully seeded canonical vvoc config document shape.
-//   ParsedVvocConfig - Parsed vvoc config plus source schema/version.
-//   VVOC_CONFIG_SCHEMA - JSON Schema object for validation.
-//   createGuardianConfig - Builds a fully seeded guardian section from optional overrides.
-//   createGuardianSystemOneConfig - Builds a seeded guardian System One policy from optional overrides.
-//   createSystemOneConfig - Normalizes an optional System One connection, returning undefined when absent.
-//   createDefaultSecretsRedactionConfig - Builds the seeded secrets-redaction section.
-//   createDefaultVvocPresets - Builds the seeded named preset map.
-//   createDefaultVvocConfig - Builds the fully seeded canonical vvoc config document.
-//   parseGuardianConfigText - Strictly parses a guardian section JSON snippet.
-//   renderGuardianConfig - Renders a guardian section JSON snippet.
-//   parseSystemOneConfigText - Strictly parses a System One connection JSON snippet.
-//   renderSystemOneConfig - Renders a System One connection JSON snippet.
-//   parseVersionedVvocConfigText - Strictly parses vvoc.json and returns source version plus config.
-//   parseVvocConfigText - Strictly parses the canonical vvoc config document.
-//   renderVvocConfig - Renders canonical vvoc.json.
-//   retiredPluginError - Diagnose obsolete raw plugin settings before migrations.
-//   validateVvocConfigDocument - Validates parsed vvoc config against JSON Schema.
-//   VvocWebRegion - Explicit Z.AI Tool API endpoint region.
-//   VvocWebSearchConfig - Optional web search provider section type.
-//   VvocWebFetchConfig - Optional web fetch provider section type.
-//   VvocWebConfig - Optional canonical web tools section type.
-//   createWebConfig - Normalizes an optional web section, returning undefined when empty.
-//   VvocTelegramSettings - Owner-tunable Telegram delivery defaults type.
-//   VvocTelegramConfig - Optional top-level telegram bridge section type.
-//   createTelegramConfig - Normalizes an optional telegram section, returning undefined when absent.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Separate idle and Guardian model selection.]
-//   PREVIOUS: [C-EDIT-ROUTING T-001 - Keep old editor profiles unambiguous and round-trippable.]
-//   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Accept bounded per-provider and per-model cacheTtl overrides without materializing defaults.]
-//   PREVIOUS: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Removed orchestration from the canonical document, presets, schema, seeding, normalization, and rendering; legacy documents with the section fail strict v3 validation and migrate only through vvoc sync.]
-//   PREVIOUS: [direct change - Added deepseek to the canonical web provider vocabularies and types without a region requirement.]
-//   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the optional strict top-level telegram section with ${VAR} token convention, single-owner allowlist, activity window, mutually exclusive connectivity modes, and delivery settings defaults. Prior: C-SYSTEMONE-DECISION-BACKEND T-002 - Added the optional strict systemone connection section and the guardian decisionBackend and systemone policy fields.]
-// END_CHANGE_SUMMARY
-
 import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
 import {
   BUILTIN_ROLE_NAMES,
@@ -304,7 +239,6 @@ const TELEGRAM_SETTINGS_SCHEMA = {
   },
 };
 
-// START_BLOCK_TELEGRAM_SCHEMA
 /**
  * Optional top-level telegram bridge section. Present means configured: botToken
  * and the single-owner allowlist are required, the activity window defaults are
@@ -362,7 +296,6 @@ const TELEGRAM_CONFIG_SCHEMA = {
     },
   ],
 };
-// END_BLOCK_TELEGRAM_SCHEMA
 
 const SECRETS_REDACTION_CONFIG_SCHEMA = {
   type: "object",
@@ -688,7 +621,6 @@ export const VVOC_CONFIG_SCHEMA = {
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validateWithSchema = ajv.compile(VVOC_CONFIG_SCHEMA);
 
-// START_BLOCK_DEFAULT_CONFIG_BUILDERS
 export function createGuardianConfig(overrides: GuardianConfigOverrides = {}): GuardianConfig {
   const timeoutMs = overrides.timeoutMs ?? DEFAULT_GUARDIAN_TIMEOUT_MS;
 
@@ -821,9 +753,7 @@ export function createDefaultVvocConfig(): VvocConfig {
     plugins: createDefaultPluginToggleConfig(),
   };
 }
-// END_BLOCK_DEFAULT_CONFIG_BUILDERS
 
-// START_BLOCK_SECTION_PARSE_AND_RENDER
 export function parseGuardianConfigText(text: string, label: string): GuardianConfigOverrides {
   const value = parseStrictJson(text, label);
   if (!isPlainObject(value)) {
@@ -906,17 +836,6 @@ export function renderGuardianConfig(overrides: GuardianConfigOverrides = {}): s
   return renderJson(createGuardianConfig(overrides));
 }
 
-// END_BLOCK_SECTION_PARSE_AND_RENDER
-
-// START_CONTRACT: createTelegramConfig
-//   PURPOSE: Normalize an optional telegram section from a validated document or in-memory config.
-//   INPUTS: { value: unknown - candidate telegram section }
-//   OUTPUTS: { VvocTelegramConfig | undefined - normalized section, or undefined when absent }
-//   SIDE_EFFECTS: none; the botToken value is preserved exactly and never logged
-//   LINKS: M-TELEGRAM-CONFIG, M-ENV-SUBSTITUTION
-// END_CONTRACT: createTelegramConfig
-
-// START_BLOCK_CANONICAL_CONFIG_PARSE_RENDER
 export function parseVersionedVvocConfigText(text: string, label: string): ParsedVvocConfig {
   const value = parseStrictJson(text, label);
   const errors = validateVvocConfigDocument(value);
@@ -1014,9 +933,7 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
     ...(telegram ? { telegram } : {}),
   });
 }
-// END_BLOCK_CANONICAL_CONFIG_PARSE_RENDER
 
-// START_BLOCK_SCHEMA_VALIDATION
 export function retiredPluginError(document: unknown): string | undefined {
   if (
     isPlainObject(document) &&
@@ -1049,7 +966,6 @@ export function validateVvocConfigDocument(document: unknown): string[] {
 
   return [];
 }
-// END_BLOCK_SCHEMA_VALIDATION
 
 function normalizeStrictVvocConfig(value: JsonObject): ParsedVvocConfig {
   const sourceVersion = readSupportedVersion(value.version, "version");
@@ -1098,13 +1014,6 @@ function normalizeWebProviderSection(
   return compactObject({ provider, region, apiKey });
 }
 
-// START_CONTRACT: createWebConfig
-//   PURPOSE: Normalize an optional web section from a validated document or in-memory config.
-//   INPUTS: { value: unknown - candidate web section }
-//   OUTPUTS: { VvocWebConfig | undefined - normalized section, or undefined when empty }
-//   SIDE_EFFECTS: none; region is preserved and apiKey values are preserved exactly and never logged
-//   LINKS: M-PLUGIN-WEB-TOOLS
-// END_CONTRACT: createWebConfig
 export function createWebConfig(value: unknown): VvocWebConfig | undefined {
   if (!isPlainObject(value)) {
     return undefined;

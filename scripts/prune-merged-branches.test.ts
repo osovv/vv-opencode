@@ -1,29 +1,3 @@
-// FILE: scripts/prune-merged-branches.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for the merged-branch pruning tool's pure planning, validation, ancestry, and postflight logic.
-//   SCOPE: Manifest parsing and validation, remote head parsing, prune planning with drift and keep-set blockers, ancestry/parentage verification over a fake git runner, and the exact postflight diff. No network and no real git invocation.
-//   DEPENDS: [bun:test, prune-merged-branches]
-//   LINKS: [M-BRANCH-HYGIENE, V-M-BRANCH-HYGIENE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PRUNE_REF - Fixture ref standing in for a merged pull request head.
-//   KEEP_REF - Fixture ref standing in for an untouched open pull request head.
-//   MAIN_SHA - Fixture commit SHA standing in for the remote main head.
-//   MERGE_SHA - Fixture merge commit SHA of a merged pull request.
-//   HEAD_SHA - Fixture branch head SHA (parent of MERGE_SHA).
-//   OTHER_SHA - Fixture unrelated commit SHA used as the keep head and drift probe.
-//   manifestText - Build a valid manifest document from the fixture entries.
-//   fakeGit - Git runner answering from a prefix-matched canned result table.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Added deterministic coverage for manifest validation, prune planning, ancestry guarding, and the exact postflight diff without touching the network.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   diffRemote,

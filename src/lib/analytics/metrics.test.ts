@@ -1,22 +1,3 @@
-// FILE: src/lib/analytics/metrics.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify token-weighted metrics from unique OpenCode messages.
-//   SCOPE: UTC day/week/month buckets, nullable hit rate and coverage, inclusive boundaries, case-insensitive project match, relative dates, and compact rendering.
-//   DEPENDS: [bun:test, src/lib/analytics/metrics.ts, src/lib/analytics/types.ts]
-//   LINKS: [M-ANALYTICS-METRICS, V-M-ANALYTICS-METRICS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   usage - Builds a usage record with overrides for metrics tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Remove JSONL replay handling.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   computeGroupedMetrics,

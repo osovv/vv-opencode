@@ -1,22 +1,3 @@
-// FILE: src/commands/guardian.test.ts
-// VERSION: 1.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify Guardian CLI printing, scoped writes, preservation, and schema-safe numeric argument rejection.
-//   SCOPE: Subprocess coverage for config reads/writes plus direct deterministic coverage of invalid positive-integer duration inputs.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/guardian.ts, src/commands/registered-cli.test-helpers.ts, src/lib/vvoc-config.ts]
-//   LINKS: M-CLI-GUARDIAN, M-CLI-CONFIG, V-M-CLI-GUARDIAN
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   runGuardianConfig - Invoke the registered Guardian config CLI through the shared bounded, retried spawn helper.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.2.0 - Routed registered-CLI subprocess coverage through the shared bounded, retried spawn helper with a documented per-test budget.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

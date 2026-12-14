@@ -1,37 +1,3 @@
-// FILE: src/lib/vvoc-paths.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Resolve vvoc and OpenCode config/data/cache roots from XDG and canonical project-local conventions.
-//   SCOPE: XDG config/data/cache home lookup, canonical global and project config path derivation, managed agent/skills directory resolution, and deterministic project data directory naming.
-//   DEPENDS: [node:os, node:path, node:crypto]
-//   LINKS: [M-CONFIG-LAYERS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   VVOC_DIRECTORY_NAME - Project-local vvoc directory name.
-//   getConfigHome - Resolves the effective XDG config home.
-//   getDataHome - Resolves the effective XDG data home.
-//   getCacheHome - Resolves the effective XDG cache home.
-//   getGlobalOpencodeDir - Resolves the global OpenCode config directory.
-//   VVOC_CONFIG_FILE_NAME - Canonical vvoc config file name.
-//   getGlobalVvocDir - Resolves the global vvoc config directory.
-//   getGlobalVvocConfigPath - Resolves the canonical global vvoc config file path.
-//   getVvocAgentsDir - Resolves the managed vvoc subagent prompt directory for a vvoc config root.
-//   getVvocSkillsDir - Resolves the managed vvoc skills directory for a vvoc config root.
-//   getGlobalOpencodeSkillsDir - Resolves the global OpenCode skills directory for skill discovery via symlink.
-//   getGlobalVvocDataDir - Resolves the global vvoc data directory from XDG data home.
-//   getGlobalVvocProjectDataDir - Resolves a deterministic per-project data directory inside the vvoc data root.
-//   getProjectVvocDir - Resolves the project-local vvoc config directory.
-//   getProjectOpencodeDir - Resolves the project-local OpenCode config directory.
-//   getProjectVvocConfigPath - Resolves the project-local vvoc config file path.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SPEC-IDENTITY-LINT - Added getCacheHome for the content-addressed spec lint cache under XDG_CACHE_HOME.]
-// END_CHANGE_SUMMARY
-
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import crypto from "node:crypto";

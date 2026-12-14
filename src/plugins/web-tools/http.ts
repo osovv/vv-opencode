@@ -1,30 +1,3 @@
-// FILE: src/plugins/web-tools/http.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Provide shared bounded HTTP execution for the web tools providers and media loader.
-//   SCOPE: One timeout, caller cancellation, response caps and transport errors. Guard redirect destinations for direct GET requests; leave provider API transport unchanged.
-//   DEPENDS: [none]
-//   LINKS: [M-WEB-HTTP, M-WEB-EXA, M-WEB-BRAVE, M-WEB-NATIVE-FETCH, M-WEB-SPIDER, M-WEB-MEDIA-LOADER]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WebHttpErrorCode - Transport error codes.
-//   WebHttpError - Transport-level error carrying a code and optional HTTP status.
-//   BoundedHttpRequest - Request input with timeout, size cap, and optional caller abort.
-//   BoundedHttpResponse - Response with status, headers, bytes, and final URL.
-//   FetchLike - Minimal fetch-compatible callable for injectable mocks.
-//   DEFAULT_TEXT_MAX_BYTES - Default cap for textual responses.
-//   DEFAULT_MEDIA_MAX_BYTES - Default cap for media responses.
-//   DEFAULT_REQUEST_TIMEOUT_MS - Default request timeout.
-//   requestBounded - Execute one bounded HTTP request.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Authorize bounded direct GET redirects before dispatch.]
-// END_CHANGE_SUMMARY
-
 export type WebHttpErrorCode = "NETWORK_ERROR" | "TIMEOUT" | "ABORTED" | "OVERSIZED" | "HTTP_ERROR";
 
 /** Transport-level failure. status is set only for HTTP_ERROR. Messages never include credentials. */
@@ -72,7 +45,6 @@ export const DEFAULT_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
 /** Default request timeout (30 seconds). */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
-// START_BLOCK_HELPERS
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
 function redirectTarget(location: string, base: string, status: number): string {
@@ -142,15 +114,7 @@ async function readBodyWithCap(
   }
   return out;
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: requestBounded
-//   PURPOSE: Execute a bounded request, preserving permission denial and one cancellation budget across direct redirects.
-//   INPUTS: { request: BoundedHttpRequest; fetchImpl: injectable fetch implementation for tests }
-//   OUTPUTS: { BoundedHttpResponse - status, headers, bytes, and finalUrl }
-//   SIDE_EFFECTS: performs network I/O through fetchImpl; rejects with WebHttpError on failure
-//   LINKS: M-WEB-EXA, M-WEB-BRAVE, M-WEB-NATIVE-FETCH, M-WEB-SPIDER, M-WEB-MEDIA-LOADER
-// END_CONTRACT: requestBounded
 export async function requestBounded(
   request: BoundedHttpRequest,
   fetchImpl: FetchLike = fetch,

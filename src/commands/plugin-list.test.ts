@@ -1,22 +1,3 @@
-// FILE: src/commands/plugin-list.test.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-PLUGIN-LIST - OpenCode plugin listing.
-//   SCOPE: Native string and object inventory, no option disclosure, removal selectors, legacy listing, canonical toggles, table rendering and empty state.
-//   DEPENDS: [src/commands/plugin-list.ts]
-//   LINKS: [M-CLI-PLUGIN-LIST, V-M-CLI-PLUGIN-LIST]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   captureStdout - Captures plugin-list output for assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Check legacy config appears under one public name.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

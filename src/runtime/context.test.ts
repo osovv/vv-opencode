@@ -1,28 +1,3 @@
-// FILE: src/runtime/context.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify exact-context native runtime acquisition, per-lease idempotent release, distinct-context isolation at one location, registration teardown/reacquisition, disposed-state safety, permission-service selection through the runtime surface, and agent-binding recomputation coherence.
-//   SCOPE: Deterministic fixture-host assertions for the runtime registry, including the in-process permission domain branch (permission work without discovery, registration, or client acquisition) and the client-backed fallback branch; no real host, network, or V1 client.
-//   DEPENDS: [bun:test, src/runtime/context.js, src/runtime/permissions.js, src/lib/vvoc-config.js, src/runtime/types.js]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ENDPOINT - Fixed discovered-service endpoint fixture.
-//   createFakeClient - Build an in-memory full-client double.
-//   NativeHandler - Shape of one registered native RPC handler.
-//   makeLocation - Build a structural runtime location fixture.
-//   FakeNativeHost - In-memory native host double that records discovery, registration, and client construction.
-//   FakePermissionDomain - In-memory permission domain double recording asserts.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
-//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Dropped the snapshot-service registry coverage; settings-service sharing is covered by the model-roles integration suite.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
 import { Session } from "@opencode/schema/session";
@@ -53,7 +28,6 @@ function makeLocation(directory: string): RuntimeLocation {
 
 type NativeHandler = (input: unknown, context: unknown) => Promise<unknown>;
 
-// START_BLOCK_FIXTURE_HOST
 class FakeNativeHost {
   readonly handlers = new Map<string, Record<string, NativeHandler>>();
   registerCalls = 0;
@@ -140,9 +114,7 @@ function createFakeClient(host: FakeNativeHost): RuntimeClient {
     },
   };
 }
-// END_BLOCK_FIXTURE_HOST
 
-// START_BLOCK_FAKE_PERMISSION_DOMAIN
 /** In-memory permission domain double that records asserts and always allows. */
 class FakePermissionDomain {
   asserts = 0;
@@ -156,7 +128,6 @@ class FakePermissionDomain {
     reply: async () => undefined,
   };
 }
-// END_BLOCK_FAKE_PERMISSION_DOMAIN
 
 describe("acquireRuntime", () => {
   test("accepts a real native Plugin.Context as the runtime seam", () => {

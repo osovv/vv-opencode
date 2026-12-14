@@ -1,32 +1,3 @@
-// FILE: src/plugins/guardian.integration.test.ts
-// VERSION: 2.0.1
-// START_MODULE_CONTRACT
-//   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
-//   PURPOSE: Native-boundary tests for the Guardian permission review: denied/explicit-allow preservation, low/high/invalid verdict handling, missing family deferral, per-family policy switching, the captured fast-role auxiliary inference payload, the optional native decision backend with fail-closed behavior, and lifecycle teardown.
-//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. Drive native permission.evaluate through an injected review seam; verify lazy client retry after failure, provider availability and runtime release.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/guardian/index.ts, src/lib/decisions.ts]
-//   LINKS: [M-PLUGIN-GUARDIAN, V-M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, M-NATIVE-DECISIONS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   tempDirs - Tracks temporary harness roots for cleanup.
-//   makeEvent - Build a native permission.evaluate event fixture.
-//   policy - Builds a Guardian review policy fixture.
-//   Harness - Guardian handler test harness surface.
-//   createHarness - Build handler dependencies with recording history/inference/log and an injectable transport.
-//   verdict - Serialize a risk assessment verdict.
-//   nativeAnswers - Synthetic numeric verdicts.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
-//   PREVIOUS: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
-//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Verify lazy client recovery on the next review.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, describe, expect, test } from "bun:test";
 import { createDefaultSecretsRedactionConfig } from "../lib/vvoc-config.js";
 import { mkdtemp, rm } from "node:fs/promises";

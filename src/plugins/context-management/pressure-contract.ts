@@ -1,30 +1,3 @@
-// FILE: src/plugins/context-management/pressure-contract.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the pure model-facing contract for the single `context_management` control tool: strict inspect/checkpoint arguments, the owned tool descriptor, bounded result text schema, and args-only validation.
-//   SCOPE: Validate inspect/checkpoint inputs and bounded JSON results including the distinction between admission and completion. No host calls or side effects.
-//   DEPENDS: [zod (types), src/lib/agent-tool-contract.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-AGENT-TOOL-CONTRACT, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CONTEXT_MANAGEMENT_TOOL_ID - Stable registered tool id.
-//   CONTEXT_MANAGEMENT_ACTIONS - Canonical inspect/checkpoint action vocabulary.
-//   ContextManagementAction - Union of supported action identifiers.
-//   contextManagementArgs - Registered raw argument map (single source of the tool surface).
-//   ContextManagementToolArgs - Schema-derived argument shape.
-//   contextManagementContract - Owned contract for the definition adapter and catalog.
-//   contextManagementResultSchema - Bounded result-text producer schema.
-//   ContextManagementValidation - Successful parsed args or bounded issues.
-//   validateContextManagementToolInput - Structural validation for the tool.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the inspect/checkpoint control-tool contract.]
-// END_CHANGE_SUMMARY
-
 import { z, type ZodRawShape } from "zod";
 import {
   defineOwnedToolContract,
@@ -34,7 +7,6 @@ import {
   type OwnedToolContract,
 } from "../../lib/agent-tool-contract.js";
 
-// START_BLOCK_TOOL_CONTRACT
 /** Stable registered tool id for pressure inspection and checkpoint admission. */
 export const CONTEXT_MANAGEMENT_TOOL_ID = "context_management";
 /** Canonical action vocabulary: read reported pressure or request host admission. */
@@ -132,9 +104,7 @@ export const contextManagementResultSchema = z
       return false;
     }
   });
-// END_BLOCK_TOOL_CONTRACT
 
-// START_BLOCK_TOOL_VALIDATION
 /** Successful parsed args or bounded structural issues. */
 export interface ContextManagementValidation {
   readonly ok: boolean;
@@ -149,4 +119,3 @@ export function validateContextManagementToolInput(raw: unknown): ContextManagem
     ? { ok: true, data: result.data as ContextManagementToolArgs }
     : { ok: false, issues: result.issues };
 }
-// END_BLOCK_TOOL_VALIDATION

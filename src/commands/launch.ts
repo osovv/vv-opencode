@@ -1,26 +1,3 @@
-// FILE: src/commands/launch.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Launch OpenCode with deterministic vvoc and native OpenCode config layer environment variables.
-//   SCOPE: Scope parsing, OpenCode/vvoc config source selection, subprocess env construction, arg forwarding, stdio forwarding, and exit-code preservation.
-//   DEPENDS: [citty, src/lib/config-layers.ts]
-//   LINKS: [M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   LaunchScope - Supported launch source selection scopes.
-//   LaunchPlan - Testable OpenCode command and environment plan.
-//   buildLaunchPlan - Builds the opencode command and env overrides without spawning.
-//   runLaunch - Runs opencode from a launch plan and returns its exit code.
-//   default - Launch command definition for vvoc.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-007 - Added a fail-closed native host window preflight before spawning OpenCode.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { dirname } from "node:path";
 import { getGlobalOpencodeDir } from "../lib/vvoc-paths.js";

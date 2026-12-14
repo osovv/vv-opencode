@@ -1,29 +1,3 @@
-// FILE: scripts/release-summary.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify release summary helper behavior without external OpenCode or LLM calls.
-//   SCOPE: Option parsing, prompt/config construction, git output parsing, OpenCode JSONL parsing, envelope validation, changelog injection, retry behavior, and latest changelog summary checks.
-//   DEPENDS: [bun:test, scripts/release-summary]
-//   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-
-// START_MODULE_MAP
-//   makeTextEvent - Builds a JSONL text event fixture.
-//   makeRunner - Builds an injected OpenCode runner fixture.
-//   enoentRunResult - Reusable missing-executable run result fixture.
-//   failRunResult - Reusable failed run result fixture.
-//   samplePromptInput - Reusable release-summary prompt input fixture.
-//   successRunResult - Reusable successful run result fixture.
-//   timeoutRunResult - Reusable timeout run result fixture.
-//   validSummaryXml - Reusable valid summary envelope fixture.
-// END_MODULE_MAP
-
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial test coverage for release summary helper behavior.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_RELEASE_SUMMARY_MODEL,

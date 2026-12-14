@@ -1,23 +1,3 @@
-// FILE: src/lib/host-compat.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the 2.5.1 floor, rejection of former hosts and acceptance of newer stable 2.x versions.
-//   SCOPE: Window bounds, prerelease refusal, verified-list classification, and the shipped hosts.json shape.
-//   DEPENDS: bun:test, host-compat
-//   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   parse - Shorthand for parseOpenCodeVersion.
-//   compareDesc - Newest-first comparator used by the sorted-list assertion.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Keep withdrawn versions out of both the support window and the verified list.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import hosts from "../hosts.json" with { type: "json" };
 import {

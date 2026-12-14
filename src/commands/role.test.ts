@@ -1,22 +1,3 @@
-// FILE: src/commands/role.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-ROLE - canonical role list/set/unset behavior.
-//   SCOPE: Built-in list ordering, role ID/model normalization, built-in unset protection, config bootstrap, and custom role removal.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/role.ts, src/lib/opencode.ts]
-//   LINKS: [M-CLI-ROLE, V-M-CLI-ROLE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Role command coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.2.0 - Added project-scope role write isolation coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";

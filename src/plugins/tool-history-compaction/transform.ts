@@ -1,26 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/transform.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Apply tool-history compaction to the native provider-context message list the model is about to receive: compute an absolute recent-message window from correlated native message recency times, walk messages newest-first, dispatch retained/read/other tools to the right compaction layer, persist full pruned outputs for recoverable markers, and rewrite only eligible completed textual tool results.
-//   SCOPE: Recency-time window computation over native AI messages with preceding-message inheritance, completed textual tool-result detection, per-call protection accounting outside the window, retention dispatch, read-slim and prune application, optional disk-backed prune recovery, and idempotent in-place result rewrites that never touch stored storage, inputs, structure, order, opaque/media/JSON result fields, or non-textual results.
-//   DEPENDS: [@opencode/ai, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/retention.ts, src/plugins/tool-history-compaction/prune.ts, src/plugins/tool-history-compaction/read-slim.ts, src/plugins/tool-history-compaction/saved-output.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TransformMessage - Structural mutable view of one native AI message used for in-place rewriting.
-//   TransformContentPart - Structural mutable view of one native content part inspected by the transform.
-//   TransformToolResultPart - Structural mutable view of one native completed textual tool result.
-//   recentMessageIndexes - Indices of the newest native messages by correlated recency time (preceding-message inheritance and array-position fallback).
-//   compactMessages - Deterministically rewrite eligible native tool result text in place.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 - Ported the V1 experimental.chat.messages.transform over SDK parts to native @opencode/ai Message/ToolResultPart content, rewriting only completed textual tool results and correlating stored message recency by native message id.]
-// END_CHANGE_SUMMARY
-
 import type { Message } from "@opencode/ai";
 import type { ToolHistoryCompactionConfig } from "./config.js";
 import { pruneOutput } from "./prune.js";
@@ -28,7 +5,6 @@ import { slimReadOutput } from "./read-slim.js";
 import { isRetainedTool } from "./retention.js";
 import { savePrunedOutputOnce } from "./saved-output.js";
 
-// START_BLOCK_TYPES
 /**
  * Structural mutable view of one native AI message. The native hook delivers
  * `@opencode/ai` `Message` instances whose schema-derived types are readonly;
@@ -56,9 +32,7 @@ export interface TransformToolResultPart extends TransformContentPart {
   name: string;
   result: { type: "text"; value: unknown } & Record<string, unknown>;
 }
-// END_BLOCK_TYPES
 
-// START_BLOCK_GUARDS
 function asMessages(messages: Message[]): TransformMessage[] {
   // The native hook hands mutable instances; the readonly schema view is a
   // type-level constraint only. No structure is changed by this view.
@@ -100,9 +74,7 @@ function indexToolCalls(messages: TransformMessage[]): Map<string, ToolCallInfo>
 function isReadTool(tool: string): boolean {
   return tool.toLowerCase() === "read";
 }
-// END_BLOCK_GUARDS
 
-// START_BLOCK_LOGICAL_GROUPS
 interface LogicalMessageGroup {
   readonly key: string;
   readonly indices: number[];
@@ -190,9 +162,7 @@ function buildLogicalGroups(
 
   return { groups: [...groups.values()], unknown };
 }
-// END_BLOCK_LOGICAL_GROUPS
 
-// START_BLOCK_WINDOW
 /**
  * Compute the physical indices of the newest `count` logical source messages by
  * correlated recency time. Each id-bearing native row is one logical source
@@ -231,9 +201,7 @@ export function recentMessageIndexes(
   }
   return result;
 }
-// END_BLOCK_WINDOW
 
-// START_BLOCK_COMPACT
 /**
  * Deterministically rewrite eligible native tool result text in place.
  * Model-agnostic: the current model is not needed. Non-destructive to inputs,
@@ -314,4 +282,3 @@ export function compactMessages(
     }
   }
 }
-// END_BLOCK_COMPACT

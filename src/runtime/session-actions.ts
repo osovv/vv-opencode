@@ -1,26 +1,3 @@
-// FILE: src/runtime/session-actions.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own family settings actions and summaries independently of CLI and TUI adapters.
-//   SCOPE: Parse text actions, resolve effective defaults and presets, read and edit family settings through an injected client. Display canonical plugin names, store v1 names and drop legacy profiles on rewrite.
-//   DEPENDS: [src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/plugin-toggle-config.ts, src/runtime/session-settings.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME, V-M-CLI-COMMANDS, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SessionSettingsAction - One explicit settings change requested by name.
-//   parseSessionSettingsAction - Parse the text action syntax used by the TUI.
-//   applySessionSettingsAction - Resolve the family root and read-modify-write its settings key.
-//   describeFamilySettings - Render a settings record as bounded summary lines.
-//   readFamilySettingsViaClient - Read the current settings of a session's family root.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Extract settings operations shared by CLI and TUI.]
-// END_CHANGE_SUMMARY
-
 import { loadVvocConfigForRead } from "../lib/config-layers.js";
 import { parseModelSelection } from "../lib/model-roles.js";
 import {

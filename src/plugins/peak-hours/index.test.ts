@@ -1,35 +1,3 @@
-// FILE: src/plugins/peak-hours/index.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native peak-hours plugin policy gating, hard blocks, grace, kind/agent exemptions, suggestions, soft pass-through, fail-open behavior, and an optional isolated real-host smoke that loads the built plugins with native usage and no telemetry files on the pinned OpenCode binary.
-//   SCOPE: Check current family policy on every primary request, including after a toggle or move. Unconditional hook registration, per-family captured policy, native model.request hard blocking with dynamic suggestions and all-peak degradation, session-age and parentID grace, internal-kind/internal-agent/subagent exemptions, per-provider mode overrides, default production session/provider/agent registry adapters, lookup-failure fail-open, and a loopback-only real-host smoke using the exact user turn to prove primary dispatch, native usage telemetry, and hard-block zero-dispatch with a soft negative control.
-//   INVARIANT: Share the pinned plugin smoke owner; keep scenario-specific behavior and assertions local.
-//   DEPENDS: [bun:test, node:fs, node:path, src/plugins/peak-hours/index.ts, src/lib/peak-hours.ts, src/lib/vvoc-config.ts, src/lib/analytics/store.ts, scripts/e2e-v2/plugin-smoke.ts]
-//   LINKS: [M-PLUGIN-PEAK-HOURS, V-M-PLUGIN-PEAK-HOURS, M-E2E-V2-HARNESS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NOW - Fixed Friday 07:00 UTC evaluation instant used by default fixtures.
-//   deepseekSchedules - Schedule fixture with the deepseek peak windows active at NOW.
-//   baseEntry - Fully seeded entry fixture.
-//   configFor - Build a vvoc config with the peak-hours plugin entry.
-//   NativeModelRequest - Native model request shape used by smoke assertions.
-//   makePlugin - Builds the native plugin with an injected captured policy and deps.
-//   REAL_T006_HOST - Pinned host binary path enabling the real T-006 smoke suite.
-//   t006SmokeDescribe - describe or describe.skip bound to whether the real host is configured.
-//   PeakSmokeMode - Soft or hard peak-hours smoke mode.
-//   withPeakPolicy - Build a vvoc config with a soft/hard/off peak policy active at now.
-//   smokePluginSource - Generate the plugin module composing the built T-006 plugins.
-//   isPrimaryTurn - Distinguish the primary request from a title quoting its user prompt.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
-//   PREVIOUS: [C-NATIVE-USAGE T-004 - Assert native usage without a VVOC log on the soft path.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { pluginSmoke, smokeTurn } from "../../../scripts/e2e-v2/plugin-smoke.js";
 import { readAnalyticsRecords } from "../../lib/analytics/store.js";
@@ -428,11 +396,10 @@ describe("message builders", () => {
   });
 });
 
-// START_BLOCK_REAL_HOST_SMOKE
 /**
  * Optional isolated real-host smoke. Runs only when VVOC_E2E_V2_HOST points at
  * the pinned OpenCode binary; otherwise it is skipped. It loads the ACTUAL
- * built T-006 plugins plus ModelRoles on the same native context, drives real
+ * built aggregate plugins plus ModelRoles on the same native context, drives real
  * primary prompts through a loopback-only provider, and proves: the primary
  * request carries the exact user turn, real native
  * usage remains in OpenCode without a separate log, and a hard peak policy
@@ -440,8 +407,8 @@ describe("message builders", () => {
  *
  * The shared plugin smoke fixture owns service credentials, child processes and cleanup.
  */
-const REAL_T006_HOST = process.env.VVOC_E2E_V2_HOST;
-const t006SmokeDescribe = REAL_T006_HOST ? describe : describe.skip;
+const REAL_PLUGIN_HOST = process.env.VVOC_E2E_V2_HOST;
+const pluginSmokeDescribe = REAL_PLUGIN_HOST ? describe : describe.skip;
 
 type PeakSmokeMode = "soft" | "hard";
 
@@ -483,7 +450,7 @@ function smokePluginSource(distRoot: string): string {
     importLine("peak-hours", "peakHours"),
     `const plugins = [modelRoles, systemContext, toolHistory, analytics, peakHours];`,
     `export default {`,
-    `  id: "vvoc.t006.smoke",`,
+    `  id: "vvoc.aggregate.smoke",`,
     `  async setup(ctx) {`,
     `    const cleanups = [];`,
     `    for (const plugin of plugins) {`,
@@ -506,7 +473,7 @@ function isPrimaryTurn(body: unknown, text: string): boolean {
   return tail?.role === "user" && tail.content === text;
 }
 
-t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
+pluginSmokeDescribe("real OpenCode aggregate smoke (actual built plugins)", () => {
   async function startSmokeHost(
     fixture: Awaited<ReturnType<typeof pluginSmoke>>,
     options: { peak: PeakSmokeMode; promptText: string },
@@ -528,7 +495,7 @@ t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
           data: [{ id: "seam-smart", object: "model", created: 1, owned_by: "loopback" }],
         });
       const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
-      const message = { role: "assistant", content: "t006-smoke-ok" };
+      const message = { role: "assistant", content: "aggregate-smoke-ok" };
       const base = { id: "c", created: 1, model };
       if (!body?.stream)
         return Response.json({
@@ -552,7 +519,7 @@ t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
     });
     writeFileSync(
       join(root, "plugin", "package.json"),
-      JSON.stringify({ name: "vvoc-t006-smoke-plugin", private: true, version: "0.0.0" }),
+      JSON.stringify({ name: "vvoc-aggregate-smoke-plugin", private: true, version: "0.0.0" }),
       "utf8",
     );
     writeFileSync(join(root, "plugin", "index.ts"), smokePluginSource(distRoot), "utf8");
@@ -570,7 +537,7 @@ t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
           },
           providers: {
             loopback: {
-              name: "T006 Smoke Loopback",
+              name: "Plugin Smoke Loopback",
               package: "@opencode/ai/providers/openai-compatible",
               env: ["LOOPBACK_API_KEY"],
               settings: { baseURL: `${providerOrigin}/v1`, provider: "loopback" },
@@ -604,10 +571,10 @@ t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
   }
 
   test("soft peak control dispatches the primary payload and emits native usage", async () => {
-    await using fixture = await pluginSmoke(REAL_T006_HOST!);
+    await using fixture = await pluginSmoke(REAL_PLUGIN_HOST!);
     const started = await startSmokeHost(fixture, {
       peak: "soft",
-      promptText: "T006 soft control prompt",
+      promptText: "Plugin soft control prompt",
     });
     expect(started.idle.outcome).toBe("succeeded");
     expect(started.primary.length).toBeGreaterThan(0);
@@ -625,14 +592,13 @@ t006SmokeDescribe("real OpenCode T-006 smoke (actual built plugins)", () => {
   }, 180000);
 
   test("hard peak denies the primary before dispatch while the title/auxiliary path is distinct", async () => {
-    await using fixture = await pluginSmoke(REAL_T006_HOST!);
+    await using fixture = await pluginSmoke(REAL_PLUGIN_HOST!);
     const started = await startSmokeHost(fixture, {
       peak: "hard",
-      promptText: "T006 hard block prompt",
+      promptText: "Plugin hard block prompt",
     });
     expect(started.idle.outcome).toBe("failed");
     expect(started.idle.error?.message).toContain('PEAK_HOURS_BLOCK: provider "loopback"');
     expect(started.primary).toHaveLength(0);
   }, 180000);
 });
-// END_BLOCK_REAL_HOST_SMOKE

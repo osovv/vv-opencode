@@ -1,25 +1,3 @@
-// FILE: src/tui/analytics/indicator.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify snapshot replacement, label thresholds, policy gating, session filtering, slot claim shape, and fail-soft registration.
-//   SCOPE: Pure labels plus bounded replay and cleanup with a structural native context double; no host process.
-//   DEPENDS: [bun:test, @opentui/core, @opencode/plugin/tui, src/tui/analytics/indicator.tsx, src/tui/policy.ts]
-//   LINKS: [V-M-TUI-ANALYTICS-INDICATOR, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   state - Build an IndicatorTokens fixture.
-//   usageEvent - Build a native session.usage.updated event.
-//   fakeContext - Minimal native context double that records slot claims.
-//   allEnabledPolicy - Context policy snapshot with every feature enabled.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Check snapshot replay, eviction and lifecycle cleanup.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { RGBA } from "@opentui/core";
 import type { Plugin } from "@opencode/plugin/tui";

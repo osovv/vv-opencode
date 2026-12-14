@@ -1,24 +1,3 @@
-// FILE: src/plugins/hashline-edit/tool-description.ts
-// VERSION: 0.10.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Provide the LLM-facing tool descriptions for both vvoc-owned edit tools.
-//   SCOPE: Stable instructions for the hash-anchored read-then-edit workflow (three-part anchors, unified replace, literal payload semantics, stale-anchor recovery) plus the verbatim dsh str_replace_editor description (MIT attribution). Both constants are consumed by the registered tool contracts in schemas.ts; the str_replace_editor module re-exports its description to preserve the existing public surface.
-//   DEPENDS: []
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   HASHLINE_EDIT_DESCRIPTION - Canonical LLM-facing description for the hashline-backed `hashline_edit` tool.
-//   STR_REPLACE_EDITOR_DESCRIPTION - Verbatim dsh description for the `str_replace_editor` tool (re-exported by str-replace-editor.ts).
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-005 - Moved the str_replace_editor description here so the pure contract module can single-source both descriptions without a schema/editor import cycle; str-replace-editor.ts re-exports it.]
-// END_CHANGE_SUMMARY
-
-// START_BLOCK_STR_REPLACE_DESCRIPTION
 // Verbatim from deepseek-ai/deepseek-harness (MIT).
 export const STR_REPLACE_EDITOR_DESCRIPTION = `
 Custom editing tool for viewing, creating and editing files
@@ -32,7 +11,6 @@ Notes for using the \`str_replace\` command:
 * If the \`old_str\` parameter is not unique in the file, the replacement will not be performed. Make sure to include enough context in \`old_str\` to make it unique
 * The \`new_str\` parameter should contain the edited lines that should replace the \`old_str\`
 `.trim();
-// END_BLOCK_STR_REPLACE_DESCRIPTION
 export const HASHLINE_EDIT_DESCRIPTION = `Edit files using exact hash-anchored line references from the latest Read output.
 
 <must>

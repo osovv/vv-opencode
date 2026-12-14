@@ -1,25 +1,3 @@
-// FILE: src/plugins/web-tools/providers/native-fetch.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the native fetch provider dispatch: HTML conversion per format, plain text passthrough, media attachments, unsupported rejection, HTTP errors, redirects, and size limits.
-//   SCOPE: Deterministic tests using injected fetch implementations plus a guarded local Bun.serve redirect with a final URL check.
-//   DEPENDS: [bun:test, src/plugins/web-tools/providers/native-fetch.ts]
-//   LINKS: [M-WEB-NATIVE-FETCH, V-M-WEB-NATIVE-FETCH]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PNG_BYTES - Minimal PNG fixture.
-//   PDF_BYTES - Minimal PDF fixture.
-//   args - Build native fetch input.
-//   htmlResponse - Build an HTML response fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Correlate authorized and final URLs.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "../http.js";
 import { fetchNative } from "./native-fetch.js";

@@ -1,28 +1,3 @@
-// FILE: src/commands/session.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify lineage-rooted session settings changes including canonical editor display and v1 storage.
-//   SCOPE: Shared action parsing, concurrent edits through independent clients with isolated data homes, family isolation, foreign metadata preservation, preset/role/plugin/pull-defaults application, legacy profile read/clear behavior, and summary rendering.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/session.ts, src/lib/vvoc-config.ts, src/runtime/session-settings.ts]
-//   LINKS: [M-CLI-COMMANDS, M-NATIVE-RUNTIME, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Session-settings behavior coverage is expressed through module-level tests.
-//   FakeSession - One fake host session row with optional parent, fork, and metadata.
-//   FakeHost - In-memory host double implementing the client seam with replace-semantics metadata updates.
-//   writeProjectConfig - Write the fixture project's vvoc.json through the canonical renderer.
-//   makeProject - Create an isolated fixture project directory.
-//   tempDirs - Temporary directories removed after each test.
-//   previousDataHome - Restore the environment after each settings test.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Verify concurrent edits survive metadata replacement at one family root.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,7 +12,6 @@ import type { SessionSettingsClient } from "../runtime/session-settings.js";
 import { readSettingsFromMetadata } from "../runtime/session-settings.js";
 import { createDefaultVvocConfig, renderVvocConfig } from "../lib/vvoc-config.js";
 
-// START_BLOCK_FAKE_HOST
 const tempDirs: string[] = [];
 let previousDataHome: string | undefined;
 beforeEach(async () => {
@@ -102,7 +76,6 @@ class FakeHost {
     };
   }
 }
-// END_BLOCK_FAKE_HOST
 
 async function writeProjectConfig(
   dir: string,

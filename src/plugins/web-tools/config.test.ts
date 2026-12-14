@@ -1,22 +1,3 @@
-// FILE: src/plugins/web-tools/config.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify runtime web config and credential resolution plus the git-tracked apiKey warning helper.
-//   SCOPE: Provider defaults, explicit Z.AI region handling, environment-over-config precedence, config apiKey ${VAR} placeholder substitution with unset-reference warnings, credential source reporting, native credential freedom, and git-tracked warning behavior with an injected command runner.
-//   DEPENDS: [bun:test, src/plugins/web-tools/config.ts, src/lib/vvoc-config.ts, src/lib/config-layers.ts]
-//   LINKS: [M-WEB-CONFIG, V-M-WEB-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   snapshot - Build a minimal runtime vvoc snapshot for resolver tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Covered deepseek provider resolution with the DEEPSEEK_API_KEY env convention and section apiKey fallback.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { ConfigSource } from "../../lib/config-layers.js";
 import {

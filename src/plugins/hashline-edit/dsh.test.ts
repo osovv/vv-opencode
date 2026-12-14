@@ -1,24 +1,3 @@
-// FILE: src/plugins/hashline-edit/dsh.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify DSH projection isolation and argument translation.
-//   SCOPE: Native inventory and root constraint compatibility, copy-on-write, literal arguments and invalid calls.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/dsh.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   path - Shared string field.
-//   read - Native read schema fixture.
-//   edit - Native edit definition with required and optional fields.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial DSH projection and translation coverage.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import { nativeDshInput, projectDshTools } from "./dsh.js";
 

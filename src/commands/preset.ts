@@ -1,27 +1,3 @@
-// FILE: src/commands/preset.ts
-// VERSION: 0.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: List, show, and atomically apply declarative role presets from scoped vvoc.json layers.
-//   SCOPE: Effective/global/project preset lookup, preset rendering, and conservative role writes.
-//   DEPENDS: [citty, node:fs/promises, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-PRESET, M-CLI-CONFIG, M-ORCHESTRATION-PROFILES, M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Preset command group for vvoc.
-//   listConfiguredPresets - Returns configured presets in deterministic name order.
-//   resolvePreset - Validates a preset name and returns the matching preset.
-//   formatPreset - Renders a preset object as JSON for CLI output.
-//   AppliedPresetChange - Summarizes role changes made by one preset application.
-//   applyPreset - Validates and atomically applies listed roles.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Preset application and reporting cover roles only; presets no longer select or report an orchestration profile.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";

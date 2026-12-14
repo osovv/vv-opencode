@@ -1,25 +1,3 @@
-// FILE: src/plugins/secrets-redaction/engine.ts
-// VERSION: 1.3.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Core redaction engine — performs find/replace of secrets with placeholders in text.
-//   SCOPE: text scanning, overlap resolution, match sorting, zero-width match guard, capture-group
-//          (context-anchored) redaction spans, idempotent skipping of well-formed placeholders, and replacement
-//   DEPENDS: session, patterns
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   redactText - replaces secrets in text with placeholders, returns changed text + match list
-//   Match - Regex match result.
-//   RedactResult - Overall redaction operation result.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Redaction became idempotent (a value that is itself a well-formed placeholder is left untouched, so re-redacting redacted text no longer chains placeholders) and context-anchored builtin rules redact only their declared capture-group span via the hasIndices flag, preserving the surrounding context text such as a Bearer prefix.]
-// END_CHANGE_SUMMARY
-
 import { type PatternRule, type PatternSet } from "./patterns.js";
 import { getPlaceholderMatcher, type PlaceholderSession } from "./session.js";
 

@@ -1,25 +1,3 @@
-// FILE: src/lib/agent-tool-contract.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify shared agent-tool contract primitives: strict unknown-key rejection, bounded/escaped diagnostics, non-coercion, typed output inference, identity, fail-closed definition/pre-execute adapters, and native Tool.Result envelope mapping.
-//   SCOPE: Pure unit tests over src/lib/agent-tool-contract.ts with synthetic descriptors only. Check runtime contract identity without a documentation dependency.
-//   DEPENDS: [bun:test, zod, @opencode/plugin/promise/tool, @opencode/schema/tool, src/lib/agent-tool-contract]
-//   LINKS: [M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   makeProbeContract - Builds a representative closed probe contract used across cases.
-//   typedDefaultsContract - Contract with required defaults and literal enums for inference tests.
-//   toNativeToolResult - Map the host-neutral owned envelope to a native Tool.Result file content.
-//   resultEnvelopeFixture - Native promise Tool.Info whose execute returns the mapped owned envelope.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Check runtime contract identity without a documentation dependency.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { Info } from "@opencode/plugin/promise/tool";
 import type { Tool } from "@opencode/schema/tool";

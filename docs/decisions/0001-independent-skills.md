@@ -17,8 +17,7 @@ third-party installer. A user's chosen workflow owns its files and validation.
 
 This distinction applies to skills, not prefix matching across the whole project.
 For example, [`vv-reviewer`](../agents.md#managed-agents) is a native agent, not a portable skill.
-The repository itself uses GRACE XML for
-development; that is not a user-facing dependency on the old spec workflow.
+This repository's [development workflow](../../.vv/README.md) is not a runtime dependency.
 
 ## Consequences
 
@@ -29,6 +28,5 @@ development; that is not a user-facing dependency on the old spec workflow.
 - The installer cannot infer ownership from a name. Preserve unrecognized files
   and report possible collisions. See [migration and rollback](../migration.md).
 
-See the [current requirements](../../.grace/context/requirements.xml) for the product
-contract and the [approved change](../../.grace/changes/archive/C-VVOC-3-INDEPENDENT-SKILLS/spec.xml)
-for the original scope. If a later decision changes this boundary, link the new decision here.
+See the [original change](https://github.com/osovv/vv-opencode/pull/80) for scope.
+If a later decision changes this boundary, link the new decision here.

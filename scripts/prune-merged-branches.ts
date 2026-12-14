@@ -1,48 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/prune-merged-branches.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prune remote branches whose pull requests are merged, driven by a vetted manifest, without losing commits: dry-run planning by default, exact-SHA preflight, merge-commit ancestry guard, guarded deletions, and an exact-diff postflight.
-//   SCOPE: Manifest parsing and validation, remote head parsing, prune planning with idempotent already-pruned handling and vetted-SHA drift blockers, local merge-commit ancestry and parentage verification, guarded per-ref deletion behind --execute, and a postflight diff that fails on any unexpected remote ref change. Without --execute the tool is read-only; without a passing plan it refuses to delete anything.
-//   DEPENDS: [node:child_process, node:fs, node:util, git CLI]
-//   LINKS: [M-BRANCH-HYGIENE, V-M-BRANCH-HYGIENE]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   MANIFEST_VERSION - Only manifest schema version this tool accepts.
-//   PruneEntry - One vetted remote ref to delete with its expected head and merge commit.
-//   KeepEntry - One vetted remote ref that must stay untouched.
-//   Manifest - Vetted deletion manifest: remote, main ref, delete set, keep set.
-//   GitRunner - Injectable git command runner returning exit code and streams.
-//   PruneBlocker - One ref plus the reason the plan refused it.
-//   PrunePlan - Ready, already-pruned, and blocked classifications of the delete set.
-//   PrunedRefResult - Per-ref deletion outcome of the execute phase.
-//   Postflight - Exact-diff verdict between the before and after remote states.
-//   SHA_PATTERN - Full lowercase 40-hex commit SHA shape.
-//   REF_PATTERN - Exact refs/heads/<safe-name> shape.
-//   validBranchRef - Whether a string is an exact refs/heads/<name> path.
-//   validSha - Whether a string is a full lowercase hexadecimal commit SHA.
-//   asArray - Require a manifest field to be an array.
-//   requireObject - Require a manifest position to hold a plain object.
-//   readString - Require one non-empty string field inside a manifest object.
-//   readPruneEntry - Validate and normalize one delete entry.
-//   readKeepEntry - Validate and normalize one keep entry.
-//   parseManifest - Parse and validate a vetted manifest document.
-//   readRemoteHeads - Parse git ls-remote --heads output into a ref-to-SHA map.
-//   planPrune - Classify the delete and keep sets against live remote heads.
-//   verifyAncestry - Check every ready entry against local main ancestry and parentage.
-//   executePrune - Delete the planned refs one by one, never aborting the batch.
-//   diffRemote - Compare the before and after remote states against the plan.
-//   entryLine - Render one plan line with its status label.
-//   printUsage - Print the CLI usage banner.
-//   runPruneBranches - CLI orchestration over the real git binary.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Added a manifest-driven merged-branch pruning tool with exact-SHA preflight, ancestry guard, dry-run default, and exact-diff postflight.]
-// END_CHANGE_SUMMARY
 
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";

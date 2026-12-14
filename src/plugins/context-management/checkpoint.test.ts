@@ -1,32 +1,3 @@
-// FILE: src/plugins/context-management/checkpoint.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify checkpoint guidance is appended to the host text-summary transcript only for an enabled session, never replaces the system prefix or another hook's result, stays idempotent, and fails soft on disabled or broken hosts.
-//   SCOPE: Verify the entire transcript stays an unchanged prefix before a separate guidance message, including tool tails, disabled and failed checks, retries and cleanup.
-//   DEPENDS: [bun:test, src/plugins/context-management/checkpoint.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   alwaysDisabled - Disabled family policy.
-//   alwaysEnabled - Enabled family policy.
-//   TextPart - Structural text part used by the transcript fixtures.
-//   TestMessage - Structural native request message used by the fixtures.
-//   CheckpointRequest - Structural compaction hook event used by the harness.
-//   CheckpointHandler - Handler signature recorded from the plugin context.
-//   textPart - Builds one transcript text part.
-//   message - Builds one transcript message with text parts.
-//   manualRequest - Builds a manual-summary transcript ending in a user instruction.
-//   automaticRequest - Builds an automatic-summary transcript ending in tool rows.
-//   createHarness - Builds a recording native parent context and registers the checkpoint.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-003 - Added checkpoint guidance coverage for manual, automatic, repeated, disabled and failed summary paths.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { CHECKPOINT_GUIDANCE, registerCheckpoint } from "./checkpoint.js";
 

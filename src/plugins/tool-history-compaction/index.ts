@@ -1,29 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/index.ts
-// VERSION: 2.2.2
-// START_MODULE_CONTRACT
-//   PURPOSE: Register the native tool-history-compaction plugin: acquire the shared snapshot runtime, register the native session context hook unconditionally, and rewrite only the in-memory provider-context copy the model is about to receive, gated per bound family by its immutable captured policy and skipped for sessions owned by an enabled context-management aggregate.
-//   SCOPE: Resolve family policy, suppress the aggregate when context management owns the session, skip fully protected short histories, and correlate eligible longer histories with fresh native timestamps. No cross-request time cache or mutation of stored session messages or user inputs.
-//   DEPENDS: [@opencode/plugin, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/transform.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-//   INVARIANT: Release the runtime even if hook setup or disposal fails.
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ToolHistoryCompactionPolicy - Resolved per-family compaction policy.
-//   ToolHistoryCompactionDiagnostic - Bounded credential-safe diagnostic event.
-//   ToolHistoryCompactionPluginOptions - Optional runtime acquisition, diagnostic sink and aggregate flag; resolve both policies from the same view.
-//   createToolHistoryCompactionPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   ToolHistoryCompactionPlugin - Default production native tool-history-compaction plugin object.
-//   default - Default export alias of ToolHistoryCompactionPlugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind history hook registration.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Correlation is re-read per request instead of cached, and logical grouping over the pinned split multi-call representation lives in transform.ts.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
 import {
@@ -62,7 +36,6 @@ export interface ToolHistoryCompactionPluginOptions {
   aggregate?: boolean;
 }
 
-// START_BLOCK_LOG
 /** Bounded credential-safe console diagnostic. */
 function createConsoleLog(): (event: ToolHistoryCompactionDiagnostic) => void {
   return (event) => {
@@ -70,9 +43,7 @@ function createConsoleLog(): (event: ToolHistoryCompactionDiagnostic) => void {
     console.error(line.length > MAX_LOG_CHARS ? `${line.slice(0, MAX_LOG_CHARS)}…` : line);
   };
 }
-// END_BLOCK_LOG
 
-// START_BLOCK_POLICY
 /**
  * Resolve the family-settings compaction policy for one session: plugin
  * toggle and entry detail resolve from the projected family configuration.
@@ -102,9 +73,7 @@ async function resolvePolicy(
     return undefined;
   }
 }
-// END_BLOCK_POLICY
 
-// START_BLOCK_TIMES
 /**
  * Read an epoch-millisecond time from a native session message timestamp. The
  * host's generated client type declares `time.created` as a number, while the
@@ -165,9 +134,7 @@ async function fetchMessageTimes(
   }
   return times;
 }
-// END_BLOCK_TIMES
 
-// START_BLOCK_PLUGIN_ENTRY
 /** Native plugin factory; the default export acquires the real shared runtime. */
 export function createToolHistoryCompactionPlugin(
   options: ToolHistoryCompactionPluginOptions = {},
@@ -208,4 +175,3 @@ export function createToolHistoryCompactionPlugin(
 
 export const ToolHistoryCompactionPlugin: Plugin.Plugin = createToolHistoryCompactionPlugin();
 export default ToolHistoryCompactionPlugin;
-// END_BLOCK_PLUGIN_ENTRY

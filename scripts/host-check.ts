@@ -1,33 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/host-check.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Report upstream OpenCode drift against the shipped compatibility window and verified-host list, and prepare a downloaded host binary for the live contract gates.
-//   SCOPE: Registry lookup, supported-window classification, optional promotion guidance, and exact-version downloads into a prepared scratch directory with the environment command for contracts:host. A known uninstalled CLI stub is not a host. No repository mutation, script-trust change or gate execution.
-//   DEPENDS: [node:fs, node:path, node:child_process, src/lib/host-compat.ts, src/hosts.json]
-//   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   REGISTRY_URL - Public npm registry endpoint for @opencode/cli.
-//   HOST_SCRATCH_PARENT - Shared scratch parent for downloaded host binaries.
-//   VersionClassification - Window/verified classification of one upstream version.
-//   RegistryDocument - Minimal npm registry document shape used by the helpers.
-//   nextStepFor - Actionable next step for the newest classified release.
-//   fetchRegistry - Read the public registry document for @opencode/cli.
-//   stableVersions - Filter a registry version map down to stable semver releases.
-//   newestStable - Highest stable version from a registry version map.
-//   classifyHosts - Classify upstream versions against the shipped window and evidence.
-//   formatDriftReport - Render the bounded drift report and next step.
-//   downloadHost - Install one @opencode/cli version into the scratch root and return its binary path.
-//   main - CLI entry point.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Prepare the version directory before the installer starts and distinguish optional promotion from host acceptance.]
-// END_CHANGE_SUMMARY
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";

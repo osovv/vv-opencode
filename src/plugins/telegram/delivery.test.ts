@@ -1,26 +1,3 @@
-// FILE: src/plugins/telegram/delivery.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the delivery layer: draft streaming and edit fallback, durable exactly-once finals with boot-drain, mirror dedupe, the adaptive throttle, merge-window coalescing, persisted settings, code-as-file rendering, and failure containment.
-//   SCOPE: Fake transport, store, and clock driving streaming turns, final delivery, restart reload, outbox drain with and without mirrors, send failures with one bounded notice, pure splitting, throttle, and quote helpers; no network dependency.
-//   DEPENDS: [src/plugins/telegram/delivery.ts, src/plugins/telegram/config.ts]
-//   LINKS: [M-TELEGRAM-DELIVERY, V-M-TELEGRAM-DELIVERY]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStore - In-memory durable store with prefix scan.
-//   FakeTransport - Recording transport with scriptable failures.
-//   Clock - Mutable injected clock.
-//   DEFAULTS - Fixed delivery settings for tests.
-//   makeDelivery - Assemble delivery over injectable fakes.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-004 - Covered draft and edit-fallback streaming, exactly-once finals across restart with pending drain, mirror dedupe, adaptive throttle, merge window, settings persistence, code-as-file, and failure containment.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   formatUserQuote,

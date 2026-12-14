@@ -1,25 +1,3 @@
-// FILE: src/runtime/auxiliary.test.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Require only resolved policy, child ownership and native session operations.
-//   PURPOSE: Verify settings-bound auxiliary title/generation behavior, family-rooted child creation, retained title content, recursion protection, and fail-closed unresolvable-settings refusal.
-//   SCOPE: Invalidate owned session state on native deletion. In-memory auxiliary session double assertions for title short-circuit, resolved model selection, retained message content, child ownership, and recursion guard; no native host.
-//   DEPENDS: [bun:test, src/runtime/auxiliary.ts, src/runtime/session-settings.js, src/runtime/types.js, src/lib/vvoc-config.js]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeAuxiliarySession - In-memory AuxiliarySessionApi double.
-//   makeView - Build a resolved family settings view fixture.
-//   build - Wire the auxiliary service against the fake session and a view.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Require only resolved policy, child ownership and native session operations.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { createDefaultVvocConfig, type VvocConfig } from "../lib/vvoc-config.js";
 import { createAuxiliaryService, primarySettingsSelection } from "./auxiliary.js";

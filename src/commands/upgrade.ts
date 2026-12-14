@@ -1,32 +1,3 @@
-// FILE: src/commands/upgrade.ts
-// VERSION: 0.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Upgrade the global vvoc package by checking npm, installing the latest release with Bun, triggering a fresh sync subprocess, and reinstalling shell completions.
-//   SCOPE: npm registry query, version comparison, jsDelivr changelog fetching with version-range parsing, optional pre-release version resolution, global Bun install, post-install sync execution, best-effort method-aware host guidance when the installed host is out of window, and post-upgrade shell completion installation. Keep host-window guidance independent of the VVOC major version.
-//   DEPENDS: [src/lib/package.ts, src/lib/opencode.ts, citty, node:fs]
-//   LINKS: M-CLI-UPGRADE, V-M-CLI-UPGRADE
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Upgrade command definition for vvoc.
-//   runUpgradeFlow - Execute the full global upgrade, post-install sync, and completion install flow.
-//   buildInstallCommand - Build the Bun global install command for a specific version.
-//   buildPostInstallCompletionCommand - Build the fresh subprocess command for the default global completion flow.
-//   fetchLatestVersion - Query npm registry for latest stable version.
-//   fetchRcDistTagVersion - Query npm registry dist-tags for the version currently published as the rc channel.
-//   fetchChangelog - Fetch CHANGELOG.md from jsDelivr and extract entries between two versions.
-
-//   UpgradeFlowResult - Upgrade flow result type.
-//   UpgradeSubprocessResult - Subprocess result type.
-//   buildPostInstallSyncCommand - Build post-install sync command.
-//   describeHostUpgradeGuidance - Produce method-aware next steps when the installed OpenCode host is out of window.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V3-READINESS - Distinguish newer installs and display each applicable release once.]
-// END_CHANGE_SUMMARY
 import { realpathSync } from "node:fs";
 import { defineCommand } from "citty";
 import { inspectOpenCodeRuntime, SUPPORTED_OPENCODE_VERSION_RANGE } from "../lib/opencode.js";
@@ -90,12 +61,10 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    // START_BLOCK_RUN_UPGRADE
     const result = await runUpgradeFlow({}, { allowPrerelease: args.allowPrerelease || args.rc });
     if (result.exitCode !== 0) {
       process.exitCode = result.exitCode;
     }
-    // END_BLOCK_RUN_UPGRADE
   },
 });
 
@@ -244,13 +213,6 @@ export async function runUpgradeFlow(
   }
 }
 
-// START_CONTRACT: describeHostUpgradeGuidance
-//   PURPOSE: Produce best-effort, method-aware next steps for installing the supported OpenCode host without vvoc installing it.
-//   INPUTS: { installedVersion: string - detected unsupported host version; commandPath: string | null - resolved opencode executable path, null when unknown. }
-//   OUTPUTS: { string[] - guidance lines, always including the documented fallback when the install method is ambiguous. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-runUpgradeFlow, fn-resolveHostInstallMethod]
-// END_CONTRACT: describeHostUpgradeGuidance
 export function describeHostUpgradeGuidance(
   installedVersion: string,
   commandPath: string | null = detectHostCommandPath(),
@@ -392,7 +354,6 @@ export async function fetchRcDistTagVersion(): Promise<string | null> {
   }
 }
 
-// START_BLOCK_RUN_UPGRADE_SUBPROCESS
 async function runSubprocessCommand(command: UpgradeCommand): Promise<UpgradeSubprocessResult> {
   const proc = Bun.spawn({
     cmd: [...command],
@@ -410,7 +371,6 @@ async function runSubprocessCommand(command: UpgradeCommand): Promise<UpgradeSub
 
   return { exitCode, stderr, stdout };
 }
-// END_BLOCK_RUN_UPGRADE_SUBPROCESS
 
 async function getBestEffortChangelog({
   currentVersion,

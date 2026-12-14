@@ -1,23 +1,3 @@
-// FILE: src/plugins/web-tools/http.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify bounded HTTP transport, guarded GET redirects, shared deadline, caller abort, size cap, HTTP and network errors, and fetch injection.
-//   SCOPE: Deterministic tests using injected fetch implementations; no real network I/O.
-//   DEPENDS: [bun:test, src/plugins/web-tools/http.ts]
-//   LINKS: [M-WEB-HTTP, V-M-WEB-HTTP]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   URL - Stable request URL used by transport tests.
-//   signalAwareFetch - Hanging fetch fixture that rejects when aborted.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Verify cancellation, denial and bounded redirect destinations.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { requestBounded, WebHttpError, type FetchLike } from "./http.js";
 

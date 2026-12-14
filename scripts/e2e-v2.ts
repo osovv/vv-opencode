@@ -1,30 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Command-line entry for the v2 real-host acceptance harness with explicit core, full, TUI, and inventory modes.
-//   SCOPE: Argument parsing, parity inventory listing, default evidence paths that resolve under the harness scratch base and never inside the workspace, delegation to the full installed-artifact runner, delegation to the real-PTY TUI tier, and delegation to the packed core run with bounded stdout and nonzero exit codes. It has no import-time side effects.
-//   DEPENDS: [node:fs, node:path, scripts/e2e-v2/core.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/tui.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   HarnessMode - Selected harness mode.
-//   CliDeps - Injectable runner dependencies used by tests and the real entry.
-//   parseArgs - Parse harness arguments into a mode and output flag.
-//   ParityRow - One parity inventory row read and printed by the list mode.
-//   readParity - Read the packed parity inventory rows from the workspace.
-//   runCli - Execute one harness invocation and return its process-style status.
-//   main - Real entry that wires process arguments and exits.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Default core/full evidence paths now resolve under the harness scratch base (vvoc-e2e-evidence) instead of `.grace/changes/active/`, so a run stops leaving evidence files that turn `grace lint` red inside the workspace.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Wired the default `--full` mode to the installed-artifact full runner that writes parity evidence and fails while any mandatory parity row is unverified.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-008 - Replaced the non-passing TUI scaffold with the real-PTY `--tui` tier and added an injectable runTui dependency. T-003 - Added the mode-aware harness entry that refuses full parity until T-004..T-010 land.]
-// END_CHANGE_SUMMARY
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -99,7 +73,6 @@ function readParity(workspaceRoot: string): ParityRow[] {
   return parsed.rows ?? [];
 }
 
-// START_BLOCK_RUN
 /** Execute one harness invocation and return its process-style status. */
 export async function runCli(argv: readonly string[], deps: CliDeps): Promise<number> {
   const { mode, json, keep } = parseArgs(argv);
@@ -211,9 +184,7 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
   if (summary.error !== undefined) return 2;
   return summary.ok ? 0 : 1;
 }
-// END_BLOCK_RUN
 
-// START_BLOCK_MAIN
 /** Real entry that wires process arguments and exits. */
 async function main(): Promise<void> {
   const workspaceRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -228,4 +199,3 @@ async function main(): Promise<void> {
 if (import.meta.main) {
   void main();
 }
-// END_BLOCK_MAIN

@@ -1,18 +1,3 @@
-// FILE: src/lib/context-history.test.ts
-// START_MODULE_CONTRACT
-//   PURPOSE: Exercise the shipped context-review reader at its SQLite and stdout boundaries.
-//   SCOPE: Canonical checkout selection, descendants, pagination, event ordering, hint labels, payload exclusion and unavailable or malformed history. Exercise the reader under native session history.
-//   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, templates/skills/vvoc-project-session-history/scripts/context_history.py]
-//   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   READER - Path to the shipped Python CLI exercised in an isolated checkout.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Exercise the reader under native session history.]
-// END_CHANGE_SUMMARY
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -25,7 +10,6 @@ const READER = new URL(
   import.meta.url,
 ).pathname;
 
-// START_BLOCK_READER
 test.skipIf(!Bun.which("python3"))(
   "reader pages every matched event, preserves rereads and isolates project and payload",
   () => {
@@ -160,4 +144,3 @@ test.skipIf(!Bun.which("python3"))(
     }
   },
 );
-// END_BLOCK_READER

@@ -1,35 +1,10 @@
-// FILE: src/plugins/tool-history-compaction/saved-output.ts
-// VERSION: 0.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Persist the full pruned tool output to a deterministic disk location so the prune marker can embed a recoverable path, mirroring OpenCode's own over-limit output mechanism.
-//   SCOPE: Deterministic saved-output directory and file path derivation from part callID, write-once idempotent persistence, and path-return semantics.
-//   DEPENDS: [node:fs, node:path, src/lib/vvoc-paths.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TOOL_OUTPUT_DIR_NAME - Directory name under the vvoc data root holding persisted pruned outputs.
-//   savedOutputDir - Resolve the vvoc tool-output directory (created lazily by the write helper).
-//   savedOutputPath - Deterministic absolute file path for a tool call's pruned output.
-//   savePrunedOutputOnce - Write the full output once per callID; returns the path or undefined.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.2.0 - Added disk-backed recovery of pruned tool outputs.]
-// END_CHANGE_SUMMARY
-
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getGlobalVvocDataDir } from "../../lib/vvoc-paths.js";
 
-// START_BLOCK_DIR
 /** Directory name under the vvoc data root holding persisted pruned outputs. */
 export const TOOL_OUTPUT_DIR_NAME = "tool-output";
-// END_BLOCK_DIR
 
-// START_BLOCK_PATH
 /** Resolve the vvoc tool-output directory under the global vvoc data root. */
 export function savedOutputDir(dataHomeOverride?: string): string {
   return join(getGlobalVvocDataDir(dataHomeOverride), TOOL_OUTPUT_DIR_NAME);
@@ -45,9 +20,7 @@ function sanitizeCallId(callId: string): string {
 export function savedOutputPath(callId: string, dataHomeOverride?: string): string {
   return join(savedOutputDir(dataHomeOverride), `tool-${sanitizeCallId(callId)}.txt`);
 }
-// END_BLOCK_PATH
 
-// START_BLOCK_SAVE
 /**
  * Write the full output to disk once per callID and return its path.
  * Returns undefined when the write cannot be performed so callers can fall back
@@ -76,4 +49,3 @@ export function savePrunedOutputOnce(
     return undefined;
   }
 }
-// END_BLOCK_SAVE

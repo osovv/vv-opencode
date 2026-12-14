@@ -1,67 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/core.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Run isolated packed-host cases including source and worktree control discovery, native versus compact skill delivery, automatic cache scheduling and bounded evidence for the installed aggregate and subagent cancellation.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Ownership-marked scratch creation/removal, in-process loopback provider, packed fixture plugin materialization, exact-PID host startup/restart/teardown, bounded control-plane and native API driver, native controller delivery and custom system isolation on primary requests, case execution, and evidence writing. Default evidence paths resolve under the harness scratch base and never inside the workspace. It never signs services, never kills by name, and never dispatches to a non-loopback origin. Prove actual packed prompt installation, native resources and independent discovery without artifact enforcement; read MiMo variants from the installed provider patch. Check the installed catalog, fixtures and package identity directly.
-//   DEPENDS: [scripts/agent-tool-catalog.ts, node:fs/promises, node:net, node:path, node:url, scripts/e2e-v2/cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/context-management.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   INVARIANT: Admit real work before checking new family settings. Require native usage projections without a local telemetry log. Twelve installed paths expose eleven plugins, with one editor shared by both paths, root exports and aggregate. Only the quiet CLI fixture excludes background summaries and warming. Status and doctor identify the actual pinned host, not just its support range. Fresh discovery excludes retired profiles and exposes native worker restrictions; background delivery uses vv-reviewer. Cancellation requires a cancelled notification for the exact active implementer job's child.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CoreRunOptions - Inputs controlling one core real-host run.
-//   CoreRunSummary - Machine-readable summary of one core real-host run.
-//   defaultEvidencePath - Default evidence location under the harness scratch base, kept outside the workspace.
-//   getFreePort - Reserve and release a loopback TCP port.
-//   delay - Promise-based millisecond delay used by host lifecycle polling.
-//   waitForPidExit - True once an owned PID no longer exists; polls without signalling anything else.
-//   writeVvocRolesFile - Render and write the isolated project's canonical vvoc role configuration.
-//   fixturePluginSource - Generate the isolated fixture plugin entry that wraps the packed actual plugin.
-//   opencodeConfig - Render the isolated project's native OpenCode configuration.
-//   controlFetch - Bounded JSON fetch against the fixture control plane.
-//   createDriver - Build the driver that talks to the owned host and its control plane.
-//   runCore - Execute the packed core real-host run and return its summary.
-//   requireHostBinary - Resolve the pinned host binary or throw a bounded diagnostics error.
-//   AggregateCheck - One aggregate real-host parity observation.
-//   aggregateOpencodeConfig - Broad-allow native config that loads the installed package directory as the root aggregate.
-//   bootAggregateHost - Start an installed aggregate host; discovery runs use the real prompt installer, not fixture agents.
-//   aggregatePrompt - Send one prompt through the native API and return the created session id.
-//   primarySystem - Read the system message of a specific primary loopback request.
-//   checkNativeUsage - Check native prompt version, installed CLI counters, provider isolation and no JSONL.
-//   runAggregateParity - Drive installed-aggregate real-host parity: analytics usage and peak-hours PRIMARY dispatch gating.
-//   createFetchOracle - Loopback HTTP target that counts inbound fetches (web_fetch side-effect oracle).
-//   controlDelay - Promise-based millisecond delay used by control-plane permission polling.
-//   waitForPendingPermission - Poll the native session permission list for the first pending request id.
-//   replyPermission - Reply to one native permission request.
-//   controlPrompt - Open a session with readiness retries, then prompt once.
-//   hasNativeAgentInventory - Check fresh host profiles and native permission rules.
-//   runIndependentDiscovery - Compare native and external discovery on two isolated installed hosts and observe real tool results.
-//   runToolControlPlaneParity - Drive permission-gated tool cases through the loopback provider and native permission decisions, plus the explicit subagent model preservation check.
-//   AnyRecord - Loose record shape for validating native payloads.
-//   isAnyRecord - True when a value is a non-array object.
-//   collectTypedParts - Collect every nested object that carries a type string (native part shapes).
-//   pollFor - Poll an async producer until it satisfies a predicate or the deadline passes.
-//   childCancellationOutcome - Read the exact active child's synthetic subagent outcome, excluding successful finding delivery.
-//   RETIRED_WORKFLOW_TOOLS - Tool ids retired with the workflow plugin; never visible to a model.
-//   NATIVE_FINDING_MARKER - Marker proving a plain reviewer finding reached the parent session.
-//   readWorkflowSentinelFiles - List workflow-state sentinel files under an isolated vvoc data home.
-//   runNativeDeliveryParity - Drive native subagent delivery parity: plain background review finding, retired-tool absence, untouched sentinel state, and distinct cancellation.
-//   ROOT_PLUGIN_EXPORTS - Native server plugin named exports the packed root aggregate must publish.
-//   OWNED_TOOL_IDS - The five vvoc-owned tool ids; the host subagent tool is never an owned registration.
-//   InstalledSurfaceCheck - One installed-artifact surface check.
-//   InstalledSurfaceResult - Outcome of the installed-artifact surface checks.
-//   nativeEntryIssue - Assert a module value is a native { id, setup | effect } entry.
-//   runInstalledSurface - Verify the installed package surface, presets, managed assets, and installed CLI lifecycle.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-NATIVE-USAGE T-004 - Verify installed native usage without JSONL.]
-//   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Replaced the workflow parity tier with native delivery parity: background reviewer plain-finding delivery, retired-tool absence on fresh and resumed turns, untouched sentinel state, and a distinct cancellation case; registry constants narrowed to eleven plugins and four owned tools; the review child is detected by its plain review-request packet, the editor pair is asserted routed, cancellation interrupts the parent session that owns the in-flight call (observed 2.2.5 semantics), and the aggregate fixture materializes the managed subagent markdown a real install writes.]
-// END_CHANGE_SUMMARY
 
 import { createServer } from "node:net";
 import { loadBuiltToolCatalog, validateAgentToolCatalog } from "../agent-tool-catalog.js";
@@ -131,15 +68,12 @@ export interface CoreRunSummary {
 }
 
 /**
- * Default evidence location under the harness scratch base. Evidence never
- * lands inside the workspace, so a run leaves no files in the GRACE change
- * tree and `grace lint` stays green right after a run.
+ * Default evidence location under the harness scratch base. Keep run artifacts outside the workspace.
  */
 export function defaultEvidencePath(scratchBase: string, fileName: string): string {
   return join(scratchBase, "vvoc-e2e-evidence", fileName);
 }
 
-// START_BLOCK_PORT
 /** Reserve and release a loopback TCP port. */
 export async function getFreePort(): Promise<number> {
   return new Promise((resolvePromise, rejectPromise) => {
@@ -152,7 +86,6 @@ export async function getFreePort(): Promise<number> {
     });
   });
 }
-// END_BLOCK_PORT
 
 const delay = (ms: number) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 
@@ -170,7 +103,6 @@ async function waitForPidExit(pid: number, timeoutMs: number): Promise<boolean> 
   }
 }
 
-// START_BLOCK_VVOC_CONFIG
 /** Render and write the isolated project's canonical vvoc role configuration. */
 async function writeVvocRolesFile(input: {
   readonly workspaceRoot: string;
@@ -191,9 +123,7 @@ async function writeVvocRolesFile(input: {
   };
   await writeFile(join(input.projectDir, ".vvoc", "vvoc.json"), mod.renderVvocConfig(config));
 }
-// END_BLOCK_VVOC_CONFIG
 
-// START_BLOCK_FIXTURE_FILES
 /** Generate the isolated fixture plugin entry that wraps the packed actual plugin. */
 function fixturePluginSource(input: {
   readonly fixtureFactoryPath: string;
@@ -272,7 +202,6 @@ function opencodeConfig(input: {
     plugins: [{ package: input.pluginDir }],
   };
 }
-// END_BLOCK_FIXTURE_FILES
 
 /** Bounded JSON fetch against the fixture control plane. */
 async function controlFetch(
@@ -307,7 +236,6 @@ async function controlFetch(
   }
 }
 
-// START_BLOCK_DRIVER
 /** Build the driver that talks to the owned host and its control plane. */
 function createDriver(input: {
   readonly workspaceRoot: string;
@@ -468,9 +396,7 @@ function createDriver(input: {
     },
   };
 }
-// END_BLOCK_DRIVER
 
-// START_BLOCK_RUN
 /** Execute the packed core real-host run and return its summary. */
 export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> {
   const owned = new OwnedProcesses();
@@ -768,7 +694,6 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       });
     }
 
-    // START_BLOCK_REPLAY_RESTART
     // Durable replay after a real service restart: the runner owns the host
     // lifecycle, so this case re-reads the same persisted root and auxiliary
     // sessions after a fresh host instance and checks that the family settings
@@ -958,7 +883,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       results.push({
         id: "replay-restart",
         title: "Durable root and auxiliary settings replay after a real service restart",
-        phase: "T-003",
+        phase: "core",
         parity: ["runtime.settings-persist", "runtime.lineage"],
         status,
         detail,
@@ -968,7 +893,6 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
         ...(observed === undefined ? {} : { observed }),
       });
     }
-    // END_BLOCK_REPLAY_RESTART
 
     const providerPayloads = (await readProviderTrace(join(traceDir, "provider.jsonl")))
       .filter((record) => record.event === "provider.request")
@@ -1016,7 +940,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       hostBinary: options.hostBinary,
     });
     const evidence = {
-      change: "C-OPENCODE-V2-NATIVE T-003 core real-host harness",
+      change: "native-host core real-host harness",
       mode: "core",
       generatedAt: new Date().toISOString(),
       host: {
@@ -1063,7 +987,7 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       coverageLimits: [
         "Same-model switch emits no native event and is not a criterion.",
         "Equal-time cross-session acceptance ordering is covered by engine/integration tests; the host case delays preparation after the real prompt hook without implementing admission.",
-        "Secrets/SSE placeholder restoration product parity belongs to T-005/T-009; this run only probes hook availability.",
+        "Secrets/SSE placeholder restoration product parity belongs to installed tests; this run only probes hook availability.",
         "Full-product parity (all plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
       ],
     };
@@ -1099,7 +1023,6 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
     }
   }
 }
-// END_BLOCK_RUN
 
 /** Resolve the pinned host binary or throw a bounded diagnostics error. */
 export function requireHostBinary(env: NodeJS.ProcessEnv = process.env): string {
@@ -1111,7 +1034,6 @@ export function requireHostBinary(env: NodeJS.ProcessEnv = process.env): string 
   }
   return binary;
 }
-// START_BLOCK_AGGREGATE_PARITY
 /** One aggregate real-host parity observation. */
 export interface AggregateCheck {
   readonly id: string;
@@ -1633,9 +1555,7 @@ export async function runAggregateParity(input: {
 
   return checks;
 }
-// END_BLOCK_AGGREGATE_PARITY
 
-// START_BLOCK_TOOL_CONTROL_PLANE
 /** Loopback HTTP target that counts inbound fetches (web_fetch side-effect oracle). */
 function createFetchOracle(): { readonly port: number; count: () => number; stop: () => void } {
   let requests = 0;
@@ -2203,9 +2123,7 @@ export async function runToolControlPlaneParity(input: {
 
   return checks;
 }
-// END_BLOCK_TOOL_CONTROL_PLANE
 
-// START_BLOCK_NATIVE_DELIVERY_PARITY
 type AnyRecord = Record<string, unknown>;
 
 function isAnyRecord(value: unknown): value is AnyRecord {
@@ -2636,8 +2554,6 @@ export async function runNativeDeliveryParity(input: {
   }
   return checks;
 }
-// END_BLOCK_NATIVE_DELIVERY_PARITY
-// START_BLOCK_INSTALLED_SURFACE
 /** The native server plugin named exports the packed root aggregate must publish. */
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
@@ -3015,4 +2931,3 @@ export async function runInstalledSurface(input: {
 
   return { ok: checks.every((check) => check.ok), checks };
 }
-// END_BLOCK_INSTALLED_SURFACE

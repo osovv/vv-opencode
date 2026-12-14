@@ -1,24 +1,3 @@
-// FILE: src/plugins/web-tools/providers/brave.test.ts
-// VERSION: 1.0.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the Brave Web Search adapter request shape, freshness mapping, normalization, zero-result envelopes, and error mapping.
-//   SCOPE: Deterministic tests using injected fetch implementations; no real network I/O and no credential leakage.
-//   DEPENDS: [bun:test, src/plugins/web-tools/providers/brave.ts]
-//   LINKS: [M-WEB-BRAVE, V-M-WEB-BRAVE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CREDENTIAL - Synthetic Brave credential fixture.
-//   input - Build provider-neutral Brave search input.
-//   jsonResponse - Build a JSON Response fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [2026-09-09 direct fix - Added regression coverage: zero-result 200 envelopes without web resolve to empty results, alien 200 envelopes still fail closed.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "../http.js";
 import { searchBrave } from "./brave.js";

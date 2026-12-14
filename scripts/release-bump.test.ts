@@ -1,22 +1,3 @@
-// FILE: scripts/release-bump.test.ts
-// VERSION: 1.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify independent workflow and wrapper channel guards and exact-SHA publication before tag and release finalization.
-//   SCOPE: Pure command-runner capture for workflow dispatch/finalization, run URL parsing, changelog extraction, and static workflow ordering assertions; no git, GitHub, or npm mutations. Guard the release file set and absence of documentation generation.
-//   DEPENDS: [bun:test, node:fs, scripts/release-bump.ts, .github/workflows/publish.yml]
-//   LINKS: [M-RELEASE-AUTOMATION, V-M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CapturedCommand - One captured command invocation used by release workflow tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Guard the release file set and absence of documentation generation.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

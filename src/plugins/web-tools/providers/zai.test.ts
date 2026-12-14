@@ -1,27 +1,3 @@
-// FILE: src/plugins/web-tools/providers/zai.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify direct Z.AI and Zhipu Tool API endpoint routing, request mapping, normalization, reader extraction, media bypass, bounded failures, and credential safety.
-//   SCOPE: Deterministic injected-fetch coverage for both regions with no live provider calls.
-//   DEPENDS: [bun:test, src/plugins/web-tools/providers/zai.ts]
-//   LINKS: [M-WEB-ZAI, V-M-WEB-ZAI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CREDENTIAL - Synthetic Z.AI credential fixture.
-//   PNG_BYTES - Minimal direct-media fixture.
-//   searchInput - Build a regional provider-neutral search input.
-//   readerInput - Build a regional reader input.
-//   jsonResponse - Build a JSON response fixture.
-//   isReaderApi - Identify regional reader endpoint requests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-ZAI-DIRECT-WEB-PROVIDERS - Added deterministic direct Z.AI and Zhipu provider coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { VvocWebRegion } from "../../../lib/vvoc-config.js";
 import type { FetchLike } from "../http.js";

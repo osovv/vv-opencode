@@ -1,21 +1,3 @@
-// FILE: src/runtime/coordination.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Coordinate family writes across local server, CLI and TUI processes sharing the VVOC data home.
-//   SCOPE: Publish a nonempty lock directory per hashed root; reclaim a dead local PID only by its unique marker. Never expire a live writer by age. Reads need no lock. Object identity is weak and process local.
-//   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/vvoc-paths.ts]
-//   LINKS: [M-NATIVE-RUNTIME, M-PLUGIN-MODEL-ROLES]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   nativeObjectId - Stable process-local identity for one native object.
-//   withFamilyLock - Serialize one local family's metadata writers, not their consumers.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Replace retained coordination state with bounded writer exclusion.]
-// END_CHANGE_SUMMARY
-
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rmdir } from "node:fs/promises";
 import { join } from "node:path";

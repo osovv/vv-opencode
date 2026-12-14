@@ -1,26 +1,3 @@
-// FILE: src/plugins/context-management/index.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Share one automatic idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Honor the separate session context UI toggle when collecting primary observations.
-//   PURPOSE: Coordinate portable context management on a single native runtime lease per host location.
-//   SCOPE: Retire workspace ownership on session deletion and guard late prompt completion after shutdown. Drain all owned registrations even after failure. Resolve family toggles and projected skill discovery policy together at use time, register workspace, native warming defaults, control, checkpoint and idle features, unwind partial setup and dispose in reverse.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, ./workspace.ts, ./pressure.ts, ./checkpoint.ts, ./idle.ts, ./warming.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ContextManagementPlugin - Native aggregate component and standalone entry.
-//   default - Standalone plugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-002 - Automatic decisions and independent deferred-return deadlines.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
-//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
-// END_CHANGE_SUMMARY
-
 import { disposeAll } from "../../runtime/dispose.js";
 import { Plugin } from "@opencode/plugin";
 import { acquireNativeSnapshotRuntime } from "../../runtime/context.js";
@@ -30,7 +7,6 @@ import { registerPressure } from "./pressure.js";
 import { registerIdle } from "./idle.js";
 import { registerWarming } from "./warming.js";
 
-// START_BLOCK_PLUGIN
 /** Register against this exact context, not a process-wide session registry. */
 export const ContextManagementPlugin = Plugin.define({
   id: "vvoc.context-management",
@@ -78,4 +54,3 @@ export const ContextManagementPlugin = Plugin.define({
   },
 });
 export default ContextManagementPlugin;
-// END_BLOCK_PLUGIN

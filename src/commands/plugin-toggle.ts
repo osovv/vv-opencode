@@ -1,23 +1,3 @@
-// FILE: src/commands/plugin-toggle.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Provide `vvoc plugin enable <name>` and `vvoc plugin disable <name>` subcommands that mutate the `plugins` section in scoped vvoc.json layers.
-//   SCOPE: Validate editor aliases, preserve scoped vvoc.json key spelling and options on write, and print canonical plugin names.
-//   DEPENDS: [citty, node:fs/promises, src/lib/opencode.js, src/lib/plugin-toggle-config.js]
-//   LINKS: M-CLI-PLUGIN-TOGGLE, M-CLI-CONFIG, M-PLUGIN-TOGGLE-CONFIG
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   enableCommand - Enable plugin subcommand definition.
-//   disableCommand - Disable plugin subcommand definition.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Resolve both editor names to the existing profile key.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolvePaths, syncVvocConfig } from "../lib/opencode.js";
@@ -28,7 +8,6 @@ import {
 } from "../lib/plugin-toggle-config.js";
 import type { Scope } from "../lib/opencode.js";
 
-// START_BLOCK_TOGGLE_PLUGIN
 async function togglePlugin(
   pluginName: string,
   enabled: boolean,
@@ -69,9 +48,7 @@ async function togglePlugin(
   const state = enabled ? "enabled" : "disabled";
   return `Plugin "${pluginName}" ${state}. Restart the session to apply.`;
 }
-// END_BLOCK_TOGGLE_PLUGIN
 
-// START_BLOCK_ENABLE_COMMAND
 export const enableCommand = defineCommand({
   meta: {
     name: "enable",
@@ -116,9 +93,7 @@ export const enableCommand = defineCommand({
     }
   },
 });
-// END_BLOCK_ENABLE_COMMAND
 
-// START_BLOCK_DISABLE_COMMAND
 export const disableCommand = defineCommand({
   meta: {
     name: "disable",
@@ -163,4 +138,3 @@ export const disableCommand = defineCommand({
     }
   },
 });
-// END_BLOCK_DISABLE_COMMAND

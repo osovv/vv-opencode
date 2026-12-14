@@ -1,81 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/check-tool-contracts.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Independently verify registered tools including context_management, catalog schema vocabularies, dispatcher literals, validators, results, defaults, negative coverage, closed inputs and packed assets.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Pure checker logic over injectable source maps and catalog entries, plus a disk-backed runner. No plugin factory import, no store/network/filesystem mutation. It never treats the catalog as the source of truth for the actual schema vocabularies or dispatch branches and never silently excludes an unclassified dynamic owned registration. Check source and built contracts without generating or reading a manual.
-//   DEPENDS: [typescript, node:fs, node:path, scripts/agent-tool-catalog.ts, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SourceFile - Repo-relative source path plus its text.
-//   RegistrationCensus - Owned-tool registration census with dynamic-registration diagnostics.
-//   DispatchBranchProbe - Declared dispatcher branch source for one discriminated field.
-//   VocabularyReader - Independent reader of actual registered-schema vocabulary values.
-//   ToolContractCheckResult - Check outcome with bounded failure rows and a summary.
-//   DISPATCH_BRANCH_PROBES - Dispatcher sources compared against declared vocabularies.
-//   staticPropertyName - Static property name of an AST property name node, if any.
-//   isToolProperty - Whether a property assignment names the `tool` registration member.
-//   collectToolMapKeys - Collect literal keys of one `tool` registration map; flag dynamic entries.
-//   isFactoryCandidate - Whether a node could be a plugin factory body.
-//   skipParentheses - Unwrap a parenthesized expression.
-//   collectReturnedObjects - Object literals returned by a factory, excluding nested functions.
-//   isPluginFactoryDeclaration - Whether a declaration names the host Plugin factory contract.
-//   findLocalFactory - Resolve a local factory declaration referenced by a default export alias.
-//   isStringLiteralExpression - Whether an expression is a string-literal initializer.
-//   buildStringConstMap - Static string values of local `const NAME = "..."` declarations.
-//   buildFunctionMap - Local function and const-arrow declarations across the sources.
-//   boundedTargetText - Bounded, whitespace-normalized expression text for diagnostics.
-//   toolIdFromDefinitionObject - Resolve a tool id from a definition object's `name`/`id`.
-//   definitionObjectIds - Owned tool ids declared by helper-returned definition objects.
-//   resolveRegistrationTarget - Resolve one `editor.add` argument to tool ids or a diagnostic.
-//   extractToolRegistrations - Independent census of native and legacy tool registration in source.
-//   compareRegistrationCensus - Census/dynamic/catalog agreement failures.
-//   compareDescriptorCoverage - Catalog/descriptor contract agreement failures.
-//   vocabularyValues - Declared vocabulary values for one `toolId.field` vocabulary key.
-//   compareCatalogVocabularies - Declared vs actual vocabulary agreement failures.
-//   collectMemberLiterals - String literals dispatched on one member name.
-//   checkDispatchBranches - Undeclared dispatch-branch failures.
-//   validateCatalogOperations - Positive/negative fixture agreement failures.
-//   collectParsedValues - String values a fixture actually carries at a vocabulary path.
-//   normalizeCoveragePath - Normalize a bracketed issue path so `edits[0].op` matches `edits[].op`.
-//   checkNegativeCoverage - Missing field-targeted negative-scenario failures.
-//   checkVocabularyDeclarations - Registered vocabularies missing from the catalog.
-//   STRUCTURAL_DISCRIMINATOR_PATHS - Non-vocabulary operation-family discriminator paths.
-//   resolveJsonPath - Resolve a dotted/bracketed fixture path to candidate values.
-//   discriminatorToken - Normalized token for one discriminator value.
-//   discriminatorTokens - Sorted unique tokens for a discriminator path.
-//   branchKeyFor - Stable branch key for a parsed fixture from its discriminators.
-//   checkBranchNegatives - Missing per-operation/branch validated negative fixtures.
-//   validateCatalogResults - Result fixture/nested-branch coverage failures.
-//   checkCatalogDefaults - Declared-default application failures.
-//   checkClosedInputs - Open/empty/unresolved known-object failures.
-//   checkOperationCoverage - Vocabulary values covered by validated positive fixtures.
-//   unwrapZod - Unwrap a Zod wrapper chain to its object shape.
-//   enumOptions - Literal enum options of a Zod schema.
-//   RUNTIME_VOCABULARY_READERS - Independent readers of registered-schema vocabulary values.
-//   registeredVocabularyKeys - Registered-schema vocabulary keys.
-//   buildRuntimeVocabularyReader - Independent reader of registered-schema vocabularies.
-//   descriptorToolIds - Actual owned tool ids reported by the descriptor contract modules.
-//   toPosix - Normalize path separators to POSIX.
-//   exportTarget - Import/default/require/types target string from a package export value.
-//   distTargetToSource - Map a built dist target path to its TypeScript source path.
-//   resolvePluginEntryPoints - Map package export values to actual source entry files.
-//   loadPluginSources - Discover plugin sources via the tree, barrels, and package exports.
-//   runToolContractCheck - Full read-only check over injectable inputs.
-//   runPackedChecks - Verify built package assets and identity.
-//   printResult - Print the bounded check summary and failures.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Check the context control descriptor and runtime action vocabulary independently.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Replaced the over-broad `tool:{...}` census with native `editor.add` registration resolution (helper-returned definitions and local string constants), so DTO projections are no longer flagged and the nine real native registrations are found; legacy plugin factory `tool` maps remain recognized and unresolved additions still fail closed.]
-//   PREVIOUS: [C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Added checkBranchNegatives: every validated positive operation family (vocabulary values plus structural delete/rename/open/includeClosed paths) must carry a reject fixture that retains its real discriminator and fails another condition; branch association is derived from parsed positives and raw rejected inputs, not catalog labels. Also descends array-element result unions with boolean/number literal discriminators. Prior: independent registration census, vocabulary/dispatch/default/result gate, generated-reference currency, --generate/--packed.]
-// END_CHANGE_SUMMARY
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
@@ -108,7 +31,6 @@ import {
   contextManagementContract,
 } from "../src/plugins/context-management/pressure-contract.ts";
 
-// START_BLOCK_TYPES
 /** Repo-relative source path plus its text. */
 export interface SourceFile {
   readonly path: string;
@@ -147,9 +69,7 @@ export interface ToolContractCheckResult {
   };
 }
 
-// END_BLOCK_TYPES
 
-// START_BLOCK_BRANCH_PROBES
 /** Dispatcher sources compared against declared vocabularies. */
 export const DISPATCH_BRANCH_PROBES: readonly DispatchBranchProbe[] = [
   {
@@ -163,9 +83,7 @@ export const DISPATCH_BRANCH_PROBES: readonly DispatchBranchProbe[] = [
     member: "command",
   },
 ];
-// END_BLOCK_BRANCH_PROBES
 
-// START_BLOCK_AST_CENSUS
 /** Static property name of an AST property name node, if any. */
 export function staticPropertyName(name: ts.PropertyName): string | undefined {
   if (
@@ -564,9 +482,7 @@ export function compareDescriptorCoverage(
   }
   return failures;
 }
-// END_BLOCK_AST_CENSUS
 
-// START_BLOCK_VOCABULARY
 function vocabularyValues(
   entries: readonly AgentToolCatalogEntry[],
   vocabularyKey: string,
@@ -666,9 +582,7 @@ export function checkDispatchBranches(
   }
   return { failures, literals };
 }
-// END_BLOCK_VOCABULARY
 
-// START_BLOCK_FIXTURES
 /** Positive/negative fixture agreement failures against the actual validators. */
 export function validateCatalogOperations(entries: readonly AgentToolCatalogEntry[]): string[] {
   const failures: string[] = [];
@@ -947,9 +861,7 @@ export function checkOperationCoverage(entries: readonly AgentToolCatalogEntry[]
   }
   return failures;
 }
-// END_BLOCK_FIXTURES
 
-// START_BLOCK_RUNTIME_READER
 function unwrapZod(schema: unknown): Record<string, unknown> {
   const candidate = schema as { unwrap?: () => unknown };
   return typeof candidate?.unwrap === "function"
@@ -995,9 +907,7 @@ export function descriptorToolIds(): string[] {
     .filter((toolId, index, all) => all.indexOf(toolId) === index)
     .sort();
 }
-// END_BLOCK_RUNTIME_READER
 
-// START_BLOCK_LOADERS
 function toPosix(path: string): string {
   return path.split(sep).join("/");
 }
@@ -1114,9 +1024,7 @@ export function loadPluginSources(repoRoot: string): SourceFile[] {
 
   return [...files.values()].sort((left, right) => left.path.localeCompare(right.path));
 }
-// END_BLOCK_LOADERS
 
-// START_BLOCK_RUNNER
 /** Full read-only check over injectable inputs. */
 export async function runToolContractCheck(input?: {
   readonly entries?: readonly AgentToolCatalogEntry[];
@@ -1166,9 +1074,7 @@ export async function runToolContractCheck(input?: {
   };
 }
 
-// END_BLOCK_RUNNER
 
-// START_BLOCK_PACKED
 /** Verify built package assets: fixture validation and loaded identity. */
 export async function runPackedChecks(repoRoot: string): Promise<number> {
   const { pathToFileURL } = await import("node:url");
@@ -1256,9 +1162,7 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
   for (const failure of failures) console.error(`  FAIL ${failure}`);
   return failures.length === 0 ? 0 : 1;
 }
-// END_BLOCK_PACKED
 
-// START_BLOCK_CLI
 function printResult(result: ToolContractCheckResult): void {
   const { summary } = result;
   console.log(
@@ -1286,4 +1190,3 @@ if (import.meta.main) {
     process.exitCode = result.ok ? 0 : 1;
   }
 }
-// END_BLOCK_CLI

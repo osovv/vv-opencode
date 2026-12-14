@@ -1,25 +1,3 @@
-// FILE: src/tui/context/analyze.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native context analysis: context-occupancy usage with unknown-when-absent fields, variant-aware model matching, temporal compaction relation, separate catalog budget, non-guessing native tool ownership, and attachment/agent normalization effects.
-//   SCOPE: Pure analyzer tests with native tagged message fixtures; no host or TUI renderer.
-//   DEPENDS: [bun:test, src/tui/context/analyze.ts, src/tui/context/types.ts]
-//   LINKS: [V-M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   userMessage - Build a native user message fixture.
-//   assistantMessage - Build a native assistant message fixture.
-//   toolRow - Build a ContextInspectionTool fixture.
-//   baseInput - Build a ContextAnalysisInput fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added occupancy/total usage, absent-usage-unknown, variant mismatch, compaction relation, catalog-budget separation, and native built-in classification coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   analyzeContext,

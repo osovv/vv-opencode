@@ -1,23 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/prune.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Test the deterministic head/marker/tail prune engine: threshold behavior, surrogate safety, marker idempotence, and min-savings guard.
-//   SCOPE: pruneOutput, alreadyCompacted, countCodePoints, codePointSlice.
-//   DEPENDS: [src/plugins/tool-history-compaction/prune.ts, src/plugins/tool-history-compaction/config.ts]
-//   LINKS: [V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   config - Module-local test fixture/helper.
-//   BIG_TEXT - Module-local test fixture/helper.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial prune engine tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_TOOL_HISTORY_COMPACTION, type ToolHistoryCompactionConfig } from "./config.js";
 import {

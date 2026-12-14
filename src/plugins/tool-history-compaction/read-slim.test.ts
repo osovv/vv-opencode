@@ -1,22 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/read-slim.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Test old-read collapse: file alias recovery, line-range recovery from OpenCode and hashline outputs, fail-closed fallbacks, savings guard, and input immutability.
-//   SCOPE: fileFromReadInput, rangeFromReadOutput, slimReadOutput.
-//   DEPENDS: [src/plugins/tool-history-compaction/read-slim.ts, src/plugins/tool-history-compaction/config.ts]
-//   LINKS: [V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   opencodeReadOutput - Module-local test fixture/helper.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial read-slim tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_TOOL_HISTORY_COMPACTION } from "./config.js";
 import { fileFromReadInput, rangeFromReadOutput, slimReadOutput } from "./read-slim.js";

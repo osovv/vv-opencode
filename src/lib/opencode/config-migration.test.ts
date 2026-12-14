@@ -1,24 +1,3 @@
-// FILE: src/lib/opencode/config-migration.test.ts
-// VERSION: 1.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the V1-to-V2 OpenCode config migration module against guide-aligned mappings, nested all-or-nothing conversion, report-only and unmappable detection, backup-on-change, idempotency, and no-write abort behavior.
-//   SCOPE: Classification, conflicting source diagnostics, safe agent merges and isolated migration including private staging, staging path substitution, read-only recovery, link refusal, private project JSONC backups and unsafe destinations.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/opencode/config-migration.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   VVOC_V1_CONFIG - vvoc 1.7.0 OpenCode config fixture used across the migration tests.
-//   pathsFor - Builds a minimal ResolvedPaths for file-level migration tests.
-//   makeConfigDir - Creates an isolated temp config directory containing opencode.json.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Verify private replacement, byte-identical recovery and refusal of read-only and linked inputs.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {

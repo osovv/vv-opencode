@@ -37,9 +37,6 @@ jobs:
       - name: Format check
         run: bun run fmt:check
 
-      - name: Grace markup check
-        run: bun run grace:check
-
       - name: Tool contracts check
         run: bun run contracts:check
 

@@ -1,29 +1,3 @@
-// FILE: src/plugins/telegram/gateway.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the Telegram long-polling gateway loop: persisted update offset advanced only after dispatch, owner allowlist enforcement, plain-lane and stale-update dropping, album grouping inside one poll batch, bounded error backoff, and graceful stop.
-//   SCOPE: Injectable transport, store, command dispatch, clock, and diagnostic boundaries; the durable offset key; a pure album grouper; a pure staleness predicate; one contained dispatch per update; backoff schedule with an abortable sleep.
-//   DEPENDS: [src/plugins/telegram/bot-api.ts, src/plugins/telegram/topology.ts]
-//   LINKS: [M-TELEGRAM-GATEWAY, M-TELEGRAM-BOT-API, V-M-TELEGRAM-GATEWAY]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   OFFSET_KEY - Storage key holding the last acknowledged update id.
-//   POLLING_TIMEOUT_SEC - Long-poll timeout forwarded to getUpdates.
-//   GATEWAY_BACKOFF_MS - Bounded error backoff schedule.
-//   STALE_UPDATE_GRACE_SEC - Updates older than this grace at dispatch time are dropped.
-//   TelegramOwnerMessage - Dispatch input for one routed owner message or album.
-//   isStaleUpdate - Pure staleness predicate over the message date and now.
-//   groupAlbums - Pure batch grouper: consecutive photos sharing a media_group id form one dispatch.
-//   TelegramGateway - Long-polling loop bound to injectable boundaries.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-008 - Created the polling gateway with persisted offset, owner allowlist, stale-drop, album grouping, bounded backoff, and graceful stop.]
-// END_CHANGE_SUMMARY
-
 import type { TelegramMessage, TelegramTransport, TelegramUpdate } from "./bot-api.js";
 import type { TelegramStore } from "./topology.js";
 

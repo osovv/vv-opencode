@@ -1,35 +1,3 @@
-// FILE: src/lib/opencode/plugin-registration.ts
-// VERSION: 2.1.1
-// START_MODULE_CONTRACT
-//   INVARIANT: Share the defaults-only plan so an unchanged client-independent profile requires no write permission.
-//   PURPOSE: Register the pinned package and seed unaddressed built-in plugin defaults only in global server config. Support defaults alone on configured batch reruns without refreshing pins.
-//   SCOPE: Native `plugins` array parsing/normalization preserving `-target` removal directives, string entries, `{package, options}` objects and their options while upgrading the pinned vvoc package and migrating legacy `/tui` specs; idempotent writes into opencode.json(c); re-exported supported-window constants and predicate.
-//   DEPENDS: [jsonc-parser, node:fs/promises, src/lib/package.ts, src/lib/host-compat.ts, src/lib/opencode/shared-utils.ts]
-//   LINKS: [M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   planGlobalPluginDefaults - Return a validated replacement only when selectors are missing.
-//   MIN_SUPPORTED_OPENCODE_VERSION - Lowest supported native OpenCode host version (re-exported).
-//   MAX_SUPPORTED_OPENCODE_VERSION_EXCLUSIVE - First unsupported native OpenCode host version (re-exported).
-//   SUPPORTED_OPENCODE_VERSION_RANGE - Human-readable supported native OpenCode host window (re-exported).
-//   TUI_PACKAGE_SPECIFIER - Pinned combined base package specifier used for TUI registration.
-//   isSupportedOpenCodeVersion - True only inside the supported native OpenCode host window (re-exported).
-//   ensurePackageConfigText - Registers the pinned package and respects explicit native selectors when applying global server defaults.
-//   ensurePackageInstalled - Writes the pinned vvoc package into OpenCode config.
-//   ensureGlobalPluginDefaults - Add missing selectors to an unlinked, client-independent global registration without normalization.
-//   isManagedPackageTarget - True when a plugin target is the vvoc base package or a legacy `/tui` subpath.
-//   normalizePluginEntries - Rewrites the managed vvoc entry to the requested specifier preserving options and order.
-//   JsonObject - Re-exported JSON object shape for native config documents.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check the defaults-only edit before applying profile changes.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-007 - Replaced the V1 `plugin` string tuple handling with the native `plugins` array of string and {package, options} entries; removed the dedicated tui.json writer.]
-// END_CHANGE_SUMMARY
-
 import { applyEdits, format, modify } from "jsonc-parser";
 import { lstat, stat } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -65,7 +33,6 @@ const JSON_FORMAT = {
   eol: "\n",
 } as const;
 
-// START_BLOCK_ENSURE_OPENCODE_PLUGIN_CONFIG
 const GLOBAL_REMOVALS = [
   "opencode.prompt.identity",
   "opencode.tool.image-generate",
@@ -182,9 +149,7 @@ export function ensurePackageConfigText(
 
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
 }
-// END_BLOCK_ENSURE_OPENCODE_PLUGIN_CONFIG
 
-// START_BLOCK_INSTALL_PACKAGE_AND_GUARDIAN_CONFIG
 export async function ensurePackageInstalled(paths: ResolvedPaths): Promise<{
   path: string;
   changed: boolean;
@@ -202,9 +167,7 @@ export async function ensurePackageInstalled(paths: ResolvedPaths): Promise<{
   await writeText(paths.opencodeConfigPath, nextText);
   return { path: paths.opencodeConfigPath, changed: true };
 }
-// END_BLOCK_INSTALL_PACKAGE_AND_GUARDIAN_CONFIG
 
-// START_BLOCK_PARSE_AND_NORMALIZE_CONFIG_VALUES
 export function isManagedPackageTarget(value: string): boolean {
   return (
     isBasePackageSpecifier(value) ||
@@ -260,6 +223,5 @@ function isBasePackageSpecifier(value: string): boolean {
   const prefix = `${PACKAGE_NAME}@`;
   return value.startsWith(prefix) && !value.slice(prefix.length).includes("/");
 }
-// END_BLOCK_PARSE_AND_NORMALIZE_CONFIG_VALUES
 
 export type { JsonObject };

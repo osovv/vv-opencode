@@ -1,58 +1,3 @@
-// FILE: src/plugins/web-tools/schemas.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Single source of the two vvoc-owned web tool contracts: registered raw argument maps, strict runtime schemas with explicit execute-time defaults, args-only URL/shape validation, model-facing descriptions, operation examples, concrete search/fetch result metadata/attachment producer schemas, and the owned contracts consumed by the definition and pre-execute publication seam.
-//   SCOPE: Pure contract declarations and args-only validation for web_search and web_fetch: unknown-key rejection, provided-value typing/enum/bounds checks, representable URL scheme/shape checks, and closed result-envelope schemas for the actual provider delivery variants. No network I/O, permission request, credential resolution, provider selection, dispatch, or content rewriting; the services keep transport and credential redaction authority.
-//   DEPENDS: [zod (types), src/lib/agent-tool-contract.ts]
-//   LINKS: [M-PLUGIN-WEB-TOOLS, M-WEB-SEARCH-SERVICE, M-WEB-FETCH-SERVICE, M-AGENT-TOOL-CONTRACT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WEB_SEARCH_TOOL_ID - Registered tool id for provider-neutral web search.
-//   WEB_FETCH_TOOL_ID - Registered tool id for provider-neutral web fetch.
-//   WEB_SEARCH_PROVIDERS - Canonical search provider vocabulary.
-//   WEB_FETCH_PROVIDERS - Canonical fetch provider vocabulary.
-//   WEB_CREDENTIAL_SOURCES - Credential provenance vocabulary reported in metadata.
-//   WEB_REGIONS - Canonical Z.AI region vocabulary.
-//   WebRegion - Union of supported Z.AI region identifiers.
-//   SEARCH_FRESHNESS_WINDOWS - Canonical freshness window vocabulary.
-//   WebSearchFreshness - Union of supported freshness window identifiers.
-//   FETCH_FORMATS - Canonical textual output format vocabulary.
-//   WebFetchFormat - Union of supported textual output format identifiers.
-//   WEB_SEARCH_DEFAULT_COUNT - Default result count.
-//   WEB_SEARCH_MIN_COUNT - Minimum result count.
-//   WEB_SEARCH_MAX_COUNT - Maximum result count.
-//   WEB_FETCH_DEFAULT_TIMEOUT_SECONDS - Default per-call timeout in seconds.
-//   WEB_FETCH_MAX_TIMEOUT_SECONDS - Maximum model-configurable timeout in seconds.
-//   webSearchArgs - Registered raw argument map for web_search.
-//   webFetchArgs - Registered raw argument map for web_fetch.
-//   WebSearchToolArgs - Schema-derived web_search argument shape with defaults applied.
-//   WebFetchToolArgs - Schema-derived web_fetch argument shape with defaults applied.
-//   webSearchContract - Owned contract for web_search.
-//   webFetchContract - Owned contract for web_fetch.
-//   webToolContracts - Owned contracts for both web tools (definition adapter input).
-//   WebSearchValidation - Successful parsed search args or bounded issues.
-//   WebFetchValidation - Successful parsed fetch args or bounded issues.
-//   validateWebSearchToolInput - Structural validation for web_search.
-//   validateWebFetchToolInput - Structural plus URL scheme/shape validation for web_fetch.
-//   webSearchMetadataSchema - Closed search metadata schema per provider variant.
-//   webSearchResultSchema - Closed search result envelope producer schema.
-//   webFetchMetadataSchema - Closed fetch metadata schema per provider/delivery variant.
-//   webFetchTextResultSchema - Closed textual fetch result envelope producer schema.
-//   webFetchMediaResultSchema - Closed media/attachment fetch result envelope producer schema.
-//   webFetchResultSchema - Closed fetch result envelope union.
-//   WebSearchResultEnvelope - Schema-derived search result envelope.
-//   WebFetchResultEnvelope - Schema-derived fetch result envelope.
-//   WebSearchMetadata - Schema-derived search metadata union.
-//   WebFetchMetadata - Schema-derived fetch metadata union.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Added the deepseek provider to the canonical vocabularies and the closed search/fetch metadata variants.]
-// END_CHANGE_SUMMARY
-
 import { z, type ZodRawShape } from "zod";
 import {
   MAX_CONTRACT_ISSUES,
@@ -69,7 +14,6 @@ import {
 
 const schema = z;
 
-// START_BLOCK_TOOL_IDS
 /** Registered tool id for provider-neutral web search. */
 export const WEB_SEARCH_TOOL_ID = "web_search";
 /** Registered tool id for provider-neutral web fetch. */
@@ -104,9 +48,7 @@ export const WEB_SEARCH_MAX_COUNT = 20;
 export const WEB_FETCH_DEFAULT_TIMEOUT_SECONDS = 30;
 /** Maximum model-configurable timeout in seconds. */
 export const WEB_FETCH_MAX_TIMEOUT_SECONDS = 120;
-// END_BLOCK_TOOL_IDS
 
-// START_BLOCK_ARG_MAPS
 /**
  * Registered raw argument map for web_search (single source of the tool surface).
  * Provider-neutral: no credential, provider, or region arguments are accepted.
@@ -165,9 +107,7 @@ const webFetchArgsObject = strictObject(webFetchArgs);
 
 /** web_fetch argument shape with defaults applied, single-sourced from the registered schema. */
 export type WebFetchToolArgs = z.infer<typeof webFetchArgsObject>;
-// END_BLOCK_ARG_MAPS
 
-// START_BLOCK_OPERATION_EXAMPLES
 const webSearchExamples: readonly OperationExample[] = [
   {
     operation: "search",
@@ -321,9 +261,7 @@ const webFetchExamples: readonly OperationExample[] = [
     input: { url: "https://example.test/page", apiKey: "secret", provider: "spider" },
   },
 ];
-// END_BLOCK_OPERATION_EXAMPLES
 
-// START_BLOCK_CONTRACTS
 /** Owned contract for web_search. */
 export const webSearchContract = defineOwnedToolContract({
   toolId: WEB_SEARCH_TOOL_ID,
@@ -347,9 +285,7 @@ export const webToolContracts: readonly OwnedToolContract<ZodRawShape>[] = [
   webSearchContract,
   webFetchContract,
 ];
-// END_BLOCK_CONTRACTS
 
-// START_BLOCK_ISSUE_HELPERS
 function truncateChars(value: string, max: number): string {
   if (value.length <= max) return value;
   return `${value.slice(0, Math.max(0, max - 1))}…`;
@@ -373,9 +309,7 @@ function pushIssue(issues: ContractIssue[], issue: ContractIssue): void {
   if (issues.length >= MAX_CONTRACT_ISSUES) return;
   issues.push(boundedIssue(issue));
 }
-// END_BLOCK_ISSUE_HELPERS
 
-// START_BLOCK_VALIDATION
 /** Successful parsed search args or bounded structural issues. */
 export type WebSearchValidation =
   | { ok: true; data: WebSearchToolArgs }
@@ -440,9 +374,7 @@ export function validateWebFetchToolInput(raw: unknown): WebFetchValidation {
   }
   return { ok: true, data: parsed.data };
 }
-// END_BLOCK_VALIDATION
 
-// START_BLOCK_RESULT_SCHEMAS
 const credentialSourceSchema = schema.enum(WEB_CREDENTIAL_SOURCES);
 const formatSchema = schema.enum(FETCH_FORMATS);
 const regionSchema = schema.enum(WEB_REGIONS);
@@ -615,4 +547,3 @@ export type WebFetchResultEnvelope = z.infer<typeof webFetchResultSchema>;
 export type WebSearchMetadata = z.infer<typeof webSearchMetadataSchema>;
 /** Schema-derived fetch metadata union. */
 export type WebFetchMetadata = z.infer<typeof webFetchMetadataSchema>;
-// END_BLOCK_RESULT_SCHEMAS

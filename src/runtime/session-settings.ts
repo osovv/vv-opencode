@@ -1,48 +1,3 @@
-// FILE: src/runtime/session-settings.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Own the single validated lineage walk and serialized settings writes with a fresh root and foreign metadata preservation.
-//   PURPOSE: Own native family settings, codec, birth, lineage, metadata merge, projection and retry-safe migration. Keep one v1 hashline-edit boolean and project onto the live editor key.
-//   SCOPE: Pure record/projection/lineage helpers plus the file-backed legacy bindings reader and migration converter. Family settings are resolved values only (roles, optional legacy orchestration profile, plugin toggle booleans, optional preset name) and never carry credential values. A profile is decoded only when a legacy record still carries one and is never written by new or rewritten records. No host session access of its own: callers supply session reads and metadata writes, so this module never talks to the host client and never persists anything except through injected write callbacks.
-//   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/runtime/types.ts, src/runtime/coordination.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SESSION_SETTINGS_METADATA_KEY - Native session metadata key holding the family settings record.
-//   FAMILY_SETTINGS_VERSION - Record schema version this module reads and writes.
-//   MAX_LINEAGE_HOPS - Bound on host-verified parent/fork lineage traversal.
-//   INTERNAL_PRIMARY_AGENTS - Host-internal primary agents whose work never births family settings.
-//   FamilySettings - Narrow resolved settings record persisted on a family root.
-//   FamilySettingsView - Consumer-facing resolution: settings plus projected config and role models.
-//   FamilySettingsSource - Whether a resolution came from root metadata or the live configuration.
-//   SessionLineageError - Lineage could not be resolved safely, so no settings were resolved.
-//   decodeFamilySettings - Strictly decode an unknown metadata value into a settings record.
-//   settingsFromConfig - Resolve the current effective configuration into a settings record.
-//   projectFamilyConfig - Project settings over the live configuration for consumers.
-//   settingsId - Deterministic short content identity of a settings record.
-//   readSettingsFromMetadata - Read and decode the settings record from one metadata map.
-//   mergeSettingsIntoMetadata - Copy a metadata map and set only the settings key (RMW merge).
-//   resolveSessionFamily - Resolve a session's family root through host-verified lineage.
-//   isFamilyRootView - True when a session view is a birthable family root.
-//   FamilySettingsService - Narrow settings resolution service consumed by native plugins.
-//   SessionSettingsClient - Structural client seam for out-of-process settings changes.
-//   decodeClientSession - Decode a native client response or an already verified inspection session.
-//   resolveFamilyRootViaClient - Walk a session's lineage to its family root through the client seam.
-//   updateFamilySettingsViaClient - Read-modify-write the settings key of one family root through the client seam.
-//   LegacyFamilyBinding - One legacy family-binding pointer read from the bindings scope.
-//   LegacyBindingsReader - Injectable reader over the legacy bindings and snapshot directories.
-//   MigrationOutcome - Bounded migration summary for one scope.
-//   migrateFamilyBindings - Convert legacy family bindings into root metadata, then prune legacy directories on full success.
-//   fileLegacyBindingsReader - Default file-backed legacy reader plus its directory pruning.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Own the single validated lineage walk and serialized settings writes with a fresh root and foreign metadata preservation.]
-// END_CHANGE_SUMMARY
-
 import { withFamilyLock } from "./coordination.js";
 import { createHash } from "node:crypto";
 import { readdir, readFile, rm } from "node:fs/promises";
@@ -125,7 +80,6 @@ export class SessionLineageError extends Error {
   }
 }
 
-// START_BLOCK_RECORD_CODEC
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -246,9 +200,7 @@ export function mergeSettingsIntoMetadata(
   merged[SESSION_SETTINGS_METADATA_KEY] = settings;
   return merged;
 }
-// END_BLOCK_RECORD_CODEC
 
-// START_BLOCK_PROJECTION
 /**
  * Project family settings over the live effective configuration for plugin
  * consumers. The live document is deep-cloned and only the family-governed
@@ -282,9 +234,7 @@ export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig):
   projected.plugins = livePlugins as VvocConfig["plugins"];
   return projected;
 }
-// END_BLOCK_PROJECTION
 
-// START_BLOCK_LINEAGE_RESOLUTION
 /** Resolve a session's family root through host-verified lineage. */
 export async function resolveSessionFamily(input: {
   readonly sessionID: string;
@@ -324,7 +274,6 @@ export function isFamilyRootView(view: NativeSessionView): boolean {
   if (hasParent) return false;
   return !(view.agent !== undefined && INTERNAL_PRIMARY_AGENTS.has(view.agent));
 }
-// END_BLOCK_LINEAGE_RESOLUTION
 
 /**
  * Narrow settings resolution service consumed by native plugins. Resolution is
@@ -340,7 +289,6 @@ export interface FamilySettingsService {
   configFor(sessionID: string): Promise<FamilySettingsView | undefined>;
 }
 
-// START_BLOCK_CLIENT_UPDATE
 /**
  * Structural client seam for out-of-process settings changes (CLI and TUI).
  * The real authenticated `OpenCodeClient` satisfies it; results are decoded at
@@ -438,9 +386,7 @@ export async function updateFamilySettingsViaClient(input: {
     return { rootID: id, settings: next };
   });
 }
-// END_BLOCK_CLIENT_UPDATE
 
-// START_BLOCK_MIGRATION
 /** One legacy family-binding pointer read from a bindings scope. */
 export interface LegacyFamilyBinding {
   readonly familyId: string;
@@ -631,4 +577,3 @@ async function pruneLegacyDirs(reader: LegacyBindingsReader): Promise<void> {
   if (typeof prunable.prune !== "function") return;
   await prunable.prune();
 }
-// END_BLOCK_MIGRATION

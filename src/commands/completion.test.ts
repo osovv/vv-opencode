@@ -1,23 +1,3 @@
-// FILE: src/commands/completion.test.ts
-// VERSION: 0.4.14
-// START_MODULE_CONTRACT
-//   INVARIANT: Ensure inspect and explain are discoverable in all supported shells.
-//   PURPOSE: Tests for M-CLI-COMPLETION - shell completion generation.
-//   SCOPE: Bash, zsh, and fish completion generation including retired-surface absence, patch-provider presets, preset names, and role flows. Retire XML validation from the native integration.
-//   DEPENDS: [bun:test, src/commands/completion.ts]
-//   LINKS: [M-CLI-COMPLETION, V-M-CLI-COMPLETION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Completion generation coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Check explain completions.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import {
   generateBashCompletion,

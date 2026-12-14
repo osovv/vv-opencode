@@ -1,47 +1,3 @@
-// FILE: src/plugins/hashline-edit/schemas.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Single source of the two vvoc-owned edit tool contracts: registered raw argument maps, closed nested edit/command structures, strict runtime schemas with args-only branch validation, model-facing descriptions, operation examples, and concrete metadata/result producer schemas.
-//   SCOPE: Pure contract declarations and args-only validation for hashline_edit and str_replace_editor: structural parsing (unknown keys, enums, types), operation/command allowed/required field matrices, delete/rename/edits branch rules, anchor-conflict detection, and view_range exact-shape rules. No filesystem, session cache, editor execution, plugin registration, or anchor-versus-current-file validation; the normalizer and editor keep literal-content, three-part-anchor, and current-file authority.
-//   DEPENDS: [zod (types), src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/tool-description.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   HASHLINE_EDIT_TOOL_ID - Registered tool id for the hash-anchored editor.
-//   STR_REPLACE_EDITOR_TOOL_ID - Registered tool id for the dsh str_replace_editor.
-//   HASHLINE_EDIT_OPS - Canonical hash-anchored operation vocabulary.
-//   HashlineToolOp - Union of hash-anchored operation identifiers.
-//   RawHashlineEdit - Loose tool-facing edit input accepted by the normalizer.
-//   STR_REPLACE_EDITOR_COMMANDS - Canonical str_replace_editor command vocabulary.
-//   StrReplaceEditorCommand - Union of str_replace_editor command identifiers.
-//   HashlineEditToolArgs - Schema-derived hashline_edit argument shape.
-//   RawHashlineEditEntry - Schema-derived shape of one raw hash-anchored edit entry.
-//   StrReplaceEditorToolArgs - Schema-derived str_replace_editor argument shape.
-//   StrReplaceEditorResult - Str editor ok/error result shape (producer/test contract).
-//   hashlineEditEntrySchema - Closed single-edit shape shared with the normalizer.
-//   hashlineEditArgs - Registered raw argument map for hashline_edit.
-//   strReplaceEditorArgs - Registered raw argument map for str_replace_editor.
-//   hashlineEditContract - Owned contract for hashline_edit.
-//   strReplaceEditorContract - Owned contract for str_replace_editor.
-//   editToolContracts - Owned contracts for both edit tools (definition adapter input).
-//   HashlineEditValidation - Successful parsed hashline args or bounded issues.
-//   StrReplaceEditorValidation - Successful parsed str editor args or bounded issues.
-//   validateRawHashlineEditEntry - Closed single-edit shape validation reused by the direct normalizer.
-//   validateHashlineEditToolInput - Structural plus branch validation for hashline_edit.
-//   validateStrReplaceEditorToolInput - Structural plus command validation for str_replace_editor.
-//   hashlineEditFilediffSchema - Concrete filediff metadata envelope schema.
-//   hashlineEditMetadataSchema - Concrete hashline success metadata schema (no blanket records).
-//   strReplaceEditorMetadataSchema - Concrete str editor success metadata schema.
-//   strReplaceEditorResultSchema - Closed ok/error result schema for producer checks.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-005 - Initial single-source edit-tool contracts plus a correction cycle: non-empty path checks for filePath/rename/path, representable insert_line min(0) and view_range length(2) bounds, and a shared closed single-edit shape validation for the direct normalizer.]
-// END_CHANGE_SUMMARY
-
 import { z, type ZodRawShape } from "zod";
 import {
   MAX_CONTRACT_ISSUES,
@@ -61,7 +17,6 @@ import { HASHLINE_EDIT_DESCRIPTION, STR_REPLACE_EDITOR_DESCRIPTION } from "./too
 
 const schema = z;
 
-// START_BLOCK_TOOL_IDS
 /** Registered tool id for the hash-anchored editor. */
 export const HASHLINE_EDIT_TOOL_ID = "hashline_edit";
 /** Registered tool id for the dsh str_replace_editor. */
@@ -88,9 +43,7 @@ export interface RawHashlineEdit {
 export const STR_REPLACE_EDITOR_COMMANDS = ["view", "create", "str_replace", "insert"] as const;
 /** Union of str_replace_editor command identifiers. */
 export type StrReplaceEditorCommand = (typeof STR_REPLACE_EDITOR_COMMANDS)[number];
-// END_BLOCK_TOOL_IDS
 
-// START_BLOCK_ARG_MAPS
 const hashlineEditEntryShape = {
   op: schema
     .enum(HASHLINE_EDIT_OPS)
@@ -182,9 +135,7 @@ const strReplaceEditorArgsObject = strictObject(strReplaceEditorArgs);
 
 /** str_replace_editor argument shape, single-sourced from the registered schema. */
 export type StrReplaceEditorToolArgs = z.infer<typeof strReplaceEditorArgsObject>;
-// END_BLOCK_ARG_MAPS
 
-// START_BLOCK_RESULT_SCHEMAS
 /** Concrete filediff metadata envelope published after a successful hashline edit. */
 export const hashlineEditFilediffSchema = strictObject({
   file: schema.string(),
@@ -229,9 +180,7 @@ export const strReplaceEditorResultSchema = schema.union([
 
 /** Str editor ok/error result shape (producer/test contract). */
 export type StrReplaceEditorResult = z.infer<typeof strReplaceEditorResultSchema>;
-// END_BLOCK_RESULT_SCHEMAS
 
-// START_BLOCK_OPERATION_EXAMPLES
 const hashlineEditExamples: readonly OperationExample[] = [
   {
     operation: "replace",
@@ -388,9 +337,7 @@ const strReplaceEditorExamples: readonly OperationExample[] = [
     input: { command: "view", path: "/tmp/a.ts", view_range: [3, 2] },
   },
 ];
-// END_BLOCK_OPERATION_EXAMPLES
 
-// START_BLOCK_CONTRACTS
 /** Owned contract for hashline_edit. */
 export const hashlineEditContract = defineOwnedToolContract({
   toolId: HASHLINE_EDIT_TOOL_ID,
@@ -412,9 +359,7 @@ export const editToolContracts: readonly OwnedToolContract<ZodRawShape>[] = [
   hashlineEditContract,
   strReplaceEditorContract,
 ];
-// END_BLOCK_CONTRACTS
 
-// START_BLOCK_ISSUE_HELPERS
 function truncateChars(value: string, max: number): string {
   if (value.length <= max) return value;
   return `${value.slice(0, Math.max(0, max - 1))}…`;
@@ -445,9 +390,7 @@ function normalizeAnchor(value: string | undefined): string | undefined {
   const trimmed = value.trim();
   return trimmed === "" ? undefined : trimmed;
 }
-// END_BLOCK_ISSUE_HELPERS
 
-// START_BLOCK_HASHLINE_VALIDATION
 /** Successful parsed hashline args or bounded structural/branch issues. */
 export type HashlineEditValidation =
   | { ok: true; data: HashlineEditToolArgs }
@@ -616,9 +559,7 @@ export function validateHashlineEditToolInput(raw: unknown): HashlineEditValidat
   }
   return { ok: true, data: parsed.data };
 }
-// END_BLOCK_HASHLINE_VALIDATION
 
-// START_BLOCK_STR_REPLACE_VALIDATION
 /** Successful parsed str editor args or bounded structural/command issues. */
 export type StrReplaceEditorValidation =
   | { ok: true; data: StrReplaceEditorToolArgs }
@@ -756,4 +697,3 @@ export function validateStrReplaceEditorToolInput(raw: unknown): StrReplaceEdito
   }
   return { ok: true, data };
 }
-// END_BLOCK_STR_REPLACE_VALIDATION

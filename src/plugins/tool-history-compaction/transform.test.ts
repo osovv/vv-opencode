@@ -1,37 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/transform.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Test the native transform core with pinned real @opencode/ai representations: id-bearing assistant rows with tool calls followed by id-less Message.tool(result) children, logical source-message grouping, correlated recency windows, retained-tool budget, retention dispatch, read-slim from the native call input, prune application, recoverable saved-output markers, opaque/unknown fail-safe preservation, input/structure immutability, and idempotence.
-//   SCOPE: compactMessages and recentMessageIndexes over native 2.5.1 AI message fixtures, including opaque text and split multi-call representations.
-//   DEPENDS: [bun:test, @opencode/ai, src/plugins/tool-history-compaction/transform.ts, src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/prune.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   previousDataHome - Preserves the caller's data-home environment for cleanup.
-//   scratchDataHome - Tracks the isolated data home created by the test.
-//   config - Module-local test fixture/helper.
-//   seq - Monotonic counter making generated fixture ids unique.
-//   nextId - Build a unique fixture id from a prefix.
-//   ResultType - Native tool-result result-type union used by the result-part fixture.
-//   resultPart - Builds a native tool-result part.
-//   callPart - Builds a native tool-call part.
-//   assistantRow - Builds an id-bearing native assistant row.
-//   toolChild - Builds an id-less native Message.tool(result) child.
-//   soloResult - Builds an id-bearing assistant row carrying one result.
-//   outputAt - Reads the first native tool-result text value.
-//   inputAt - Reads the first native tool-call input.
-//   timesOf - Builds a native message-id recency map.
-//   BIG - Module-local test fixture/helper.
-//   LONG_READ - Module-local test fixture/helper.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-006 attempt 2 - Replaced nearest-preceding recency inheritance with real call/source logical grouping over the pinned split multi-call representation, plus unknown-correlation fail-safe preservation.]
-// END_CHANGE_SUMMARY
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Message, ToolCallPart, ToolResultPart, type ContentPart } from "@opencode/ai";
 import { mkdtempSync, rmSync } from "node:fs";

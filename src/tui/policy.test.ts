@@ -1,24 +1,3 @@
-// FILE: src/tui/policy.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the selection-keyed policy controller quarantines a previous selection's snapshot, discards stale replies, publishes explicit unavailable snapshots, and exposes safe predicates.
-//   SCOPE: Pure controller and predicate tests with deferred fetches; no host or renderer.
-//   DEPENDS: [bun:test, src/tui/policy.ts, src/runtime/context-inspection-contract.ts]
-//   LINKS: [V-M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PolicyInput - Overrides accepted by the policy fixture.
-//   policy - Build a ContextInspectionPolicy fixture.
-//   deferred - Build a manually resolved promise.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added selection-key quarantine and stale-reply coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { ContextInspectionPolicy } from "../runtime/context-inspection-contract.js";
 import {

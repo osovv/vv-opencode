@@ -1,23 +1,3 @@
-// FILE: src/plugins/web-tools/providers/spider.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Call the Spider.cloud Scrape API for one exact URL and serve binary targets through the shared direct media loader.
-//   SCOPE: Bearer auth, mapped return_format, array envelope validation, status and duration metadata, provider error mapping, and media-first dispatch.
-//   DEPENDS: [src/plugins/web-tools/http.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/media-loader.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-SPIDER, M-WEB-HTTP, M-WEB-MEDIA-LOADER, M-WEB-FETCH-SERVICE]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SpiderOutcome - Text or media outcome of a Spider scrape.
-//   scrapeSpider - Serve media targets directly, otherwise scrape one URL through Spider.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial Spider Scrape adapter.]
-// END_CHANGE_SUMMARY
-
 import type { OwnedToolAttachment } from "../../../lib/agent-tool-contract.js";
 import type { WebProviderCredential } from "../config.js";
 import {
@@ -45,7 +25,6 @@ export type SpiderOutcome =
       metadata: { status?: number; durationMs?: number };
     };
 
-// START_BLOCK_HELPERS
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -83,15 +62,7 @@ function parseSpiderResponse(bytes: Uint8Array): SpiderOutcome {
   }
   return { kind: "text", content, metadata };
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: scrapeSpider
-//   PURPOSE: Serve image and PDF targets through the shared media loader; scrape textual targets through Spider.
-//   INPUTS: { input: url, format, credential, abort, timeoutMs; fetchImpl: injectable fetch }
-//   OUTPUTS: { SpiderOutcome - text or media with provider metadata }
-//   SIDE_EFFECTS: performs network I/O through fetchImpl; never logs the credential
-//   LINKS: M-WEB-FETCH-SERVICE
-// END_CONTRACT: scrapeSpider
 export async function scrapeSpider(
   input: {
     url: string;

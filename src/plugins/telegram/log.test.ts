@@ -1,22 +1,3 @@
-// FILE: src/plugins/telegram/log.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the bounded Telegram plugin file log: timestamped append, size rotation, and tail reading.
-//   SCOPE: A temporary log path with an injected clock proving append order, rotation to the .1 sibling past the cap, and the bounded tail slice; no writes outside the temp dir.
-//   DEPENDS: [src/plugins/telegram/log.ts]
-//   LINKS: [M-PLUGIN-TELEGRAM-BRIDGE, V-M-PLUGIN-TELEGRAM-BRIDGE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   withTempLog - Run a callback against a temporary log path and clean it up.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-006 - Covered append, size rotation, and tail reading for the plugin log.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

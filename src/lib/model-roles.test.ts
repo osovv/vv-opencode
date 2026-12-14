@@ -1,22 +1,3 @@
-// FILE: src/lib/model-roles.test.ts
-// VERSION: 0.2.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify role ID/reference parsing, concrete model-selection parsing (including canonical variant), built-in bindings, and role-resolution failures.
-//   SCOPE: Deterministic built-in roles, reviewer and optional worker bindings, vv-role round-trips, model selection normalization, variant parsing, and explicit error-code coverage.
-//   DEPENDS: [bun:test, src/lib/model-roles.ts]
-//   LINKS: [M-MODEL-ROLES, V-M-MODEL-ROLES]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   assertModelRolesError - Asserts stable model-role error codes and messages.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Verify the simplified bindings and optional worker role.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   BUILTIN_ROLE_NAMES,

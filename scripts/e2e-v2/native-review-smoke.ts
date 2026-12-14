@@ -1,31 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/native-review-smoke.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Independently invokable narrow smoke for native background-review delivery on one exact host version.
-//   SCOPE: Exact-version binary resolution and refusal on mismatch, packed-package install into an owned scratch, one managed background reviewer with no work-item header, plain-finding delivery to the parent session, reviewed-file immutability, retired-tool invisibility, and the absence of any new workflow state in a fresh data home. It never rewrites src/hosts.json, never substitutes a different binary, and never seeds or touches saved workflow history.
-//   DEPENDS: [node:fs, node:path, scripts/e2e-v2/core.ts, scripts/e2e-v2/host.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   INVARIANT: Dispatch background review to vv-reviewer without a model override.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   VERSION_RE - First x.y.z token in a host version string.
-//   SmokeCheck - One smoke observation with a stable id and detail.
-//   SmokeSummary - Machine-readable smoke outcome: identities, versions, and checks.
-//   resolveSmokeBinary - Resolve the smoke binary from --host, VVOC_REVIEW_SMOKE_HOST, or the seam path for the requested version.
-//   reportedHostVersion - Run `--version` once and extract the reported semver.
-//   runNativeReviewSmoke - Execute the narrow delivery smoke on the exact binary and return its summary.
-//   parseArgs - Parse --host-version, --host, --scratch-base, --keep-scratch, --no-build, --timeout-ms.
-//   printSummary - Render the human-readable smoke result.
-//   main - Real entry that wires arguments, evidence, and the exit code.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Use the background-only subagent contract.]
-// END_CHANGE_SUMMARY
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

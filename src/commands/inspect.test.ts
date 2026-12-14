@@ -1,22 +1,3 @@
-// FILE: src/commands/inspect.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Reject ambiguous requests and grouping outside tree mode before discovery.
-//   PURPOSE: Verify metadata-only CLI inspection, current session routing, location checks, partial reports and safe errors.
-//   SCOPE: Scripted client and the command's raw option parser; installed stdout and failure exits covered by isolated host parity.
-//   DEPENDS: [bun:test, @opencode/client, ./inspect.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   fixture - Recording client with hostile extra fields.
-//   [test scenarios] - CLI projection and failure behavior.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-EVIDENCE T-002 - Check explicit analytics opt-in.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import type { OpenCodeClient } from "@opencode/client";
 import { inspectSession, parseInspect } from "./inspect.js";

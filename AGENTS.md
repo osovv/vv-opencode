@@ -3,8 +3,7 @@
 This repository ships OpenCode plugins and the `vvoc` CLI, built with Bun and TypeScript.
 
 VVOC owns native agents, tools and the two `vvoc-*` skills. Do not bundle, install or
-update portable `vv-*` skills here. External workflows own their artifacts; this repo's
-internal GRACE process is independent. See [the decision](docs/decisions/0001-independent-skills.md).
+update portable `vv-*` skills here. See [the decision](docs/decisions/0001-independent-skills.md).
 
 ## Before changing code
 
@@ -13,29 +12,23 @@ internal GRACE process is independent. See [the decision](docs/decisions/0001-in
   for shared files or decisions when repository access is available. Coordinate
   material overlap; don't rewrite someone else's branch without permission.
   See [Start here](CONTRIBUTING.md#start-here) for the task-specific guides.
-- Changing source behavior requires an approved `spec.xml` **and** `plan.xml` under
-  `.grace/changes/active/C-*/`, unless the user explicitly requests a small direct fix.
-  Keep the graph and verification current in either case. Never create a retroactive
-  change bundle or edit archived specs and plans.
-- Read the file's `MODULE_CONTRACT`, nearby tests, and the owning entries routed by
-  the [graph index](.grace/graph/index.xml) and [verification index](.grace/verification/index.xml).
-  Update the contract before changing the implementation or its tests.
+- Trace the affected behavior through its callers and nearby tests. Agree on scope
+  and observable acceptance criteria. Use [`.vv/`](.vv/README.md) for shared VV
+  work artifacts when needed; no extra paperwork for a direct change.
+- Check [review risks](REVIEW.md) for the surfaces you change.
 - Edit source, never generated `dist/`. Keep config writes idempotent and preserve
   user-owned settings. If authoritative sources disagree, resolve the conflict before editing.
 
 ## Where to go for a specific change
 
-- **GRACE plans or markup:** follow [Working with GRACE](CONTRIBUTING.md#working-with-grace).
-  Use the installed stable `grace` binary; run `grace lint --path .` and
-  `grace status --path .` when `.grace` artifacts change.
 - **Config or setup:** use [README → Configuration](README.md#configuration) for the public
   contract and [the vvoc schema](schemas/vvoc/v3.json) for the `vvoc.json` format.
 - **Public CLI, setup, examples, config paths or exports:** update `README.md` in the same
   change. `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
 - **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);
   take verified versions from `src/hosts.json`, not from a copied version number.
-- **Releases:** follow the [deployment policy](.grace/context/deployment.xml) and
-  [release procedure](docs/releases.md). Package version, OpenCode compatibility and
+- **Releases:** follow the [release procedure](docs/releases.md).
+  Package version, OpenCode compatibility and
   `vvoc.json` schema version are separate contracts. A test request never authorizes publishing.
 
 ## Choosing checks

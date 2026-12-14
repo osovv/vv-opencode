@@ -1,44 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/cases.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Verify metadata directly after generate and synthetic work, before read-only probes. A moved fork resolves only at the destination and must dispatch its own marked request.
-//   PURPOSE: Define the core real-host acceptance cases and their observed, per-request-attributed assertions for the packed session-owned family-settings runtime.
-//   SCOPE: Case descriptors, the driver contract, a bounded assertion collector, and executable cases for activation and lazy settings birth, zero-dispatch rejection, native role variants with registry readback, auxiliary title with zero native title dispatch, config mutation with stable family settings, native generate/synthetic without any admission gateway, explicit selection preservation, fork/worktree lineage, resource permission guard effects, settings stability under an explicit switch race, and a hook-availability probe. Assertions are attributed to the exact current session/request via the provider payload markers and hosted session id. Check agent-selected variants on native assistant messages, not an optional session override.
-//   DEPENDS: [scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/fixtures/plugin.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CaseStatus - Terminal status of one real-host case.
-//   CaseResult - Machine-readable outcome for one real-host case.
-//   Checks - Bounded assertion collector that never throws on a failed expectation.
-//   CoreDriver - Host/profile operations the cases use; implemented by the runner.
-//   CoreCase - One executable core acceptance case descriptor.
-//   coreCases - Ordered core acceptance cases.
-//   PACKED_SEMVER_PATTERN - Semver pattern (prerelease/build allowed) that the packed artifact version must match.
-//   ORDERING_DELAY_MARKER - Marker that makes the fixture delay native preparation after the real prompt hook.
-//   delay - Promise-based millisecond delay used by permission polling.
-//   markerSeq - Monotonic counter making case markers unique within a run.
-//   nextMarker - Build a unique case marker string from a prefix.
-//   bodyText - Serialize a provider request body for bounded marker/session matching.
-//   attributedSessionID - Hosted session id embedded in a provider request environment block.
-//   containsMarker - True when a provider request carries an exact case marker.
-//   payloadFields - Extract the smoke variant and reasoning effort fields from a provider body.
-//   controllerVariant - Read the resolved model from the controller assistant response and reject conflicting session overrides.
-//   qualifiedSuffix - True when a variant string ends with the expected suffix.
-//   isTitleGeneration - True when a provider request is the auxiliary child's title generation.
-//   containsValue - Recursively search a parsed value for an exact string property value.
-//   waitForPendingPermission - Poll the native session permission list for the first pending request id.
-//   replyPermission - Submit a permission decision for a pending native request.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MOVE-PARITY T-001 - Check both runtime owners and require dispatch after the move.]
-//   PREVIOUS: [Direct fix - Accepted prerelease semver in the activation packed-version assertion so the core suite stays green across the rc release cycle.]
-// END_CHANGE_SUMMARY
 
 import type { ProviderRequestRecord } from "./provider.js";
 
@@ -168,7 +128,6 @@ const delay = (ms: number) => new Promise((resolvePromise) => setTimeout(resolve
 let markerSeq = 0;
 const nextMarker = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(markerSeq += 1)}`;
 
-// START_BLOCK_ATTRIBUTION
 /** Serialize a provider body for bounded marker/session matching. */
 function bodyText(record: ProviderRequestRecord): string {
   try {
@@ -274,15 +233,13 @@ async function replyPermission(
     body: JSON.stringify({ decision }),
   });
 }
-// END_BLOCK_ATTRIBUTION
 
-// START_BLOCK_CORE_CASES
 /** Ordered core acceptance cases. */
 export const coreCases: readonly CoreCase[] = [
   {
     id: "activation",
     title: "Packed artifact import, mandatory guards, and idle registry quiescence",
-    phase: "T-003",
+    phase: "core",
     parity: ["plugin.model-roles", "pack.packed-artifact"],
     async run(driver, check) {
       const status = await driver.control("/status");
@@ -352,7 +309,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "admission",
     title: "Rejected preparation dispatches nothing; the valid prompt resolves family settings",
-    phase: "T-003",
+    phase: "core",
     parity: ["plugin.model-roles.birth", "plugin.model-roles.fail-soft"],
     async run(driver, check) {
       // vv-controller carries the override model in the fixture config, so the
@@ -420,7 +377,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "payload-variants",
     title: "Native role variants on one model: controller override payload, child plain payload",
-    phase: "T-003",
+    phase: "core",
     parity: ["plugin.model-roles.variants", "runtime.model-registry"],
     async run(driver, check) {
       // vv-controller carries the override model in the fixture config.
@@ -478,7 +435,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "lineage-title",
     title: "Auxiliary title lineage, role model, and zero native title provider dispatch",
-    phase: "T-003",
+    phase: "core",
     parity: ["runtime.lineage", "plugin.model-roles.auxiliary"],
     async run(driver, check) {
       const sessionID = await driver.createSession();
@@ -541,7 +498,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "owned-generate-synthetic",
     title: "Native generate/synthetic complete without any admission gateway; settings resolve family-wide",
-    phase: "T-003",
+    phase: "core",
     parity: ["plugin.model-roles.synthetic", "runtime.settings.resolve"],
     async run(driver, check) {
       // Native session.generate needs no pre-binding: there is no admission
@@ -619,7 +576,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "explicit-selection",
     title: "Explicit-at-create and explicit switch preserve the chosen selection",
-    phase: "T-003",
+    phase: "core",
     parity: ["plugin.model-roles.explicit"],
     async run(driver, check) {
       // Explicit at create.
@@ -686,7 +643,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "implicit-first-turn",
     title: "Sessions without agent or model complete their first turn on the native role model",
-    phase: "T-003",
+    phase: "core",
     parity: ["plugin.model-roles.birth"],
     async run(driver, check) {
       // The API/SDK shape: location-only create, no agent, no model. Role
@@ -772,7 +729,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "config-mutation",
     title: "Session-owned settings: a born family keeps its settings while new work resolves the changed config",
-    phase: "T-003",
+    phase: "core",
     parity: ["runtime.settings-persist", "plugin.model-roles.policy"],
     async run(driver, check) {
       const first = await driver.createSession();
@@ -834,7 +791,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "fork-worktree",
     title: "Fork (empty parentID) and worktree move keep root family settings",
-    phase: "T-003",
+    phase: "core",
     parity: ["runtime.lineage", "plugin.model-roles.fork"],
     async run(driver, check) {
       const root = await driver.createSession();
@@ -938,7 +895,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "permission-guard",
     title: "Resource permission guard effects: deny zero, allow one, fast reply",
-    phase: "T-003",
+    phase: "core",
     parity: ["runtime.permissions"],
     async run(driver, check) {
       const sessionID = await driver.createSession();
@@ -995,7 +952,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "settings-stability",
     title: "Settings birth happens once; a later explicit switch never rewrites the record",
-    phase: "T-003",
+    phase: "core",
     parity: ["runtime.settings.stability"],
     async run(driver, check) {
       await driver.writeVvocRoles({ allPlain: false });
@@ -1057,7 +1014,7 @@ export const coreCases: readonly CoreCase[] = [
   {
     id: "hook-probe",
     title: "Native hook availability probe (no product parity claim)",
-    phase: "T-003",
+    phase: "core",
     parity: ["runtime.hooks.probe"],
     async run(driver, check) {
       const probe = await driver.control("/hook-probe");
@@ -1066,10 +1023,9 @@ export const coreCases: readonly CoreCase[] = [
       check.truthy(hooks["model.request"] === true, "model.request hook is available");
       return {
         detail:
-          "recorded which native hooks register; availability only, not secrets/SSE restoration parity (T-005/T-009)",
+          "recorded which native hooks register; availability only, not secrets/SSE restoration parity (installed tests)",
         observed: hooks,
       };
     },
   },
 ];
-// END_BLOCK_CORE_CASES

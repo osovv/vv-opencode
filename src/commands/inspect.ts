@@ -1,23 +1,3 @@
-// FILE: src/commands/inspect.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Inspect a native session without inference; only explicit tree grouping queries local OpenCode message counters.
-//   SCOPE: Resolve location from the session, combine independently optional host and VVOC evidence, emit bounded human or JSON v1 reports and value-free failures. Never print raw host errors, messages, schemas or settings.
-//   DEPENDS: [citty, @opencode/client, ./session.ts, src/lib/context-diff.ts, src/lib/context-inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/context-history.ts, src/lib/session-tree.ts, src/runtime/context-inspection-contract.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   parseInspect - Validate raw options before session discovery, rejecting duplicates.
-//   inspectCatalog - Read only location-verified catalog and hook evidence for a known session.
-//   inspectSession - Collect only report-safe metadata for one session.
-//   default - Parse arguments and print the requested evidence.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Describe native grouped attribution.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import type { OpenCodeClient } from "@opencode/client";
 import { acquireSessionClient } from "./session.js";
@@ -31,7 +11,6 @@ import {
   isContextInspectionResult,
 } from "../runtime/context-inspection-contract.js";
 
-// START_BLOCK_COLLECT
 const sections = ["context", "system", "tools", "cache", "changes"] as const;
 type Section = (typeof sections)[number];
 
@@ -125,9 +104,7 @@ export async function inspectSession(client: OpenCodeClient, sessionID: string) 
     changes: request?.changes ?? null,
   };
 }
-// END_BLOCK_COLLECT
 
-// START_BLOCK_OUTPUT
 type Report = NonNullable<Awaited<ReturnType<typeof inspectSession>>>;
 function render(report: Report, section: Section | undefined) {
   const { context, system, tools, cache, changes, observation } = report;
@@ -320,4 +297,3 @@ export default defineCommand({
     );
   },
 });
-// END_BLOCK_OUTPUT

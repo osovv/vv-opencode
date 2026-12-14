@@ -1,23 +1,3 @@
-// FILE: src/plugins/secrets-redaction/session.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for PlaceholderSession
-//   SCOPE: placeholder creation, lookup, TTL eviction, maxMappings eviction, and the public placeholder-grammar helpers
-//   DEPENDS: session
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PREFIX - Expected placeholder prefix fixture.
-//   SECRET - HMAC secret fixture used by placeholder session tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Covered the public prefix accessor and the non-global getPlaceholderMatcher used for idempotent redaction and strict unresolved-reference detection.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { restoreText } from "./restore.js";
 import { PlaceholderSession, generateFallbackSecret, getPlaceholderMatcher } from "./session.js";

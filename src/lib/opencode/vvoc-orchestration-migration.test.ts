@@ -1,23 +1,3 @@
-// FILE: src/lib/opencode/vvoc-orchestration-migration.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify targeted migration and cancellation on content or file identity drift before VVOC configuration writes.
-//   SCOPE: Root-only, preset-only, mixed, absent, invalid-JSON, backup-content, formatting preservation, and idempotent second-run cases over isolated temp directories. Cover obsolete-key removal, backup safety, invalid inputs, preservation and idempotence.
-//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/lib/vvoc-config.ts, src/lib/opencode/vvoc-orchestration-migration.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   withConfigDir - Runs one test body against an isolated temp config directory.
-//   [test scenarios] - Migration behavior is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Check replacement by a different file carrying identical bytes.]
-// END_CHANGE_SUMMARY
-
 import { expect, spyOn, test } from "bun:test";
 import { renameSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";

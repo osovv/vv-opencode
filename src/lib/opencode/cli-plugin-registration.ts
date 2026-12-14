@@ -1,28 +1,3 @@
-// FILE: src/lib/opencode/cli-plugin-registration.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Mirror-only maintenance of the managed vvoc entry in the native OpenCode TUI client config (cli.json).
-//   SCOPE: Reading the global cli.json plugins array, rewriting an existing managed vvoc entry to the pinned specifier with comment-preserving JSONC edits, refusing conflicting managed entries, and reporting the managed client pin versus the server pin; never creates a cli.json document or a plugins array, never touches theme, session, keybind, or other client preferences.
-//   DEPENDS: [jsonc-parser, src/lib/package.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts, src/lib/opencode/shared-utils.ts]
-//   LINKS: [M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CLI_CONFIG_SCHEMA_URL - Hosted cli.json schema URL used for documentation only.
-//   CLI_CONFIG_FILE_NAME - File name of the native TUI client config inside the global OpenCode config home.
-//   ensureCliPackageConfigText - ReWrite an existing managed vvoc entry in cli.json text to the pinned specifier.
-//   ensureCliPackageInstalled - Persist the mirrored cli.json pin when a managed entry exists.
-//   managedPinOf - The first managed vvoc entry target in a plugins array, or undefined.
-//   readCliPluginPin - Bounded read of the cli.json managed pin state without throwing.
-//   comparePluginPins - Compare the server and TUI client managed pins for drift reporting.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CLI-JSON-PIN-SYNC-R1 T-001 - Added the mirror-only cli.json pin writer and pin comparison for the TUI client config that the host migrated from V1 tui.json.]
-// END_CHANGE_SUMMARY
-
 import { applyEdits, format, modify } from "jsonc-parser";
 import { getPinnedPackageSpecifier } from "../package.js";
 import type { ResolvedPaths } from "./paths.js";
@@ -59,7 +34,6 @@ export function managedPinOf(entries: readonly OpenCodePluginEntry[]): string | 
   return undefined;
 }
 
-// START_BLOCK_MIRROR_ONLY_PIN_SYNC
 /**
  * Rewrite an existing managed vvoc entry in cli.json text to the requested
  * specifier. Mirror-only: the TUI also loads plugin entrypoints from the
@@ -101,7 +75,6 @@ export async function ensureCliPackageInstalled(paths: ResolvedPaths): Promise<{
   await writeText(paths.cliConfigPath, nextText);
   return { path: paths.cliConfigPath, changed: true };
 }
-// END_BLOCK_MIRROR_ONLY_PIN_SYNC
 
 /** Bounded read of the cli.json managed pin state; a parse failure never throws. */
 export function readCliPluginPin(text: string | undefined): {

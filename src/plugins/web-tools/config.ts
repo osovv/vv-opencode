@@ -1,28 +1,3 @@
-// FILE: src/plugins/web-tools/config.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Resolve the optional vvoc web section into concrete provider choices, explicit Z.AI regions, and credentials for the web tools plugin.
-//   SCOPE: Provider defaults, fail-closed Z.AI region resolution, credential resolution with environment precedence over config apiKey fields including ${VAR} placeholder substitution with unset-reference warnings, credential source reporting, and a best-effort git-tracked project-config warning helper.
-//   DEPENDS: [src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/env-substitution.ts, node:path]
-//   LINKS: [M-WEB-CONFIG, M-PLUGIN-WEB-TOOLS, M-CLI-CONFIG, M-ENV-SUBSTITUTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WebProviderCredential - Resolved credential value plus its source (env or config).
-//   ResolvedWebSearchConfig - Resolved search provider, credential locations, and credential.
-//   ResolvedWebFetchConfig - Resolved fetch provider, credential locations, and credential.
-//   ResolvedWebConfig - Resolved search and fetch configuration plus non-fatal warnings.
-//   CommandRunner - Injectable command runner used by the git-tracked warning helper.
-//   resolveWebRuntimeConfig - Resolves providers and credentials from a vvoc snapshot and environment.
-//   warnIfSecretBearingProjectConfigTracked - Best-effort warning when a tracked project config stores an apiKey.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Added the deepseek search and fetch provider with the DEEPSEEK_API_KEY env convention and no region requirement.]
-// END_CHANGE_SUMMARY
-
 import { basename, dirname } from "node:path";
 import type { ConfigSource, VvocConfigSnapshot } from "../../lib/config-layers.js";
 import { resolveEnvPlaceholders } from "../../lib/env-substitution.js";
@@ -80,7 +55,6 @@ const FETCH_ENV_VARS = {
   deepseek: "DEEPSEEK_API_KEY",
 } as const;
 
-// START_BLOCK_CREDENTIAL_RESOLUTION
 /**
  * Resolve one credential with canonical-env-over-config precedence.
  * Config values support ${VAR} placeholders resolved from env; placeholders referencing
@@ -123,15 +97,7 @@ function requireZaiRegion(value: unknown, field: string): VvocWebRegion {
   }
   throw new Error(`${field} is required when provider is zai`);
 }
-// END_BLOCK_CREDENTIAL_RESOLUTION
 
-// START_CONTRACT: resolveWebRuntimeConfig
-//   PURPOSE: Resolve providers and credentials from the startup vvoc snapshot.
-//   INPUTS: { loaded: vvoc snapshot subset with config, source, warnings; env: process environment override }
-//   OUTPUTS: { ResolvedWebConfig - providers default to exa and native; environment wins over config apiKey; config apiKey ${VAR} placeholders substitute from env and unset references add value-free warnings }
-//   SIDE_EFFECTS: none; missing credentials are not resolution-time errors
-//   LINKS: M-PLUGIN-WEB-TOOLS, M-ENV-SUBSTITUTION
-// END_CONTRACT: resolveWebRuntimeConfig
 export function resolveWebRuntimeConfig(
   loaded: Pick<VvocConfigSnapshot, "config" | "source" | "warnings">,
   env: NodeJS.ProcessEnv = process.env,
@@ -208,7 +174,6 @@ export function resolveWebRuntimeConfig(
   return { search, fetch, warnings };
 }
 
-// START_BLOCK_GIT_TRACKED_WARNING
 function defaultCommandRunner(cmd: string[], cwd: string): { status: number } {
   try {
     const proc = Bun.spawnSync(cmd, { cwd, stdout: "ignore", stderr: "ignore" });
@@ -258,4 +223,3 @@ export function warnIfSecretBearingProjectConfigTracked(
     "consider moving the key to the global layer or an environment variable."
   );
 }
-// END_BLOCK_GIT_TRACKED_WARNING

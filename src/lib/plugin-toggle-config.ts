@@ -1,42 +1,3 @@
-// FILE: src/lib/plugin-toggle-config.ts
-// VERSION: 1.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Define canonical plugin toggles and map edit-routing to existing profile and family spellings.
-//   SCOPE: Plugin name constants, default config builder, fresh edit routing (DeepSeek dsh, GPT/Codex native), default tool-history-compaction entry, revision-dated default peak-hours schedules and entry, conservative plugin entry materialization, pure toggle checks, and the toggle config type. Remove the obsolete toggle and keep materialized compaction keys stable across sync.
-//   DEPENDS: [none]
-//   LINKS: [M-PLUGIN-TOGGLE-CONFIG, M-CLI-CONFIG, M-PEAK-HOURS-SCHEDULES]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   canonicalPluginName - Resolve the former editor name for display and commands.
-//   familyPluginName - Preserve the persisted family v1 toggle name.
-//   storedPluginName - Choose one spelling without rewriting existing routing tables.
-//   PLUGIN_TOGGLE_NAMES - Canonical list of vvoc-managed plugin names.
-//   VvocPluginToggleConfig - Type alias mapping plugin names to boolean toggles or object entries.
-//   VvocPluginEntryConfig - Object-form plugin entry with optional enabled flag and plugin-owned routing config.
-//   createDefaultPluginToggleConfig - Returns a Record with all known plugins set to true.
-//   DEFAULT_HASHLINE_EDIT_ROUTING - Default edit-routing table materialized into vvoc.json for the hashline-edit plugin.
-//   DEFAULT_TOOL_HISTORY_COMPACTION_RETAIN_TOOLS - Default knowledge-tool retention substrings for tool-history-compaction.
-//   DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY - Default materializable config entry for tool-history-compaction.
-//   DEFAULT_PEAK_HOURS_SCHEDULES_REVISION - Revision date of the built-in peak-hours schedule data.
-//   DEFAULT_PEAK_HOURS_SCHEDULES - Revision-dated built-in provider peak windows for the peak-hours plugin.
-//   DEFAULT_PEAK_HOURS_ENTRY - Default materializable config entry for the peak-hours plugin.
-//   materializeHashlineEditEntry - Expand editor entries unless unrelated user fields require leaving the original shape intact.
-//   materializeToolHistoryCompactionEntry - Expand the tool-history-compaction entry so the compaction config is present without overwriting user values.
-//   materializePeakHoursEntry - Expand the peak-hours entry so defaults are present without overwriting user values.
-//   isPluginEnabled - Returns whether the named plugin is enabled in a loaded vvoc config object.
-//   isVvocPluginEnabled - Alias for isPluginEnabled with explicit vvoc naming.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Name the editor policy independently of the chosen tool.]
-//   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Added the telegram toggle name with no default materialization entry; the optional telegram section gates actual gateway behavior.]
-//   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone provider toggle name.]
-// END_CHANGE_SUMMARY
-
-// START_BLOCK_CONSTANTS
 export const PLUGIN_TOGGLE_NAMES = [
   "guardian",
   "edit-routing",
@@ -89,9 +50,7 @@ export const DEFAULT_HASHLINE_EDIT_ROUTING = {
     codex: "native",
   },
 } as const;
-// END_BLOCK_CONSTANTS
 
-// START_BLOCK_TOOL_HISTORY_DEFAULTS
 // Default retention list and materializable entry for the tool-history-compaction plugin.
 export const DEFAULT_TOOL_HISTORY_COMPACTION_RETAIN_TOOLS = [
   "webfetch",
@@ -117,9 +76,7 @@ export const DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY = {
   readSlim: true,
   retainTools: [...DEFAULT_TOOL_HISTORY_COMPACTION_RETAIN_TOOLS],
 } as const;
-// END_BLOCK_TOOL_HISTORY_DEFAULTS
 
-// START_BLOCK_PEAK_HOURS_DEFAULTS
 // Revision-dated best-effort peak windows verified on 2026-08-21 from provider
 // documentation; users own their copy after materialization and providers move
 // these clocks. deepseek: x2 surcharge windows effective 2026-08-16
@@ -152,9 +109,7 @@ export const DEFAULT_PEAK_HOURS_ENTRY = {
   graceActiveSessions: true,
   schedules: DEFAULT_PEAK_HOURS_SCHEDULES,
 } as const;
-// END_BLOCK_PEAK_HOURS_DEFAULTS
 
-// START_BLOCK_DEFAULT_CONFIG
 export function createDefaultPluginToggleConfig(): VvocPluginToggleConfig {
   const config: VvocPluginToggleConfig = {};
   for (const name of PLUGIN_TOGGLE_NAMES) {
@@ -162,9 +117,7 @@ export function createDefaultPluginToggleConfig(): VvocPluginToggleConfig {
   }
   return config;
 }
-// END_BLOCK_DEFAULT_CONFIG
 
-// START_BLOCK_HASHLINE_ROUTING_MATERIALIZE
 function defaultHashlineRoutingCopy(): Record<string, unknown> {
   return {
     default: DEFAULT_HASHLINE_EDIT_ROUTING.default,
@@ -204,9 +157,7 @@ export function materializeHashlineEditEntry(
     : defaultHashlineRoutingCopy();
   return materialized;
 }
-// END_BLOCK_HASHLINE_ROUTING_MATERIALIZE
 
-// START_BLOCK_TOOL_HISTORY_MATERIALIZE
 function defaultToolHistoryCompactionCopy(): Record<string, unknown> {
   return {
     protectLastCalls: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.protectLastCalls,
@@ -249,9 +200,7 @@ export function materializeToolHistoryCompactionEntry(
   }
   return materialized;
 }
-// END_BLOCK_TOOL_HISTORY_MATERIALIZE
 
-// START_BLOCK_PEAK_HOURS_MATERIALIZE
 function defaultPeakHoursSchedulesCopy(): Record<string, unknown> {
   return {
     deepseek: {
@@ -295,23 +244,11 @@ export function materializePeakHoursEntry(
       : defaultPeakHoursSchedulesCopy(),
   };
 }
-// END_BLOCK_PEAK_HOURS_MATERIALIZE
 
-// START_CONTRACT: isPluginEnabled
-//   PURPOSE: Return whether the named plugin is enabled in an already-loaded vvoc config.
-//   INPUTS: { config: { plugins?: VvocPluginToggleConfig } - loaded vvoc config or compatible plugin toggle holder; pluginName: string - one of PLUGIN_TOGGLE_NAMES }
-//   OUTPUTS: { boolean - true if the plugin is enabled or the plugins section is absent, false if explicitly disabled }
-//   SIDE_EFFECTS: none
-//   LINKS: loadVvocConfig
-// END_CONTRACT: isPluginEnabled
-// START_BLOCK_VALIDATE_INPUT
 export function isPluginEnabled(
   config: { plugins?: VvocPluginToggleConfig },
   pluginName: string,
 ): boolean {
-  // END_BLOCK_VALIDATE_INPUT
-  // START_BLOCK_IS_PLUGIN_ENABLED
-
   const pluginValue = config.plugins?.[storedPluginName(config.plugins, pluginName)];
   // If the specific plugin is not listed, default to enabled
   if (pluginValue === undefined) {
@@ -335,4 +272,3 @@ export function isPluginEnabled(
 }
 
 export const isVvocPluginEnabled = isPluginEnabled;
-// END_BLOCK_IS_PLUGIN_ENABLED

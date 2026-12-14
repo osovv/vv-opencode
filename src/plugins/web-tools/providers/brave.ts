@@ -1,22 +1,3 @@
-// FILE: src/plugins/web-tools/providers/brave.ts
-// VERSION: 1.0.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Call the Brave Web Search endpoint directly and normalize web results for the web_search tool.
-//   SCOPE: Brave request construction with X-Subscription-Token auth, count and freshness mapping, moderate safe search, web result normalization, and zero-result 200 envelopes without a web field resolving to empty results.
-//   DEPENDS: [src/plugins/web-tools/http.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-BRAVE, M-WEB-HTTP, M-WEB-SEARCH-SERVICE]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   searchBrave - Execute one Brave Web Search.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [2026-09-09 direct fix - Zero-result Brave 200 envelopes without a web field now resolve to empty results instead of BAD_RESPONSE.]
-// END_CHANGE_SUMMARY
-
 import {
   DEFAULT_TEXT_MAX_BYTES,
   requestBounded,
@@ -34,7 +15,6 @@ const BRAVE_SEARCH_URL = "https://api.search.brave.com/res/v1/web/search";
 
 const BRAVE_FRESHNESS = { day: "pd", week: "pw", month: "pm", year: "py" } as const;
 
-// START_BLOCK_HELPERS
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -84,15 +64,7 @@ function parseBraveResults(bytes: Uint8Array): WebSearchResult[] {
   }
   throw new WebProviderError("brave", "BAD_RESPONSE", "unexpected brave response envelope");
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: searchBrave
-//   PURPOSE: GET the Brave Web Search endpoint with X-Subscription-Token auth and normalize web.results.
-//   INPUTS: { input: WebSearchInput; fetchImpl: injectable fetch }
-//   OUTPUTS: { WebSearchResult[] - ranked results, empty array when none }
-//   SIDE_EFFECTS: performs network I/O through fetchImpl; never logs the credential
-//   LINKS: M-WEB-SEARCH-SERVICE
-// END_CONTRACT: searchBrave
 export async function searchBrave(
   input: WebSearchInput,
   fetchImpl?: FetchLike,

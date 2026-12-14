@@ -1,24 +1,3 @@
-// FILE: src/plugins/web-tools/providers/exa.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the Exa Search API adapter request shape, freshness mapping, normalization, and error mapping.
-//   SCOPE: Deterministic tests using injected fetch implementations; no real network I/O and no credential leakage.
-//   DEPENDS: [bun:test, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-EXA, V-M-WEB-EXA]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CREDENTIAL - Synthetic Exa credential fixture.
-//   input - Build provider-neutral Exa search input.
-//   jsonResponse - Build a JSON Response fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial coverage for the Exa Search API adapter.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "../http.js";
 import { searchExa, type WebSearchInput } from "./exa.js";

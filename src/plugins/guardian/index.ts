@@ -1,35 +1,3 @@
-// FILE: src/plugins/guardian/index.ts
-// VERSION: 2.0.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Review native OpenCode permission evaluations with a constrained, snapshot-bound Guardian auxiliary model or an optional native decision model, auto-approving only a bounded low-risk verdict and otherwise leaving the user's manual/denied decision intact.
-//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. Native Plugin.define entry, ctx.permission.hook("evaluate") that mutates effect only within policy, per-bound-family policy resolution from the shared capture (unbound/disabled defers), actual action/resources/source/metadata capture, bounded native host-history rendering, snapshot-bound auxiliary generation with the captured fast role and a bounded timeout, an explicit native backend with shared route selection and manual deferral for legacy selections, fail-closed deferral on any provider failure, low-risk-only auto-approval, recursion guard, and credential-safe diagnostics. No V1 permission.asked event loop, no permission.reply HTTP fallback, no spawned opencode subprocess, no stateless generate, no fabricated host logger.
-//   DEPENDS: [../secrets-redaction/index.ts, @opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/config-layers.ts, src/lib/managed-agents.ts, src/lib/model-roles.ts, src/lib/decisions.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-PLUGIN-GUARDIAN, M-NATIVE-RUNTIME, V-M-PLUGIN-GUARDIAN]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-//   INVARIANT: Release the runtime even on hook failure. Only the runtime caches lazy client acquisition.
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   GuardianRuntimeConfig - Resolved Guardian thresholds, backend selection, native decision route and diagnostics provenance.
-//   GuardianPermissionEvaluation - Narrow native permission.evaluate event shape.
-//   GuardianReviewHistory - Bounded host-history transcript for one review.
-//   GuardianReviewPolicy - Resolved family policy (family id, config, policy prompt).
-//   GuardianReviewDependencies - Injectable policy, history, inference, transport and diagnostic seam.
-//   createGuardianEvaluateHandler - Build the native permission.evaluate handler.
-//   GuardianPluginOptions - Optional injectable runtime acquisition for tests.
-//   createGuardianPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   GuardianPlugin - Default production native guardian plugin object.
-//   default - Default export alias of GuardianPlugin for native plugin registration.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
-//   PREVIOUS: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-002 - Use native decision models and defer on legacy selections.]
-//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Unwind registration and allow runtime client retry.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import {
   acquireNativeSnapshotRuntime,
@@ -87,7 +55,6 @@ const GUARDIAN_NATIVE_QUESTIONS: DecisionRequest["questions"] = [
   },
 ];
 
-// START_BLOCK_TYPES
 type GuardianAssessment = {
   risk_level?: string;
   risk_score?: number;
@@ -155,9 +122,7 @@ export interface GuardianReviewDependencies {
 
 type GuardianPluginErrorCode = "GUARDIAN_REVIEW_FAILED" | "UNKNOWN_ROLE";
 type GuardianPluginError = Error & { code: GuardianPluginErrorCode };
-// END_BLOCK_TYPES
 
-// START_BLOCK_PARSE_JSONC_UTILITIES
 function parsePositiveInteger(value: unknown, fallback: number | undefined): number | undefined {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
     return Math.round(value);
@@ -189,9 +154,7 @@ function readStringOverride(value: unknown): string | undefined {
   const trimmed = value.trim();
   return trimmed || undefined;
 }
-// END_BLOCK_PARSE_JSONC_UTILITIES
 
-// START_BLOCK_LOAD_GUARDIAN_RUNTIME_CONFIG
 function readGuardianEnvConfig(sources: string[], warnings: string[]): GuardianConfigOverrides {
   const overrides: GuardianConfigOverrides = {};
 
@@ -317,9 +280,6 @@ function resolveGuardianRuntimeConfig(loaded: VvocConfigSnapshot): GuardianRunti
   };
 }
 
-// END_BLOCK_LOAD_GUARDIAN_RUNTIME_CONFIG
-
-// START_BLOCK_RENDER_GUARDIAN_TRANSCRIPT
 function truncateText(
   value: string | undefined,
   limit = MAX_TRANSCRIPT_ENTRY_CHARS,
@@ -376,9 +336,7 @@ function renderNativeHistory(
       : {}),
   };
 }
-// END_BLOCK_RENDER_GUARDIAN_TRANSCRIPT
 
-// START_BLOCK_BUILD_GUARDIAN_REVIEW_INPUT
 function buildPlannedAction(event: GuardianPermissionEvaluation): Record<string, unknown> {
   return {
     permission_request: {
@@ -434,9 +392,7 @@ ${actionJson}
   const prompt = `${prefix}${transcriptText}${suffix}`;
   return truncateText(prompt, MAX_PROMPT_CHARS) ?? prompt;
 }
-// END_BLOCK_BUILD_GUARDIAN_REVIEW_INPUT
 
-// START_BLOCK_PARSE_GUARDIAN_REVIEW_OUTPUT
 function extractJsonObject(text: string): string | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
@@ -499,9 +455,7 @@ function guardianDecisionFromAssessment(
   if (assessment.risk_level !== "low") return "defer";
   return assessment.risk_score! < guardianConfig.approvalRiskThreshold ? "allow" : "defer";
 }
-// END_BLOCK_PARSE_GUARDIAN_REVIEW_OUTPUT
 
-// START_BLOCK_NATIVE_BACKEND
 async function nativeAssessment(
   deps: GuardianReviewDependencies,
   config: GuardianRuntimeConfig,
@@ -569,9 +523,7 @@ function applyGuardianAssessment(
     },
   });
 }
-// END_BLOCK_NATIVE_BACKEND
 
-// START_BLOCK_EVALUATE_HANDLER
 /**
  * Build the native `permission.evaluate` handler. It only ever changes a
  * resolved `"ask"` effect to `"allow"` for a bounded low-risk verdict; it never
@@ -659,9 +611,7 @@ export function createGuardianEvaluateHandler(
     }
   };
 }
-// END_BLOCK_EVALUATE_HANDLER
 
-// START_BLOCK_PLUGIN_ENTRY
 interface GuardianClient {
   readonly session: {
     context(input: { readonly sessionID: string }): Promise<ReadonlyArray<unknown>>;
@@ -773,4 +723,3 @@ export function createGuardianPlugin(options: GuardianPluginOptions = {}): Plugi
 
 export const GuardianPlugin: Plugin.Plugin = createGuardianPlugin();
 export default GuardianPlugin;
-// END_BLOCK_PLUGIN_ENTRY

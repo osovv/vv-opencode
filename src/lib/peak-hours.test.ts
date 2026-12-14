@@ -1,24 +1,3 @@
-// FILE: src/lib/peak-hours.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify peak-hours schedule parsing, window math, aliases, suggestions, formatting, and plugin entry normalization.
-//   SCOPE: Time-of-day parsing, window validation and fail-open warnings, same-day and cross-midnight evaluation with timezones and weekdays, boundary dates, provider key resolution, suggestion filtering, display formatting, and entry seeding with overrides.
-//   DEPENDS: [bun:test, src/lib/peak-hours.ts]
-//   LINKS: [M-PEAK-HOURS-SCHEDULES, V-M-PEAK-HOURS-SCHEDULES]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   at - Builds a deterministic evaluation instant from an ISO string.
-//   DAILY - Builds single-window schedules keyed by sample-provider.
-//   dailyWindow - Builds a raw daily window fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Covered registry-verified plan aliases and the bare-API no-gating rule.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_PEAK_HOURS_MODE,

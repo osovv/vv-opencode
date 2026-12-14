@@ -1,23 +1,3 @@
-// FILE: src/tui/branding/footer.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the native sidebar footer claim, combined version rendering, theme mapping, and fail-soft behavior.
-//   SCOPE: Label composition, native slot claim shape, injected renderer, and real OpenTUI rendering of the default line.
-//   DEPENDS: [bun:test, @opentui/core, @opentui/solid, @opencode/plugin/tui, src/tui/branding/footer.tsx]
-//   LINKS: [V-M-TUI-BRANDING-FOOTER, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   OPENCODE_VERSION - Pinned host version used by the branding-footer assertion.
-//   fakeContext - Minimal native context double that records footer claims.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Rewrote footer coverage for the native sidebar.footer claim and native theme tokens.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { RGBA } from "@opentui/core";
 import type { Plugin } from "@opencode/plugin/tui";

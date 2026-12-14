@@ -1,24 +1,3 @@
-// FILE: src/plugins/telegram/bot-api.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the Telegram transport assembly over an injected call seam: payloads, chat and thread targeting, the drafts-unsupported latch, file-download caps, connectivity exclusivity, and credential-safe errors.
-//   SCOPE: Fake-call payload capture for topics, sends, edits, callbacks, commands, and polling reads; sendDraft latch transition and permanence; downloadFile path building, declared and actual size caps; apiRoot plus proxyUrl rejection; token redaction inside normalized errors; no grammy client construction anywhere in the suite.
-//   DEPENDS: [src/plugins/telegram/bot-api.ts]
-//   LINKS: [M-TELEGRAM-BOT-API, V-M-TELEGRAM-BOT-API]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   RecordedCall - One captured method invocation.
-//   FakeCall - Scriptable call seam capturing payloads.
-//   transportWith - Build a transport over a fresh fake call.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-002 - Covered transport payloads, targeting, the drafts latch, download caps, connectivity exclusivity, and token redaction.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   createTelegramTransport,

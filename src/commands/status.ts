@@ -1,22 +1,3 @@
-// FILE: src/commands/status.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Show current vv-opencode installation status including the exact supported OpenCode host window and TUI registration.
-//   SCOPE: Read-scope parsing, layered source-aware inspection lookup, and human-readable OpenCode version/supported-window/TUI, vvoc, role, and plugin diagnostics.
-//   DEPENDS: [citty, src/lib/config-layers.ts, src/lib/opencode.ts]
-//   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, M-ORCHESTRATION-PROFILES]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Status command definition for vvoc installation reporting.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Status no longer reports an orchestration profile.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import type { ConfigReadScope } from "../lib/config-layers.js";
 import { inspectInstallationForScope } from "../lib/opencode.js";
@@ -39,7 +20,6 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    // START_BLOCK_PRINT_STATUS_REPORT
     const scope = resolveReadScope(args.scope);
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
     const inspection = await inspectInstallationForScope({ scope, cwd: process.cwd(), configDir });
@@ -111,7 +91,6 @@ export default defineCommand({
         console.log(`- ${problem}`);
       }
     }
-    // END_BLOCK_PRINT_STATUS_REPORT
   },
 });
 

@@ -1,28 +1,3 @@
-// FILE: src/plugins/hashline-edit/edit-text-normalization.ts
-// VERSION: 0.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Normalize edit payload text so copied hashline rows and accidental diff markers do not corrupt replacements, and trim only provably accidental echo lines.
-//   SCOPE: Prefix stripping, line splitting, exact-match insert echo trimming with reporting, and exact-match range-boundary echo trimming with reporting.
-//   DEPENDS: []
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   stripLinePrefixes - Remove copied hashline or diff prefixes when most payload lines include them.
-//   toNewLines - Normalize string or string[] payloads into plain content lines.
-//   EchoTrimResult - Trimmed payload lines plus the number of exact echo lines removed.
-//   stripExactInsertEcho - Remove a leading payload line that exactly duplicates the append anchor line.
-//   stripExactInsertBeforeEcho - Remove a trailing payload line that exactly duplicates the prepend anchor line.
-//   BoundaryEchoTrimResult - Trimmed payload lines plus removed leading/trailing boundary echo counts.
-//   stripExactBoundaryEchoes - Remove exact copies of surviving neighbor lines from over-long replace payloads.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.5.0 - Replaced whitespace-insensitive autocorrect helpers with exact-match, reported echo trimming so valid payloads apply literally.]
-// END_CHANGE_SUMMARY
-
 const HASHLINE_PREFIX_RE =
   /^\s*(?:>>>|>>)?\s*\d+\s*#\s*[ZPMQVRWSNKTXJBYH]{2}(?:\s*#\s*[ZPMQVRWSNKTXJBYH]{2})?\|/;
 const DIFF_PLUS_RE = /^[+](?![+])/;

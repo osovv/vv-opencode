@@ -1,29 +1,3 @@
-// FILE: src/lib/analytics/store.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native usage projection against disposable OpenCode 2.5.1 SQLite fixtures.
-//   SCOPE: Read-only native relative paths, symlink WAL access, sanitized rejection, message identity, filters, forks, attribution, optional labels and prompt versions.
-//   DEPENDS: [bun:test, bun:sqlite, node:fs, node:os, node:path, src/lib/analytics/store.ts]
-//   LINKS: [M-PLUGIN-ANALYTICS, V-M-PLUGIN-ANALYTICS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   root - Isolated XDG data home.
-//   directory - Native OpenCode data directory.
-//   path - Fixture database filename.
-//   start - UTC fixture boundary.
-//   tokens - Complete native counters.
-//   step - Synthetic assistant message with private content.
-//   marked - User message with admission metadata.
-//   fixture - Create native session and message tables in an isolated data home.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-001 - Exercise native usage and read-only access.]
-// END_CHANGE_SUMMARY
-
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {

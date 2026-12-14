@@ -1,34 +1,3 @@
-// FILE: src/plugins/tool-history-compaction.integration.test.ts
-// VERSION: 2.1.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the native ToolHistoryCompactionPlugin contract: unconditional context-hook registration, per-bound-family capture gating, native message compaction, aggregate context-management suppression, unknown/disabled no-op, and cleanup.
-//   SCOPE: Native-boundary tests with an injected runtime, history read counts, changing recency, message and call protection, aggregate suppression and lifecycle release.
-//   DEPENDS: [bun:test, @opencode/ai, src/lib/vvoc-config.ts, src/plugins/tool-history-compaction/index.ts, src/plugins/tool-history-compaction/prune.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION, V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   previousDataHome - Preserves the caller's data-home environment for cleanup.
-//   scratchDataHome - Tracks the isolated data home created by the test.
-//   NativeContextEvent - Native context hook event shape used by the harness.
-//   SessionHandler - Handler signature for recorded context hooks.
-//   configFor - Build a vvoc config with the tool-history-compaction plugin entry.
-//   createHarness - Builds a native plugin harness with an injected runtime seam.
-//   seq - Monotonic counter making generated fixture ids unique.
-//   createToolMessage - Builds a native message carrying one textual tool result.
-//   outputOf - Reads a native tool result text value back out.
-//   inputOf - Reads a native tool-call input back out.
-//   BIG - Large synthetic tool output used by compaction cases.
-//   LONG_READ - Long synthetic read output used by compaction cases.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PROTECTED-HISTORY T-001 - Check skipped and fresh reads across the protection boundary.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-006 - Rewrote the V1 experimental transform integration tests over native session context hooks and captured policy.]
-// END_CHANGE_SUMMARY
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Message, ToolCallPart, ToolResultPart, type ContentPart } from "@opencode/ai";
 import { mkdtempSync, rmSync } from "node:fs";

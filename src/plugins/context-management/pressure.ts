@@ -1,35 +1,3 @@
-// FILE: src/plugins/context-management/pressure.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Observe primary drafts only after local projections for an enabled, owned session.
-//   PURPOSE: Implement provider-neutral context-pressure inspection and agent-directed checkpoint admission: measured-versus-estimated-versus-unknown usage, destination-model window recalculation, one stable context_management tool gated by captured enablement, normal permission checks, host-admitted checkpoints with duplicate/recursion protection, and bounded one-shot transition notices that never rewrite earlier messages or start a model turn.
-//   SCOPE: Prefer an explicit session or available agent model to the reported window, never an unrelated server default. Drain all owned registrations even after failure. Steer permission-gated tool checkpoints between steps. Optionally compact initial skill guidance on request copies. Replay pressure notices without rewriting user text or starting a new turn.
-//   DEPENDS: [./host-context.ts, src/runtime/types.ts, @opencode/plugin, @opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/runtime/context.ts, src/runtime/permissions.ts, ./pressure-contract.ts, ./skill-discovery.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-AGENT-TOOL-CONTRACT, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   applyContextManagementVisibility - Remove the control surface only for disabled requests owned by this location.
-//   PRESSURE_ELEVATED_RATIO - Measured/estimated window ratio that starts the elevated band.
-//   PRESSURE_CRITICAL_RATIO - Window ratio that starts the critical band.
-//   PRESSURE_NOTICE_MARKER - Stable replay marker.
-//   PressureBand - Unknown/normal/elevated/critical pressure band.
-//   PressureSource - Measured/estimated/unknown basis for the reported band.
-//   ContextPressureSnapshot - Bounded pressure observation with explicit source and unknowns.
-//   PressureProjectionInput - Pure projection inputs.
-//   projectPressure - Project a pressure snapshot from reported usage and a destination limit.
-//   ContextManagementCheckpointState - Observed checkpoint state for inspection.
-//   registerPressure - Register the context_management tool, visibility/notice hook and compaction lifecycle watch; returns the disposer.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
-//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
-//   PREVIOUS: [C-STEER T-001 - Keep agent checkpoints inside the working turn.]
-// END_CHANGE_SUMMARY
-
 import type { ModelSelection } from "../../runtime/types.js";
 import {
   type ContextUsage,
@@ -102,7 +70,6 @@ export interface PressureProjectionInput {
   readonly previousBand?: PressureBand | undefined;
 }
 
-// START_BLOCK_PRESSURE_PROJECTION
 /**
  * Project pressure from host-reported usage without conflating measured and
  * estimated values. A measured value with no positive window for the current
@@ -202,9 +169,7 @@ function pressureBand(
   if (ratio >= PRESSURE_ELEVATED_RATIO) return "elevated";
   return "normal";
 }
-// END_BLOCK_PRESSURE_PROJECTION
 
-// START_BLOCK_REGISTRATION_TYPES
 type PressureEvent = {
   readonly type: string;
   readonly data?: unknown;
@@ -227,9 +192,7 @@ interface PressureRuntimeState {
   readonly pending: Map<string, PendingCheckpoint>;
   readonly compacting: Set<string>;
 }
-// END_BLOCK_REGISTRATION_TYPES
 
-// START_BLOCK_REGISTRATION
 /**
  * Register one stable control tool plus its per-session visibility and notice
  * hook, and watch host compaction lifecycle events so admitted checkpoints are
@@ -437,9 +400,6 @@ export async function registerPressure(
     ]);
   }
 }
-// END_BLOCK_REGISTRATION
-
-// START_BLOCK_CONTEXT_NOTICES
 
 /**
  * Keep the stable tool definition model-visible only for enabled sessions.
@@ -470,9 +430,6 @@ function pressureRank(band: PressureBand): number {
   }
 }
 
-// END_BLOCK_CONTEXT_NOTICES
-
-// START_BLOCK_TOOL
 interface PressureToolRuntime {
   readonly enabled: (sessionID: string, readOnly: boolean) => Promise<boolean>;
   readonly inspect: (sessionID: string) => Promise<ContextPressureSnapshot>;
@@ -537,9 +494,7 @@ function createContextManagementTool(tools: PressureToolRuntime) {
     },
   };
 }
-// END_BLOCK_TOOL
 
-// START_BLOCK_PRESSURE_READ
 async function readPressure(
   ctx: Plugin.Context,
   runtime: NativeSnapshotRuntime,
@@ -572,9 +527,7 @@ function readInboxID(value: unknown): string | undefined {
   if (!isRecord(value)) return undefined;
   return readString(value.id);
 }
-// END_BLOCK_PRESSURE_READ
 
-// START_BLOCK_EVENTS
 function consumePressureEvents(
   ctx: Plugin.Context,
   state: PressureRuntimeState,
@@ -626,7 +579,6 @@ function observePressureEvent(event: PressureEvent, state: PressureRuntimeState)
       return;
   }
 }
-// END_BLOCK_EVENTS
 
 function truncate(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1))}…`;

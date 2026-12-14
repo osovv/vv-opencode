@@ -1,29 +1,3 @@
-// FILE: src/plugins/telegram/config.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Resolve the optional canonical telegram section into the runtime gateway configuration the Telegram bridge consumes.
-//   SCOPE: Disabled-cause discrimination with value-free diagnostics, ${VAR} botToken resolution through the shared env-substitution helper with unset-reference reporting by name only, activity-window and delivery-setting defaults, connectivity passthrough, and a stable credential-safe bot fingerprint for storage reset decisions.
-//   DEPENDS: [node:crypto, src/lib/env-substitution.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-TELEGRAM-CONFIG, M-ENV-SUBSTITUTION, M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES - Default minutes a session stays active after its last update.
-//   DEFAULT_TELEGRAM_MAX_TOPICS - Default number of session topics kept live beside General.
-//   DEFAULT_TELEGRAM_SETTINGS - Default owner-tunable delivery settings (hidden reasoning, visible compact tool lines, markdown).
-//   TelegramRuntimeSettings - Fully defaulted delivery settings consumed by the delivery layer.
-//   TelegramDisabledReason - Why the gateway is disabled (absent, disabled, empty or unresolved token).
-//   ResolvedTelegramConfig - Enabled gateway configuration or a disabled result with a value-free reason.
-//   resolveTelegramConfig - Resolve an optional telegram section plus environment into the gateway configuration.
-//   telegramBotFingerprint - Stable credential-safe fingerprint of a bot token for storage reset decisions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-001 - Added the maxTopics rotation setting with a default of 20.]
-// END_CHANGE_SUMMARY
-
 import { createHash } from "node:crypto";
 import { resolveEnvPlaceholders } from "../../lib/env-substitution.js";
 import type { VvocTelegramConfig } from "../../lib/vvoc-config.js";
@@ -78,13 +52,6 @@ export type ResolvedTelegramConfig =
       readonly settings: TelegramRuntimeSettings;
     };
 
-// START_CONTRACT: resolveTelegramConfig
-//   PURPOSE: Resolve an optional validated telegram section plus the process environment into the gateway configuration.
-//   INPUTS: { section: VvocTelegramConfig | undefined - canonical telegram section; env: NodeJS.ProcessEnv - environment for ${VAR} token resolution }
-//   OUTPUTS: { ResolvedTelegramConfig - enabled configuration with defaults applied, or a disabled result with a value-free reason }
-//   SIDE_EFFECTS: none; the token value never leaves the returned object and diagnostics carry variable names only
-//   LINKS: M-ENV-SUBSTITUTION, M-TELEGRAM-GATEWAY
-// END_CONTRACT: resolveTelegramConfig
 export function resolveTelegramConfig(
   section: VvocTelegramConfig | undefined,
   env: NodeJS.ProcessEnv,
@@ -125,13 +92,6 @@ export function resolveTelegramConfig(
   };
 }
 
-// START_CONTRACT: telegramBotFingerprint
-//   PURPOSE: Derive a stable credential-safe fingerprint of a bot token for storage reset decisions.
-//   INPUTS: { token: string - resolved bot token }
-//   OUTPUTS: { string - hex digest of the token; never reversible to the token through logs alone }
-//   SIDE_EFFECTS: none
-//   LINKS: M-TELEGRAM-TOPICS
-// END_CONTRACT: telegramBotFingerprint
 export function telegramBotFingerprint(token: string): string {
   return createHash("sha256").update(token).digest("hex").slice(0, 16);
 }

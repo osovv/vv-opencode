@@ -1,25 +1,3 @@
-// FILE: src/commands/analytics.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the analytics CLI against disposable OpenCode SQLite fixtures.
-//   SCOPE: Ordering rules, native session titles and version grouping, table rendering, flag validation, JSON output, empty state and env-directed store reads.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/analytics.ts, src/lib/analytics/store.ts, src/lib/analytics/types.ts]
-//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS, V-M-PLUGIN-ANALYTICS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   usage - Builds a usage record fixture.
-//   group - Builds a grouped metrics fixture.
-//   runCommand - Invokes the cache-hit-rate command with captured output.
-//   withStore - Seeds an isolated data home with records and runs a callback.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Exercise scalar usage and admission version grouping.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

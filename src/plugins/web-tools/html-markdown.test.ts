@@ -1,22 +1,3 @@
-// FILE: src/plugins/web-tools/html-markdown.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify local HTML to Markdown and text conversion.
-//   SCOPE: Script and style stripping, link and heading and list conversion, code block preservation, entity decoding, whitespace collapse, and empty input handling.
-//   DEPENDS: [bun:test, src/plugins/web-tools/html-markdown.ts]
-//   LINKS: [M-WEB-HTML-MARKDOWN, V-M-WEB-HTML-MARKDOWN]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   HIDDEN_CONTENT_HTML - HTML fixture containing visible, script, and style content.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial coverage for the local HTML converter.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { convertHtmlToMarkdown, convertHtmlToText } from "./html-markdown.js";
 

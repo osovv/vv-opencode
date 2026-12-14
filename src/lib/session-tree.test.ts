@@ -1,23 +1,3 @@
-// FILE: src/lib/session-tree.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native tree membership, opt-in database reads and reconciliation without private text.
-//   SCOPE: Deterministic session and native usage fixtures, per-step switching, isolation, unknown groups, mismatched totals and safe defaults.
-//   DEPENDS: [bun:test, @opencode/client, ./session-tree.ts]
-//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   usage - Step fixture with independent agent, model and project.
-//   row - Synthetic host counters and hostile payloads.
-//   fixture - Script get and cursor-filtered list calls.
-//   [test scenarios] - Verify selection, bounds, disclosure and arithmetic.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Check session filters and unavailable database behavior.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import type { OpenCodeClient, SessionListInput } from "@opencode/client";
 import { formatSessionTree, readSessionTree } from "./session-tree.js";

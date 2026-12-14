@@ -1,25 +1,3 @@
-// FILE: src/lib/vvoc-preset-registry.ts
-// VERSION: 0.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Define the canonical built-in vvoc preset registry from a single internal source of truth.
-//   SCOPE: Built-in preset name ordering, role definitions, and built-in preset-name detection; presets never select execution behavior.
-//   DEPENDS: [none]
-//   LINKS: M-VVOC-PRESET-REGISTRY, M-CLI-CONFIG, M-CLI-PRESET, M-CLI-COMPLETION
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   BUILTIN_VVOC_PRESET_REGISTRY - Canonical built-in preset definitions keyed by managed preset name.
-//   BUILTIN_VVOC_PRESET_NAMES - Canonical built-in preset names in deterministic completion/write order.
-//   BuiltInVvocPresetName - Union of built-in managed preset names.
-//   isBuiltinVvocPresetName - Checks whether a preset name is a managed built-in key.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - Presets declare role assignments only; orchestration profiles are no longer part of any built-in preset.]
-// END_CHANGE_SUMMARY
-
 type BuiltinVvocPresetDefinition = {
   description: string;
   agents: Record<string, string>;
@@ -126,13 +104,6 @@ export const BUILTIN_VVOC_PRESET_NAMES = Object.freeze(
   Object.keys(BUILTIN_VVOC_PRESET_REGISTRY) as BuiltInVvocPresetName[],
 );
 
-// START_CONTRACT: isBuiltinVvocPresetName
-//   PURPOSE: Check whether a preset name belongs to the managed built-in preset registry.
-//   INPUTS: { name: string - Candidate preset name. }
-//   OUTPUTS: { boolean - True only when the name matches a managed built-in preset key. }
-//   SIDE_EFFECTS: none
-//   LINKS: [const-BUILTIN_VVOC_PRESET_REGISTRY]
-// END_CONTRACT: isBuiltinVvocPresetName
 export function isBuiltinVvocPresetName(name: string): name is BuiltInVvocPresetName {
   return Object.hasOwn(BUILTIN_VVOC_PRESET_REGISTRY, name);
 }

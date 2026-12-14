@@ -1,26 +1,3 @@
-// FILE: src/tui/context/collect.ts
-// VERSION: 2.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Collect selected-session context, augmenting pure analysis on demand with bounded host estimates, recent step counters and a location-verified primary hook observation.
-//   SCOPE: Native tagged message normalization (timestamps, attachments, structured errors, partial token usage), selected-session location resolution and location-scoped catalogs, serving-location RPC inspection with reply-location verification, model-limit resolution, explicit unavailable states, and bounded warning capture.
-//   DEPENDS: [@opencode/plugin/tui, src/lib/context-inspect.ts, src/runtime/context-inspection-contract.ts, src/tui/context/analyze.ts, src/tui/context/types.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ContextLocationRef - Native location reference used for catalogs and the RPC.
-//   ContextCollectionDependencies - Injectable native collection seam for focused tests.
-//   normalizeNativeMessage - Normalize one native tagged SessionMessage.Info into the analyzer domain or undefined for non-content messages.
-//   collectContextAnalysis - Read native state for the selected session's location, mark unavailable data explicitly, then invoke the pure analyzer.
-//   createTuiCollectionDependencies - Production native collection dependencies bound to one TUI plugin context.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-CLI T-001 - Share bounded host usage analysis with the CLI.]
-// END_CHANGE_SUMMARY
-
 import { readInspectUsage } from "../../lib/context-inspect.js";
 import type { Plugin } from "@opencode/plugin/tui";
 import {
@@ -69,7 +46,6 @@ export interface ContextCollectionDependencies {
   ): Promise<ContextInspectionResult | undefined>;
 }
 
-// START_BLOCK_CONTEXT_COLLECTION
 export async function collectContextAnalysis(
   sessionID: string,
   deps: ContextCollectionDependencies,
@@ -147,9 +123,7 @@ export async function collectContextAnalysis(
   if (inspection?.request) analysis.request = inspection.request;
   return analysis;
 }
-// END_BLOCK_CONTEXT_COLLECTION
 
-// START_BLOCK_MESSAGE_NORMALIZATION
 /** Normalize a native message list, dropping non-content control messages. */
 function normalizeMessages(messages: readonly unknown[]): ContextMessage[] {
   const normalized: ContextMessage[] = [];
@@ -347,9 +321,7 @@ function readCreatedAt(raw: Record<string, unknown>): number | undefined {
   const time = isRecord(raw.time) ? raw.time : undefined;
   return time === undefined ? undefined : readFiniteNumber(time.created);
 }
-// END_BLOCK_MESSAGE_NORMALIZATION
 
-// START_BLOCK_CATALOG_NORMALIZATION
 function normalizeAgent(raw: unknown): ContextAgent | undefined {
   if (!isRecord(raw)) return undefined;
   const id = readString(raw.id);
@@ -395,9 +367,7 @@ function normalizeMcpServer(raw: unknown): ContextMcpServer | undefined {
     ...(error === undefined ? {} : { error }),
   };
 }
-// END_BLOCK_CATALOG_NORMALIZATION
 
-// START_BLOCK_SELECTED_MODEL
 function resolveSelectedModel(
   deps: ContextCollectionDependencies,
   location: ContextLocationRef,
@@ -429,9 +399,7 @@ function findModel(models: readonly unknown[], ref: ContextModelRef): unknown {
   }
   return undefined;
 }
-// END_BLOCK_SELECTED_MODEL
 
-// START_BLOCK_PRODUCTION_DEPENDENCIES
 /** Production native collection dependencies bound to one TUI plugin context. */
 export function createTuiCollectionDependencies(
   ctx: Plugin.Context,
@@ -483,7 +451,6 @@ export function createTuiCollectionDependencies(
     },
   };
 }
-// END_BLOCK_PRODUCTION_DEPENDENCIES
 
 function locationMatches(
   reply: { directory: string; workspaceID?: string },

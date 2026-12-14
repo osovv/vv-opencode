@@ -1,26 +1,3 @@
-// FILE: src/tui/analytics/indicator.tsx
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Show a live per-session cache hit rate indicator in the native session prompt footer status slot.
-//   SCOPE: Bounded latest cumulative usage snapshots, tone thresholds and label text, policy-gated slot rendering, move/deletion and lifecycle cleanup.
-//   DEPENDS: [@opencode/plugin/tui, @opentui/core, src/tui/policy.ts, src/lib/analytics/types.ts]
-//   LINKS: [M-TUI-ANALYTICS-INDICATOR, M-PLUGIN-ANALYTICS, M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   IndicatorTokens - Cumulative session counters.
-//   IndicatorLabel - Label text plus color tone for the current indicator state.
-//   AnalyticsIndicatorDependencies - Injectable enablement and label renderer dependencies for focused tests.
-//   indicatorLabel - Label and tone for the current state with threshold colors.
-//   registerAnalyticsIndicator - Register the live prompt-footer indicator and return its disposer.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-002 - Replace cumulative snapshots instead of summing them.]
-// END_CHANGE_SUMMARY
-
 import type { JSX } from "@opentui/solid";
 import type { RGBA } from "@opentui/core";
 import type { Plugin } from "@opencode/plugin/tui";
@@ -43,7 +20,6 @@ export type AnalyticsIndicatorDependencies = {
   renderLabel: (label: IndicatorLabel, color: RGBA) => JSX.Element;
 };
 
-// START_BLOCK_INDICATOR_LABEL
 /** Muted when the latest snapshot contains no evidence of cache activity. */
 export function indicatorLabel(state: IndicatorTokens): IndicatorLabel {
   if (state.cacheRead + state.cacheWrite === 0) return { text: "cache n/a", tone: "muted" };
@@ -56,9 +32,7 @@ export function indicatorLabel(state: IndicatorTokens): IndicatorLabel {
 function toCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
-// END_BLOCK_INDICATOR_LABEL
 
-// START_BLOCK_REGISTER_INDICATOR
 /**
  * Register the live indicator for the active session in the native
  * `prompt.footer.status` slot (the native placement for the old
@@ -148,4 +122,3 @@ function toneColor(ctx: Plugin.Context, tone: IndicatorLabel["tone"]): RGBA {
   if (tone === "red") return feedback.error.base;
   return ctx.theme.text.muted;
 }
-// END_BLOCK_REGISTER_INDICATOR

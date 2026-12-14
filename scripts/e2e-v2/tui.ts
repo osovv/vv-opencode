@@ -1,39 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/tui.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Inspect must show host composition even when the model-roles-only fixture has no primary observer.
-//   PURPOSE: Real-PTY acceptance for the native V2 TUI: drive the actual built TUI in an isolated standalone host and assert visible /context Overview/Tools/MCP content, tab navigation, narrow resize, key-driven scrolling, close/reopen reset, visible peak-hours banner/cache indicator/branding footer, controlled collection failure, and explicit-disabled negative controls.
-//   SCOPE: Pinned host/source/artifact identity checks, ownership-marked scratch with an allow-listed environment, a local package-directory forwarder for the actual server model-roles plugin and the actual built TUI, a minimal ANSI screen buffer, real key input via Bun.Terminal, and exact-handle cleanup. It never replaces the plugin UI with a fake marker and never claims success it did not observe.
-//   DEPENDS: [node:fs/promises, node:path, node:url, scripts/e2e-v2/host.ts, scripts/e2e-v2/provider.ts, scripts/e2e-v2/core.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS, M-PLUGIN-CONTEXT-TUI, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TuiScenarioResult - Machine-readable outcome of one PTY scenario.
-//   TuiAcceptanceResult - TUI outcome with path-free startup causes for combined reports.
-//   ScreenBuffer - Minimal ANSI terminal screen buffer used for visible-content assertions.
-//   blank - Allocate a blank character matrix for one terminal screen.
-//   TuiOptions - Inputs controlling one real-PTY TUI acceptance run.
-//   runTuiAcceptance - Run the real-PTY acceptance and return only observed results.
-//   result - Assemble a TuiAcceptanceResult from scenario outcomes.
-//   UsageProvider - Running loopback provider that reports cache token usage.
-//   createUsageProvider - Start the loopback usage provider on 127.0.0.1.
-//   seedSession - Seed one real native session through the host HTTP API, then stop the headless server.
-//   readPackageVersion - Read the workspace package version for the branding-footer assertion.
-//   runDisabledNegative - Explicit-disabled negative control for suppressed context/analytics/peak-hours.
-//   runControlledFailure - Controlled collection failure against a host without the vvoc server bridge.
-//   screenExcerpt - Bounded one-line screen excerpt for failure diagnostics.
-//   openContextOverview - Type /context and submit it, tolerating a consuming completion list.
-//   waitFor - Poll the visible screen until a predicate holds or the deadline passes.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-003 - Verify installed Inspect navigation and source report.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added scroll, visible surfaces, controlled collection failure, and explicit-disabled negative controls, plus a cache-usage loopback provider.]
-// END_CHANGE_SUMMARY
 
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -76,7 +41,6 @@ export interface TuiAcceptanceResult {
   readonly note: string;
 }
 
-// START_BLOCK_SCREEN_BUFFER
 /**
  * Minimal ANSI terminal screen buffer. It understands the cursor movement,
  * erase, save/restore, and synchronized-update sequences OpenTUI emits, so
@@ -242,9 +206,7 @@ export class ScreenBuffer {
 function blank(cols: number, rows: number): string[][] {
   return Array.from({ length: rows }, () => Array.from({ length: cols }, () => " "));
 }
-// END_BLOCK_SCREEN_BUFFER
 
-// START_BLOCK_TUI_ACCEPTANCE
 interface TuiOptions {
   readonly workspaceRoot: string;
   readonly hostBinary?: string | undefined;
@@ -1046,4 +1008,3 @@ async function waitFor(
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
-// END_BLOCK_TUI_ACCEPTANCE

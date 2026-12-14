@@ -1,25 +1,3 @@
-// FILE: src/lib/opencode/migration-backup.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Share the owner-write check between setup preflight and final native file replacement.
-//   PURPOSE: Save exclusive recovery copies and stage validated migration replacements without truncating originals.
-//   SCOPE: Profile-specific or sibling backups, safe reads, private staging, original identity and byte rechecks, and staging ownership checks before rename or cleanup.
-//   DEPENDS: [node:fs, node:fs/promises, node:path, node:crypto, src/lib/vvoc-paths.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   assertNativeWritable - Reject read-only or foreign native configurations before replacement.
-//   BackupSafetyError - Value-free safety refusal suitable for migration diagnostics.
-//   readMigrationInput - Read an unlinked regular target without following file links.
-//   saveMigrationBackup - Validate the location and persist original bytes without overwrite.
-//   replaceMigrationFile - Replace the backed-up target only after staged writing and revalidation.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check native ownership before profile edits as well as replacement.]
-// END_CHANGE_SUMMARY
-
 import { createHash, randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
@@ -40,7 +18,6 @@ async function inRepository(path: string) {
   }
 }
 
-// START_BLOCK_PRIVATE_BACKUP
 export class BackupSafetyError extends Error {}
 
 export function assertNativeWritable(info: Stats) {
@@ -145,9 +122,7 @@ export async function saveMigrationBackup(
     ino: input.info.ino,
   };
 }
-// END_BLOCK_PRIVATE_BACKUP
 
-// START_BLOCK_STAGED_REPLACEMENT
 export async function replaceMigrationFile(
   backup: Awaited<ReturnType<typeof saveMigrationBackup>>,
   edited: string,
@@ -175,4 +150,3 @@ export async function replaceMigrationFile(
     throw error;
   }
 }
-// END_BLOCK_STAGED_REPLACEMENT

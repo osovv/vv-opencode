@@ -1,25 +1,3 @@
-// FILE: src/lib/agent-tool-catalog.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the five-tool catalog surface: exact tool coverage, fixtures executed through the actual exported validators and result schemas, vocabulary coverage by positive operations, closed input schemas, execute-time defaults, and recorded baseline provenance.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Pure catalog data only; no plugin lifecycle, host process, store, or filesystem. Check validators, operation coverage and size provenance directly.
-//   DEPENDS: [bun:test, scripts/agent-tool-catalog.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-CONTEXT-MANAGEMENT, V-M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EXPECTED_TOOL_IDS - The five owned tool ids the catalog must cover exactly.
-//   [test scenarios] - Catalog coverage and fixture behavior is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management control tool to exact catalog coverage.]
-//   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Check validators, operation coverage and size provenance directly. Prior: C-AGENT-TOOL-CONTRACTS T-008 - Initial catalog coverage, real-validator fixture, closed-schema, reference-determinism, and baseline-provenance tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   AGENT_TOOL_CATALOG_TOOL_IDS,

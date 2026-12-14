@@ -1,34 +1,3 @@
-// FILE: src/tui/policy.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the shared TUI policy snapshot fetched from the native context-inspection RPC, quarantining the previous selection's snapshot as soon as the session/location key changes and discarding stale replies.
-//   SCOPE: Selection-keyed generation-guarded refresh, loading quarantine on key change, listener notification, disposal, and pure allowlisted policy predicates for the context/analytics/peak-hours consumers.
-//   DEPENDS: [src/runtime/context-inspection-contract.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, M-PLUGIN-ANALYTICS, M-PLUGIN-PEAK-HOURS, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ContextPolicySelection - Current session id and location directory the policy applies to.
-//   ContextPolicySnapshot - Loading quarantine, an allowlisted policy, or undefined before the first refresh.
-//   ContextPolicyFetch - Injectable RPC fetch seam used by tests and production.
-//   ContextPolicyInspect - Structural native inspection call used by the production fetch.
-//   createRpcPolicyFetch - Build the location-checked production policy fetch.
-//   ContextPolicyController - Shared selection-keyed refresh/dispose/listen controller.
-//   createPolicyController - Build a selection-keyed, generation-guarded policy controller.
-//   isResolvedPolicy - Narrow a snapshot to an allowlisted available/preview/unavailable policy.
-//   policyContextEnabled - True only when an available/preview policy enables the context plugin.
-//   policyContextSuppressed - True only when a resolved policy explicitly disables the context plugin.
-//   policyAnalyticsEnabled - True only when an available/preview policy enables analytics.
-//   policyPeakHours - Allowlisted peak-hours config, or undefined when unavailable/loading.
-//   policyUnavailableReason - Stable error code when a resolved policy is unavailable.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 3 - Made the selection directory mandatory and added a serving-location-checked production RPC policy fetch.]
-// END_CHANGE_SUMMARY
-
 import {
   isContextInspectionResult,
   type ContextInspectionPolicy,
@@ -91,7 +60,6 @@ export interface ContextPolicyController {
   dispose(): void;
 }
 
-// START_BLOCK_POLICY_CONTROLLER
 function selectionKey(selection: ContextPolicySelection): string {
   return `${selection.sessionID ?? ""}\u0000${selection.directory ?? ""}`;
 }
@@ -161,9 +129,7 @@ export function createPolicyController(fetch: ContextPolicyFetch): ContextPolicy
     },
   };
 }
-// END_BLOCK_POLICY_CONTROLLER
 
-// START_BLOCK_POLICY_PREDICATES
 /** Narrow a snapshot to an allowlisted available/preview/unavailable policy. */
 export function isResolvedPolicy(
   policy: ContextPolicySnapshot | undefined,
@@ -216,4 +182,3 @@ export function policyUnavailableReason(
 ): string | undefined {
   return isResolvedPolicy(policy) && policy.status === "unavailable" ? policy.error : undefined;
 }
-// END_BLOCK_POLICY_PREDICATES

@@ -1,27 +1,3 @@
-// FILE: src/plugins/secrets-redaction/restore.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Restores placeholders in a single string back to original secret values, with a strict
-//            tool-input variant that fails closed on unresolved secret references.
-//   SCOPE: single-string placeholder → original lookup; strict variant that throws a value-free,
-//          actionable SecretsReferenceUnresolvedError when a well-formed placeholder has no mapping
-//   DEPENDS: session
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   restoreText - restores all placeholders in a string to original values
-//   restoreTextStrict - restores known references and throws on any remaining well-formed placeholder
-//   SecretsReferenceUnresolvedError - A tool input still contains an unmapped placeholder-shaped reference.
-//   StrictRestoreContext - Tool and session identity carried into the strict error.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Added the strict tool-input restore path: known references restore, then any remaining well-formed placeholder throws SecretsReferenceUnresolvedError (code SECRETS_REFERENCE_UNRESOLVED) naming tool, session, and the placeholder token before any side effect — no fuzzy matching, no borrowed mappings. Plain restoreText keeps its signature for the stream paths.]
-// END_CHANGE_SUMMARY
-
 import { type PlaceholderSession } from "./session.js";
 import { getPlaceholderRegex } from "./session.js";
 

@@ -1,29 +1,3 @@
-// FILE: src/lib/session-history.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the shipped vvoc-project-session-history extractor against synthetic OpenCode schemas covering all three storage eras.
-//   SCOPE: Three storage eras, visible text versus synthetic or non-text records and admitted inputs, edit/write file attribution, inline-wins precedence and percent-encoded read-only URIs — skipped when python3 is unavailable.
-//   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, templates/skills/vvoc-project-session-history/scripts/project_history.py]
-//   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SCRIPT_URL - Resolved URL of the shipped project_history.py extractor.
-//   SCRIPT_PATH - File path passed to the python3 interpreter.
-//   PYTHON - python3 path from Bun.which, or null when unavailable.
-//   SESSION_COLUMNS - Column list shared by the synthetic session tables.
-//   json - JSON.stringify wrapper for fixture payloads.
-//   buildFixture - Creates a temp project with a three-era synthetic database.
-//   runExtractor - Runs the shipped extractor with python3 over a fixture.
-//   pythonTest - test or test.skip depending on python3 availability.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Exercise visible and excluded input side by side without opening real session history.]
-// END_CHANGE_SUMMARY
-
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";

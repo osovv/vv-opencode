@@ -1,23 +1,3 @@
-// FILE: src/tui.tsx
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Publish the default @osovv/vv-opencode/tui native plugin module containing the /context inspector, /vv-settings command, analytics indicator, branding footer, and peak-hours banner.
-//   SCOPE: Drain all owned registrations even after failure. Native plugin definition (id/setup/cleanup), a shared selection-keyed policy controller over the context-inspection RPC that resolves the current selected session's native location, refresh on route and native policy events, the /vv-settings explicit family-settings facade, and lifecycle cleanup of every slot/keymap/effect/subscription. It performs no local filesystem config read.
-//   DEPENDS: [@opencode/plugin/tui, solid-js, src/runtime/context-inspection-contract.ts, src/tui/policy.ts, src/tui/context/collect.ts, src/tui/context/plugin.ts, src/tui/context/view.tsx, src/tui/settings/plugin.ts, src/tui/analytics/indicator.tsx, src/tui/branding/footer.tsx, src/tui/peak-hours/banner.tsx]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, M-TUI-ANALYTICS-INDICATOR, M-TUI-BRANDING-FOOTER, M-TUI-PEAK-HOURS-BANNER, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: BARREL
-//   MAP_MODE: SUMMARY
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   vvocContextTuiPlugin - Named native TUI plugin definition for direct consumers and tests.
-//   default - Native OpenCode TUI plugin module registering /context, /vv-settings, the analytics indicator, the branding footer, and the peak-hours banner.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin/tui";
 import { createEffect, createSignal } from "solid-js";
 import { contextInspectionRpc } from "./runtime/context-inspection-contract.js";
@@ -35,7 +15,6 @@ import {
   type ContextPolicySnapshot,
 } from "./tui/policy.js";
 
-// START_BLOCK_TUI_MODULE
 export const vvocContextTuiPlugin = Plugin.define({
   id: "vvoc-context",
   setup(ctx) {
@@ -123,6 +102,5 @@ export const vvocContextTuiPlugin = Plugin.define({
     }
   },
 });
-// END_BLOCK_TUI_MODULE
 
 export default vvocContextTuiPlugin;

@@ -1,27 +1,3 @@
-// FILE: src/commands/patch-provider.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-PATCH-PROVIDER - global native OpenCode provider patch presets.
-//   SCOPE: Preset validation plus global/project native `providers` patch application with real models, native variants[], and preserved root/user fields.
-//   DEPENDS: [bun:test, src/commands/patch-provider.ts]
-//   LINKS: [M-CLI-PATCH-PROVIDER, V-M-CLI-PATCH-PROVIDER]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PresetValue - Preset value record shape used by the patch-provider fixtures.
-//   NativeModel - Native provider model config shape under test.
-//   NativeConfig - Native OpenCode config shape carrying providers and models.
-//   valueOf - Deep-clones a preset value into a plain record.
-//   presetModels - Reads a preset's model map.
-//   variantIds - Lists the variant ids of one native model.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-007 - Re-pointed provider patch coverage at native real models with native variants[], including the MiMo thinking variant.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { createRequire } from "node:module";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

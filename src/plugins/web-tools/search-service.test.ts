@@ -1,25 +1,3 @@
-// FILE: src/plugins/web-tools/search-service.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the provider-neutral native web_search tool: strict contract validation with explicit execute-time defaults, awaited permission before dispatch, provider dispatch, rendering, metadata, and credential-safe errors.
-//   SCOPE: Deterministic native tool-level tests with a temporary global fetch stub and an injected permission guard; no live provider calls.
-//   DEPENDS: [bun:test, @opencode/plugin/promise/tool, src/lib/agent-tool-contract.ts, src/plugins/web-tools/search-service.ts]
-//   LINKS: M-WEB-SEARCH-SERVICE, V-M-WEB-SEARCH-SERVICE, DF-WEB-SEARCH
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   createContext - Build a pinned native tool execute context fixture.
-//   createPermission - Build a recording permission guard fixture.
-//   withFetch - Temporarily install a deterministic global fetch fixture.
-//   RecordingPermission - Recording resource permission guard.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-005 - Rewrote V1 SDK tool.schema/context.ask tests as native Tool.Info input and injected resource permission guard tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError } from "../../lib/agent-tool-contract.js";

@@ -1,26 +1,3 @@
-// FILE: src/plugins/web-tools/media-loader.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the direct media attachment loader: per-format attachments, signature sniffing, filename derivation, and unsupported and oversized rejection.
-//   SCOPE: Deterministic tests using fixed byte fixtures and an injected fetch implementation.
-//   DEPENDS: [bun:test, src/plugins/web-tools/media-loader.ts, src/plugins/web-tools/http.ts]
-//   LINKS: [M-WEB-MEDIA-LOADER, V-M-WEB-MEDIA-LOADER]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PNG_BYTES - Minimal PNG signature fixture.
-//   JPEG_BYTES - Minimal JPEG signature fixture.
-//   GIF_BYTES - Minimal GIF signature fixture.
-//   WEBP_BYTES - Minimal WebP signature fixture.
-//   PDF_BYTES - Minimal PDF signature fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial coverage for the direct media attachment loader.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "./http.js";
 import {

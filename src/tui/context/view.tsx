@@ -1,30 +1,3 @@
-// FILE: src/tui/context/view.tsx
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Render measured usage and detailed native context attribution as a responsive host-owned tabbed dialog using the native dialog, keymap, theme, and slot APIs.
-//   SCOPE: Overview, Tools, MCP and Inspect tabs; independent host and hook evidence; unavailable/unknown disclosure; modal-scoped tab navigation through the native keymap layer; bounded scrolling; metric formatting; model/compaction attribution; warnings; and host dialog sizing.
-//   DEPENDS: [@opencode/plugin/tui, @opentui/core, @opentui/solid, solid-js, src/tui/context/types.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ContextTab - Stable Overview, Tools, MCP and Inspect tab identifiers.
-//   ContextThemeColors - Theme colors the dialog needs, mapped from the native resolved theme.
-//   ContextKeymapLike - Structural native keymap layer registrar accepted by the dialog.
-//   openContextDialog - Show the responsive context report through the native host dialog and select xlarge size.
-//   claimContextCommand - Claim the app slot and register the /context keymap command inside a mounted render.
-//   ContextDialogContent - Render measured usage plus component-local Overview, Tools, MCP and Inspect tabs.
-//   selectContextTabForKey - Resolve left/right and direct-number tab navigation deterministically.
-//   calculateContextBodyHeight - Bound the focused scroll region relative to terminal height.
-//   renderMetricBar - Render a percentage bar clamped visually at 100 percent.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-002 - Add bounded Inspect report and fourth key.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin/tui";
 import type { RGBA } from "@opentui/core";
 import { useTerminalDimensions } from "@opentui/solid";
@@ -67,7 +40,6 @@ const CONTEXT_DIALOG_MAX_BODY_HEIGHT = 16;
 const CONTEXT_DIALOG_RESERVED_ROWS = 13;
 export type ContextTab = (typeof CONTEXT_TABS)[number];
 
-// START_BLOCK_CONTEXT_COMMAND_SLOT
 /**
  * Claim the always-present native `app` slot and register the /context keymap
  * command from inside a mounted render. Native `keymap.layer` requires the
@@ -107,9 +79,7 @@ export function claimContextCommand(
     },
   });
 }
-// END_BLOCK_CONTEXT_COMMAND_SLOT
 
-// START_BLOCK_CONTEXT_DIALOG
 /** Show the responsive context report through the native host dialog. */
 export function openContextDialog(ctx: Plugin.Context, analysis: ContextAnalysis): void {
   ctx.ui.dialog.show(() => (
@@ -230,9 +200,7 @@ export function ContextDialogContent(props: {
     </box>
   );
 }
-// END_BLOCK_CONTEXT_DIALOG
 
-// START_BLOCK_TAB_NAVIGATION
 export function selectContextTabForKey(
   current: ContextTab,
   keyName: string,
@@ -260,9 +228,7 @@ function calculateMetricBarWidth(terminalWidth: number): number {
   const normalized = Number.isFinite(terminalWidth) ? Math.floor(terminalWidth) : 80;
   return Math.max(8, Math.min(28, normalized - 34));
 }
-// END_BLOCK_TAB_NAVIGATION
 
-// START_BLOCK_OVERVIEW_TAB
 function OverviewTab(props: {
   analysis: ContextAnalysis;
   theme: ContextThemeColors;
@@ -348,9 +314,7 @@ function MetricRow(props: {
     </box>
   );
 }
-// END_BLOCK_OVERVIEW_TAB
 
-// START_BLOCK_TOOLS_TAB
 function ToolsTab(props: {
   analysis: ContextAnalysis;
   theme: ContextThemeColors;
@@ -409,9 +373,7 @@ function ToolCard(props: {
     </box>
   );
 }
-// END_BLOCK_TOOLS_TAB
 
-// START_BLOCK_MCP_TAB
 function McpTab(props: { analysis: ContextAnalysis; theme: ContextThemeColors; narrow: boolean }) {
   const attribution = props.analysis.toolAttribution;
   return (
@@ -457,9 +419,7 @@ function McpTab(props: { analysis: ContextAnalysis; theme: ContextThemeColors; n
     </box>
   );
 }
-// END_BLOCK_MCP_TAB
 
-// START_BLOCK_INSPECT_TAB
 function InspectTab(props: { analysis: ContextAnalysis; theme: ContextThemeColors }) {
   const { composition, request } = props.analysis;
   return (
@@ -530,7 +490,6 @@ function formatComposition(host: ContextAnalysis["composition"]): string {
     `Buckets: ${rows(host.buckets)}`,
   ].join("\n");
 }
-// END_BLOCK_INSPECT_TAB
 
 function TabBar(props: { tab: () => ContextTab; theme: ContextThemeColors }) {
   return (

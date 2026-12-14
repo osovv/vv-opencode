@@ -1,25 +1,3 @@
-// FILE: src/plugins/hashline-edit/contracts.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Contract coverage of the two registered edit tool definitions: model-facing JSON Schema projection (closed roots, closed nested edits, canonical enums, field descriptions), SDK-shaped schema acceptance/rejection, operation/command branch accept/reject fixtures, and concrete metadata/result producer schemas.
-//   SCOPE: Pure contract schemas, validators and six profile identifiers for editMode metadata; no filesystem, session cache, plugin lifecycle, or host process.
-//   DEPENDS: [bun:test, zod, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/tool-description.ts, src/plugins/hashline-edit/routing.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   projectionOf - Input-mode JSON Schema projection for one edit contract.
-//   propertiesOf - Narrow a projection to its properties record.
-//   hashlineAccepts - Representative accepted hashline fixtures per operation.
-//   hashlineRejects - Representative rejected hashline fixtures per branch.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-FILE-PROFILES T-003 - Include native and dsh in the shared routing vocabulary.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {

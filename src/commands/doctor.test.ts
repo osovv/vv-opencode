@@ -1,22 +1,3 @@
-// FILE: src/commands/doctor.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify doctor command TUI-aware and role-aware diagnostics, the OpenCode 2.5.1 floor, invalid config reporting, and failure signaling.
-//   SCOPE: OpenCode version compatibility, TUI source/registration reporting, canonical role inventory output, unresolved role-reference problem reporting, invalid config diagnostics, and non-zero exit behavior. Manage only native skills and report shadow risks without replacing foreign assets.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/doctor.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   captureOutput - Captures doctor command output and exit behavior for assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import { mkdir, readFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

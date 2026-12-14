@@ -1,23 +1,3 @@
-// FILE: src/plugins/analytics/index.test.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify prompt-only version marking without usage collection.
-//   SCOPE: Metadata preservation, live family policy and moves, failure isolation and registration lifecycle.
-//   DEPENDS: [bun:test, src/plugins/analytics/index.ts, src/lib/package.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-PLUGIN-ANALYTICS, V-M-PLUGIN-ANALYTICS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   Prompt - Native prompt admission fixture.
-//   makeHarness - Capture hook registration, live policy and cleanup.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-002 - Verify the native marker instead of analytics records.]
-// END_CHANGE_SUMMARY
-
 import { expect, mock, test } from "bun:test";
 import { PACKAGE_VERSION } from "../../lib/package.js";
 import { createDefaultVvocConfig } from "../../lib/vvoc-config.js";

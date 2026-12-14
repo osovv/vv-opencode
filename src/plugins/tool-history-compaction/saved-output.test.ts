@@ -1,22 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/saved-output.test.ts
-// VERSION: 0.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Test the disk-backed recovery of pruned tool outputs: deterministic path derivation, write-once idempotence, content fidelity, and failure fallback.
-//   SCOPE: savedOutputDir, savedOutputPath, savePrunedOutputOnce over a temp data home.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/plugins/tool-history-compaction/saved-output.ts]
-//   LINKS: [V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   makeTempHome - Module-local temp XDG data home fixture/helper.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.2.0 - Initial saved-output recovery tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

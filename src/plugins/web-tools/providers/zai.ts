@@ -1,24 +1,3 @@
-// FILE: src/plugins/web-tools/providers/zai.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Call the documented Z.AI international or Zhipu China Tool API directly for provider-neutral web search and reader extraction.
-//   SCOPE: Explicit region endpoint selection, bearer-authenticated search and reader requests, response normalization, direct media-first fetch dispatch, and provider error mapping without MCP behavior.
-//   DEPENDS: [src/plugins/web-tools/config.ts, src/plugins/web-tools/http.ts, src/plugins/web-tools/media-loader.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-ZAI, M-WEB-HTTP, M-WEB-MEDIA-LOADER, M-WEB-SEARCH-SERVICE, M-WEB-FETCH-SERVICE]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ZaiReaderOutcome - Text or direct media result returned by the Z.AI fetch adapter.
-//   searchZai - Execute one direct regional Z.AI or Zhipu web search request.
-//   fetchZai - Return supported media directly or read textual content through the regional reader endpoint.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-ZAI-DIRECT-WEB-PROVIDERS - Added direct international and China search and reader Tool API integration.]
-// END_CHANGE_SUMMARY
-
 import type { OwnedToolAttachment } from "../../../lib/agent-tool-contract.js";
 import type { VvocWebRegion } from "../../../lib/vvoc-config.js";
 import type { WebProviderCredential } from "../config.js";
@@ -82,7 +61,6 @@ export type ZaiReaderOutcome =
       metadata: Record<string, never>;
     };
 
-// START_BLOCK_RESPONSE_HELPERS
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -149,15 +127,7 @@ function parseReaderResponse(
     },
   };
 }
-// END_BLOCK_RESPONSE_HELPERS
 
-// START_CONTRACT: searchZai
-//   PURPOSE: Search through the documented direct Z.AI or Zhipu Tool API for one explicit region.
-//   INPUTS: { input: provider-neutral search input plus region; fetchImpl: injectable fetch }
-//   OUTPUTS: { WebSearchResult[] - normalized provider-ranked results }
-//   SIDE_EFFECTS: performs one bounded authenticated HTTP request; never logs credentials
-//   LINKS: M-WEB-SEARCH-SERVICE
-// END_CONTRACT: searchZai
 export async function searchZai(
   input: WebSearchInput & { region: VvocWebRegion },
   fetchImpl?: FetchLike,
@@ -196,13 +166,6 @@ export async function searchZai(
   return parseSearchResponse(response.bytes);
 }
 
-// START_CONTRACT: fetchZai
-//   PURPOSE: Return supported direct media attachments or read textual content through the documented regional reader Tool API.
-//   INPUTS: { input: url, format, region, credential, abort, timeoutMs; fetchImpl: injectable fetch }
-//   OUTPUTS: { ZaiReaderOutcome - direct media or normalized reader text and metadata }
-//   SIDE_EFFECTS: performs bounded network I/O; textual targets use a direct media probe before the reader API
-//   LINKS: M-WEB-FETCH-SERVICE, M-WEB-MEDIA-LOADER
-// END_CONTRACT: fetchZai
 export async function fetchZai(
   input: {
     url: string;

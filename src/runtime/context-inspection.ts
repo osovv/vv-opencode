@@ -1,29 +1,3 @@
-// FILE: src/runtime/context-inspection.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT:  Pass the checked requester to read-only policy lookup. Never initialize family metadata. Include observations only for the selected session after successful family and location validation.
-//   PURPOSE: Register the read-only native context-inspection RPC on the server plugin context, projecting the registered tool catalog and an allowlisted session-family or current-runtime policy for the TUI.
-//   SCOPE: Structural server context/runtime seam, bounded catalog reads via ctx.tool.list with server-side vendor schema conversion (Schema-owned Effect 4 resolved from @opencode/schema), serving-location/project session validation via ctx.session.get, meaningful FamilySettingsView validation without admission effects, current-runtime preview from the already-loaded effective config, value-free stable error codes, and strict allowlisted output construction. It never stages/accepts work, switches models, reloads, executes tools, or connects MCP servers.
-//   DEPENDS: [node:module, node:url, @opencode/schema/tool, src/runtime/context-inspection-contract.ts, src/runtime/types.ts]
-//   LINKS: [M-NATIVE-RUNTIME, M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ContextInspectionServerContext - Structural native server plugin context accepted by the registration helper.
-//   ContextInspectionServerRuntime - Structural runtime settings/config seam the handler may read.
-//   createContextInspectionHandler - Build the production inspection handler for focused tests.
-//   registerContextInspectionRpc - Register the versioned read-only inspection RPC and return its registration handle.
-//   isMeaningfulFamilySettingsView - Validate a resolved family settings view before exposing any allowlisted policy.
-//   loadSchemaOwnedVendorConverter - Resolve the Schema-owned Effect 4 codec converter for known built-in tool schemas.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Pass the checked requester to read-only policy lookup. Never initialize family metadata.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Added value-free error codes, meaningful-capture validation, current-location session checks, undefined-preview rejection, bounded schedule reporting, and Schema-owned Effect schema conversion.]
-// END_CHANGE_SUMMARY
-
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import {
@@ -73,7 +47,6 @@ export interface ContextInspectionServerRuntime {
   now?: (() => number) | undefined;
 }
 
-// START_BLOCK_INSPECTION_REGISTRATION
 /**
  * Build the read-only inspection handler. Exported so focused tests can invoke
  * the exact production logic without a live RPC transport.
@@ -127,9 +100,7 @@ export async function registerContextInspectionRpc(
     [CONTEXT_INSPECTION_METHOD]: (rawInput) => handler(rawInput),
   });
 }
-// END_BLOCK_INSPECTION_REGISTRATION
 
-// START_BLOCK_CATALOG_READ
 async function readCatalog(
   ctx: ContextInspectionServerContext,
   warnings: string[],
@@ -231,9 +202,7 @@ export async function loadSchemaOwnedVendorConverter(): Promise<
     return undefined;
   }
 }
-// END_BLOCK_CATALOG_READ
 
-// START_BLOCK_POLICY_READ
 async function readPolicy(
   ctx: ContextInspectionServerContext,
   runtime: ContextInspectionServerRuntime,
@@ -366,9 +335,7 @@ function readPreviewPolicy(
     ...(policyWarnings === undefined ? {} : { warnings: policyWarnings }),
   };
 }
-// END_BLOCK_POLICY_READ
 
-// START_BLOCK_CAPTURE_VALIDATION
 /**
  * Validate a resolved family settings view before exposing any allowlisted
  * policy. An arbitrary object (for example `{}`) is never treated as available
@@ -396,7 +363,6 @@ function sessionMatchesLocation(session: unknown, serving: RuntimeLocation): boo
   const directory = sessionLocation.directory;
   return typeof directory === "string" && directory === serving.directory;
 }
-// END_BLOCK_CAPTURE_VALIDATION
 
 function readPolicySource(capture: Record<string, unknown>): {
   plugins?: Readonly<Record<string, unknown>>;

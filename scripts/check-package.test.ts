@@ -1,25 +1,3 @@
-// FILE: scripts/check-package.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prove the manifest-driven package gate accepts the real native surface and fails on independent mutations: a non-native entry, a missing plugin export (including ToolHistoryCompaction), a removed V1 dependency check, a missing declared dependency, an omitted packed forwarder, a tarball missing a required dist target, and a src asset missing from the mirrored dist tree.
-//   SCOPE: Pure assertions over in-memory manifests and injected import/pack/list/asset dependencies; no repository file is written. Reject retired exports, unexpected templates and missing native assets. Reject unexpected documentation assets and missing native readers.
-//   DEPENDS: [bun:test, scripts/check-package]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   INVARIANT: Reject retired agent templates and missing current profiles. Both public editor paths publish the original runtime and declaration targets.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   repoRoot - Repository root used for the real manifest surface check.
-//   realManifest - The real package.json manifest.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Pin both editor targets.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Initial coverage for the manifest-driven export/entry/tarball package gate.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

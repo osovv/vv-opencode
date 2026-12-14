@@ -1,26 +1,3 @@
-// FILE: src/plugins/telegram/gateway.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the polling gateway: persisted offset advancement after dispatch, owner allowlist, stale-update dropping, album grouping, and bounded error backoff with recovery.
-//   SCOPE: Pure grouper and staleness predicates plus a scriptable poll transport driving the live loop with injected sleep; no network dependency.
-//   DEPENDS: [src/plugins/telegram/gateway.ts]
-//   LINKS: [M-TELEGRAM-GATEWAY, V-M-TELEGRAM-GATEWAY]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStore - In-memory durable store.
-//   PollTransport - Scriptable getUpdates transport with abort-aware waiting and recorded requests.
-//   makeGateway - Assemble a gateway over injectable fakes.
-//   photoUpdate - Build a photo update carrying a media group id.
-//   textUpdate - Build a text message update.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-008 - Covered offset persistence, owner filtering, stale dropping, album grouping, and backoff recovery.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   groupAlbums,

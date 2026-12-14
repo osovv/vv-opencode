@@ -1,35 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/fixtures/plugin.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Observe persisted policy without calling configFor. Identify the serving location independently of the family root in settings responses.
-//   PURPOSE: Wrap the actual packed ModelRolesPlugin.setup in a harness-owned plugin that shares its real context, enforces a mandatory loopback network guard, and exposes a bounded family-settings inspection and permission control plane for the driver.
-//   SCOPE: Call the real plugin setup, acquire the same shared native runtime, register mandatory http/model/ws destination guards whose registration failure aborts setup, serve a nonce-protected 127.0.0.1 control plane that only forwards allowlisted projections of real runtime methods, dispose every registration and runtime lease on both normal and failed setup, and bound the in-memory event queue. It never reproduces settings resolution or permission behavior; it only calls the packaged implementation. The module has no import-time side effects.
-//   DEPENDS: [node:crypto, node:fs, node:http, scripts/e2e-v2/host.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS, M-PLUGIN-MODEL-ROLES]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   HARNESS_PLUGIN_ID - Stable id of the harness fixture plugin.
-//   Registration - Native hook registration shape with an awaitable dispose.
-//   HarnessRuntime - Narrow structural view of the real shared runtime the control plane forwards to.
-//   HarnessPluginDeps - Packaged plugin, runtime acquisition, guard origins, and control-plane configuration.
-//   HarnessControlInfo - Nonce-protected discovery record written for the driver.
-//   createHarnessPlugin - Build the plugin object after the owner calls setup.
-//   MAX_EVENT_QUEUE - Cap on retained fixture control-plane events.
-//   assertOwnedOrigin - Assert an outgoing request URL stays on the owned loopback fixture origin.
-//   sendJson - Write a JSON response with its status and content length.
-//   readBody - Read and JSON-parse a bounded request body.
-//   isRecord - True when a value is a non-array object.
-//   createControlHandler - Build the nonce-protected handler that only forwards to real runtime methods.
-//   closeServer - Close an owned fixture HTTP server and resolve once it has stopped.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-MOVE-PARITY T-001 - Include serving directory in nonce-protected settings evidence.]
-// END_CHANGE_SUMMARY
 
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -93,7 +62,6 @@ export interface HarnessControlInfo {
 
 const MAX_EVENT_QUEUE = 500;
 
-// START_BLOCK_GUARDS
 /** Assert an outgoing request URL stays on the owned loopback fixture origin. */
 function assertOwnedOrigin(rawUrl: string, providerOrigin: string, label: string): void {
   let url: URL;
@@ -108,9 +76,7 @@ function assertOwnedOrigin(rawUrl: string, providerOrigin: string, label: string
     );
   }
 }
-// END_BLOCK_GUARDS
 
-// START_BLOCK_CONTROL_PLANE
 /** True when a value is a non-array object. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -280,9 +246,7 @@ function createControlHandler(input: {
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolvePromise) => server.close(() => resolvePromise()));
 }
-// END_BLOCK_CONTROL_PLANE
 
-// START_BLOCK_PLUGIN
 /**
  * Build the plugin object. The module stays inert until the owner's setup is
  * called; no server, file, or timer is created at import time.
@@ -519,4 +483,3 @@ export function createHarnessPlugin(deps: HarnessPluginDeps): {
     },
   };
 }
-// END_BLOCK_PLUGIN

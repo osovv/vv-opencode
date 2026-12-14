@@ -1,26 +1,3 @@
-// FILE: src/plugins/system-context-injection.integration.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the controller-only legacy tail adapter leaves native system prompts untouched.
-//   SCOPE: Exact agent match, family policy selection, final user turn, idempotence, custom overrides, context-only registration and cleanup.
-//   DEPENDS: [bun:test, src/lib/managed-agents.ts, src/lib/orchestration.ts, src/lib/vvoc-config.ts, src/plugins/system-context-injection/index.ts]
-//   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NativeSystemPart - Native system part fixture.
-//   NativeMessage - Native request message fixture carrying mutable content parts.
-//   NativeContextEvent - Native chat context event fixture.
-//   makeHarness - Builds a native plugin harness with an injected capture policy.
-//   tailText - Joins the injected transient tail policy text of the last request message.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-CONTROLLER T-002 - Verify native prompt preservation and recorded policy delivery only.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { loadManagedAgentPromptTemplate } from "../lib/managed-agents.js";
 import type { OrchestrationProfile } from "../lib/orchestration.js";

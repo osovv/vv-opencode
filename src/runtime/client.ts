@@ -1,34 +1,3 @@
-// FILE: src/runtime/client.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Authenticate the full native client for a plugin instance using only native discovery, native registration headers, and a random same-instance RPC challenge.
-//   SCOPE: The challenge RPC definition and its response decoders, credential-safe discovery/authentication, one-shot plugin-instance proof against the plugin's exact location, the default native dependencies, and release of the RPC registration on failure or teardown. Never calls ensure/stop and never parses credentials from logs.
-//   DEPENDS: [@opencode/client, @opencode/client/service, @opencode/plugin, node:crypto, src/runtime/types.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NATIVE_RUNTIME_CHALLENGE_METHOD - Method name of the instance challenge.
-//   NATIVE_RUNTIME_CHALLENGE_PREFIX - Stable prefix for the per-runtime challenge RPC id.
-//   nativeRuntimeChallengeID - Build the unique challenge RPC id for one runtime instance.
-//   createNativeRuntimeChallenge - Build the per-runtime challenge RPC definition so distinct contexts do not collide.
-//   ChallengeRequest - Decoded challenge input carrying the random nonce.
-//   ChallengeResponse - Decoded challenge output carrying the instance identity and location.
-//   decodeChallengeRequest - Decode untrusted challenge input without casting.
-//   decodeChallengeResponse - Decode untrusted challenge output without casting.
-//   disposeQuietly - Release a registration while swallowing teardown errors.
-//   nativeRuntimeDeps - Default native discovery/header/client implementation.
-//   NativeClientAcquisition - Authenticated client plus a dispose handle for its RPC registration.
-//   NativeClientAcquisitionOptions - Inputs required to discover, authenticate, and challenge a client.
-//   acquireNativeClient - Discover, authenticate, challenge, and return the full native client.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-001 - Made the challenge RPC id per-runtime so distinct plugin contexts register without collision.]
-// END_CHANGE_SUMMARY
-
 import { randomBytes } from "node:crypto";
 import { OpenCode, type OpenCodeClient } from "@opencode/client";
 import { Service, type Endpoint } from "@opencode/client/service";
@@ -88,7 +57,6 @@ export function createNativeRuntimeChallenge(instanceId: string) {
   });
 }
 
-// START_BLOCK_CHALLENGE_DECODING
 export interface ChallengeRequest {
   readonly nonce: string;
 }
@@ -121,7 +89,6 @@ export function decodeChallengeResponse(value: unknown): ChallengeResponse | und
   }
   return { nonce: value.nonce, instance: value.instance, location: value.location };
 }
-// END_BLOCK_CHALLENGE_DECODING
 
 /** Release a registration while swallowing teardown errors. */
 export async function disposeQuietly(
@@ -135,7 +102,6 @@ export async function disposeQuietly(
   }
 }
 
-// START_BLOCK_NATIVE_DEPS
 /** Default native discovery/header/client implementation. */
 export const nativeRuntimeDeps: RuntimeDeps<OpenCodeClient> = {
   serviceVersion: isSupportedServiceVersion,
@@ -143,9 +109,7 @@ export const nativeRuntimeDeps: RuntimeDeps<OpenCodeClient> = {
   serviceHeaders: (endpoint: Endpoint) => Service.headers(endpoint),
   makeClient: ({ baseUrl, headers }) => OpenCode.make({ baseUrl, headers }),
 };
-// END_BLOCK_NATIVE_DEPS
 
-// START_BLOCK_CLIENT_ACQUISITION
 /** Authenticated client plus a dispose handle for its RPC registration. */
 export interface NativeClientAcquisition<Client extends RuntimeClient> {
   readonly client: Client;
@@ -225,4 +189,3 @@ export async function acquireNativeClient<Client extends RuntimeClient>(
     throw error;
   }
 }
-// END_BLOCK_CLIENT_ACQUISITION

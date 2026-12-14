@@ -1,31 +1,3 @@
-// FILE: src/plugins/web-tools.integration.test.ts
-// VERSION: 2.1.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the native WebToolsPlugin per-family behavior: stable owned registration, owned vs genuine native builtin visibility selected from the bound capture, fail-closed unknown policy, execute-time policy gating before permission/network effects, and credential-safe diagnostics.
-//   SCOPE: Native-boundary tests with injected runtime, tool editor, session hooks and permission guard. Verify rollback and cleanup through failures, request-local tool filtering and dispatch with deterministic fetch stubs.
-//   DEPENDS: [bun:test, @opencode/plugin/promise/tool, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/web-tools/index.ts]
-//   LINKS: M-PLUGIN-WEB-TOOLS, V-M-PLUGIN-WEB-TOOLS, M-AGENT-TOOL-CONTRACT, DF-WEB-SEARCH, DF-WEB-FETCH, M-NATIVE-RUNTIME
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ORIGINAL_ENV - Credential environment values restored after each test.
-//   RecordingEditor - Native tool editor fixture collecting add/remove calls.
-//   RecordingPermission - Recording resource permission guard.
-//   createHarness - Build a native plugin harness with per-session policy and recording hooks.
-//   createToolContext - Build a pinned native tool execute context fixture.
-//   disabledConfig - Build a config with web-tools explicitly disabled.
-//   AddedTool - Registered native tool fixture.
-//   NativeSessionEvent - Native session context event fixture.
-//   SessionHandler - Native session hook handler fixture.
-//   createPermission - Build a recording resource permission guard.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Exercise partial setup and failing teardown.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

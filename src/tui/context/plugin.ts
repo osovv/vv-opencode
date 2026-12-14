@@ -1,24 +1,3 @@
-// FILE: src/tui/context/plugin.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Register the native OpenCode /context slash command and connect the shared policy gate, native collection, and tabbed dialog rendering.
-//   SCOPE: Policy-gated command registration through the native keymap layer, active-session gating, bounded error toasts, and lifecycle disposal. It performs no local filesystem config read.
-//   DEPENDS: [@opencode/plugin/tui, src/tui/context/types.ts, src/tui/context/view.tsx]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ContextTuiDependencies - Injectable enablement, revalidation, collection, and rendering dependencies for focused tests.
-//   registerContextTuiPlugin - Register /context with injectable dependencies for focused tests.
-//   activeSessionID - Current session id from the native router, or undefined.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Revalidated the captured policy before running, honored explicit disable, and dropped collection results whose tab changed mid-flight.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin/tui";
 import type { ContextAnalysis } from "./types.js";
 import { claimContextCommand } from "./view.js";
@@ -36,7 +15,6 @@ export type ContextTuiDependencies = {
   collect: (ctx: Plugin.Context, sessionID: string) => Promise<ContextAnalysis>;
   open: (ctx: Plugin.Context, analysis: ContextAnalysis) => void;
 };
-// START_BLOCK_CONTEXT_COMMAND_REGISTRATION
 /**
  * Register /context on the native keymap layer. The layer must be created from
  * inside a mounted slot render (where the native Keymap provider context
@@ -91,7 +69,6 @@ export function registerContextTuiPlugin(
     },
   });
 }
-// END_BLOCK_CONTEXT_COMMAND_REGISTRATION
 
 /** Current session id from the native router, or undefined. */
 export function activeSessionID(ctx: Plugin.Context): string | undefined {

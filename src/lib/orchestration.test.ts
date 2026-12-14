@@ -1,22 +1,3 @@
-// FILE: src/lib/orchestration.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the legacy recorded-profile vocabulary, strict parsing, recorded-profile policy resolution, prompt isolation, and workflow capabilities.
-//   SCOPE: Pure deterministic tests for src/lib/orchestration.ts.
-//   DEPENDS: [bun:test, src/lib/orchestration.js]
-//   LINKS: [M-ORCHESTRATION-PROFILES, V-M-ORCHESTRATION-PROFILES]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Recorded-profile coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REMOVE-SESSION-ORCHESTRATION-PROFILES T-002 - The domain covers legacy recorded profiles only: no config construction, no absent-section default, and no policy for an absent profile.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -25,7 +6,6 @@ import {
   policyForRecordedProfile,
 } from "./orchestration.js";
 
-// START_BLOCK_PROFILE_DOMAIN_TESTS
 describe("recorded orchestration profile domain", () => {
   test("uses stable legacy names and resolves none for an absent profile", () => {
     expect(ORCHESTRATION_PROFILE_NAMES).toEqual([
@@ -55,9 +35,7 @@ describe("recorded orchestration profile domain", () => {
     }
   });
 });
-// END_BLOCK_PROFILE_DOMAIN_TESTS
 
-// START_BLOCK_CONCRETE_POLICY_TESTS
 describe("resolved legacy orchestration policies", () => {
   test("contains only active-profile instructions", () => {
     for (const profile of ORCHESTRATION_PROFILE_NAMES) {
@@ -149,4 +127,3 @@ describe("resolved legacy orchestration policies", () => {
     }
   });
 });
-// END_BLOCK_CONCRETE_POLICY_TESTS

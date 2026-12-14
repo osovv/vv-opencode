@@ -1,38 +1,3 @@
-// FILE: scripts/check-tool-contracts-host.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify host-runner isolation, contract coverage, evidence handling, native matrix projections and the aggregate as the sole source of context_management registration.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Check OpenCode 2.5.1 and Effect 4.1.0 pins with isolated helper fixtures. Live routes run via `bun scripts/check-tool-contracts-host.ts --probe` and `bun run contracts:host`.
-//   DEPENDS: [bun:test, scripts/check-tool-contracts-host, src/lib/vvoc-config.ts]
-//   LINKS: [M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PATHS - Fixed synthetic HOME/XDG/OpenCode/tmp paths used by environment-builder assertions.
-//   PACKAGE_IDENTITY - Expected `name@version#revision` identity string for report assertions.
-//   goodObservations - Fixture observations that should pass every mandatory probe assertion.
-//   EvaluationInput - Observed session-result payload without the derived pass/fail/case fields.
-//   SYNTHETIC_TOOL_IDS - Three representative owned tool ids used by the synthetic built context.
-//   syntheticDescriptor - Synthetic built descriptor used to exercise projection comparison.
-//   syntheticBuilt - Synthetic built-contract context injected into evaluation tests.
-//   BUILT - Shared default synthetic built-contract context.
-//   observedDefinition - Normalized model-visible definition derived from a synthetic descriptor.
-//   unitSpec - Minimal full-matrix session spec used to isolate evaluation assertions.
-//   defaultJournal - Synthetic harness journal containing owned producer verdicts.
-//   defaultToolParts - Synthetic host tool_use parts derived from a session spec's steps.
-//   unitResult - Minimal observed session result matching unitSpec.
-//   realpathSafe - Resolve a path with realpath, falling back to the input on failure.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the five-tool union, the wrapper pressure registration, the scripted inspect output checks, and the evidence projections.]
-//   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN T-004 - Rewrote host-matrix unit fixtures over the four surviving tools: hook/execute rejection, expectJson, unchanged-file, native-matrix editor coverage, harness-wrapper generation without the workflow results import, and the four-tool evidence projection.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Added native-matrix coverage assertions over the then-nine-tool matrix. Prior C-AGENT-TOOL-CONTRACTS recovery: dependency-closure and pinned-manifest tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile, readFile, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -617,7 +582,6 @@ describe("call script shape", () => {
   });
 });
 
-// START_BLOCK_FULL_MATRIX_TESTS
 type EvaluationInput = Omit<HostSessionResult, "passed" | "failed" | "cases">;
 
 const SYNTHETIC_TOOL_IDS = ["web_search", "web_fetch", "str_replace_editor"] as const;
@@ -1469,9 +1433,9 @@ describe("host harness generation and isolation", () => {
 });
 
 describe("evidence lifecycle", () => {
-  test("resolves and creates the evidence directory under the scratch base, never the GRACE tree", async () => {
+  test("resolves and creates the evidence directory under the scratch base, never the `.vv` directory", async () => {
     const base = await mkdtemp(join(await realpathSafe(tmpdir()), "vvoc-evidence-"));
-    const graceDir = join(base, ".grace", "changes", "active", "C-OPENCODE-V2-NATIVE");
+    const workflowDir = join(base, ".vv");
     try {
       const target = resolveEvidenceTarget(base);
       expect(target.ok).toBe(true);
@@ -1481,8 +1445,8 @@ describe("evidence lifecycle", () => {
       // The scratch evidence directory is created; the evidence file is not.
       expect(existsSync(join(base, HOST_EVIDENCE_DIR_NAME))).toBe(true);
       expect(existsSync(join(base, HOST_EVIDENCE_DIR_NAME, HOST_EVIDENCE_FILE_NAME))).toBe(false);
-      // Evidence never lands inside the GRACE change tree.
-      expect(existsSync(graceDir)).toBe(false);
+      // Evidence never lands inside the workflow directory.
+      expect(existsSync(workflowDir)).toBe(false);
     } finally {
       await rm(base, { recursive: true, force: true });
     }
@@ -1933,7 +1897,6 @@ describe("compatibility evidence document", () => {
     expect((document.failures as string[]).length).toBe(1);
   });
 });
-// END_BLOCK_FULL_MATRIX_TESTS
 
 async function realpathSafe(path: string): Promise<string> {
   const { realpath } = await import("node:fs/promises");

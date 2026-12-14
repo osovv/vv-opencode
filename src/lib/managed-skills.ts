@@ -1,33 +1,3 @@
-// FILE: src/lib/managed-skills.ts
-// VERSION: 0.5.3
-// START_MODULE_CONTRACT
-//   PURPOSE: Describe vvoc-managed OpenCode skills and load them from bundled templates (skill documents, references, and script files) or scoped vvoc config roots.
-//   SCOPE: Native skill catalog and asset loading, read-only shadow diagnostics and setup preflight from the selected project/config home. Refuse linked installation roots before registration or writes.
-//   DEPENDS: [node:fs/promises, node:path, node:url, src/lib/vvoc-paths.ts]
-//   LINKS: M-CLI-MANAGED-SKILLS
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   MANAGED_SKILL_NAMES - Canonical vvoc-managed skill names: native analytics and history only.
-//   skillDiscoveryWarnings - Inspect managed and native discovery paths for potential shadowing.
-//   linkedSkillPath - Identify linked components before reading or writing managed assets.
-//   assertSetupRoots - Reject redirection of a write via a linked native or VVOC base directory.
-//   ManagedSkillName - Type for vvoc-managed skill names.
-//   getManagedSkillFilePath - Resolves the skill file path inside a vvoc skills directory.
-//   loadManagedSkillTemplate - Loads the bundled skill template for a managed skill.
-//   loadManagedSkillReference - Loads a bundled reference file for a managed skill.
-//   listManagedSkillReferenceNames - Lists reference file names for a managed skill.
-//   loadManagedSkillScript - Loads a bundled script file for a managed skill.
-//   listManagedSkillScriptNames - Lists script file names for a managed skill.
-//   loadManagedSkillText - Loads a managed skill from project or global vvoc config and errors if neither exists.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Manage only native skills and report shadow risks without replacing foreign assets.]
-// END_CHANGE_SUMMARY
-
 import { lstat, readlink, readdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocSkillsDir } from "./vvoc-paths.js";
@@ -52,7 +22,6 @@ export const MANAGED_SKILL_NAMES = [
   "vvoc-project-session-history",
 ] as const;
 
-// START_BLOCK_DISCOVERY_SAFETY
 async function statEntry(path: string) {
   try {
     return await lstat(path);
@@ -145,7 +114,6 @@ export async function skillDiscoveryWarnings(paths: {
   }
   return warnings;
 }
-// END_BLOCK_DISCOVERY_SAFETY
 
 export type ManagedSkillName = (typeof MANAGED_SKILL_NAMES)[number];
 

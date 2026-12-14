@@ -1,33 +1,5 @@
-// FILE: src/plugins/hashline-edit/routing.ts
-// VERSION: 0.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Resolve model-specific editor modes and diagnose both configuration spellings as edit-routing.
-//   SCOPE: EditMode vocabulary including native and dsh, strict routing config parsing, plugin entry union resolution, and case-insensitive modelID matching with exact =ID before ordered substrings.
-//   DEPENDS: [src/lib/plugin-toggle-config.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EDIT_MODES - Canonical edit mode identifiers accepted by routing configuration.
-//   EditMode - Union type of edit mode identifiers.
-//   RoutingRule - One ordered pattern-to-mode routing entry.
-//   RoutingConfig - Parsed routing table with default mode and ordered rules.
-//   DEFAULT_ROUTING_CONFIG - Built-in routing table derived from the shared lib table; applied when config does not override it.
-//   parseRoutingConfig - Strictly parse an unknown routing value into a RoutingConfig or throw.
-//   HashlineEditPluginSettings - Resolved enabled flag and routing config for the hashline-edit plugin entry.
-//   parseHashlineEditPluginEntry - Resolve the plugins["hashline-edit"] boolean-or-object union into enabled flag and routing config.
-//   resolveEditMode - Resolve the active edit mode for a session modelID against a routing config.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Use the editor policy name in routing errors.]
-// END_CHANGE_SUMMARY
-
 import { DEFAULT_HASHLINE_EDIT_ROUTING } from "../../lib/plugin-toggle-config.js";
 
-// START_BLOCK_VOCABULARY
 export const EDIT_MODES = [
   "apply_patch",
   "edit",
@@ -58,15 +30,11 @@ export interface RoutingConfig {
   default: EditMode;
   rules: RoutingRule[];
 }
-// END_BLOCK_VOCABULARY
 
-// START_BLOCK_DEFAULT_TABLE
 export const DEFAULT_ROUTING_CONFIG: RoutingConfig = parseRoutingConfig(
   DEFAULT_HASHLINE_EDIT_ROUTING,
 );
-// END_BLOCK_DEFAULT_TABLE
 
-// START_BLOCK_PARSE
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -133,9 +101,7 @@ export function parseHashlineEditPluginEntry(raw: unknown): HashlineEditPluginSe
   }
   return { enabled, routing: parseRoutingConfig(raw.routing) };
 }
-// END_BLOCK_PARSE
 
-// START_BLOCK_RESOLVE
 // Exact exceptions take precedence regardless of position. Only modelID participates.
 export function resolveEditMode(
   config: RoutingConfig,
@@ -157,4 +123,3 @@ export function resolveEditMode(
   }
   return config.default;
 }
-// END_BLOCK_RESOLVE

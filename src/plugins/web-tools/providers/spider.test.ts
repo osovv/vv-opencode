@@ -1,27 +1,3 @@
-// FILE: src/plugins/web-tools/providers/spider.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the Spider Scrape adapter: Bearer auth, return_format mapping, envelope validation, metadata, provider errors, media-first dispatch, and credential safety.
-//   SCOPE: Deterministic tests using injected fetch implementations that route by URL between the media probe and the Spider endpoint.
-//   DEPENDS: [bun:test, src/plugins/web-tools/providers/spider.ts]
-//   LINKS: [M-WEB-SPIDER, V-M-WEB-SPIDER]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CREDENTIAL - Synthetic Spider credential fixture.
-//   PNG_BYTES - Minimal PNG fixture.
-//   args - Build Spider scrape input.
-//   probeText - Build a textual media-probe response.
-//   envelopeResponse - Build a valid Spider array response.
-//   isSpiderUrl - Identify Spider endpoint requests in fetch fixtures.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial coverage for the Spider Scrape adapter.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "../http.js";
 import { scrapeSpider } from "./spider.js";

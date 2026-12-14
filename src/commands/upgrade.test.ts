@@ -1,22 +1,3 @@
-// FILE: src/commands/upgrade.test.ts
-// VERSION: 0.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-UPGRADE - global-only Bun upgrade, fresh subprocess sync on the verified OpenCode host, and partial-upgrade warnings.
-//   SCOPE: Already-latest handling, registry failures, Bun install execution, post-install sync behavior, partial sync-warning messaging, jsDelivr changelog output, multi-version changelog display, graceful degradation, and prerelease version resolution. Report migration failures after a completed package install as a partial upgrade.
-//   DEPENDS: [src/commands/upgrade.ts]
-//   LINKS: [M-CLI-UPGRADE, V-M-CLI-UPGRADE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   createLoggerCapture - Captures upgrade flow messages for assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-V3-READINESS - Cover installed-newer and stable-over-RC comparisons and deduplicated notes.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import { describeHostUpgradeGuidance, fetchChangelog, runUpgradeFlow } from "./upgrade.js";
 

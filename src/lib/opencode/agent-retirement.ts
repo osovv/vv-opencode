@@ -1,28 +1,3 @@
-// FILE: src/lib/opencode/agent-retirement.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify historical agent identity, publish checked prompt replacements and retire only unchanged, unreferenced profiles.
-//   SCOPE: Selected discovery directory, path-specific historical hashes, linked aliases, layered and indirect config references. Return skipped paths to setup for one report per result.
-//   DEPENDS: [node:crypto, node:fs/promises, node:path, node:os, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/vvoc-paths.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   preserveAgentSelection - Preserve a retired or indirectly selected default.
-//   isPreviousWorker - Match the exact previously rendered worker.
-//   isPublishedPrompt - Match historical rendered bodies by agent name.
-//   commitAgentFile - Recheck ancestry and expected bytes before atomic publication or deletion.
-//   unsafeAgentDirectory - Find a linked or inaccessible discovery ancestor.
-//   inspectAgentFile - Read only single-link regular files in the checked directory.
-//   skipAgent - Report preserved sources even in noninteractive setup.
-//   referencedAgentPaths - Resolve native file aliases before changing discovered files.
-//   retireAgents - Remove only verified, unreferenced former profiles.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Verify prompt history and guard file mutations.]
-// END_CHANGE_SUMMARY
-
 import { createHash, randomUUID } from "node:crypto";
 import {
   link,
@@ -53,7 +28,6 @@ const retired = {
 
 const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 
-// START_BLOCK_AGENT_RETIREMENT
 export function preserveAgentSelection(name: unknown): boolean {
   return typeof name === "string" && (Object.hasOwn(retired, name) || /\{(?:env|file):/.test(name));
 }
@@ -249,4 +223,3 @@ export async function retireAgents(
   }
   return results;
 }
-// END_BLOCK_AGENT_RETIREMENT

@@ -1,22 +1,3 @@
-// FILE: scripts/copy-dist-assets.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prove the src-to-dist asset mirror accepts the real src tree and fails/succeeds on independent mutations: asset-rule classification, missing-directory tolerance, nested mirroring, idempotent copies, and a copied tree that satisfies the pack-gate asset-mirror assertion.
-//   SCOPE: Pure assertions and copies over temporary fixture directories; no repository file is written.
-//   DEPENDS: [bun:test, scripts/copy-dist-assets, scripts/check-package]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   repoRoot - Repository root used for the real src asset surface check.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Initial coverage for the generalized non-TS src-to-dist asset mirror.]
-// END_CHANGE_SUMMARY
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

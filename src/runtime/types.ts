@@ -1,68 +1,3 @@
-// FILE: src/runtime/types.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Expose only active native session properties and location identity.
-//   PURPOSE: Define the shared native runtime vocabulary: the supported host window and service-compatibility predicate, structural plugin-context seams, resource-permission contracts, and the session/auxiliary/agent-binding contracts consumed by native plugins.
-//   SCOPE: Type-only native contracts plus pure location/identity/key helpers and error constructors. No service discovery, authentication, RPC registration, permission flow, settings persistence, filesystem, or network I/O.
-//   DEPENDS: [@opencode/plugin, @opencode/client, @opencode/schema/agent, @opencode/schema/location, @opencode/schema/permission, @opencode/schema/rpc, @opencode/schema/session, src/lib/host-compat.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TYPES
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SUPPORTED_SERVICE_RANGE - Human-readable native OpenCode host window this runtime accepts.
-//   isSupportedServiceVersion - Native service-version predicate handed to discovery.
-//   DeepMutable - Local recursive mutable projection of a readonly native schema type.
-//   RuntimeLocation - Structural subset of Location.Info the runtime needs for identity and routing.
-//   RuntimeRpcRegistration - Releasable native RPC registration handle.
-//   RuntimeRpcRegistrar - Narrow structural view of the native plugin context RPC registrar.
-//   RuntimeContext - Narrow structural view of a native Plugin.Context used to acquire a runtime.
-//   RuntimeRpcCallOptions - Location and cancellation options for an authenticated client RPC call.
-//   RuntimeRpcMethods - Method map projected from a portable RPC definition.
-//   RuntimeRpcClient - Callable projection of an authenticated native client RPC.
-//   RuntimeEvent - Structural native event envelope.
-//   RuntimeEventApi - Structural native live-event subscription API.
-//   RuntimePermissionApi - Structural native session permission create/get/reply API.
-//   RuntimePermissionAssertInput - Encoded plain-string request shape accepted by the in-process permission domain.
-//   RuntimePermissionRequestView - Structural pending-request view used for abort matching.
-//   RuntimePermissionDomain - Structural plugin-context permission domain (assert, list, reply).
-//   RuntimeClient - Structural subset of the native client used by the runtime foundation.
-//   RuntimeEndpoint - Native local-service endpoint handed to a full client.
-//   RuntimeDeps - Injectable native boundary: discovery, auth headers, and full-client construction.
-//   ResourcePermissionRequest - Resource-specific permission request passed to the native host.
-//   PermissionDecision - Terminal permission decision: allow or deny.
-//   PermissionRequestOptions - Cancellation and bounded-readiness options for an awaited permission decision.
-//   PermissionService - Awaited resource permission service consumed before side effects.
-//   NativeRuntime - Shared lifecycle-managed native runtime exposed to later plugins.
-//   RuntimeLease - Per-acquisition idempotent release handle for a shared runtime.
-//   RuntimeUnavailableError - No compatible already-running service could be discovered.
-//   RuntimeChallengeError - The discovered service did not prove the loading plugin instance.
-//   RuntimeDisposedError - The runtime was released and can no longer serve work.
-//   PERMISSION_REPLIED_EVENT - Native event type carrying a terminal permission reply.
-//   SERVER_CONNECTED_EVENT - Native event proving the live event transport finished its handshake.
-//   ModelSelection - Concrete native provider/model/variant selection.
-//   PermissionCreateInput - Minimal input accepted by the native permission create call.
-//   AgentPolicyBinding - Captured agent-to-role and resolved-model binding.
-//   NativeSessionView - Structural native session view used for host-verified lineage.
-//   ModelEditorLike - Structural native model transform editor used for default-model overrides.
-//   AgentEditorLike - Structural native agent transform editor used for role-policy application.
-//   EffectiveRuntimeConfig - Structural effective vvoc policy input consumed by the runtime.
-//   AuxiliaryMessageContent - Text carried by a native title request as generation input.
-//   AuxiliarySessionApi - Structural native child-session/generate boundary for auxiliary work.
-//   AuxiliaryWorkloadMetadata - Host-owned auxiliary workload metadata recorded on a child session.
-//   decodeAuxiliaryMetadata - Decode the auxiliary workload metadata from native session metadata.
-//   NativeSessionImportPayload - Typed payload forwarded to the native import route for a parented auxiliary child.
-//   decodeImportedSessionID - Decode the id of an imported native session from the unchecked client result.
-//   AuxiliaryService - Family-settings-bound auxiliary generation consumed by title and Guardian.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Expose only active native session properties and location identity.]
-//   PREVIOUS: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
-//   PREVIOUS: [Direct fix - RuntimeEvent now exposes the native event envelope location so creation decoding can enforce location ownership.]
-// END_CHANGE_SUMMARY
-
 import type {
   OpenCodeClient,
   PermissionEffect,
@@ -424,7 +359,6 @@ export class RuntimeDisposedError extends Error {
   }
 }
 
-// START_BLOCK_SNAPSHOT_VOCABULARY
 /** Concrete native provider/model/variant selection. */
 export interface ModelSelection {
   readonly providerID: string;
@@ -620,4 +554,3 @@ export interface AuxiliaryService {
     readonly role?: string | undefined;
   }): Promise<{ readonly text: string } | undefined>;
 }
-// END_BLOCK_SNAPSHOT_VOCABULARY

@@ -1,21 +1,3 @@
-// FILE: src/lib/context-diff.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Compare the two latest reported prompts and estimate intervening indexed history.
-//   SCOPE: Matching session, sequence and prompt only. No raw fields, persistence, dispatch or attribution of cache causes.
-//   DEPENDS: [@opencode/client, ./context-inspect.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   readContextDiff - Compare reported steps and independently bounded metadata evidence.
-//   formatContextDiff - Render the three distinct evidence sources.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-DIFF T-001 - Add active context comparison.]
-// END_CHANGE_SUMMARY
-
 import type {
   OpenCodeClient,
   SessionContextUsageRawInfo,
@@ -87,7 +69,6 @@ function interval(raw: SessionContextUsageRawInfo, from: string, to: string) {
   };
 }
 
-// START_BLOCK_COMPARE
 export async function readContextDiff(
   client: OpenCodeClient,
   sessionID: string,
@@ -155,7 +136,6 @@ export async function readContextDiff(
       : null,
   };
 }
-// END_BLOCK_COMPARE
 
 export function formatContextDiff(
   report: NonNullable<Awaited<ReturnType<typeof readContextDiff>>>,

@@ -1,34 +1,9 @@
-// FILE: src/plugins/context-management/workspace.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Establish a per-session workspace under the canonical vvoc data root and expose stable guidance without following note links or granting permissions.
-//   SCOPE: Forget deleted sessions. Cancel pending policy reads and drain store operations before returning ownership of the key. Validate paths and avoid symlinks. Replace inherited guidance; leave notes untouched.
-//   DEPENDS: [node:fs, node:path, @opencode/plugin, src/runtime/context.ts, src/lib/vvoc-paths.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WORKSPACE_INSTRUCTION_KEY - Stable client-facing key for the one workspace instruction owned by this plugin.
-//   isSafeWorkspaceSessionID - Accept only a bounded slash-free host session identifier.
-//   workspaceBaseDir - Resolve the private workspace root under the host XDG data directory.
-//   workspaceDirForSession - Resolve one validated session workspace path, or undefined when unsafe.
-//   workspaceInstructionValue - Build the bounded, note-agnostic instruction text for one session path.
-//   registerWorkspace - Register the prompt-hook lifecycle and return its idempotent reverse disposal.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-002 - Added the private workspace path and keyed instruction lifecycle with fork/child isolation and disable cleanup.]
-// END_CHANGE_SUMMARY
-
 import { lstatSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Plugin } from "@opencode/plugin";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { getDataHome, getGlobalVvocDataDir } from "../../lib/vvoc-paths.js";
 
-// START_BLOCK_CONSTANTS
 /** Stable client-facing key for the one workspace instruction owned by this plugin. */
 export const WORKSPACE_INSTRUCTION_KEY = "vvoc-workspace";
 
@@ -41,9 +16,7 @@ function hasControlCharacters(value: string): boolean {
     return code !== undefined && (code < 0x20 || code === 0x7f);
   });
 }
-// END_BLOCK_CONSTANTS
 
-// START_BLOCK_PATH_RESOLUTION
 /** Structural view of the native keyed instruction entry API used by the workspace lifecycle. */
 interface WorkspaceInstructionStore {
   list(input: {
@@ -91,9 +64,7 @@ export function workspaceInstructionValue(directory: string): string {
     `</session_workspace>`,
   ].join("\n");
 }
-// END_BLOCK_PATH_RESOLUTION
 
-// START_BLOCK_SYMLINK_SAFETY
 function isMissing(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ENOENT"
@@ -144,9 +115,7 @@ function ensurePrivateWorkspaceDirectory(directory: string): boolean {
     return false;
   }
 }
-// END_BLOCK_SYMLINK_SAFETY
 
-// START_BLOCK_INSTRUCTION_STORE
 function resolveInstructionStore(ctx: Plugin.Context): WorkspaceInstructionStore | undefined {
   const entry = ctx.session?.instructions?.entry;
   if (entry === undefined || entry === null) return undefined;
@@ -202,9 +171,7 @@ async function establishOwnedInstruction(
     return false;
   }
 }
-// END_BLOCK_INSTRUCTION_STORE
 
-// START_BLOCK_PLUGIN_ENTRY
 /**
  * Register the workspace lifecycle on prompt admission. Every request is checked
  * against the caller's enabled predicate; a disabled session loses the owned
@@ -280,4 +247,3 @@ export async function registerWorkspace(
     owned.clear();
   };
 }
-// END_BLOCK_PLUGIN_ENTRY

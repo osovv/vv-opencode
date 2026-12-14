@@ -1,25 +1,3 @@
-// FILE: src/plugins/web-tools/providers/deepseek.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify direct DeepSeek Search and Fetch endpoint routing, request mapping, operator pass-through, freshness mapping, need_content semantics, normalization, bounded 429 retry, balance and other error mapping, and credential safety.
-//   SCOPE: Deterministic injected-fetch coverage with no live provider calls and no real credentials.
-//   DEPENDS: [bun:test, src/plugins/web-tools/providers/deepseek.ts]
-//   LINKS: [M-WEB-DEEPSEEK, V-M-WEB-DEEPSEEK]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CREDENTIAL - Synthetic DeepSeek credential fixture.
-//   searchInput - Build a provider-neutral search input.
-//   fetchInput - Build a fetch input.
-//   jsonResponse - Build a JSON response fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Added deterministic direct DeepSeek provider coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "../http.js";
 import type { WebSearchInput } from "./exa.js";

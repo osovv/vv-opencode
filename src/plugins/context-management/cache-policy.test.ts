@@ -1,19 +1,3 @@
-// FILE: src/plugins/context-management/cache-policy.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prove cache schedule identity, precedence and bounds.
-//   SCOPE: Pure policy cases, no real provider requests.
-//   DEPENDS: [bun:test, ./cache-policy.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   astra - Fast model alias used for precedence cases.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-001 - Cover shipped and custom scheduling defaults.]
-// END_CHANGE_SUMMARY
 import { test, expect } from "bun:test";
 import { cacheLifetime, warmingSchedule, cacheOverrides } from "./cache-policy.js";
 const astra = "gpt-6.3-astra-fast";

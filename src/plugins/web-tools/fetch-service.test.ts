@@ -1,28 +1,3 @@
-// FILE: src/plugins/web-tools/fetch-service.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the provider-neutral native web_fetch tool: strict contract validation with explicit execute-time defaults, URL validation, awaited permission before network work, provider dispatch, native file-content attachments, metadata, and credential errors.
-//   SCOPE: Deterministic native tool-level tests with fetch stubs, loopback redirects and an injected permission guard; verify denial before dispatch and rejection of embedded credentials. No live provider calls.
-//   DEPENDS: [bun:test, @opencode/plugin/promise/tool, src/lib/agent-tool-contract.ts, src/plugins/web-tools/fetch-service.ts]
-//   LINKS: M-WEB-FETCH-SERVICE, V-M-WEB-FETCH-SERVICE, DF-WEB-FETCH
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PNG_BYTES - Minimal PNG fixture.
-//   PDF_BYTES - Minimal PDF fixture.
-//   createContext - Build a pinned native tool execute context fixture.
-//   createPermission - Build a recording permission guard fixture.
-//   fileFrames - Extract native file content frames from a web tool result.
-//   withFetch - Temporarily install a deterministic global fetch fixture.
-//   RecordingPermission - Recording resource permission guard.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Verify per-hop permission, denial before dispatch, approved retrieval and credential-safe input rejection.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError } from "../../lib/agent-tool-contract.js";

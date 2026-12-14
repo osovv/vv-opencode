@@ -1,34 +1,3 @@
-// FILE: src/lib/agent-tool-host.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prove shared contract primitives against small provenance-backed fixtures of the pinned OpenCode host tool boundary and its provider schema lowering, including the context-management control contract.
-//   SCOPE: Derived registry/definition/execute/provider-transform fixtures only — not a vendored host implementation and not a live host run (see scripts/check-tool-contracts-host.ts and `bun run contracts:host`).
-//   DEPENDS: [bun:test, src/lib/agent-tool-contract, src/plugins/context-management/pressure-contract]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PROVENANCE - Source URLs the derived fixtures are based on.
-//   makeHostProbeContract - Closed probe contract fixture with enum, description, and nested shape.
-//   hostFromPluginJsonSchema - Derived host input-mode JSON Schema projection for plugin arg maps.
-//   hostParametersAccepts - Derived host Effect parameters bridge predicate (safeParse success only).
-//   hostSelectDefinitionJsonSchema - Derived host tool.definition output selection from registry.tools.
-//   runDefinitionHook - Applies the real adapter the way the host triggers tool.definition.
-//   isPlainRecord - Narrow a value to a non-array object record.
-//   derivedSanitizeOpenAISchema - Derived @ai-sdk/openai sanitizer (const-to-enum, dropped bounds).
-//   derivedSanitizeGemini - Derived Google/Gemini schema normalization branch.
-//   PUBLISHED_TOOL_IDS - The five owned tool ids the published-schema fixture must cover.
-//   publishedSchemas - The five real owned-tool input schemas exercised under the lowering fixtures.
-//   rootProperties - Narrow a published schema to its root properties record.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management control contract to the published-schema lowering fixtures.]
-//   PREVIOUS: [C-REMOVE-WORKFLOW-PLUGIN - Narrowed the published-schema lowering fixtures to the four surviving edit/web tool contracts. Prior: C-AGENT-TOOL-CONTRACTS T-009 correction - Provider fixtures now exercise the actual nine published schemas through the pinned lowering helpers, keep the fixture-only OpenAI/Google distinction from the real compatible/Anthropic frames, and retain the const-to-enum, dropped-bounds, enum stringification, type-array rewriting, required filtering, array fallback, and non-object property removal assertions plus the local-only bound-enforcement proof.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { z as schema } from "zod";
 import {
@@ -300,7 +269,6 @@ describe("fixture provenance", () => {
   });
 });
 
-// START_BLOCK_PROVIDER_LOWERING_FIXTURES
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -458,7 +426,6 @@ function derivedSanitizeGemini(value: unknown): unknown {
   }
   return result;
 }
-// END_BLOCK_PROVIDER_LOWERING_FIXTURES
 
 describe("provider schema lowering (derived transform fixtures)", () => {
   test("OpenAI sanitize maps const to enum and drops unsupported bounds but keeps shape metadata", () => {
@@ -558,7 +525,6 @@ describe("provider schema lowering (derived transform fixtures)", () => {
   });
 });
 
-// START_BLOCK_PUBLISHED_SCHEMAS
 const PUBLISHED_TOOL_IDS = [
   "context_management",
   "hashline_edit",
@@ -663,4 +629,3 @@ describe("published schemas under pinned lowering", () => {
     }
   });
 });
-// END_BLOCK_PUBLISHED_SCHEMAS

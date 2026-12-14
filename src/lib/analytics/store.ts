@@ -1,22 +1,3 @@
-// FILE: src/lib/analytics/store.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Project native OpenCode step usage for local CLI diagnostics without collecting data.
-//   SCOPE: Read-only SQLite access using canonical native data paths with WAL consistency checks, unique message IDs, session and UTC day filters, fork exclusion, optional titles and prompt version. Reject unavailable databases without revealing values.
-//   DEPENDS: [bun:sqlite, node:fs, node:path, node:url, src/lib/vvoc-paths.ts, src/lib/analytics/types.ts]
-//   LINKS: [M-PLUGIN-ANALYTICS, M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   readAnalyticsRecords - Read chronological native usage and optional session labels, failing closed.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-001 - Replace local persistence with native scalar projections.]
-// END_CHANGE_SUMMARY
-
 import { constants, Database } from "bun:sqlite";
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -163,7 +144,6 @@ function query(db: Database, options: ReadOptions) {
     .iterate(...args);
 }
 
-// START_BLOCK_ANALYTICS_READ
 export async function readAnalyticsRecords(options: ReadOptions = {}): Promise<AnalyticsRecord[]> {
   if (options.sessionIDs?.length === 0) return [];
   let db: Database | undefined;
@@ -227,4 +207,3 @@ export async function readAnalyticsRecords(options: ReadOptions = {}): Promise<A
     db?.close();
   }
 }
-// END_BLOCK_ANALYTICS_READ

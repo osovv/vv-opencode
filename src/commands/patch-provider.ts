@@ -1,27 +1,3 @@
-// FILE: src/commands/patch-provider.ts
-// VERSION: 0.10.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Apply OpenCode patch presets to global or project OpenCode config layers.
-//   SCOPE: Patch preset validation, scoped OpenCode config path resolution, provider/baseURL patch writes, provider-specific object patch writes under native `providers` with real models and native `variants[]` (stepfun-ai, codex, deepseek, alibaba, zai, xiaomi), and CLI output.
-//   DEPENDS: [citty, src/lib/opencode.ts]
-//   LINKS: M-CLI-PATCH-PROVIDER, M-CLI-COMPLETION, M-CLI-CONFIG
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - PatchProvider command definition for vvoc.
-//   resolvePatchProviderPreset - Validate an OpenCode patch preset name and return its config.
-//   PatchProviderPresetName - Supported built-in patch-provider preset names.
-//   applyPatchProviderPreset - Apply the selected OpenCode patch preset to global or project OpenCode config.
-//   PATCH_ALL_PRESET - Preset name constant selecting every built-in patch-provider preset.
-//   applyAllPatchProviderPresets - Apply all built-in patch-provider presets in sequence to the selected scope.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-007 - Migrated every shipped alias to real native provider models with native variants[], body/settings/capabilities/limit shapes, and the MiMo thinking variant.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import {
   describeWriteResult,
@@ -280,7 +256,6 @@ const writeScopeArg = {
   description: "Write global config or project-local config.",
 };
 
-// START_BLOCK_PROVIDER_PRESET_RESOLUTION
 export function resolvePatchProviderPreset(name: string): PatchPreset {
   const requestedName = name.trim();
   const presetName =
@@ -316,7 +291,6 @@ export async function applyPatchProviderPreset(
 
   return { preset, result };
 }
-// END_BLOCK_PROVIDER_PRESET_RESOLUTION
 
 export default defineCommand({
   meta: {

@@ -1,36 +1,10 @@
-// FILE: src/plugins/tool-history-compaction/read-slim.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Collapse old read tool outputs to a compact [Read <file>, lines X-Y] header, recovering the file from the input and the line range from the output when deterministically available.
-//   SCOPE: Read input file extraction, line-numbered output range recovery, savings-gated slim decision, and idempotence detection.
-//   DEPENDS: [src/plugins/tool-history-compaction/config.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   fileFromReadInput - Recover the file path from read input aliases.
-//   ReadInputLike - Read input object with filePath/path/file aliases.
-//   rangeFromReadOutput - Recover the covered line range from a line-numbered output.
-//   slimReadOutput - Return the [Read <file>] form when eligible, otherwise null (fallback to pruning).
-//   SlimReadResult - Slim form plus measured savings.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Established old-read collapse with fail-closed fallback.]
-// END_CHANGE_SUMMARY
-
 import type { ToolHistoryCompactionConfig } from "./config.js";
 import { countCodePoints } from "./prune.js";
 
-// START_BLOCK_RANGE
 // Matches a line-numbered output line: OpenCode "N| content" / "N: content"
 // and hashline anchored "N#ID#ANCHOR|content". Never fabricates a number.
 const LINE_NUMBER_PREFIX = /^\s*(\d+)(?:#[^|:]*)?(?:\||:)/;
-// END_BLOCK_RANGE
 
-// START_BLOCK_FILE
 export interface ReadInputLike {
   filePath?: unknown;
   path?: unknown;
@@ -46,9 +20,7 @@ export function fileFromReadInput(input: ReadInputLike | undefined): string | un
   }
   return undefined;
 }
-// END_BLOCK_FILE
 
-// START_BLOCK_RANGE_FN
 /**
  * Recover the covered line range ("first-last") from a line-numbered output.
  * Returns undefined when the output is not deterministically line-numbered.
@@ -68,9 +40,7 @@ export function rangeFromReadOutput(output: string | undefined): string | undefi
   if (first === undefined || last === undefined || first > last) return undefined;
   return `${first}-${last}`;
 }
-// END_BLOCK_RANGE_FN
 
-// START_BLOCK_SLIM
 export interface SlimReadResult {
   output: string;
   savings: number;
@@ -107,4 +77,3 @@ export function slimReadOutput(
 
   return { output: slim, savings };
 }
-// END_BLOCK_SLIM

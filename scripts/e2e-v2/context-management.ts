@@ -1,25 +1,3 @@
-// FILE: scripts/e2e-v2/context-management.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Require native usage projections without a local telemetry log. Compare grouped and ungrouped native totals on a quiet session. Exercise real warming separately; no extra inference during inspection.
-//   PURPOSE: Exercise installed context lifecycle, automatic warming and refreshed idle deadlines against the pinned loopback host.
-//   SCOPE: Script ordinary file tools, compare compact skill listing prefixes, verify checkpoint denial and same-turn resumption, restart and switch models. No real credentials, providers or shared server.
-//   DEPENDS: [node:fs/promises, node:path, ./core.ts, ./provider.ts, ./host.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   Frame - Captured provider request.
-//   Row - Native session outcome projection.
-//   runContextParity - Return bounded installed-host context evidence.
-//   runCacheParity - Compare actual warm and idle dispatch against an explicit opt-out.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Verify installed native usage without JSONL.]
-//   PREVIOUS: [C-STEER T-001 - Require a primary request after the summary without a new prompt.]
-// END_CHANGE_SUMMARY
-
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bootAggregateHost, pollFor, type AggregateCheck } from "./core.ts";
@@ -33,7 +11,6 @@ type Frame = {
 };
 type Row = { id: string; type: string; status?: string; summary?: string; outcome?: string };
 
-// START_BLOCK_PARITY
 /** Compare requests as received by the provider, not plugin hook projections. */
 export async function runContextParity(
   input: Pick<
@@ -421,9 +398,7 @@ export async function runContextParity(
     await owned.stopAll();
   }
 }
-// END_BLOCK_PARITY
 
-// START_BLOCK_CACHE_PROBE
 /** Accelerate scheduling via a sparse VVOC estimate, not the native retention field. */
 export async function runCacheParity(
   input: Parameters<typeof runContextParity>[0],
@@ -544,4 +519,3 @@ export async function runCacheParity(
     };
   }
 }
-// END_BLOCK_CACHE_PROBE

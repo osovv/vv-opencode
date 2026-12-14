@@ -1,30 +1,3 @@
-// FILE: src/plugins/context-management.integration.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify vvoc data-root workspace lifecycle through plugin setup: restart, repeated requests, forks, children, disable and reverse disposal.
-//   SCOPE: Stateful fake keyed-instruction store with inherited fork entries, temporary XDG data home and project directory. No real host, provider, project write or note read.
-//   DEPENDS: [bun:test, node:fs, node:os, node:path, @opencode/plugin, ./context-management/workspace.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   dataHome - Isolated XDG root.
-//   previousDataHome - Previous XDG root.
-//   InstructionStore - Keyed session fixture.
-//   ownedEntry - Read the plugin-owned entry only.
-//   seedEntries - Seed existing and inherited instructions.
-//   InstructionEntry - Stored keyed instruction fixture.
-//   LifecycleHostOptions - Store, capability and project switches for the fake native host.
-//   LifecycleHost - Plugin setup, prompt admission and observable store state.
-//   createLifecycleHost - Builds a stateful native Context double with inherited-entry support.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-002 - Added restart, fork, child, disable and disposal coverage.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,

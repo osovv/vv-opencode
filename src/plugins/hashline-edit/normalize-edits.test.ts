@@ -1,22 +1,3 @@
-// FILE: src/plugins/hashline-edit/normalize-edits.test.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify raw hashline edit normalization into typed operations.
-//   SCOPE: Replace normalization, anchored append/prepend normalization, end-anchor fallback, conflicting pos/end rejection, closed-shape unknown-key and malformed-type rejection, blank-provided-anchor rejection, required-lines failures, null-to-empty-array conversion for inserts, unsupported-op failures, embedded-newline entry rejection, and blank-only replacement rejection.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/normalize-edits.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Hashline normalization coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-005 - Correction cycle: added direct-entry unknown-key, malformed provided-type, and provided-but-blank anchor regressions after the normalizer adopted the schema-owned closed edit shape.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { normalizeHashlineEdits, type RawHashlineEdit } from "./normalize-edits.js";
 

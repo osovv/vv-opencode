@@ -1,30 +1,3 @@
-// FILE: src/lib/opencode/model-overrides.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Generic OpenCode agent, default-model, and provider option overrides for any agent or provider id.
-//   SCOPE: Read/write model overrides for arbitrary OpenCode agents, the top-level native `model` override with entry ensuring, providers.<id> object merges and settings.baseURL writes. Managed vvoc agent model IO stays in agent-registrations.ts.
-//   DEPENDS: [jsonc-parser, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/agent-registrations.ts]
-//   LINKS: [M-CLI-CONFIG, M-CLI-AGENT-MODELS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   OpenCodeDefaultModelKey - Supported top-level OpenCode default model fields.
-//   readOpenCodeAgentModel - Reads a model override for any OpenCode agent from config.
-//   readOpenCodeAgentOverride - Reads a model override for any OpenCode agent from config.
-//   writeOpenCodeAgentModel - Writes or removes a model override for any OpenCode agent in config.
-//   readOpenCodeDefaultModel - Reads the top-level native OpenCode model override.
-//   writeOpenCodeDefaultModel - Writes or removes the top-level native OpenCode model override.
-//   writeOpenCodeProviderObject - Writes or merges a providers.<id> object override.
-//   ensureProviderBaseUrlConfigText - Ensures OpenCode config contains the requested provider settings.baseURL override.
-//   writeProviderBaseUrl - Writes a provider settings.baseURL override into OpenCode config.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-MODULE-SPLIT - Extracted generic agent/default-model/provider override IO from the former src/lib/opencode.ts monolith into this zone module.]
-// END_CHANGE_SUMMARY
-
 import { applyEdits, format, modify } from "jsonc-parser";
 import { dirname } from "node:path";
 import { isRoleReference } from "../model-roles.js";
@@ -297,7 +270,6 @@ export async function writeOpenCodeProviderObject(
   };
 }
 
-// START_BLOCK_ENSURE_PROVIDER_BASE_URL_CONFIG
 export function ensureProviderBaseUrlConfigText(
   text: string | undefined,
   providerID: string,
@@ -368,9 +340,7 @@ export async function writeProviderBaseUrl(
     path: paths.opencodeConfigPath,
   };
 }
-// END_BLOCK_ENSURE_PROVIDER_BASE_URL_CONFIG
 
-// START_BLOCK_PROVIDER_AND_FIELD_EDITS
 function readProviderMap(document: JsonObject, label: string): Record<string, JsonObject> {
   const raw = document.providers;
   if (raw === undefined) {
@@ -524,4 +494,3 @@ function updateTopLevelStringFieldText(
   );
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
 }
-// END_BLOCK_PROVIDER_AND_FIELD_EDITS

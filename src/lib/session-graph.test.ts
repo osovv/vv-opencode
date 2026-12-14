@@ -1,39 +1,3 @@
-// FILE: src/lib/session-graph.test.ts
-// VERSION: 0.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Exercise the bundled native session-graph extractor against a synthetic
-//     OpenCode 2.x schema (session_v2 + session_message): target resolution (explicit, child,
-//     default newest-top-level and newest-matched fallback), subagent-tree recursion, tool
-//     friction signals, changed-file semantics, message tails, and the depth/max-nodes
-//     truncation markers.
-//   SCOPE: Deterministic instruction-contract coverage for the shipped Python extractor, including cross-ecosystem test-run classification with build-only exclusions, archive aggregation filters, legacy part union/deduplication, post-migration session_part extraction with call-id union precedence, and JSON/Markdown output; skipped when python3 is unavailable on PATH. Check the native session reader leaves the database unchanged.
-//   DEPENDS: [bun:test, bun:sqlite, node:child_process, node:fs, node:os, node:path, node:url]
-//   LINKS: [M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SCRIPT_URL - Resolved URL of the shipped session-graph.py extractor.
-//   SCRIPT_PATH - File path passed to the python3 interpreter.
-//   PYTHON - python3 path from Bun.which, or null when unavailable.
-//   ToolEntry - Shape of a live-schema tool content entry.
-//   MessageData - Shape of a synthetic session_message payload.
-//   nextToolId - Monotonic synthetic call id counter for fixture tools.
-//   tool - Builds a synthetic tool content entry.
-//   toolWithId - Builds a synthetic tool entry with an explicit call id.
-//   insertMessage - Inserts one synthetic session_message row.
-//   buildFixture - Creates a temp DB with the 2.x schema and a root/child/older-root tree.
-//   buildPostMigrationFixture - Creates a temp DB with post-migration session_part rows and an inline twin session.
-//   runExtractorRaw - Runs the extractor against the fixture and returns raw stdout.
-//   runExtractor - Runs the extractor and parses its JSON output.
-//   pythonTest - test or test.skip depending on python3 availability.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Check the native session reader leaves the database unchanged.]
-// END_CHANGE_SUMMARY
-
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

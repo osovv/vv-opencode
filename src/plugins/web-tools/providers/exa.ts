@@ -1,28 +1,3 @@
-// FILE: src/plugins/web-tools/providers/exa.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Call the official Exa Search API directly and normalize ranked results for the web_search tool.
-//   SCOPE: Exa request construction with x-api-key auth, count and freshness mapping, result normalization, and provider error mapping. Also owns the shared provider search types and WebProviderError used by sibling adapters.
-//   DEPENDS: [src/plugins/web-tools/http.ts, src/plugins/web-tools/config.ts]
-//   LINKS: [M-WEB-EXA, M-WEB-HTTP, M-WEB-SEARCH-SERVICE]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WebProviderName - Provider identifiers for error attribution.
-//   WebProviderErrorCode - Provider-facing error codes.
-//   WebProviderError - Provider error carrying provider, code, and optional status.
-//   WebSearchResult - Normalized ranked search result.
-//   WebSearchInput - Provider-neutral search input.
-//   mapHttpErrorToProviderError - Map bounded HTTP status failures into credential-safe provider errors.
-//   searchExa - Execute one Exa search.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Extended shared provider error attribution with an insufficient-balance mapping for HTTP 402 and added deepseek to the provider vocabulary.]
-// END_CHANGE_SUMMARY
-
 import type { WebProviderCredential } from "../config.js";
 import {
   DEFAULT_TEXT_MAX_BYTES,
@@ -84,7 +59,6 @@ const EXA_SEARCH_URL = "https://api.exa.ai/search";
 
 const FRESHNESS_DAYS = { day: 1, week: 7, month: 31, year: 365 } as const;
 
-// START_BLOCK_HELPERS
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -168,15 +142,7 @@ function parseExaResults(bytes: Uint8Array): WebSearchResult[] {
     .map(normalizeExaResult)
     .filter((result): result is WebSearchResult => result !== undefined);
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: searchExa
-//   PURPOSE: POST https://api.exa.ai/search with x-api-key auth and normalize results.
-//   INPUTS: { input: WebSearchInput; fetchImpl: injectable fetch }
-//   OUTPUTS: { WebSearchResult[] - ranked results, empty array when none }
-//   SIDE_EFFECTS: performs network I/O through fetchImpl; never logs the credential
-//   LINKS: M-WEB-SEARCH-SERVICE
-// END_CONTRACT: searchExa
 export async function searchExa(
   input: WebSearchInput,
   fetchImpl?: FetchLike,
