@@ -1,5 +1,5 @@
 import { loadVvocConfigForRead } from "../lib/config-layers.js";
-import { parseModelSelection } from "../lib/model-roles.js";
+import { parseModelSelection, ROLE_ID_PATTERN } from "../lib/model-roles.js";
 import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
 import {
   readSettingsFromMetadata,
@@ -9,8 +9,6 @@ import {
   type FamilySettings,
   type SessionSettingsClient,
 } from "./session-settings.js";
-
-const ROLE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 /** One explicit settings change requested by name. */
 export type SessionSettingsAction =

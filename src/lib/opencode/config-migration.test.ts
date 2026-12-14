@@ -40,6 +40,19 @@ const VVOC_V1_CONFIG = {
   plugin: ["@osovv/vv-opencode@1.7.0"],
 };
 
+const MIGRATED_PLUGINS = [
+  {
+    package: "@osovv/vv-opencode@1.7.0",
+    options: {
+      modelIntent: {
+        model: "vv-role:smart",
+        smallModel: "vv-role:fast",
+        agents: { explore: "vv-role:fast", "vv-controller": "vv-role:smart" },
+      },
+    },
+  },
+];
+
 function pathsFor(opencodeConfigPath: string): ResolvedPaths {
   return { opencodeConfigPath } as unknown as ResolvedPaths;
 }
@@ -131,18 +144,7 @@ describe("planOpenCodeConfigMigration", () => {
     expect(plan.unmappable).toEqual([]);
     expect(plan.reportOnly).toEqual([]);
     expect(plan.document.$schema).toBe(OPENCODE_SCHEMA_URL);
-    expect(plan.document.plugins).toEqual([
-      {
-        package: "@osovv/vv-opencode@1.7.0",
-        options: {
-          modelIntent: {
-            model: "vv-role:smart",
-            smallModel: "vv-role:fast",
-            agents: { explore: "vv-role:fast", "vv-controller": "vv-role:smart" },
-          },
-        },
-      },
-    ]);
+    expect(plan.document.plugins).toEqual(MIGRATED_PLUGINS);
     expect(plan.document.skills).toEqual(["./.vvoc/skills"]);
     expect(plan.document.commands).toEqual({});
     expect(plan.document.permissions).toEqual([
@@ -411,9 +413,7 @@ describe("migrateOpenCodeConfig", () => {
 
       expect(result.action).toBe("migrated");
       const migrated = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-      expect(migrated.plugins).toEqual(
-        planOpenCodeConfigMigration(VVOC_V1_CONFIG).document.plugins,
-      );
+      expect(migrated.plugins).toEqual(MIGRATED_PLUGINS);
       expect(migrated.skills).toEqual(["./.vvoc/skills"]);
       expect("plugin" in migrated).toBe(false);
       expect(classifyOpenCodeConfig(migrated).shape).toBe("native-clean");

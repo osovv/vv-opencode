@@ -7,7 +7,7 @@ import {
   ensurePackageInstalled,
   installManagedAgentPrompts,
   installManagedSkillFiles,
-  installVvocConfig,
+  syncVvocConfig,
   resolvePaths,
   syncManagedAgentRegistrations,
 } from "../lib/opencode.js";
@@ -28,7 +28,7 @@ test("doctor reports unresolved role refs as problems and exits non-zero", async
 
     await ensurePackageInstalled(paths);
     await syncManagedAgentRegistrations(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
 
     const opencodeConfig = JSON.parse(await readFile(paths.opencodeConfigPath, "utf8")) as {
       plugins?: Array<string | { package: string; options?: Record<string, unknown> }>;
@@ -91,7 +91,7 @@ test("doctor reports invalid vvoc config and exits non-zero without mutating it"
     });
 
     await ensurePackageInstalled(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
     const invalidText =
       JSON.stringify({ ...createDefaultVvocConfig(), version: 2 }, null, 2) + "\n";
     await writeFile(paths.vvocConfigPath, invalidText, "utf8");
@@ -139,7 +139,7 @@ test("doctor reports prompt, skill, duplicate-root, and permission drift as warn
     });
     await ensurePackageInstalled(paths);
     await syncManagedAgentRegistrations(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
     await installManagedAgentPrompts(paths, { force: true });
     await installManagedSkillFiles(paths, { force: true });
 
@@ -208,7 +208,7 @@ test("doctor keeps a missing {file:} reference as a problem", async () => {
       configDir: configHome,
     });
     await ensurePackageInstalled(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
     const config = JSON.parse(await readFile(paths.opencodeConfigPath, "utf8")) as {
       agents?: Record<string, Record<string, unknown>>;
     };
@@ -247,7 +247,7 @@ test("doctor reports malformed native plugins and exits non-zero without mutatin
       configDir: configHome,
     });
     await ensurePackageInstalled(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
     const invalidText = '{ "plugins": [["broken"]] }\n';
     await writeFile(paths.opencodeConfigPath, invalidText, "utf8");
 

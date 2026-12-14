@@ -1,6 +1,6 @@
 import { defineCommand } from "citty";
-import { describeWriteResult, resolvePaths, writeOpenCodeProviderObject } from "../lib/opencode.js";
-import type { Scope } from "../lib/opencode.js";
+import { describeWriteResult, writeOpenCodeProviderObject } from "../lib/opencode.js";
+import { resolveProfileWritePaths, type ProfileWriteOptions } from "../lib/opencode/paths.js";
 
 type PatchPreset = {
   kind: "provider-object";
@@ -193,31 +193,6 @@ const PATCH_PROVIDER_PRESETS = {
   },
 } as const satisfies Record<string, PatchPreset>;
 
-/** Special preset name that applies every registered patch preset in sequence. */
-export const PATCH_ALL_PRESET = "all";
-
-/** Applies every registered patch preset sequentially; returns per-preset results. */
-export async function applyAllPatchProviderPresets(options: {
-  cwd?: string;
-  configDir?: string;
-  scope?: Scope;
-}): Promise<
-  {
-    preset: PatchProviderPresetName;
-    result: Awaited<ReturnType<typeof applyPatchProviderPreset>>["result"];
-  }[]
-> {
-  const results: {
-    preset: PatchProviderPresetName;
-    result: Awaited<ReturnType<typeof applyPatchProviderPreset>>["result"];
-  }[] = [];
-  for (const presetName of Object.keys(PATCH_PROVIDER_PRESETS) as PatchProviderPresetName[]) {
-    const { result } = await applyPatchProviderPreset(presetName, options);
-    results.push({ preset: presetName, result });
-  }
-  return results;
-}
-
 export type PatchProviderPresetName = keyof typeof PATCH_PROVIDER_PRESETS;
 
 const PATCH_PROVIDER_PRESET_ALIASES = {
@@ -261,14 +236,10 @@ export function resolvePatchProviderPreset(name: string): PatchPreset {
 
 export async function applyPatchProviderPreset(
   presetName: string,
-  options: { cwd?: string; configDir?: string; scope?: Scope } = {},
+  options: ProfileWriteOptions = {},
 ) {
   const preset = resolvePatchProviderPreset(presetName);
-  const paths = await resolvePaths({
-    scope: options.scope ?? "global",
-    cwd: options.cwd ?? process.cwd(),
-    configDir: options.configDir,
-  });
+  const paths = await resolveProfileWritePaths(options);
 
   const result = await writeOpenCodeProviderObject(paths, preset.providerID, preset.value);
 
@@ -290,16 +261,15 @@ export default defineCommand({
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
     const scope = args.scope === "project" ? "project" : "global";
 
-    if (presetName === PATCH_ALL_PRESET) {
+    const apply = async (name: string) => {
+      const { preset, result } = await applyPatchProviderPreset(name, { configDir, scope });
+      console.log(`${describeWriteResult(result)} (${preset.summary})`);
+    };
+    if (presetName === "all") {
       let failed = false;
-      for (const preset of Object.keys(PATCH_PROVIDER_PRESETS) as PatchProviderPresetName[]) {
+      for (const preset of Object.keys(PATCH_PROVIDER_PRESETS)) {
         try {
-          const { result } = await applyPatchProviderPreset(preset, {
-            cwd: process.cwd(),
-            configDir,
-            scope,
-          });
-          console.log(`${describeWriteResult(result)} (${PATCH_PROVIDER_PRESETS[preset].summary})`);
+          await apply(preset);
         } catch (error) {
           failed = true;
           console.error(`${preset}: ${error instanceof Error ? error.message : String(error)}`);
@@ -309,11 +279,6 @@ export default defineCommand({
       return;
     }
 
-    const { preset, result } = await applyPatchProviderPreset(presetName, {
-      cwd: process.cwd(),
-      configDir,
-      scope,
-    });
-    console.log(`${describeWriteResult(result)} (${preset.summary})`);
+    await apply(presetName);
   },
 });

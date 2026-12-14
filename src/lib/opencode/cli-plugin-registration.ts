@@ -12,12 +12,6 @@ import {
   type OpenCodePluginEntry,
 } from "./shared-utils.js";
 
-/** Hosted cli.json schema URL; cli documents are never created or schema-tagged by vvoc. */
-export const CLI_CONFIG_SCHEMA_URL = "https://opencode.ai/v2/cli.json";
-
-/** File name of the native TUI client config inside the global OpenCode config home. */
-export const CLI_CONFIG_FILE_NAME = "cli.json";
-
 const CLI_LABEL = "OpenCode cli config";
 const JSON_FORMAT = {
   insertSpaces: true,

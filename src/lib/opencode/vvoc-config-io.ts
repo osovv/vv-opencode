@@ -32,10 +32,6 @@ export async function readVvocConfig(paths: VvocConfigPaths): Promise<VvocConfig
     : parseVvocConfigText(currentText, paths.vvocConfigPath);
 }
 
-export async function installVvocConfig(paths: VvocConfigPaths): Promise<WriteResult> {
-  return syncVvocConfig(paths);
-}
-
 /**
  * Sync/install path: refreshes the managed built-in presets and the hosted
  * `$schema` URL. A missing file starts from the fresh-install document, whose

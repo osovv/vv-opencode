@@ -5,7 +5,7 @@ import {
   type ConfigWriteScope,
 } from "../lib/config-layers.js";
 import { parseModelSelection } from "../lib/model-roles.js";
-import { resolvePaths, type ResolvedPaths } from "../lib/opencode.js";
+import { resolveProfileWritePaths, type ProfileWriteOptions } from "../lib/opencode/paths.js";
 import { updateVvocConfigDocument } from "../lib/opencode/vvoc-config-io.js";
 import { createDefaultVvocPresets, type VvocPreset, type VvocPresets } from "../lib/vvoc-config.js";
 
@@ -92,35 +92,23 @@ export function formatPreset(_name: string, preset: VvocPreset): string {
 
 export async function applyPreset(
   presetName: string,
-  options: { cwd?: string; configDir?: string; scope?: ConfigWriteScope } = {},
+  options: ProfileWriteOptions = {},
 ): Promise<{
   name: string;
   preset: VvocPreset;
   changes: AppliedPresetChange[];
   path: string;
 }> {
-  const paths = await resolveWritePaths(options);
+  const paths = await resolveProfileWritePaths(options);
   const { result, write } = await updateVvocConfigDocument(paths, (config) => {
     const resolved = resolvePreset(presetName, {
       ...config.presets,
       ...createDefaultVvocPresets(),
     });
-    // Validate every selection before touching the role assignments.
-    const validatedRoles = Object.entries(resolved.preset.agents).map(
-      ([rawRoleId, rawModelSelection]) => {
-        const roleId = normalizeRoleId(rawRoleId, `preset ${resolved.name}`);
-        const model = parseModelSelection(
-          normalizePresetModelSelection(
-            rawModelSelection,
-            `preset ${resolved.name} role ${roleId}`,
-          ),
-        ).normalized;
-        return { roleId, model };
-      },
-    );
+    // The writer validates role IDs; normalize model strings before comparing assignments.
     const changes: AppliedPresetChange[] = [];
-
-    for (const { roleId, model } of validatedRoles) {
+    for (const [roleId, raw] of Object.entries(resolved.preset.agents)) {
+      const model = parseModelSelection(raw).normalized;
       const action: "updated" | "kept" = config.roles[roleId] === model ? "kept" : "updated";
       config.roles[roleId] = model;
       changes.push({ roleId, model, action });
@@ -212,35 +200,6 @@ async function readConfiguredPresets(
     allowDefault: true,
   });
   return config.presets;
-}
-
-async function resolveWritePaths(options: {
-  cwd?: string;
-  configDir?: string;
-  scope?: ConfigWriteScope;
-}): Promise<Pick<ResolvedPaths, "vvocConfigPath">> {
-  return resolvePaths({
-    scope: options.scope ?? "global",
-    cwd: options.cwd ?? process.cwd(),
-    configDir: options.configDir,
-  });
-}
-
-function normalizeRoleId(roleId: string, context: string): string {
-  const normalized = roleId.trim();
-  if (!/^[a-z][a-z0-9-]*$/.test(normalized)) {
-    throw new Error(
-      `${context}: invalid role id \`${roleId}\`; expected lowercase letters, digits, and hyphens`,
-    );
-  }
-  return normalized;
-}
-
-function normalizePresetModelSelection(value: unknown, context: string): string {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`${context}: model selection is required`);
-  }
-  return value;
 }
 
 function resolveReadScope(value: unknown): ConfigReadScope {

@@ -1,9 +1,7 @@
 import { type PlaceholderSession } from "./session.js";
 import { type PatternSet } from "./patterns.js";
 import { redactText } from "./engine.js";
-import { restoreText, restoreTextStrict, type StrictRestoreContext } from "./restore.js";
-
-export type { StrictRestoreContext };
+import { restoreTextStrict, type StrictRestoreContext } from "./restore.js";
 
 /**
  * Copy-on-write deep traversal shared by restore and redact. Arrays and objects
@@ -70,10 +68,6 @@ const MEDIA_DATA_URL_PREFIX = /^data:[^,;]{1,128};base64,/;
 const MEDIA_DATA_URL =
   /^data:(?:image\/[a-z0-9.+-]+|application\/pdf|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=\s]+$/i;
 const PURE_BASE64_BLOB = /^[A-Za-z0-9+/\-_=\s]{512,}$/;
-
-export function restoreDeep(value: unknown, session: PlaceholderSession): unknown {
-  return deepCopyWithText(value, (text) => restoreText(text, session), new WeakMap());
-}
 
 export function restoreDeepStrict(
   value: unknown,

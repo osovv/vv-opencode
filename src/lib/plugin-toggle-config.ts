@@ -49,8 +49,6 @@ export const DEFAULT_HASHLINE_EDIT_ROUTING = {
 // 00:00-14:00 UTC daily, matching the alibaba-token-plan and
 // alibaba-token-plan-cn provider ids. Bare pay-per-token API providers (zai,
 // zhipuai, alibaba, alibaba-cn) publish no peak surcharge and are never gated.
-export const DEFAULT_PEAK_HOURS_SCHEDULES_REVISION = "2026-08-21";
-
 export const DEFAULT_PEAK_HOURS_SCHEDULES = {
   deepseek: {
     windows: [

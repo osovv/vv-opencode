@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import statusCommand from "./status.js";
 import {
   ensurePackageInstalled,
-  installVvocConfig,
+  syncVvocConfig,
   resolvePaths,
   syncManagedAgentRegistrations,
 } from "../lib/opencode.js";
@@ -25,7 +25,7 @@ test("status prints built-in role inventory after init-style seeding", async () 
 
     await ensurePackageInstalled(paths);
     await syncManagedAgentRegistrations(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
     const oldSkill = join(paths.managedSkillsDirPath, "vv-spec", "SKILL.md");
     await mkdir(dirname(oldSkill), { recursive: true });
     await writeFile(oldSkill, "edited");
@@ -86,7 +86,7 @@ test("status reports invalid explicit profile without mutating the selected file
     });
 
     await ensurePackageInstalled(paths);
-    await installVvocConfig(paths);
+    await syncVvocConfig(paths);
     const invalidText =
       JSON.stringify(
         { ...createDefaultVvocConfig(), orchestration: { profile: "balanced" } },
