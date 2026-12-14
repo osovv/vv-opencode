@@ -2211,6 +2211,9 @@ realHostDescribe("real OpenCode hashline host smoke (built model-roles + hashlin
     );
     for (const location of [locationA, locationB]) {
       await mkdir(join(location, ".vvoc"), { recursive: true });
+      // If scratch is inside a checkout, OpenCode would otherwise treat the
+      // sibling "outside" fixture as part of the same Git worktree.
+      expect(Bun.spawnSync(["git", "init", "-q", location]).exitCode).toBe(0);
       await writeFile(
         join(location, "opencode.json"),
         JSON.stringify({
