@@ -182,17 +182,18 @@ function makeBridge(windowMinutes = 240, maxTopics?: number) {
   const reads = new FakeReads();
   const actions = new FakeActions();
   const queue = new QueueStream();
+  const events = { subscribe: () => queue.stream };
   const bridge = new SessionBridge({
     topology,
     delivery,
     reads,
     actions,
-    events: { subscribe: () => queue.stream },
+    events,
     clock,
     resyncIntervalMs: 0,
     resubscribeDelayMs: 10_000,
   });
-  return { transport, store, clock, topology, delivery, reads, actions, queue, bridge };
+  return { transport, store, clock, topology, delivery, reads, actions, queue, bridge, events };
 }
 
 describe("pure decoders", () => {
@@ -791,6 +792,28 @@ describe("interleaving, scoping, and terminal cleanup", () => {
 });
 
 describe("pump containment and resync on stream end", () => {
+  test("reconnects a live stream immediately but backs off on repeated closes", async () => {
+    const ctx = makeBridge();
+    await ctx.topology.initialize("fp");
+    const next = new QueueStream();
+    let subscriptions = 0;
+    ctx.events.subscribe = () => (++subscriptions === 1 ? ctx.queue : next).stream;
+    await ctx.bridge.start();
+    try {
+      ctx.queue.close();
+      await Bun.sleep(0);
+      expect(subscriptions).toBe(2);
+      next.push({ type: "session.deleted", data: { sessionID: "ses_x" } });
+      next.close();
+      await Bun.sleep(0);
+      expect(next.consumed).toHaveLength(1);
+      expect(subscriptions).toBe(2);
+    } finally {
+      next.close();
+      await ctx.bridge.stop();
+    }
+  });
+
   test("stopping during the initial read cannot create topics or start a late pump", async () => {
     const ctx = makeBridge();
     await ctx.topology.initialize("fp");

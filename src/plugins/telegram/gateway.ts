@@ -101,7 +101,7 @@ export class TelegramGateway {
     handleCallback(update: TelegramUpdate): Promise<void>;
   };
   readonly #clock: { now(): number };
-  readonly #log: (level: "warn", message: string) => void;
+  readonly #log: (level: "info" | "warn", message: string) => void;
   readonly #sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   #abort: AbortController | undefined;
   #loop: Promise<void> | undefined;
@@ -116,7 +116,7 @@ export class TelegramGateway {
       handleCallback(update: TelegramUpdate): Promise<void>;
     };
     clock: { now(): number };
-    log?: (level: "warn", message: string) => void;
+    log?: (level: "info" | "warn", message: string) => void;
     sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   }) {
     this.#transport = deps.transport;
@@ -136,6 +136,7 @@ export class TelegramGateway {
     if (signal.aborted) return;
     this.#offset = typeof stored === "number" ? stored : undefined;
     this.#loop = this.#run(signal);
+    this.#log("info", "gateway started");
     await this.#loop;
   }
 

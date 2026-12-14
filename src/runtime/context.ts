@@ -509,12 +509,16 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         if (view?.id !== created.sessionID || !ownsDirectory(view.locationDirectory)) return;
         const policy = childPolicy(view, state.config, state.agentBindings);
         if (!policy) return;
+        // An explicit choice needs no family policy. configFor would freeze defaults.
+        if (!policy.inherited) {
+          if (view.model) reconciledChildren.add(created.sessionID);
+          return;
+        }
         const settings = await configFor(created.sessionID);
         if (settings === undefined) return;
         const expected = familyChildSelection(policy, settings.roleModels, view.model);
         if (expected === undefined) return;
         reconciledChildren.add(created.sessionID);
-        if (!policy.inherited) return;
         // Resolving policy may have waited for a concurrent family writer.
         const latest = await readSession(created.sessionID);
         if (

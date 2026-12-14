@@ -506,10 +506,12 @@ export function createTelegramBridgePlugin(
                 { command: "help", description: "Show commands" },
               ]),
             );
-            void gateway.start().catch(() => undefined);
-            log("info", "gateway started");
-            return;
+            // Startup includes the offset read. Keep polling under the same supervisor.
+            await raceAborted(gateway.start());
+            if (abort.signal.aborted) return;
+            throw new Error("gateway polling ended unexpectedly");
           } catch (error) {
+            if (abort.signal.aborted) return;
             // Contain a failed bootstrap attempt: stop partials and retry with backoff.
             const name = error instanceof Error ? error.name : typeof error;
             log("warn", `gateway bootstrap attempt ${attempt + 1} failed (${name}); retrying`);
