@@ -304,11 +304,11 @@ export function checkFinalAdmission(
     readonly sessionID: string;
     readonly session: { readonly model: ModelSelection; readonly idleAt: number };
     readonly policyKey: string;
-    readonly modelInfo: Record<string, unknown>;
     readonly ttlMs: number;
   },
   final: {
     readonly policy: IdlePolicyRead;
+    readonly modelInfo: Record<string, unknown> | undefined;
     readonly session: IdleSessionSnapshot;
     readonly family: FamilySettingsView | undefined;
   },
@@ -316,8 +316,11 @@ export function checkFinalAdmission(
   if (!final.policy.ok) return failed(final.policy.reason);
   const policy = final.policy.policy;
   // The host can update the model record while usage and activity are read.
+  if (final.modelInfo?.enabled !== true) return failed("model_unknown");
+  if (readModelCompactionType(final.modelInfo) === "native")
+    return failed("native_compaction_mode");
   const lifetime = readIdleCacheLifetime(
-    inspected.modelInfo,
+    final.modelInfo,
     inspected.session.model,
     policy.overrides,
   );

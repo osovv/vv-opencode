@@ -643,7 +643,6 @@ export async function registerIdle(
       inputs: eligibility.inputs,
       sessionID: candidate.sessionID,
       policyKey: idlePolicyKey(policy.policy),
-      modelInfo,
       session: { model: sessionGate.model, idleAt: sessionGate.idleAt },
       client,
       ttlMs,
@@ -693,16 +692,18 @@ export async function registerIdle(
     const finalActivity = await readActivity(client, candidate.sessionID);
     if (!isCurrent(candidate)) return;
     if (!finalActivity.ok) return skip(candidate, "activity_detected");
+    const finalModel = findModel(await readModels(client, ctx), result.session.model);
+    if (!isCurrent(candidate)) return;
     const finalSession = await readSession(ctx, candidate.sessionID, "location");
     if (!isCurrent(candidate)) return;
-    const finalFamily = await runtime.settings
-      .configFor(candidate.sessionID)
-      .catch(() => undefined);
+    // A vanished family record is a veto, not permission to create a replacement.
+    const finalFamily = await runtime.settings.readOnly(candidate.sessionID).catch(() => undefined);
     if (!isCurrent(candidate)) return;
     const finalPolicy = await readLivePolicy();
     if (!isCurrent(candidate)) return;
 
     const finalGate = checkFinalAdmission(result, {
+      modelInfo: finalModel,
       policy: finalPolicy,
       session: finalSession,
       family: finalFamily,

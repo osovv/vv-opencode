@@ -641,7 +641,8 @@ describe("interleaving, scoping, and terminal cleanup", () => {
       expect(ctx.topology.topicIdFor(sessionID)).toBeUndefined();
       // Synthetic reuse distinguishes actual cleanup from just looking up a new key.
       if (identity === "reused") ctx.transport.nextThreadId = previous;
-      await ctx.bridge.adoptSession({ sessionID, title: "after" });
+      const current = await ctx.bridge.adoptSession({ sessionID, title: "after" });
+      expect(current === previous).toBe(identity === "reused");
       await ctx.bridge.handleEvent({ type: "session.step.ended", data });
       expect(ctx.delivery.mirrorOf("m_old")).toBeUndefined();
       await ctx.bridge.handleEvent({

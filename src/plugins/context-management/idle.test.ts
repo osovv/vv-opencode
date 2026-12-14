@@ -333,6 +333,9 @@ function createHarness(overrides: Partial<HarnessState> = {}): Harness {
   const runtime = {
     client: async () => client,
     settings: {
+      async readOnly() {
+        return state.family;
+      },
       async configFor() {
         if (state.errors.family !== undefined) throw state.errors.family;
         return state.family;
@@ -887,16 +890,34 @@ describe("idle scheduling and dispatch", () => {
       await h.cleanup();
     }
   });
-  test("a cache lifetime changed on the inspected model invalidates the estimate", async () => {
-    const model = modelInfo();
-    const h = createHarness({ models: [model] });
+  test("a replacement model record with a shorter lifetime invalidates the estimate", async () => {
+    const h = createHarness();
     h.state.onUsage = () => {
-      model.settings = { cache: { ttl: "10s" } };
+      h.state.models = [modelInfo({ ttl: "10s" })];
     };
     await h.setup();
     await scheduleAndRun(h);
     expect(h.calls.compact).toHaveLength(0);
     expect(h.skipReasons()).toContain("activity_detected");
+    await h.cleanup();
+  });
+  test("final confirmation cannot recreate a family removed during measurement", async () => {
+    const h = createHarness();
+    let births = 0;
+    h.state.onUsage = () => {
+      Object.assign(h.runtime.settings, {
+        readOnly: async () => undefined,
+        configFor: async () => {
+          births++;
+          return familyView();
+        },
+      });
+    };
+    await h.setup();
+    await scheduleAndRun(h);
+    expect(births).toBe(0);
+    expect(h.calls.compact).toHaveLength(0);
+    expect(h.skipReasons()).toContain("recorded_family_disabled");
     await h.cleanup();
   });
   test("final activity wait cannot leave stale session, family or live policy", async () => {

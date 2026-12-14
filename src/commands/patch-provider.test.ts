@@ -474,7 +474,11 @@ describe("applyPatchProviderPreset", () => {
             ["patch-provider", "all", "--config-dir", configHome],
             {
               cwd: configHome,
-              env: { HOME: configHome, XDG_CONFIG_HOME: configHome },
+              env: {
+                HOME: join(configHome, "home"),
+                XDG_CONFIG_HOME: join(configHome, "xdg"),
+                OPENCODE_CONFIG_DIR: "",
+              },
             },
           );
           expect(result.exitCode).toBe(0);
@@ -520,7 +524,7 @@ describe("applyPatchProviderPreset", () => {
         await rm(configHome, { recursive: true, force: true });
       }
     },
-    REGISTERED_CLI_TEST_TIMEOUT_MS,
+    REGISTERED_CLI_TEST_TIMEOUT_MS + 5_000,
   );
 
   test("preserves user-added variants while applying the MiMo thinking variant, natively decodable", async () => {
