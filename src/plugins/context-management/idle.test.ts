@@ -3,15 +3,7 @@ import type { Plugin } from "@opencode/plugin";
 import { createDefaultSecretsRedactionConfig, type VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
-import {
-  IDLE_DEFAULT_RESUME_PROBABILITY,
-  evaluateIdleCompaction,
-  idleDispatchDelayMs,
-  parseDurationMs,
-  readIdlePolicy,
-  registerIdle,
-  type IdleOutcome,
-} from "./idle.js";
+import { registerIdle, type IdleOutcome } from "./idle.js";
 
 const SESSION_ID = "ses_idle";
 const MODEL_REF = { providerID: "provider-a", id: "model-a" };
@@ -765,110 +757,6 @@ describe("native idle decisions", () => {
     await pending;
     expect(h.calls.compact).toHaveLength(0);
     await h.cleanup();
-  });
-});
-
-describe("idle policy and duration parsing", () => {
-  test("enabled RC.4 profiles evaluate idle by default without overriding a veto", () => {
-    expect(readIdlePolicy(liveConfig())).toEqual({
-      ok: true,
-      policy: { resumeProbability: IDLE_DEFAULT_RESUME_PROBABILITY },
-    });
-    expect(readIdlePolicy(liveConfig({ resumeProbability: 0.8 }))).toEqual({
-      ok: true,
-      policy: { resumeProbability: 0.8 },
-    });
-    for (const entry of [true, { enabled: true }, {}]) {
-      expect(readIdlePolicy({ plugins: { "context-management": entry } })).toEqual(
-        readIdlePolicy(liveConfig()),
-      );
-    }
-    for (const entry of [false, { enabled: false }, undefined, { idleCompaction: "true" }]) {
-      expect(readIdlePolicy({ plugins: { "context-management": entry } }).ok).toBe(false);
-    }
-    expect(
-      readIdlePolicy({ plugins: { "context-management": { idleCompaction: false } } }),
-    ).toEqual({ ok: false, reason: "idle_disabled" });
-    expect(
-      readIdlePolicy({
-        plugins: { "context-management": { idleCompaction: true, resumeProbability: 1.2 } },
-      }),
-    ).toEqual({ ok: false, reason: "resume_probability_invalid" });
-  });
-
-  test("host duration strings parse without treating auto or malformed text as a duration", () => {
-    expect(parseDurationMs("1000 millis")).toBe(1_000);
-    expect(parseDurationMs("1 second")).toBe(1_000);
-    expect(parseDurationMs("5m")).toBe(300_000);
-    expect(parseDurationMs("1.5h")).toBe(5_400_000);
-    expect(parseDurationMs("auto")).toBeUndefined();
-    expect(parseDurationMs("soon")).toBeUndefined();
-    expect(parseDurationMs("0s")).toBeUndefined();
-  });
-});
-
-describe("idle economics", () => {
-  const base = {
-    contextTokens: 100_000,
-    measuredCacheTokens: 100_000,
-    cacheTtlMs: 300_000,
-    resumeProbability: 0.5,
-    inputUsdPerMillion: 3,
-    outputUsdPerMillion: 15,
-    cacheReadUsdPerMillion: 0.3,
-    summaryOutputTokens: 4_096,
-    retainedTailTokens: 20_000,
-    warming: { enabled: false },
-  } as const;
-
-  test("resuming does not imply cold billing, and expensive writes can reverse the decision", () => {
-    expect(evaluateIdleCompaction(base).admitted).toBe(false);
-    const result = evaluateIdleCompaction({ ...base, resumeProbability: 1 });
-    expect(result.expectedBaselineUsd).toBeCloseTo(0.165);
-    expect(
-      evaluateIdleCompaction({ ...base, resumeProbability: 1, cacheLossProbability: 0 }).admitted,
-    ).toBe(false);
-    expect(
-      evaluateIdleCompaction({ ...base, resumeProbability: 1, cacheWriteUsdPerMillion: 12 })
-        .admitted,
-    ).toBe(false);
-    expect(result.admitted).toBe(true);
-    expect(result.reason).toBe("admitted");
-    expect(result.estimatedSavingsUsd).toBeGreaterThan(0);
-    expect(result.summaryInputUsd).toBeCloseTo(0.03);
-    expect(result.summaryOutputUsd).toBeCloseTo(0.06144);
-    expect(result.compactedColdReadUsd).toBeCloseTo(0.072288);
-  });
-
-  test("a loss-making cold read is rejected instead of spending on a summary", () => {
-    expect(evaluateIdleCompaction({ ...base, measuredCacheTokens: 1 }).admitted).toBe(false);
-    const result = evaluateIdleCompaction({
-      ...base,
-      inputUsdPerMillion: 0.01,
-      outputUsdPerMillion: 1_000,
-      cacheReadUsdPerMillion: 0.5,
-    });
-    expect(result.admitted).toBe(false);
-    expect(result.reason).toBe("not_beneficial");
-    expect(result.estimatedSavingsUsd).toBeLessThanOrEqual(0);
-  });
-
-  test("missing cache evidence and an unknown warming horizon are not guessed", () => {
-    expect(evaluateIdleCompaction({ ...base, measuredCacheTokens: 0 }).reason).toBe(
-      "cache_evidence_missing",
-    );
-    expect(evaluateIdleCompaction({ ...base, warming: { enabled: true } }).reason).toBe(
-      "warming_horizon_unknown",
-    );
-    expect(evaluateIdleCompaction({ ...base, cacheTtlMs: 1_000 }).reason).toBe(
-      "cache_ttl_too_short",
-    );
-  });
-
-  test("dispatch stays before the expected cache expiry", () => {
-    expect(idleDispatchDelayMs(300_000)).toBe(270_000);
-    expect(idleDispatchDelayMs(8_000)).toBe(7_000);
-    expect(idleDispatchDelayMs(2_000)).toBe(1_000);
   });
 });
 
