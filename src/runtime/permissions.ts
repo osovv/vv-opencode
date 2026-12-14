@@ -1,7 +1,6 @@
 import {
   PERMISSION_REPLIED_EVENT,
   SERVER_CONNECTED_EVENT,
-  type PermissionCreateInput,
   type PermissionDecision,
   type PermissionRequestOptions,
   type PermissionService,
@@ -65,8 +64,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/** Project a resource permission request onto the in-process domain's encoded input shape. */
-function toAssertInput(input: ResourcePermissionRequest): RuntimePermissionAssertInput {
+/** Both native permission transports take the same resource fields; cancellation stays local. */
+function toPermissionInput(input: ResourcePermissionRequest): RuntimePermissionAssertInput {
   return {
     sessionID: input.sessionID,
     action: input.action,
@@ -208,7 +207,7 @@ export function createInProcessPermissionService(
       if (controller.signal.aborted)
         throw new PermissionAbortedError("aborted before the request was created");
       const outcome = await Promise.race([
-        settleAssert(domain.assert(toAssertInput(input)), input.action),
+        settleAssert(domain.assert(toPermissionInput(input)), input.action),
         abortWaiter(controller.signal),
       ]);
       if (outcome === "aborted") {
@@ -322,18 +321,6 @@ async function waitForTransportReady(
   }
 }
 
-function toCreateInput(input: ResourcePermissionRequest): PermissionCreateInput {
-  return {
-    sessionID: input.sessionID,
-    action: input.action,
-    resources: input.resources,
-    ...(input.save === undefined ? {} : { save: input.save }),
-    ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
-    ...(input.source === undefined ? {} : { source: input.source }),
-    ...(input.agent === undefined ? {} : { agent: input.agent }),
-  };
-}
-
 function decodeReply(
   event: RuntimeEvent,
   sessionID: string,
@@ -396,7 +383,7 @@ async function requestDecision(
 
     let created;
     try {
-      created = await client.permission.create(toCreateInput(request), { signal });
+      created = await client.permission.create(toPermissionInput(request), { signal });
     } catch (cause) {
       if (signal.aborted) throw new PermissionAbortedError("aborted while creating the request");
       throw cause;

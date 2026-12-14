@@ -306,22 +306,6 @@ export interface NativeRuntime<
   client(): Promise<Client>;
   /** Resource permission service: the in-process permission domain when the host exposes one, else bound to this runtime's authenticated client. */
   readonly permissions: PermissionService;
-  /** Force disposal of runtime-owned registrations and subscriptions. Idempotent. */
-  dispose(): Promise<void>;
-}
-
-/**
- * Per-acquisition release handle. Each `acquireRuntime` call yields its own
- * handle, and releasing the same handle twice never affects another consumer's
- * live runtime.
- */
-export interface RuntimeLease<
-  Context extends RuntimeContext = RuntimeContext,
-  Client extends RuntimeClient = OpenCodeClient,
-> {
-  readonly runtime: NativeRuntime<Context, Client>;
-  /** Idempotent for this lease; disposes the runtime only when the last lease releases. */
-  release(): Promise<void>;
 }
 
 /** No compatible already-running service could be discovered. */

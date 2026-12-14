@@ -234,7 +234,7 @@ class FakeNativeContext implements NativeSnapshotContext {
     };
   }
 
-  private modelEditor(): ModelEditorLike {
+  modelEditor(): ModelEditorLike {
     return {
       list: () => [...this.models.values()],
       get: (providerID, modelID) => this.models.get(`${providerID}/${modelID}`),
@@ -659,6 +659,34 @@ describe("ModelRolesPlugin native delegation", () => {
     await registration.dispose();
   });
 
+  for (const native of [true, false]) {
+    test(`model transform respects ${native ? "a native default over role intent" : "the configured default role"}`, async () => {
+      await isolateDataHome();
+      const project = await createProject({ default: "prov/fallback", smart: "prov/choice" });
+      await writeFile(
+        join(project, "opencode.json"),
+        JSON.stringify({
+          ...(native ? { model: "user/native" } : {}),
+          plugins: [
+            { package: "@osovv/vv-opencode", options: { modelIntent: { model: "vv-role:smart" } } },
+          ],
+        }),
+      );
+      const context = new FakeNativeContext(project);
+      if (native) context.setDefault("user", "native");
+      const runtime = await acquireRuntime(context);
+      try {
+        expect(context.modelEditor().default.get()).toEqual(
+          native
+            ? { providerID: "user", modelID: "native" }
+            : { providerID: "prov", modelID: "choice" },
+        );
+      } finally {
+        await runtime.release();
+      }
+    });
+  }
+
   test("enabled role override selects the correct role for vv-controller, not the default", async () => {
     await isolateDataHome();
     const project = await createProject({ default: "prov/m1", smart: "prov/m2" });
@@ -1056,7 +1084,7 @@ describe("creation reconciliation", () => {
     await writeFile(
       join(project, ".opencode", "opencode.json"),
       JSON.stringify({
-        agents: { "vv-reviewer": { model: "user/native" } },
+        agents: { "vv-reviewer": { model: "user/native" }, explore: { model: "user/custom" } },
         plugins: [
           {
             package: "@osovv/vv-opencode",
@@ -1066,6 +1094,7 @@ describe("creation reconciliation", () => {
       }),
     );
     const context = new FakeNativeContext(project);
+    context.addAgent("explore");
     const worker = context.addAgent("vv-implementer");
     const reviewer = context.addAgent("vv-reviewer");
     makeSession(context, "root");
@@ -1082,6 +1111,7 @@ describe("creation reconciliation", () => {
     for (const [agent, model] of [
       ["vv-implementer", { providerID: "prov", modelID: "smart" }],
       ["vv-reviewer", { providerID: "user", modelID: "native" }],
+      ["explore", { providerID: "user", modelID: "custom" }],
     ] as const) {
       makeSession(context, agent, { parentID: "root", agent, model });
       context.events.push({ type: "session.created", data: { sessionID: agent } });

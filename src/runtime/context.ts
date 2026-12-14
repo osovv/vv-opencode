@@ -48,11 +48,9 @@ import {
   type RuntimeContext,
   type RuntimeDeps,
   type RuntimeEvent,
-  type RuntimeLease,
   type RuntimeLocation,
 } from "./types.js";
 
-const runtimes = new Map<string, ManagedNativeRuntime<RuntimeContext, RuntimeClient>>();
 /**
  * Registry key scopes sharing to one dependency instance and one exact plugin
  * context object. Same location is not the same plugin instance, so distinct
@@ -73,19 +71,16 @@ class ManagedNativeRuntime<
   readonly permissions: PermissionService;
 
   private readonly deps: RuntimeDeps<Client>;
-  private readonly key: string;
   private readonly lifetime = new AbortController();
-  private refs = 0;
   private disposed = false;
   private clientPromise: Promise<Client> | undefined;
   private clientHandle: NativeClientAcquisition<Client> | undefined;
 
-  constructor(context: Context, deps: RuntimeDeps<Client>, key: string) {
+  constructor(context: Context, deps: RuntimeDeps<Client>) {
     this.context = context;
     this.location = context.location;
     this.instanceId = randomBytes(16).toString("hex");
     this.deps = deps;
-    this.key = key;
     // Hosts exposing the in-process permission domain (OpenCode >= 2.0.30)
     // evaluate permissions without any client acquisition, so private one-off
     // servers where the client cannot exist still guard effects; older hosts
@@ -123,21 +118,9 @@ class ManagedNativeRuntime<
     }
   }
 
-  retainRef(): void {
-    if (this.disposed) throw new RuntimeDisposedError();
-    this.refs += 1;
-  }
-
-  async releaseRef(): Promise<void> {
-    if (this.disposed) return;
-    this.refs -= 1;
-    if (this.refs <= 0) await this.dispose();
-  }
-
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
-    runtimes.delete(this.key);
     // Abort in-flight permission waits and the challenge before releasing registrations.
     this.lifetime.abort();
     const handle = this.clientHandle;
@@ -145,47 +128,6 @@ class ManagedNativeRuntime<
     this.clientPromise = undefined;
     if (handle !== undefined) await handle.dispose();
   }
-}
-
-/** Return a per-acquisition release lease for the runtime shared by one exact plugin context. */
-export function acquireRuntime<Context extends RuntimeContext>(
-  context: Context,
-): RuntimeLease<Context, OpenCodeClient>;
-export function acquireRuntime<Context extends RuntimeContext, Client extends RuntimeClient>(
-  context: Context,
-  deps: RuntimeDeps<Client>,
-): RuntimeLease<Context, Client>;
-export function acquireRuntime<Context extends RuntimeContext, Client extends RuntimeClient>(
-  context: Context,
-  deps?: RuntimeDeps<Client>,
-): RuntimeLease<Context, Client> {
-  // The no-dependency overload pins Client to the full native client; the cast bridges only that default.
-  const resolvedDeps = (deps ?? nativeRuntimeDeps) as RuntimeDeps<Client>;
-  const key = registryKey(context, resolvedDeps);
-
-  let existing = runtimes.get(key);
-  if (existing === undefined) {
-    existing = new ManagedNativeRuntime(
-      context,
-      resolvedDeps,
-      key,
-    ) as unknown as ManagedNativeRuntime<RuntimeContext, RuntimeClient>;
-    runtimes.set(key, existing);
-  }
-  const runtime = existing;
-  runtime.retainRef();
-
-  let released = false;
-  const lease: RuntimeLease<Context, Client> = {
-    // Same key implies the same context object and dependency instance, so the stored runtime matches the requested client type.
-    runtime: runtime as unknown as NativeRuntime<Context, Client>,
-    release: async () => {
-      if (released) return;
-      released = true;
-      await runtime.releaseRef();
-    },
-  };
-  return lease;
 }
 
 /** Structural native session info used for lineage and provenance. */
@@ -319,7 +261,6 @@ export interface NativeSnapshotRuntime<Client extends NativeImportClient = OpenC
 
 interface NativeRuntimeEntry {
   refs: number;
-  disposed: boolean;
   readonly init: Promise<NativeSnapshotRuntime<NativeImportClient>>;
 }
 
@@ -551,14 +492,10 @@ export function rebuildAgentBindings(
 
 function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
   ctx: NativeSnapshotContext,
-  options: NativeSnapshotRuntimeOptions<Client> | undefined,
+  runtime: ManagedNativeRuntime<NativeSnapshotContext, Client>,
+  now: (() => number) | undefined,
 ): Promise<NativeSnapshotRuntime<Client>> {
   return (async () => {
-    const runtimeLease =
-      options?.runtimeDeps === undefined
-        ? (acquireRuntime(ctx) as unknown as RuntimeLease<NativeSnapshotContext, Client>)
-        : acquireRuntime(ctx, options.runtimeDeps);
-    const runtime = runtimeLease.runtime;
     const observations = new RequestObservations();
     const onDelete = new Set<(id: string) => void>();
     const owned: NativeRegistration[] = [];
@@ -571,7 +508,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
       observations.clear();
       onDelete.clear();
       await disposeAll([
-        () => runtimeLease.release(),
+        () => runtime.dispose(),
         ...owned.splice(0).map((registration) => () => registration.dispose()),
       ]);
     };
@@ -725,11 +662,11 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         if (view.agent === undefined) return;
         const liveRole = state.config.agentRoles[view.agent];
         if (liveRole === undefined) return;
-        if (view.agent === "vv-implementer" || view.agent === "vv-reviewer") {
-          if (state.config.rawIntent?.agents[view.agent] !== undefined) return;
-          const native = state.agentBindings.find((binding) => binding.agentID === view.agent);
-          if (native?.selection && native.role === undefined) return;
-        }
+        // A configured override is not an inherited built-in role, even if
+        // the host already materialized it in the agent binding.
+        if (state.config.rawIntent?.agents[view.agent] !== undefined) return;
+        const native = state.agentBindings.find((binding) => binding.agentID === view.agent);
+        if (native?.selection && native.role === undefined) return;
         const settings = await configFor(created.sessionID);
         if (settings === undefined) return;
         const role =
@@ -747,15 +684,15 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         // matching neither was selected explicitly by the caller at creation
         // (the host applies such choices before this event fires), and that
         // explicit choice wins over role reconciliation.
-        const inherited = (bindings: ReadonlyArray<AgentPolicyBinding> | undefined): boolean => {
-          const binding = bindings?.find((entry) => entry.agentID === view.agent);
-          return sameModelSelection(view.model, binding?.selection);
-        };
-        if (!inherited(state.config.agentBindings) && !inherited(state.agentBindings)) {
-          reconciledChildren.add(created.sessionID);
-          return;
-        }
+        const configured = state.config.agentBindings?.find(
+          (entry) => entry.agentID === view.agent,
+        );
         reconciledChildren.add(created.sessionID);
+        if (
+          !sameModelSelection(view.model, configured?.selection) &&
+          !sameModelSelection(view.model, native?.selection)
+        )
+          return;
         // Resolving policy may have waited for a concurrent family writer.
         const latest = await readSession(created.sessionID);
         if (
@@ -774,10 +711,13 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
 
       const modelTransform = (editor: ModelEditorLike): void => {
         if (!state.roleOverride) return;
-        const defaultRole = parseRoleSelections(state.config.roles).default;
-        if (defaultRole !== undefined) {
-          editor.default.set(defaultRole.providerID, defaultRole.modelID);
-        }
+        const raw = state.config.rawIntent?.model;
+        // Native literals belong to the host (including its variant selection).
+        if (raw !== undefined && !isRoleReference(raw)) return;
+        const roles = parseRoleSelections(state.config.roles);
+        const selection =
+          raw === undefined ? roles.default : resolveRawIntent(raw, roles).selection;
+        if (selection) editor.default.set(selection.providerID, selection.modelID);
       };
       // The agent transform applies role policies to agent definitions, so
       // newly created sessions resolve their role model natively at creation.
@@ -937,7 +877,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
             },
             observation: (sessionID) => observations.get(sessionID),
             currentConfig: () => state.config,
-            ...(options?.now === undefined ? {} : { now: options.now }),
+            ...(now === undefined ? {} : { now }),
           },
         ),
       );
@@ -986,18 +926,22 @@ export async function acquireNativeSnapshotRuntime<
   ctx: NativeSnapshotContext,
   options?: NativeSnapshotRuntimeOptions<Client>,
 ): Promise<NativeSnapshotRuntime<Client>> {
-  const key = registryKey(ctx, options?.runtimeDeps ?? nativeRuntimeDeps);
+  const resolvedDeps = (options?.runtimeDeps ??
+    nativeRuntimeDeps) as RuntimeDeps<NativeImportClient>;
+  const key = registryKey(ctx, resolvedDeps);
   let entry = nativeRuntimes.get(key);
   if (entry === undefined) {
-    const init = initializeNativeSnapshotRuntime(
+    const runtime = new ManagedNativeRuntime<NativeSnapshotContext, NativeImportClient>(
       ctx,
-      options as unknown as NativeSnapshotRuntimeOptions<NativeImportClient> | undefined,
-    ) as Promise<NativeSnapshotRuntime<NativeImportClient>>;
-    entry = { refs: 0, disposed: false, init };
-    nativeRuntimes.set(key, entry);
+      resolvedDeps,
+    );
+    const init = initializeNativeSnapshotRuntime(ctx, runtime, options?.now);
+    const created: NativeRuntimeEntry = { refs: 0, init };
+    entry = created;
+    nativeRuntimes.set(key, created);
     void init.catch(() => {
       // A failed initialization must not poison the registry; allow a clean retry.
-      if (nativeRuntimes.get(key) === entry) nativeRuntimes.delete(key);
+      if (nativeRuntimes.get(key) === created) nativeRuntimes.delete(key);
     });
   }
   entry.refs += 1;
@@ -1017,10 +961,8 @@ export async function acquireNativeSnapshotRuntime<
 }
 
 async function releaseNativeSnapshotRuntime(key: string, entry: NativeRuntimeEntry): Promise<void> {
-  if (entry.disposed) return;
   entry.refs -= 1;
   if (entry.refs > 0) return;
-  entry.disposed = true;
   nativeRuntimes.delete(key);
   const runtime = await entry.init;
   await runtime.release();
