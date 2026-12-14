@@ -1,5 +1,17 @@
 # Runtime ownership audit
 
+## Model choices during session creation
+
+`model-registry.ts` decides whether a child inherited its agent model and which
+model the family selected. `context.ts` owns host reads and `switchModel`.
+The creation event is a hint: the runtime reads the child, resolves the family,
+then verifies the child's identity, location, lineage, agent, model and current
+role override before switching. A move, a manual selection or disabling role
+overrides during lookup must win. Exercise these races with
+`timeout 300 bun test src/plugins/model-roles.integration.test.ts -t "while resolving its root"`.
+
+## Family settings and inspection
+
 The main change is that inspecting a session no longer chooses its future settings. The first work that needs family policy, or an explicit edit, can still create the record. The other changes address lost edits and resource lifetime. This is not a claim that all prompts run faster.
 
 ## What changed and how to check it

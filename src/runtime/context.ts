@@ -5,27 +5,31 @@ import { loadEffectiveVvocConfig, readRawOpenCodeModelIntent } from "../lib/conf
 import {
   getBuiltInRoleBindings,
   isRoleReference,
-  parseModelSelectionWithVariant,
   ROLE_REFERENCE_PREFIX,
 } from "../lib/model-roles.js";
 import { acquireNativeClient, nativeRuntimeDeps, type NativeClientAcquisition } from "./client.js";
 import { nativeObjectId } from "./coordination.js";
 import { createFamilyPolicy } from "./family-policy.js";
 import { disposeAll } from "./dispose.js";
-import { applyAgentPolicies } from "./model-registry.js";
+import {
+  applyAgentPolicies,
+  captureAgentBindings,
+  childPolicy,
+  defaultRoleSelection,
+  familyChildSelection,
+  rebuildAgentBindings,
+  toSelection,
+  unchangedChild,
+} from "./model-registry.js";
 import { resolvePermissionService } from "./permissions.js";
 import {
-  canonicalModelVariant,
   decodeSessionCreatedEvent,
   effectiveRuntimeConfig,
   isConfigUpdateEvent,
-  parseRoleSelections,
 } from "./snapshot-config.js";
 import { registerContextInspectionRpc } from "./context-inspection.js";
 import { RequestObservations } from "./request-observation.js";
 import {
-  INTERNAL_PRIMARY_AGENTS,
-  isFamilyRootView,
   type FamilySettingsService,
   decodeClientSession,
   resolveSessionFamily,
@@ -266,32 +270,6 @@ interface NativeRuntimeEntry {
 
 const nativeRuntimes = new Map<string, NativeRuntimeEntry>();
 
-function toSelection(ref: unknown): ModelSelection | undefined {
-  if (ref === undefined || ref === null) return undefined;
-  if (typeof ref !== "object") return undefined;
-  const record = ref as { id?: unknown; providerID?: unknown; variant?: unknown };
-  if (record.id === undefined || record.providerID === undefined) return undefined;
-  const variant =
-    record.variant === undefined || record.variant === null ? undefined : String(record.variant);
-  return {
-    providerID: String(record.providerID),
-    modelID: String(record.id),
-    ...(variant === undefined ? {} : { variant: canonicalModelVariant(variant) }),
-  };
-}
-
-function sameModelSelection(
-  left: ModelSelection | undefined,
-  right: ModelSelection | undefined,
-): boolean {
-  if (left === undefined || right === undefined) return left === right;
-  return (
-    left.providerID === right.providerID &&
-    left.modelID === right.modelID &&
-    canonicalModelVariant(left.variant) === canonicalModelVariant(right.variant)
-  );
-}
-
 function toRef(selection: ModelSelection): {
   id: string;
   providerID: string;
@@ -374,120 +352,6 @@ function extractMessageText(content: unknown): string {
     if (typeof part.text === "string") parts.push(part.text);
   }
   return parts.join("\n");
-}
-
-/** Resolve one raw OpenCode model string (role reference or literal) to a selection. */
-function resolveRawIntent(
-  raw: string,
-  roleModels: Readonly<Record<string, ModelSelection>>,
-): { role?: string; selection?: ModelSelection } {
-  const trimmed = raw.trim();
-  if (isRoleReference(trimmed)) {
-    const role = trimmed.slice(ROLE_REFERENCE_PREFIX.length);
-    const selection = roleModels[role];
-    return { role, ...(selection === undefined ? {} : { selection }) };
-  }
-  try {
-    const parsed = parseModelSelectionWithVariant(trimmed);
-    return {
-      selection: {
-        providerID: parsed.provider,
-        modelID: parsed.model,
-        ...(parsed.variant === undefined ? {} : { variant: parsed.variant }),
-      },
-    };
-  } catch {
-    return {};
-  }
-}
-
-/** Build one binding, omitting absent role and selection so key presence stays exact. */
-function toBinding(
-  agentID: string,
-  role: string | undefined,
-  selection: ModelSelection | undefined,
-): AgentPolicyBinding {
-  return {
-    agentID,
-    ...(role === undefined ? {} : { role }),
-    ...(selection === undefined ? {} : { selection }),
-  };
-}
-
-/**
- * Raw OpenCode intent survives host normalization and overrides the native view.
- * An agent already known keeps its position; an agent known only from raw intent
- * is appended.
- */
-function overlayRawIntent(
-  bindings: Map<string, AgentPolicyBinding>,
-  rawAgents: Readonly<Record<string, string>>,
-  roleModels: Readonly<Record<string, ModelSelection>>,
-): void {
-  for (const [agentID, raw] of Object.entries(rawAgents)) {
-    const resolved = resolveRawIntent(raw, roleModels);
-    const current = bindings.get(agentID);
-    bindings.set(
-      agentID,
-      toBinding(agentID, resolved.role ?? current?.role, resolved.selection ?? current?.selection),
-    );
-  }
-}
-
-function captureAgentBindings(
-  editor: AgentEditorLike,
-  config: EffectiveRuntimeConfig,
-  previous: readonly AgentPolicyBinding[],
-): AgentPolicyBinding[] {
-  const roleModels = parseRoleSelections(config.roles);
-  const bindings = new Map<string, AgentPolicyBinding>();
-
-  for (const agent of editor.list()) {
-    const agentID = String(agent.id);
-    const role = config.agentRoles[agentID];
-    const literal = toSelection(agent.model);
-    if (literal && (agentID === "vv-implementer" || agentID === "vv-reviewer")) {
-      // Repeated transforms can see our own earlier selection. A native
-      // literal not supplied by that policy is not an inherited role.
-      const prior = previous.find((binding) => binding.agentID === agentID);
-      if (!prior?.role || !sameModelSelection(literal, prior.selection)) {
-        bindings.set(agentID, toBinding(agentID, undefined, literal));
-        continue;
-      }
-    }
-    const selection = literal ?? (role === undefined ? undefined : roleModels[role]);
-    bindings.set(agentID, toBinding(agentID, role, selection));
-  }
-  overlayRawIntent(bindings, config.rawIntent?.agents ?? {}, roleModels);
-  return [...bindings.values()];
-}
-
-/**
- * Recompute agent bindings from a freshly read config without trusting a cached
- * selection that vvoc itself may have applied under a previous role set. A
- * vvoc-role-managed agent's selection is recomputed from the current role model,
- * raw OpenCode intent still wins, and an agent with no role keeps its genuine
- * native literal. This is what makes `vvoc.json` role changes take effect for
- * newly created sessions even when the host emits no `config.updated`.
- */
-export function rebuildAgentBindings(
-  cached: ReadonlyArray<AgentPolicyBinding>,
-  config: EffectiveRuntimeConfig,
-): AgentPolicyBinding[] {
-  const roleModels = parseRoleSelections(config.roles);
-  const bindings = new Map(cached.map((binding) => [binding.agentID, binding]));
-  for (const agentID of Object.keys(config.agentRoles)) {
-    if (!bindings.has(agentID)) bindings.set(agentID, { agentID });
-  }
-  for (const [agentID, binding] of bindings) {
-    const role = config.agentRoles[agentID] ?? binding.role;
-    const roleSelection = role === undefined ? undefined : roleModels[role];
-    // A role-managed agent's authority is the current role model; the cached
-    // selection may already carry a vvoc-applied model from an older role set.
-    bindings.set(agentID, toBinding(agentID, role, roleSelection ?? binding.selection));
-  }
-  overlayRawIntent(bindings, config.rawIntent?.agents ?? {}, roleModels);
-  return [...bindings.values()];
 }
 
 function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
@@ -633,77 +497,31 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
       });
       const reconciledChildren = new Set<string>();
 
-      /**
-       * One-shot creation reconciliation: a host-created child of a role-managed
-       * family adopts the family's role model exactly once at creation, but only
-       * while it still carries its agent's current policy selection. Any other
-       * model was chosen explicitly at creation (the host applies the subagent
-       * tool's `model` parameter before this event fires), and an explicit
-       * choice is never touched — at creation or after it.
-       */
+      // The event is a hint. Only the owning runtime may act on a fresh host view.
       const reconcileCreatedChild = async (created: {
         readonly sessionID: string;
         readonly locationDirectory?: string | undefined;
       }): Promise<void> => {
         if (!state.roleOverride) return;
         if (reconciledChildren.has(created.sessionID)) return;
-        // The host delivers every location's creation event to every runtime.
-        // Only the runtime that owns the session's directory may touch it.
         if (!ownsDirectory(created.locationDirectory)) return;
         const view = await readSession(created.sessionID).catch(() => undefined);
-        if (view === undefined) return;
-        if (!ownsDirectory(view.locationDirectory)) return;
-        // A family root's model is native and is never switched or validated;
-        // role application at creation targets host-created children only.
-        if (isFamilyRootView(view)) return;
-        const auxiliary = decodeAuxiliaryMetadata(view.metadata);
-        if (auxiliary !== undefined) return;
-        if (view.agent !== undefined && INTERNAL_PRIMARY_AGENTS.has(view.agent)) return;
-        if (view.agent === undefined) return;
-        const liveRole = state.config.agentRoles[view.agent];
-        if (liveRole === undefined) return;
-        // A configured override is not an inherited built-in role, even if
-        // the host already materialized it in the agent binding.
-        if (state.config.rawIntent?.agents[view.agent] !== undefined) return;
-        const native = state.agentBindings.find((binding) => binding.agentID === view.agent);
-        if (native?.selection && native.role === undefined) return;
+        if (view?.id !== created.sessionID || !ownsDirectory(view.locationDirectory)) return;
+        const policy = childPolicy(view, state.config, state.agentBindings);
+        if (!policy) return;
         const settings = await configFor(created.sessionID);
         if (settings === undefined) return;
-        const role =
-          view.agent === "vv-implementer"
-            ? getBuiltInRoleBindings(settings.roleModels).managedAgents["vv-implementer"]
-            : liveRole;
-        const expected = settings.roleModels[role];
+        const expected = familyChildSelection(policy, settings.roleModels, view.model);
         if (expected === undefined) return;
-        // Compare against the freshly read session, not the creation event:
-        // another runtime may already have applied the expected selection.
-        if (sameModelSelection(view.model, expected)) return;
-        // Explicit-choice guard: reconcile only a child whose model is still
-        // attributable to a vvoc-known agent policy — the binding recomputed
-        // from the current config or the last captured native binding. A model
-        // matching neither was selected explicitly by the caller at creation
-        // (the host applies such choices before this event fires), and that
-        // explicit choice wins over role reconciliation.
-        const configured = state.config.agentBindings?.find(
-          (entry) => entry.agentID === view.agent,
-        );
         reconciledChildren.add(created.sessionID);
-        if (
-          !sameModelSelection(view.model, configured?.selection) &&
-          !sameModelSelection(view.model, native?.selection)
-        )
-          return;
+        if (!policy.inherited) return;
         // Resolving policy may have waited for a concurrent family writer.
         const latest = await readSession(created.sessionID);
         if (
           lifecycle.signal.aborted ||
-          latest.id !== created.sessionID ||
+          !state.roleOverride ||
           !ownsDirectory(latest.locationDirectory) ||
-          latest.agent !== view.agent ||
-          latest.parentID !== view.parentID ||
-          latest.forkSessionID !== view.forkSessionID ||
-          !sameModelSelection(latest.model, view.model) ||
-          decodeAuxiliaryMetadata(latest.metadata)
+          !unchangedChild(view, latest)
         )
           return;
         await ctx.session.switchModel({ sessionID: created.sessionID, model: toRef(expected) });
@@ -711,14 +529,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
 
       const modelTransform = (editor: ModelEditorLike): void => {
         if (!state.roleOverride) return;
-        const raw = state.config.rawIntent?.model;
-        // Native literals belong to the host (including its variant selection).
-        if (raw !== undefined && !isRoleReference(raw)) return;
-        const roles = parseRoleSelections(state.config.roles);
-        const selection =
-          raw === undefined
-            ? roles.default
-            : (resolveRawIntent(raw, roles).selection ?? roles.default);
+        const selection = defaultRoleSelection(state.config);
         if (selection) editor.default.set(selection.providerID, selection.modelID);
       };
       // The agent transform applies role policies to agent definitions, so

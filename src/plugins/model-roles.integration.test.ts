@@ -483,7 +483,7 @@ describe("ModelRolesPlugin native delegation", () => {
     }
   });
 
-  for (const change of ["move", "explicit model"]) {
+  for (const change of ["move", "explicit model", "role override disabled"]) {
     test(`child ${change} while resolving its root prevents reconciliation`, async () => {
       await isolateDataHome();
       const ctx = new FakeNativeContext(await createProject({ smart: "prov/live" }));
@@ -500,7 +500,8 @@ describe("ModelRolesPlugin native delegation", () => {
         ctx.session.get = async (input) => {
           if (input.sessionID === "root") {
             changed = true;
-            if (change === "move")
+            if (change === "role override disabled") await runtime.setRoleOverride(false);
+            else if (change === "move")
               makeSession(ctx, "child", {
                 parentID: "root",
                 agent: "vv-controller",
