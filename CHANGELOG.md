@@ -1,3 +1,51 @@
+## 3.0.0-rc.8 (2026-12-14)
+
+### Summary
+
+Version 3.0.0-rc.8 focuses on reliability and correctness across context management, model roles, setup, analytics, and the Telegram bridge. Context management now redacts native decision inputs, preserves deferred checkpoint deadlines, retires deleted workspace owners and drains pending writes, uses the selected agent's model window, and verifies the current model lifetime without recreating family settings; idle compaction also rechecks live policy and activity before acting. Runtime fixes ensure explicit child model choices are respected, overlapping generations are isolated, and model decisions and deactivation are handled correctly, while role migration retains diagnostics and falls back to the default role for unknown references. Setup preserves custom prompts and corrects cumulative cache reporting, analytics now reads OpenCode usage directly instead of relying on write-heavy usage logs, and the CLI gains richer session diagnostics including inspect diff, grouped recorded tree steps, session setting explanations, and subtree usage. The Telegram bridge scopes streams and tool progress to topics, stops late pollers, and reconnects after isolated stream closures. This release also requires `vvoc.json` schema 4, so users must migrate their profiles using the migration guide before syncing.
+
+* fix(context): redact native decision inputs and preserve deferred checkpoint deadlines ([ccaab1a](https://github.com/osovv/vv-opencode/commit/ccaab1a))
+* fix(context): retire deleted workspace owners and drain pending writes ([b6767f1](https://github.com/osovv/vv-opencode/commit/b6767f1))
+* fix(context): use the selected agent window and share native usage reads ([0b25215](https://github.com/osovv/vv-opencode/commit/0b25215))
+* fix(context): verify current model lifetime without recreating family settings ([5962ac5](https://github.com/osovv/vv-opencode/commit/5962ac5))
+* fix(roles): retain migration diagnostics and default fallback for unknown roles ([8c5a900](https://github.com/osovv/vv-opencode/commit/8c5a900))
+* fix(runtime): defer family settings for explicit child models ([c73ccef](https://github.com/osovv/vv-opencode/commit/c73ccef))
+* fix(runtime): isolate overlapping generations and respect explicit model choices ([1f40a6d](https://github.com/osovv/vv-opencode/commit/1f40a6d))
+* fix(runtime): separate family inspection from work and serialize local edits ([436c50c](https://github.com/osovv/vv-opencode/commit/436c50c))
+* fix(runtime): separate model decisions and respect deactivation during reconciliation ([a9baadb](https://github.com/osovv/vv-opencode/commit/a9baadb))
+* fix(setup): preserve custom prompts and correct cumulative cache reporting ([b8a9b60](https://github.com/osovv/vv-opencode/commit/b8a9b60))
+* fix(setup): preserve role intent across native migration and align shell completions ([d68907f](https://github.com/osovv/vv-opencode/commit/d68907f))
+* fix(telegram): scope streams and tool progress to topics and stop late pollers ([8d16c06](https://github.com/osovv/vv-opencode/commit/8d16c06))
+* fix(telegram): supervise offset loading and reconnect after isolated stream closures ([188b549](https://github.com/osovv/vv-opencode/commit/188b549))
+* test(editor): isolate smoke locations from the surrounding Git worktree ([ee109f7](https://github.com/osovv/vv-opencode/commit/ee109f7))
+* test(host): share probe readiness checks and remove unused fixture routes ([757ed22](https://github.com/osovv/vv-opencode/commit/757ed22))
+* test(telegram): distinguish eviction cleanup from a fresh topic key ([14f1823](https://github.com/osovv/vv-opencode/commit/14f1823))
+* refactor: retire test-only model APIs and check production reachability ([11d87ec](https://github.com/osovv/vv-opencode/commit/11d87ec))
+* refactor(analytics): replace usage logs with read-only OpenCode queries ([c05d22e](https://github.com/osovv/vv-opencode/commit/c05d22e))
+* refactor(cli): unify profile mutations and retire unused config paths ([7715076](https://github.com/osovv/vv-opencode/commit/7715076))
+* refactor(context): separate idle scheduling and recheck the live policy before compaction ([cd26167](https://github.com/osovv/vv-opencode/commit/cd26167))
+* refactor(context): split pure idle decision and host timing ([369f757](https://github.com/osovv/vv-opencode/commit/369f757))
+* refactor(editor): parse read anchors once and skip media snapshot loads ([62f621b](https://github.com/osovv/vv-opencode/commit/62f621b))
+* refactor(package): run tool fixtures against shipped schemas without bundling the catalog ([25d181c](https://github.com/osovv/vv-opencode/commit/25d181c))
+* refactor(plugins): share bounded diagnostics and clarify family recovery ([3ff967a](https://github.com/osovv/vv-opencode/commit/3ff967a))
+* refactor(test): share the pinned OpenCode host across plugin smoke tests ([135a5bd](https://github.com/osovv/vv-opencode/commit/135a5bd))
+* chore: retire GRACE and use .vv for project work ([31f126f](https://github.com/osovv/vv-opencode/commit/31f126f))
+* chore(lint): enforce source layer import direction with Oxlint ([4346210](https://github.com/osovv/vv-opencode/commit/4346210))
+* perf(checks): reuse OXC syntax trees and run repository checks on Bun 1.4.5 ([0cdeecc](https://github.com/osovv/vv-opencode/commit/0cdeecc))
+* feat!: require schema 4 and retire competing context and workflow policies ([609f9bd](https://github.com/osovv/vv-opencode/commit/609f9bd))
+* build: typecheck harness scripts and fix their diagnostics ([7645c25](https://github.com/osovv/vv-opencode/commit/7645c25))
+* build: use tsrs for checking and emit and update Oxlint and Oxfmt ([288e698](https://github.com/osovv/vv-opencode/commit/288e698))
+* docs: guide contributors from host decisions to independent verification ([6a8908f](https://github.com/osovv/vv-opencode/commit/6a8908f))
+* feat(cli): compare recent prompt usage and indexed history with inspect diff ([70a058a](https://github.com/osovv/vv-opencode/commit/70a058a))
+* feat(cli): group recorded tree steps and document workflow findings ([6ae9cc7](https://github.com/osovv/vv-opencode/commit/6ae9cc7))
+* feat(cli): profile active tool history and explain session settings and subtree usage ([31ef346](https://github.com/osovv/vv-opencode/commit/31ef346))
+* feat(context): share native idle decisions across warming and compaction and migrate Guardian ([7e46603](https://github.com/osovv/vv-opencode/commit/7e46603))
+* feat(plugins): name model-specific editing edit-routing and preserve legacy profiles ([298f8a7](https://github.com/osovv/vv-opencode/commit/298f8a7))
+
+### BREAKING CHANGE
+
+* migrate vvoc.json using docs/migrate-to-v3.md before syncing.
+
 ## 3.0.0-rc.7 (2026-12-13)
 
 ### Summary
