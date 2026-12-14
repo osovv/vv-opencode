@@ -44,7 +44,7 @@ export function nativeEntryIssue(label: string, value: unknown): string | undefi
   return undefined;
 }
 
-/** Derive the named plugin export from a plugin subpath (`hashline-edit` -> `HashlineEditPlugin`). */
+/** Derive the named plugin export from a plugin subpath (`edit-routing` -> `EditRoutingPlugin`). */
 /** Subpaths whose canonical plugin export name differs from the derived form. */
 const PLUGIN_EXPORT_NAME_ALIASES: Readonly<Record<string, string>> = {
   "./plugins/telegram": "TelegramBridgePlugin",
@@ -64,6 +64,21 @@ interface ExportRequirement {
   readonly subpath: string;
   readonly kind: "aggregate" | "plugin" | "tui";
 }
+
+/** Public plugin subpaths and named exports retired from the package surface. */
+const RETIRED_PLUGIN_SUBPATHS = [
+  "./plugins/hashline-edit",
+  "./plugins/system-context-injection",
+  "./plugins/tool-history-compaction",
+  "./plugins/spec-guard",
+] as const;
+
+const RETIRED_PLUGIN_EXPORTS = [
+  "HashlineEditPlugin",
+  "SystemContextInjectionPlugin",
+  "ToolHistoryCompactionPlugin",
+  "SpecGuardPlugin",
+] as const;
 
 /** Required export subpaths and their expected native entry kinds. */
 export function packageExportRequirements(manifest: PackageManifest): ExportRequirement[] {
@@ -115,12 +130,19 @@ export async function verifyPackageExports(
       const name = pluginExportName(requirement.subpath);
       const issue = nativeEntryIssue(`${requirement.subpath} (${name})`, module[name]);
       if (issue !== undefined) failures.push(issue);
+      for (const retired of RETIRED_PLUGIN_EXPORTS) {
+        if (retired in module) {
+          failures.push(`obsolete ${retired} export from ${requirement.subpath}`);
+        }
+      }
       continue;
     }
     const issue = nativeEntryIssue(`${requirement.subpath} default`, module["default"]);
     if (issue !== undefined) failures.push(issue);
     if (requirement.kind === "aggregate") {
-      if ("SpecGuardPlugin" in module) failures.push("obsolete SpecGuardPlugin export");
+      for (const key of RETIRED_PLUGIN_EXPORTS) {
+        if (key in module) failures.push(`obsolete ${key} export`);
+      }
       for (const key of Object.keys(module)) {
         if (key === "default" || key === "VVOC_SERVER_PLUGINS") continue;
         if (!key.endsWith("Plugin")) continue;
@@ -135,8 +157,11 @@ export async function verifyPackageExports(
 /** Package manifest identity/dependency failures. */
 export function manifestIssues(manifest: PackageManifest): string[] {
   const failures: string[] = [];
-  if (manifest.exports?.["./plugins/spec-guard"] !== undefined)
-    failures.push("obsolete spec-guard subpath");
+  for (const subpath of RETIRED_PLUGIN_SUBPATHS) {
+    if (manifest.exports?.[subpath] !== undefined) {
+      failures.push(`obsolete plugin subpath ${subpath}`);
+    }
+  }
   const declared = { ...(manifest.dependencies ?? {}), ...(manifest.devDependencies ?? {}) };
   for (const name of Object.keys(declared)) {
     if (name.startsWith("@opencode-ai/")) {
@@ -174,6 +199,7 @@ export function expectedTarballEntries(manifest: PackageManifest): string[] {
     "package/server.js",
     "package/tui.js",
     "package/dist/cli.js",
+    "package/schemas/vvoc/v4.json",
     ...nativeTemplates,
   ];
   for (const requirement of packageExportRequirements(manifest)) {
@@ -183,6 +209,13 @@ export function expectedTarballEntries(manifest: PackageManifest): string[] {
   for (const extra of ["package/README.md"]) required.push(extra);
   return [...new Set(required)].sort();
 }
+
+/** Retired runtime modules and superseded schema documents that must not ship. */
+const RETIRED_PACKED_ENTRY_PATTERNS: readonly RegExp[] = [
+  /\/(?:spec-lint|spec-guard|commands\/lint)(?:[.\/-]|$)/,
+  /\/(?:plugins\/(?:system-context-injection|tool-history-compaction)|lib\/(?:orchestration|opencode\/vvoc-orchestration-migration))(?:[.\/-]|$)/,
+  /\/schemas\/vvoc\/v3\.json$/,
+];
 
 /** Report missing required entries, unexpected templates and retired runtime modules. */
 export function verifyTarballEntries(
@@ -194,7 +227,7 @@ export function verifyTarballEntries(
   for (const entry of entries) {
     if (
       (entry.includes("/templates/") && !nativeTemplates.includes(entry)) ||
-      /\/(?:spec-lint|spec-guard|commands\/lint)(?:[.\/-]|$)/.test(entry)
+      RETIRED_PACKED_ENTRY_PATTERNS.some((pattern) => pattern.test(entry))
     )
       issues.push(`unexpected packed file: ${entry}`);
   }

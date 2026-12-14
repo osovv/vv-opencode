@@ -4,7 +4,7 @@ import {
   resolveOpenCodeConfigSource,
   type ConfigReadScope,
 } from "../lib/config-layers.js";
-import { canonicalPluginName, isVvocPluginEnabled } from "../lib/plugin-toggle-config.js";
+import { isVvocPluginEnabled } from "../lib/plugin-toggle-config.js";
 import { readPluginEntries } from "../lib/opencode/shared-utils.js";
 
 export type PluginEntry = {
@@ -134,7 +134,7 @@ export async function loadVvocPluginToggles(
     const { config } = await loadVvocConfigForRead({ scope, cwd, configDir, allowDefault: true });
     const toggles: Record<string, boolean> = {};
     for (const pluginName of Object.keys(config.plugins)) {
-      toggles[canonicalPluginName(pluginName)] = isVvocPluginEnabled(config, pluginName);
+      toggles[pluginName] = isVvocPluginEnabled(config, pluginName);
     }
     return toggles;
   } catch {

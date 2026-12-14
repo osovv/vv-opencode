@@ -227,11 +227,9 @@ describe("WebToolsPlugin per-family visibility", () => {
       expect(tools.webfetch).toBe(current);
     }
     expect((await harness.runContext({})).tools).toEqual({});
-    const legacy = new Map([["websearch", previous]]);
     const empty = {};
-    applyWebToolVisibility("disabled", empty, legacy);
+    applyWebToolVisibility("disabled", empty);
     expect(empty).toEqual({});
-    expect(legacy.get("websearch")).toBe(previous);
   });
 
   test("an enabled capture publishes the owned contracts and hides native builtins", async () => {

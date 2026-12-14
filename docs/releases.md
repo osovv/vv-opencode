@@ -23,7 +23,7 @@ Both the wrapper and the publication workflow reject mismatched channels.
 Only `X.Y.Z` goes to `latest` and `X.Y.Z-rc.N` to `rc`. Other prereleases
 are rejected. Do not dispatch the workflow manually to bypass the wrapper.
 `release:check` requires a single top entry for the package version and rejects
-`Unreleased` sections and the old manual Spec Guard removal instruction.
+`Unreleased` sections. Check the [migration guide](migrate-to-v3.md) against the release build.
 
 ## What the wrapper does
 
@@ -31,7 +31,7 @@ are rejected. Do not dispatch the workflow manually to bypass the wrapper.
 2. Bump `package.json` via `npm version --no-git-tag-version`
 3. Generate a required AI release summary with `opencode run --standalone`
 4. Prepend a `### Summary` section plus conventional commit details to `CHANGELOG.md`
-5. Update `schemas/vvoc/v3.json` `$id` to the new version
+5. Update `schemas/vvoc/v4.json` `$id` to the new version
 6. Run `release:check` for consistency
 7. Create a release commit without creating a tag
 8. Push only the current branch to `origin`
@@ -51,7 +51,7 @@ The GitHub Actions workflow checks out the requested commit SHA, verifies that i
 
 The workflow uses npm provenance/trusted publishing (`id-token: write`) and read-only repository contents access. It can only publish through an explicit `workflow_dispatch` request; normal branch and tag pushes do not publish. Tag and GitHub Release creation happen locally only after the workflow succeeds. Configure npm trusted publishing for this GitHub repository/package, or adapt the publish step to use an `NPM_TOKEN` secret if token-based publishing is required.
 
-`bun run release:check` verifies independently that `package.json` name, version, and `schemas/vvoc/v3.json` `$id` and config format version are all consistent; run it anytime.
+`bun run release:check` verifies independently that `package.json` name, version, and `schemas/vvoc/v4.json` `$id` and config format version are all consistent; run it anytime.
 
 ## If the session or runner stops
 

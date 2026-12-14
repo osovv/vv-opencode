@@ -691,8 +691,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         throw new Error("Imported auxiliary child did not persist its parent lineage.");
       };
 
-      const { configFor, inspect, readOnly } = await createFamilyPolicy({
-        projectID: ctx.location.project.id,
+      const { configFor, inspect, readOnly } = createFamilyPolicy({
         readSession,
         ownsDirectory,
         config: () => state.config,

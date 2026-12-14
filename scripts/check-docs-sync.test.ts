@@ -95,7 +95,7 @@ function fixtureIssueCodes(mutate?: (root: string) => void): DocsSyncIssueCode[]
   }
 }
 
-test("editor aliases add two paths but only one canonical server plugin", () => {
+test("editor registration, subpath and implementation agree", () => {
   const check = (mutation?: "runtime" | "types" | "duplicate" | "count" | "missing") =>
     fixtureIssueCodes((root) => {
       const fixture = (path: string) => CONSISTENT_FIXTURE_FILES[path]!;
@@ -104,16 +104,13 @@ test("editor aliases add two paths but only one canonical server plugin", () => 
         import: "./dist/plugins/hashline-edit/index.js",
         types: "./dist/plugins/hashline-edit/index.d.ts",
       };
-      manifest.exports["./plugins/edit-routing"] = target;
-      if (mutation !== "missing") {
-        manifest.exports["./plugins/hashline-edit"] = {
-          import: mutation === "runtime" ? "./other.js" : target.import,
-          types: mutation === "types" ? "./other.d.ts" : target.types,
-        };
-      }
+      if (mutation !== "missing") manifest.exports["./plugins/edit-routing"] = {
+        import: mutation === "runtime" ? "./other.js" : target.import,
+        types: mutation === "types" ? "./other.d.ts" : target.types,
+      };
       delete manifest.exports["./plugins/workflow"];
       writeFileSync(join(root, "package.json"), JSON.stringify(manifest));
-      writeFileSync(join(root, "README.md"), fixture("README.md").replace("WorkflowPlugin", "HashlineEditPlugin"));
+      writeFileSync(join(root, "README.md"), fixture("README.md").replace("WorkflowPlugin", "EditRoutingPlugin"));
       writeFileSync(join(root, "AGENTS.md"), fixture("AGENTS.md").replace("Workflow", "Edit Routing"));
       writeFileSync(join(root, "src/index.ts"), fixture("src/index.ts").replace(
         "WorkflowPlugin,",
@@ -121,8 +118,8 @@ test("editor aliases add two paths but only one canonical server plugin", () => 
       ));
       const core = "scripts/e2e-v2/core.ts";
       writeFileSync(join(root, core), fixture(core)
-        .replace('"WorkflowPlugin",', '"EditRoutingPlugin",\n  "HashlineEditPlugin",')
-        .replace("subpaths.length === 2", `subpaths.length === ${mutation === "count" ? 2 : 3}`));
+        .replace('"WorkflowPlugin",', '"EditRoutingPlugin",')
+        .replace("subpaths.length === 2", `subpaths.length === ${mutation === "count" ? 3 : 2}`));
     });
   expect(check()).toEqual([]);
   for (const mutation of ["runtime", "types", "duplicate", "count", "missing"] as const) {

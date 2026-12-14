@@ -36,11 +36,6 @@ export async function runContextParity(
           idleCompaction: idle,
           resumeProbability: 1,
         };
-        config.plugins["tool-history-compaction"] = {
-          enabled: true,
-          protectRecentMessages: 1,
-          protectLastCalls: 1,
-        };
       },
       permissions: [
         { action: "edit", resource: "*", effect: "allow" },

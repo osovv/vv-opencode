@@ -1,10 +1,6 @@
 import { loadVvocConfigForRead } from "../lib/config-layers.js";
 import { parseModelSelection } from "../lib/model-roles.js";
-import {
-  canonicalPluginName,
-  familyPluginName,
-  PLUGIN_TOGGLE_NAMES,
-} from "../lib/plugin-toggle-config.js";
+import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
 import {
   readSettingsFromMetadata,
   resolveFamilyRootViaClient,
@@ -75,13 +71,13 @@ function normalizeRoleId(roleId: string): string {
 }
 
 function assertToggleName(input: string): string {
-  const plugin = canonicalPluginName(input);
+  const plugin = input.trim();
   if (!PLUGIN_TOGGLE_NAMES.includes(plugin as (typeof PLUGIN_TOGGLE_NAMES)[number])) {
     throw new Error(
       `unknown plugin "${plugin}"; available plugins: ${PLUGIN_TOGGLE_NAMES.join(", ")}`,
     );
   }
-  return familyPluginName(plugin);
+  return plugin;
 }
 
 /** Read-modify-write the settings key of a session's family root. */
@@ -121,41 +117,33 @@ async function applyToSettings(
       const available = Object.keys(config.presets).sort().join(", ");
       throw new Error(`unknown preset: ${presetName}. Available presets: ${available || "<none>"}`);
     }
-    const roles: Record<string, string> = {};
+    const base = current ?? settingsFromConfig(config);
+    const roles = { ...base.roles };
     for (const [roleId, rawModel] of Object.entries(preset.agents)) {
       roles[normalizeRoleId(roleId)] = parseModelSelection(String(rawModel)).normalized;
     }
-    const plugins = current?.plugins ?? settingsFromConfig(config).plugins;
-    return { version: 1, preset: presetName, roles, plugins };
+    return { ...base, preset: presetName, roles };
   }
   const base = current ?? settingsFromConfig(await effectiveConfig(input));
-  // Every explicit rewrite drops a legacy recorded profile: the boundary marker
-  // is cleared by any session-settings change, including pull-defaults.
-  const baseRecord: FamilySettings = {
-    version: base.version,
-    roles: base.roles,
-    plugins: base.plugins,
-    preset: base.preset,
-  };
   switch (action.kind) {
     case "role-set":
       return {
-        ...baseRecord,
+        ...base,
         roles: {
-          ...baseRecord.roles,
+          ...base.roles,
           [normalizeRoleId(action.roleId)]: parseModelSelection(action.model).normalized,
         },
       };
     case "role-unset": {
       const roleId = normalizeRoleId(action.roleId);
-      const { [roleId]: _removed, ...remaining } = baseRecord.roles;
-      return { ...baseRecord, roles: remaining };
+      const { [roleId]: _removed, ...remaining } = base.roles;
+      return { ...base, roles: remaining };
     }
     case "plugin":
       return {
-        ...baseRecord,
+        ...base,
         plugins: {
-          ...baseRecord.plugins,
+          ...base.plugins,
           [assertToggleName(action.plugin)]: action.enabled,
         },
       };
@@ -180,9 +168,7 @@ export function describeFamilySettings(settings: FamilySettings): string[] {
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([roleId, model]) => `${roleId}=${model}`);
   lines.push(roles.length === 0 ? "roles: (none)" : `roles: ${roles.join(", ")}`);
-  if (settings.profile !== undefined) lines.push(`profile: ${settings.profile}`);
   const plugins = Object.entries(settings.plugins)
-    .map(([name, enabled]) => [canonicalPluginName(name), enabled] as const)
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, enabled]) => `${name}=${enabled ? "on" : "off"}`);
   lines.push(plugins.length === 0 ? "plugins: (defaults)" : `plugins: ${plugins.join(", ")}`);

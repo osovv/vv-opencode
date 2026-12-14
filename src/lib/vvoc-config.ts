@@ -1,3 +1,4 @@
+import { visit } from "jsonc-parser";
 import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
 import {
   BUILTIN_ROLE_NAMES,
@@ -6,25 +7,20 @@ import {
   type BuiltInRoleName,
 } from "./model-roles.js";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package.js";
-import {
-  BUILTIN_VVOC_PRESET_REGISTRY,
-  isBuiltinVvocPresetName as isManagedBuiltinVvocPresetName,
-} from "./vvoc-preset-registry.js";
+import { BUILTIN_VVOC_PRESET_REGISTRY, isBuiltinVvocPresetName } from "./vvoc-preset-registry.js";
 import {
   createDefaultPluginToggleConfig,
-  type VvocPluginEntryConfig,
+  PLUGIN_TOGGLE_NAMES,
+  EDIT_MODES,
   type VvocPluginToggleConfig,
 } from "./plugin-toggle-config.js";
 
 const DEFAULT_GUARDIAN_TIMEOUT_MS = 90_000;
 const DEFAULT_GUARDIAN_APPROVAL_RISK_THRESHOLD = 80;
-const DEFAULT_GUARDIAN_SYSTEMONE_LOW_RISK_THRESHOLD = 0.95;
-const DEFAULT_SYSTEMONE_TIMEOUT_MS = 5_000;
-const DEFAULT_SYSTEMONE_MAX_RETRIES = 1;
 const DEFAULT_SECRETS_REDACTION_TTL_MS = 3_600_000;
 const DEFAULT_SECRETS_REDACTION_MAX_MAPPINGS = 10_000;
-export const VVOC_CONFIG_VERSION = 3;
-export const VVOC_CONFIG_SCHEMA_URL = `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${PACKAGE_VERSION}/schemas/vvoc/v3.json`;
+export const VVOC_CONFIG_VERSION = 4;
+export const VVOC_CONFIG_SCHEMA_URL = `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${PACKAGE_VERSION}/schemas/vvoc/v4.json`;
 
 const JSON_SCHEMA_DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
 /**
@@ -45,7 +41,7 @@ const BUILTIN_SECRETS_REDACTION_PATTERNS = [
   "jwt",
 ] as const;
 type JsonObject = Record<string, unknown>;
-type VvocConfigVersion = 3;
+type VvocConfigVersion = typeof VVOC_CONFIG_VERSION;
 
 export type VvocRoleAssignments = Partial<Record<string, string>>;
 export type VvocPresetAgents = VvocRoleAssignments;
@@ -63,28 +59,12 @@ export type GuardianConfig = {
   approvalRiskThreshold: number;
   reviewToastDurationMs: number;
   decisionBackend?: GuardianDecisionBackend;
-  systemone?: GuardianSystemOneConfig;
+  lowRiskThreshold?: number;
 };
 
 export type GuardianConfigOverrides = Partial<GuardianConfig>;
 
-/** Legacy systemone remains readable but cannot authorize actions. */
-export type GuardianDecisionBackend = "fast" | "systemone" | "native";
-
-/** Guardian-specific System One policy: the low-risk noul probability gate. */
-export type GuardianSystemOneConfig = {
-  lowRiskThreshold: number;
-};
-
-/** Resolved connection settings for the optional provider-neutral System One section. */
-export type SystemOneConfig = {
-  enabled: boolean;
-  baseUrl: string;
-  model: string;
-  apiKey?: string;
-  timeoutMs: number;
-  maxRetries: number;
-};
+export type GuardianDecisionBackend = "fast" | "native";
 
 export type SecretsRedactionKeywordRule = {
   value: string;
@@ -173,7 +153,6 @@ export type VvocConfig = {
   presets: VvocPresets;
   plugins: VvocPluginToggleConfig;
   web?: VvocWebConfig;
-  systemone?: SystemOneConfig;
   telegram?: VvocTelegramConfig;
 };
 
@@ -181,15 +160,6 @@ export type ParsedVvocConfig = {
   sourceSchema: string;
   sourceVersion: VvocConfigVersion;
   config: VvocConfig;
-};
-
-const GUARDIAN_SYSTEMONE_CONFIG_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["lowRiskThreshold"],
-  properties: {
-    lowRiskThreshold: { type: "number", minimum: 0, maximum: 1 },
-  },
 };
 
 const GUARDIAN_CONFIG_SCHEMA = {
@@ -201,29 +171,8 @@ const GUARDIAN_CONFIG_SCHEMA = {
     timeoutMs: { type: "integer", minimum: 1 },
     approvalRiskThreshold: { type: "integer", minimum: 0, maximum: 100 },
     reviewToastDurationMs: { type: "integer", minimum: 1 },
-    decisionBackend: { type: "string", enum: ["fast", "systemone", "native"] },
-    systemone: GUARDIAN_SYSTEMONE_CONFIG_SCHEMA,
-  },
-};
-
-const SYSTEMONE_CONFIG_SCHEMA = {
-  type: "object",
-  description:
-    "Legacy connection retained for migration only. Configure decision providers in OpenCode.",
-  additionalProperties: false,
-  required: ["baseUrl", "model"],
-  properties: {
-    enabled: { type: "boolean" },
-    baseUrl: { type: "string", minLength: 1 },
-    model: { type: "string", minLength: 1 },
-    apiKey: {
-      type: "string",
-      minLength: 1,
-      description:
-        "Provider API key. Either a literal value or ${VAR} placeholders resolved from the OpenCode process environment at startup.",
-    },
-    timeoutMs: { type: "integer", minimum: 1 },
-    maxRetries: { type: "integer", minimum: 0, maximum: 5 },
+    decisionBackend: { type: "string", enum: ["fast", "native"] },
+    lowRiskThreshold: { type: "number", minimum: 0, maximum: 1 },
   },
 };
 
@@ -443,7 +392,7 @@ export const VVOC_CONFIG_SCHEMA = {
     roles: {
       type: "object",
       propertyNames: { minLength: 1, pattern: "^[a-z][a-z0-9-]*$" },
-      minProperties: BUILTIN_ROLE_NAMES.length,
+      required: [...BUILTIN_ROLE_NAMES],
       additionalProperties: { type: "string", minLength: 1 },
     },
     guardian: GUARDIAN_CONFIG_SCHEMA,
@@ -455,9 +404,23 @@ export const VVOC_CONFIG_SCHEMA = {
     },
     plugins: {
       type: "object",
-      not: { required: ["edit-routing", "hashline-edit"] },
-      propertyNames: { minLength: 1, not: { const: "spec-guard" } },
+      additionalProperties: false,
       properties: {
+        ...Object.fromEntries(
+          PLUGIN_TOGGLE_NAMES.map((name) => [
+            name,
+            {
+              anyOf: [
+                { type: "boolean" },
+                {
+                  type: "object",
+                  properties: { enabled: { type: "boolean" } },
+                  additionalProperties: false,
+                },
+              ],
+            },
+          ]),
+        ),
         "context-management": {
           anyOf: [
             { type: "boolean" },
@@ -489,131 +452,81 @@ export const VVOC_CONFIG_SCHEMA = {
             },
           ],
         },
-      },
-      additionalProperties: {
-        anyOf: [
-          { type: "boolean" },
-          {
-            type: "object",
-            description:
-              "Preserve generic plugin mode settings without activating any VVOC feature.",
-            properties: {
-              enabled: { type: "boolean" },
-              mode: { type: "string", enum: ["warn", "enforce"] },
-            },
-            additionalProperties: false,
-          },
-          {
-            type: "object",
-            properties: {
-              enabled: { type: "boolean" },
-              routing: {
-                type: "object",
-                properties: {
-                  default: {
-                    type: "string",
-                    enum: [
-                      "apply_patch",
-                      "edit",
-                      "str_replace_editor",
-                      "hashline_edit",
-                      "native",
-                      "dsh",
-                      "hashline",
-                      "replace",
-                      "passthrough",
-                    ],
-                  },
-                  rules: {
-                    type: "object",
-                    propertyNames: { not: { pattern: "^=?\\s*$" } },
-                    additionalProperties: {
-                      type: "string",
-                      enum: [
-                        "apply_patch",
-                        "edit",
-                        "str_replace_editor",
-                        "hashline_edit",
-                        "native",
-                        "dsh",
-                        "hashline",
-                        "replace",
-                        "passthrough",
-                      ],
+
+        "edit-routing": {
+          anyOf: [
+            { type: "boolean" },
+            {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                enabled: { type: "boolean" },
+                routing: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    default: { type: "string", enum: EDIT_MODES },
+                    rules: {
+                      type: "object",
+                      propertyNames: { not: { pattern: "^=?\\s*$" } },
+                      additionalProperties: { type: "string", enum: EDIT_MODES },
                     },
                   },
                 },
-                additionalProperties: false,
               },
             },
-            additionalProperties: false,
-          },
-          {
-            type: "object",
-            properties: {
-              enabled: { type: "boolean" },
-              protectLastCalls: { type: "integer", minimum: 0 },
-              protectRecentMessages: { type: "integer", minimum: 0 },
-              savePrunedOutput: { type: "boolean" },
-              minSavingsChars: { type: "integer", minimum: 0 },
-              outputMaxChars: { type: "integer", minimum: 0 },
-              headChars: { type: "integer", minimum: 0 },
-              tailChars: { type: "integer", minimum: 0 },
-              readSlim: { type: "boolean" },
-              retainTools: {
-                type: "array",
-                items: { type: "string", minLength: 1 },
-              },
-            },
-            additionalProperties: false,
-          },
-          {
-            type: "object",
-            description:
-              "peak-hours plugin entry: enabled, mode, graceActiveSessions, and provider peak-window schedules.",
-            properties: {
-              enabled: { type: "boolean" },
-              mode: { type: "string", enum: ["soft", "hard"] },
-              graceActiveSessions: { type: "boolean" },
-              schedules: {
-                type: "object",
-                propertyNames: { minLength: 1 },
-                additionalProperties: {
+          ],
+        },
+        "peak-hours": {
+          anyOf: [
+            { type: "boolean" },
+            {
+              type: "object",
+              description:
+                "peak-hours plugin entry: enabled, mode, graceActiveSessions, and provider peak-window schedules.",
+              properties: {
+                enabled: { type: "boolean" },
+                mode: { type: "string", enum: ["soft", "hard"] },
+                graceActiveSessions: { type: "boolean" },
+                schedules: {
                   type: "object",
-                  properties: {
-                    mode: { type: "string", enum: ["soft", "hard"] },
-                    windows: {
-                      type: "array",
-                      minItems: 1,
-                      items: {
-                        type: "object",
-                        properties: {
-                          start: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
-                          end: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
-                          tz: { type: "string", minLength: 1 },
-                          days: {
-                            type: "array",
-                            minItems: 1,
-                            items: { type: "integer", minimum: 0, maximum: 6 },
+                  propertyNames: { minLength: 1 },
+                  additionalProperties: {
+                    type: "object",
+                    properties: {
+                      mode: { type: "string", enum: ["soft", "hard"] },
+                      windows: {
+                        type: "array",
+                        minItems: 1,
+                        items: {
+                          type: "object",
+                          properties: {
+                            start: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+                            end: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+                            tz: { type: "string", minLength: 1 },
+                            days: {
+                              type: "array",
+                              minItems: 1,
+                              items: { type: "integer", minimum: 0, maximum: 6 },
+                            },
                           },
+                          required: ["start", "end"],
+                          additionalProperties: false,
                         },
-                        required: ["start", "end"],
-                        additionalProperties: false,
                       },
                     },
+                    required: ["windows"],
+                    additionalProperties: false,
                   },
-                  required: ["windows"],
-                  additionalProperties: false,
                 },
               },
+              additionalProperties: false,
             },
-            additionalProperties: false,
-          },
-        ],
+          ],
+        },
       },
     },
     web: WEB_CONFIG_SCHEMA,
-    systemone: SYSTEMONE_CONFIG_SCHEMA,
     telegram: TELEGRAM_CONFIG_SCHEMA,
   },
 };
@@ -631,46 +544,10 @@ export function createGuardianConfig(overrides: GuardianConfigOverrides = {}): G
       overrides.approvalRiskThreshold ?? DEFAULT_GUARDIAN_APPROVAL_RISK_THRESHOLD,
     reviewToastDurationMs: overrides.reviewToastDurationMs ?? timeoutMs,
     decisionBackend: normalizeGuardianDecisionBackend(overrides.decisionBackend),
-    systemone:
-      overrides.systemone === undefined
+    lowRiskThreshold:
+      overrides.lowRiskThreshold === undefined
         ? undefined
-        : createGuardianSystemOneConfig(overrides.systemone),
-  });
-}
-
-export function createGuardianSystemOneConfig(
-  overrides: Partial<GuardianSystemOneConfig> = {},
-): GuardianSystemOneConfig {
-  return {
-    lowRiskThreshold: overrides.lowRiskThreshold ?? DEFAULT_GUARDIAN_SYSTEMONE_LOW_RISK_THRESHOLD,
-  };
-}
-
-/** Normalize the optional top-level systemone section, returning undefined when absent. */
-export function createSystemOneConfig(value: unknown): SystemOneConfig | undefined {
-  if (!isPlainObject(value)) {
-    return undefined;
-  }
-  assertAllowedKeys(
-    value,
-    ["enabled", "baseUrl", "model", "apiKey", "timeoutMs", "maxRetries"],
-    "systemone",
-  );
-  const timeoutMs =
-    value.timeoutMs === undefined
-      ? DEFAULT_SYSTEMONE_TIMEOUT_MS
-      : readPositiveInteger(value.timeoutMs, "systemone: timeoutMs");
-  const maxRetries =
-    value.maxRetries === undefined
-      ? DEFAULT_SYSTEMONE_MAX_RETRIES
-      : readNonNegativeInteger(value.maxRetries, "systemone: maxRetries");
-  return compactObject({
-    enabled: typeof value.enabled === "boolean" ? value.enabled : true,
-    baseUrl: readNonEmptyString(value.baseUrl, "systemone: baseUrl"),
-    model: readNonEmptyString(value.model, "systemone: model"),
-    apiKey: normalizeOptionalString(typeof value.apiKey === "string" ? value.apiKey : undefined),
-    timeoutMs,
-    maxRetries,
+        : readUnitInterval(overrides.lowRiskThreshold, "guardian.lowRiskThreshold"),
   });
 }
 
@@ -680,10 +557,10 @@ function normalizeGuardianDecisionBackend(
   if (value === undefined) {
     return undefined;
   }
-  if (value === "fast" || value === "systemone" || value === "native") {
+  if (value === "fast" || value === "native") {
     return value;
   }
-  throw new Error(`guardian: decisionBackend must be "fast", "native" or legacy "systemone"`);
+  throw new Error(`guardian: decisionBackend must be "fast" or "native"`);
 }
 
 export function createDefaultSecretsRedactionConfig(): SecretsRedactionConfig {
@@ -699,10 +576,6 @@ export function createDefaultSecretsRedactionConfig(): SecretsRedactionConfig {
     },
     debug: false,
   };
-}
-
-export function createDefaultVvocPresets(): VvocPresets {
-  return createBuiltinVvocPresets();
 }
 
 function createDefaultRoleAssignments(overrides: VvocRoleAssignments = {}): Record<string, string> {
@@ -733,7 +606,7 @@ function createDefaultRoleAssignments(overrides: VvocRoleAssignments = {}): Reco
   return roles;
 }
 
-function createBuiltinVvocPresets(): VvocPresets {
+export function createDefaultVvocPresets(): VvocPresets {
   return Object.fromEntries(
     Object.entries(BUILTIN_VVOC_PRESET_REGISTRY).map(([presetName, preset]) => [
       presetName,
@@ -768,7 +641,7 @@ export function parseGuardianConfigText(text: string, label: string): GuardianCo
       "approvalRiskThreshold",
       "reviewToastDurationMs",
       "decisionBackend",
-      "systemone",
+      "lowRiskThreshold",
     ],
     label,
   );
@@ -798,45 +671,21 @@ export function parseGuardianConfigText(text: string, label: string): GuardianCo
       value.decisionBackend as GuardianDecisionBackend,
     );
   }
-  if (Object.hasOwn(value, "systemone")) {
-    overrides.systemone = parseGuardianSystemOneConfigText(value.systemone, `${label}: systemone`);
+  if (Object.hasOwn(value, "lowRiskThreshold")) {
+    overrides.lowRiskThreshold = readUnitInterval(
+      value.lowRiskThreshold,
+      `${label}: lowRiskThreshold`,
+    );
   }
-
   return overrides;
-}
-
-function parseGuardianSystemOneConfigText(value: unknown, label: string): GuardianSystemOneConfig {
-  if (!isPlainObject(value)) {
-    throw new Error(`${label}: expected a top-level object`);
-  }
-  assertAllowedKeys(value, ["lowRiskThreshold"], label);
-  return {
-    lowRiskThreshold: readUnitInterval(value.lowRiskThreshold, `${label}: lowRiskThreshold`),
-  };
-}
-
-export function parseSystemOneConfigText(text: string, label: string): SystemOneConfig {
-  const value = parseStrictJson(text, label);
-  const config = createSystemOneConfig(value);
-  if (config === undefined) {
-    throw new Error(`${label}: expected a top-level object`);
-  }
-  return config;
-}
-
-export function renderSystemOneConfig(overrides: Partial<SystemOneConfig> = {}): string {
-  const config = createSystemOneConfig({ enabled: true, ...overrides });
-  if (config === undefined) {
-    throw new Error("systemone: baseUrl and model are required");
-  }
-  return renderJson(config);
 }
 
 export function renderGuardianConfig(overrides: GuardianConfigOverrides = {}): string {
   return renderJson(createGuardianConfig(overrides));
 }
 
-export function parseVersionedVvocConfigText(text: string, label: string): ParsedVvocConfig {
+/** A validated source document, without materializing runtime defaults. */
+export function parseVvocConfigDocument(text: string, label: string): VvocConfig {
   const value = parseStrictJson(text, label);
   const errors = validateVvocConfigDocument(value);
 
@@ -844,7 +693,11 @@ export function parseVersionedVvocConfigText(text: string, label: string): Parse
     throw new Error(`${label}: ${errors.join("; ")}`);
   }
 
-  return normalizeStrictVvocConfig(value as JsonObject);
+  return value as VvocConfig;
+}
+
+export function parseVersionedVvocConfigText(text: string, label: string): ParsedVvocConfig {
+  return normalizeStrictVvocConfig(parseVvocConfigDocument(text, label));
 }
 
 export function parseVvocConfigText(text: string, label: string): VvocConfig {
@@ -917,7 +770,6 @@ export function createTelegramConfig(value: unknown): VvocTelegramConfig | undef
 
 export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig()): string {
   const web = createWebConfig(config.web);
-  const systemone = createSystemOneConfig(config.systemone);
   const telegram = createTelegramConfig(config.telegram);
   return renderJson({
     $schema: VVOC_CONFIG_SCHEMA_URL,
@@ -929,33 +781,19 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
     presets: createVvocPresets(config.presets),
     plugins: config.plugins,
     ...(web ? { web } : {}),
-    ...(systemone ? { systemone } : {}),
     ...(telegram ? { telegram } : {}),
   });
 }
 
-export function retiredPluginError(document: unknown): string | undefined {
-  if (
-    isPlainObject(document) &&
-    isPlainObject(document.plugins) &&
-    Object.hasOwn(document.plugins, "spec-guard")
-  ) {
-    return "plugins.spec-guard is obsolete; run vvoc sync to back up and migrate the configuration.";
-  }
-  return undefined;
-}
+export const MIGRATION_GUIDE =
+  "https://github.com/osovv/vv-opencode/blob/main/docs/migrate-to-v3.md";
 
 export function validateVvocConfigDocument(document: unknown): string[] {
-  if (
-    isPlainObject(document) &&
-    isPlainObject(document.plugins) &&
-    Object.hasOwn(document.plugins, "edit-routing") &&
-    Object.hasOwn(document.plugins, "hashline-edit")
-  ) {
-    return ["plugins: choose either edit-routing or its legacy name hashline-edit, not both."];
+  if (isPlainObject(document) && document.version !== VVOC_CONFIG_VERSION) {
+    return [
+      `/version unsupported-version: expected ${VVOC_CONFIG_VERSION}. Ask your agent to migrate the profile using ${MIGRATION_GUIDE}`,
+    ];
   }
-  const retired = retiredPluginError(document);
-  if (retired) return [retired];
   if (!validateWithSchema(document)) {
     return (validateWithSchema.errors ?? []).map(formatSchemaError);
   }
@@ -967,7 +805,7 @@ export function validateVvocConfigDocument(document: unknown): string[] {
   return [];
 }
 
-function normalizeStrictVvocConfig(value: JsonObject): ParsedVvocConfig {
+function normalizeStrictVvocConfig(value: VvocConfig): ParsedVvocConfig {
   const sourceVersion = readSupportedVersion(value.version, "version");
   return {
     sourceSchema: readNonEmptyString(value.$schema, "$schema"),
@@ -975,16 +813,13 @@ function normalizeStrictVvocConfig(value: JsonObject): ParsedVvocConfig {
     config: {
       $schema: VVOC_CONFIG_SCHEMA_URL,
       version: VVOC_CONFIG_VERSION,
-      decisionModel: value.decisionModel as VvocConfig["decisionModel"],
-      roles: createDefaultRoleAssignments(value.roles as VvocRoleAssignments),
-      guardian: createGuardianConfig(value.guardian as GuardianConfig),
-      secretsRedaction: createSecretsRedactionConfig(
-        value.secretsRedaction as SecretsRedactionConfig,
-      ),
+      decisionModel: value.decisionModel,
+      roles: createDefaultRoleAssignments(value.roles),
+      guardian: createGuardianConfig(value.guardian),
+      secretsRedaction: createSecretsRedactionConfig(value.secretsRedaction),
       presets: createVvocPresets(value.presets as VvocPresets),
-      plugins: createPluginToggleConfig(value.plugins),
+      plugins: { ...createDefaultPluginToggleConfig(), ...value.plugins },
       web: createWebConfig(value.web),
-      systemone: createSystemOneConfig(value.systemone),
       telegram: createTelegramConfig(value.telegram),
     },
   };
@@ -1047,7 +882,7 @@ function createSecretsRedactionConfig(
 }
 
 function createVvocPresets(overrides: VvocPresets = {}): VvocPresets {
-  const presets = createBuiltinVvocPresets();
+  const presets = createDefaultVvocPresets();
 
   for (const [presetName, preset] of Object.entries(overrides)) {
     // Managed built-ins are always rewritten from vvoc defaults.
@@ -1058,41 +893,6 @@ function createVvocPresets(overrides: VvocPresets = {}): VvocPresets {
   }
 
   return presets;
-}
-
-function createPluginToggleConfig(overrides: unknown = {}): VvocPluginToggleConfig {
-  const config = createDefaultPluginToggleConfig();
-  if (!isPlainObject(overrides)) {
-    return config;
-  }
-  if (Object.hasOwn(overrides, "hashline-edit")) delete config["edit-routing"];
-
-  for (const [pluginName, pluginValue] of Object.entries(overrides)) {
-    if (typeof pluginValue === "boolean") {
-      config[pluginName] = pluginValue;
-      continue;
-    }
-    if (isPlainObject(pluginValue)) {
-      // Schema validation already ran; preserve every validated key (enabled,
-      // routing, and plugin-owned config such as tool-history-compaction budgets).
-      const entry: VvocPluginEntryConfig = { ...pluginValue };
-      if (entry.enabled !== undefined && typeof entry.enabled !== "boolean") {
-        throw new Error(`plugins["${pluginName}"].enabled must be a boolean`);
-      }
-      if (entry.routing !== undefined && !isPlainObject(entry.routing)) {
-        throw new Error(`plugins["${pluginName}"].routing must be an object`);
-      }
-      config[pluginName] = entry;
-      continue;
-    }
-    throw new Error(`plugins["${pluginName}"] must be a boolean or an object`);
-  }
-
-  return config;
-}
-
-function isBuiltinVvocPresetName(name: string): boolean {
-  return isManagedBuiltinVvocPresetName(name);
 }
 
 function createVvocPreset(overrides: Partial<VvocPreset> = {}): VvocPreset {
@@ -1139,12 +939,34 @@ function cloneStringArray(values: string[]): string[] {
 }
 
 function parseStrictJson(text: string, label: string): unknown {
+  // JSON.parse silently accepts duplicate keys. Reject ambiguous input before
+  // any command can normalize or write a different interpretation of it.
+  const objects: Set<string>[] = [];
+  visit(
+    text,
+    {
+      onObjectBegin() {
+        objects.push(new Set());
+      },
+      onObjectProperty(key, _offset, _length, line, column) {
+        const keys = objects.at(-1)!;
+        if (keys.has(key))
+          throw new Error(`${label}:${line + 1}:${column + 1} - duplicate JSON key`);
+        keys.add(key);
+      },
+      onObjectEnd() {
+        objects.pop();
+      },
+      onError(_code, _offset, _length, line, column) {
+        throw new Error(`${label}:${line + 1}:${column + 1} - invalid JSON`);
+      },
+    },
+    { disallowComments: true, allowTrailingComma: false },
+  );
   try {
-    return JSON.parse(text) as unknown;
-  } catch (error) {
-    throw new Error(
-      `${label}: failed to parse JSON (${error instanceof Error ? error.message : String(error)})`,
-    );
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${label}: invalid JSON`);
   }
 }
 
@@ -1178,14 +1000,6 @@ function readThreshold(value: unknown, label: string): number {
   }
 
   throw new Error(`${label}: expected an integer between 0 and 100`);
-}
-
-function readNonNegativeInteger(value: unknown, label: string): number {
-  if (typeof value === "number" && Number.isInteger(value) && value >= 0) {
-    return value;
-  }
-
-  throw new Error(`${label}: expected a non-negative integer`);
 }
 
 function readUnitInterval(value: unknown, label: string): number {
@@ -1233,19 +1047,13 @@ function validatePresetSemantics(document: JsonObject): string[] {
   const errors: string[] = [];
 
   if (isPlainObject(rolesValue)) {
-    for (const builtInRoleName of BUILTIN_ROLE_NAMES) {
-      if (!Object.hasOwn(rolesValue, builtInRoleName)) {
-        errors.push(`/roles missing required property "${builtInRoleName}"`);
-      }
-    }
-
     for (const [roleId, modelValue] of Object.entries(rolesValue)) {
       const location = `/roles/${roleId}`;
       try {
         normalizeRoleId(roleId, location);
         normalizeRoleModelSelection(modelValue, location);
       } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
+        errors.push(`${location}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
@@ -1267,7 +1075,7 @@ function validatePresetSemantics(document: JsonObject): string[] {
         normalizeRoleId(roleId, location);
         normalizeRoleModelSelection(modelValue, location);
       } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
+        errors.push(`${location}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }

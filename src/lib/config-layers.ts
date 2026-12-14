@@ -10,6 +10,7 @@ import {
   getGlobalVvocDir,
   getProjectOpencodeDir,
   getProjectVvocConfigPath,
+  getProjectVvocDir,
 } from "./vvoc-paths.js";
 
 export const VVOC_CONFIG_ENV = "VVOC_CONFIG";
@@ -82,7 +83,15 @@ export type ConfigWriteTargets = {
   vvocConfigPath: string;
 };
 
-const OPENCODE_CONFIG_FILE_NAMES = ["opencode.json", "opencode.jsonc"] as const;
+/**
+ * Native OpenCode 2.5.1 reads both names from one directory in this order
+ * (config load), so the JSONC document is the higher-precedence layer.
+ */
+export const OPENCODE_CONFIG_FILE_NAMES = ["opencode.json", "opencode.jsonc"] as const;
+/** An existing JSONC layer wins a write; JSON is retained when it is the only one. */
+const OPENCODE_CONFIG_WRITE_FILE_NAMES = [...OPENCODE_CONFIG_FILE_NAMES].reverse();
+/** A new layer and a single existing JSON layer keep the documented JSON path. */
+const DEFAULT_OPENCODE_CONFIG_FILE_NAME = "opencode.json";
 
 export async function findNearestProjectConfigRoot(
   cwd: string,
@@ -90,33 +99,23 @@ export async function findNearestProjectConfigRoot(
   return discoverProjectRoot(cwd, pathExists);
 }
 
+// A project write never reaches past a nearer setup layer. Effective reads
+// may inherit either document independently, but never cross a Git root.
 async function discoverProjectRoot(
   cwd: string,
   exists: typeof pathExists,
+  needed?: "vvoc" | "opencode",
 ): Promise<ProjectConfigRoot | undefined> {
-  let currentDir = resolve(cwd);
-
-  while (true) {
-    const vvocConfigPath = getProjectVvocConfigPath(currentDir);
-    const opencodeConfigPath = await findExistingOpenCodeConfigPath(
-      getProjectOpencodeDir(currentDir),
-      exists,
-    );
-    const hasVvocConfig = await exists(vvocConfigPath);
-
-    if (hasVvocConfig || opencodeConfigPath) {
-      return {
-        rootDir: currentDir,
-        vvocConfigPath: hasVvocConfig ? vvocConfigPath : undefined,
-        opencodeConfigPath,
-      };
-    }
-
-    const parentDir = dirname(currentDir);
-    if (parentDir === currentDir) {
-      return undefined;
-    }
-    currentDir = parentDir;
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    const vvoc = getProjectVvocConfigPath(dir);
+    const vvocConfigPath = needed !== "opencode" && (await exists(vvoc)) ? vvoc : undefined;
+    const opencodeConfigPath =
+      needed === "vvoc"
+        ? undefined
+        : await findExistingOpenCodeConfigPath(getProjectOpencodeDir(dir), exists);
+    if (vvocConfigPath || opencodeConfigPath)
+      return { rootDir: dir, vvocConfigPath, opencodeConfigPath };
+    if (dir === dirname(dir) || (await pathExists(join(dir, ".git")))) return undefined;
   }
 }
 
@@ -142,10 +141,7 @@ async function writeCandidateExists(path: string): Promise<boolean> {
 }
 
 export async function resolveProjectOpenCodeConfigPath(projectRoot: string): Promise<string> {
-  return (
-    (await findExistingProjectOpenCodeConfigPath(projectRoot)) ??
-    join(getProjectOpencodeDir(projectRoot), "opencode.json")
-  );
+  return selectOpenCodeConfigPath(getProjectOpencodeDir(projectRoot));
 }
 
 export async function resolveVvocConfigSource(
@@ -164,7 +160,7 @@ export async function resolveVvocConfigSource(
     return envSource;
   }
 
-  const projectSource = await resolveProjectVvocSource(options.cwd);
+  const projectSource = await resolveProjectVvocSource(options.cwd, true);
   if (projectSource.kind === "project") {
     return projectSource;
   }
@@ -197,7 +193,7 @@ export async function resolveOpenCodeConfigSource(
     return envSource;
   }
 
-  const projectSource = await resolveProjectOpenCodeSource(options.cwd);
+  const projectSource = await resolveProjectOpenCodeSource(options.cwd, true);
   if (projectSource.kind === "project") {
     return projectSource;
   }
@@ -210,26 +206,24 @@ export async function resolveConfigWriteTargets(
 ): Promise<ConfigWriteTargets> {
   if (options.scope === "global") {
     const opencodeBaseDir = getGlobalOpencodeDir(options.configDir);
-    const opencodeConfigPath = await selectExistingPath(
-      OPENCODE_CONFIG_FILE_NAMES.map((name) => join(opencodeBaseDir, name)),
-    );
     return {
       scope: "global",
       opencodeBaseDir,
       vvocBaseDir: getGlobalVvocDir(options.configDir),
-      opencodeConfigPath,
+      opencodeConfigPath: await selectOpenCodeConfigPath(opencodeBaseDir, writeCandidateExists),
       vvocConfigPath: getGlobalVvocConfigPath(options.configDir),
     };
   }
 
   const projectRoot = await resolveProjectWriteRoot(options.cwd);
   const opencodeBaseDir = getProjectOpencodeDir(projectRoot);
+  const vvocBaseDir = getProjectVvocDir(projectRoot);
   return {
     scope: "project",
     projectRoot,
     opencodeBaseDir,
-    vvocBaseDir: dirname(getProjectVvocConfigPath(projectRoot)),
-    opencodeConfigPath: await resolveProjectOpenCodeConfigPath(projectRoot),
+    vvocBaseDir,
+    opencodeConfigPath: await selectOpenCodeConfigPath(opencodeBaseDir, writeCandidateExists),
     vvocConfigPath: getProjectVvocConfigPath(projectRoot),
   };
 }
@@ -655,8 +649,8 @@ function deepFreeze<T>(value: T): T {
   return Object.freeze(value);
 }
 
-async function resolveProjectVvocSource(cwd: string): Promise<ConfigSource> {
-  const root = await findNearestProjectConfigRoot(cwd);
+async function resolveProjectVvocSource(cwd: string, inherit = false): Promise<ConfigSource> {
+  const root = await discoverProjectRoot(cwd, pathExists, inherit ? "vvoc" : undefined);
   if (root?.vvocConfigPath) {
     return { kind: "project", path: root.vvocConfigPath, rootDir: root.rootDir };
   }
@@ -667,8 +661,8 @@ async function resolveProjectVvocSource(cwd: string): Promise<ConfigSource> {
   };
 }
 
-async function resolveProjectOpenCodeSource(cwd: string): Promise<ConfigSource> {
-  const root = await findNearestProjectConfigRoot(cwd);
+async function resolveProjectOpenCodeSource(cwd: string, inherit = false): Promise<ConfigSource> {
+  const root = await discoverProjectRoot(cwd, pathExists, inherit ? "opencode" : undefined);
   if (root?.opencodeConfigPath) {
     return { kind: "project", path: root.opencodeConfigPath, rootDir: root.rootDir };
   }
@@ -693,7 +687,7 @@ async function resolveGlobalOpenCodeSource(configDir?: string): Promise<ConfigSo
     ? { kind: "global", path }
     : {
         kind: "missing",
-        path: join(baseDir, "opencode.json"),
+        path: join(baseDir, DEFAULT_OPENCODE_CONFIG_FILE_NAME),
         reason: "global OpenCode config missing",
       };
 }
@@ -709,23 +703,28 @@ function readEnvConfigSource(
   return { kind: "env", path: resolve(value.trim()), reason: name };
 }
 
-async function findExistingProjectOpenCodeConfigPath(
-  projectRoot: string,
-): Promise<string | undefined> {
-  return findExistingOpenCodeConfigPath(getProjectOpencodeDir(projectRoot));
-}
-
+/**
+ * Existing JSONC is the preferred write target because native loads it after
+ * JSON. A lone JSON layer is kept, and a missing layer starts as JSON.
+ */
 async function findExistingOpenCodeConfigPath(
   baseDir: string,
   exists = pathExists,
 ): Promise<string | undefined> {
-  for (const name of OPENCODE_CONFIG_FILE_NAMES) {
+  for (const name of OPENCODE_CONFIG_WRITE_FILE_NAMES) {
     const candidate = join(baseDir, name);
     if (await exists(candidate)) {
       return candidate;
     }
   }
   return undefined;
+}
+
+async function selectOpenCodeConfigPath(baseDir: string, exists = pathExists): Promise<string> {
+  return (
+    (await findExistingOpenCodeConfigPath(baseDir, exists)) ??
+    join(baseDir, DEFAULT_OPENCODE_CONFIG_FILE_NAME)
+  );
 }
 
 async function pathExists(path: string): Promise<boolean> {
@@ -735,13 +734,4 @@ async function pathExists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-async function selectExistingPath(candidates: string[]): Promise<string> {
-  for (const candidate of candidates) {
-    if (await pathExists(candidate)) {
-      return candidate;
-    }
-  }
-  return candidates[0];
 }

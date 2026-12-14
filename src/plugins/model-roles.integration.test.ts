@@ -1318,97 +1318,53 @@ describe("config watching and auxiliary work", () => {
   });
 });
 
-describe("legacy binding migration", () => {
-  test("a cleanup error after reading the inventory does not block unrelated birth", async () => {
-    const dataHome = await isolateDataHome();
-    const context = new FakeNativeContext(await createProject({ smart: "prov/current" }));
-    makeSession(context, "new");
-    await mkdir(join(dataHome, "vvoc"), { recursive: true });
-    // Removing snapshots/<scope> now fails with ENOTDIR, even under root.
-    await writeFile(join(dataHome, "vvoc", "snapshots"), "not a directory");
-    const runtime = await acquireRuntime(context, { enabled: false });
-    try {
-      expect((await runtime.settings.configFor("new"))?.source).toBe("metadata");
-      expect(context.updateCalls).toHaveLength(1);
-    } finally {
-      await runtime.release();
-    }
-  });
+test("runtime ignores legacy snapshots without deleting user files", async () => {
+  const dataHome = await isolateDataHome();
+  const project = await createProject({ smart: "prov/m-current" });
+  const context = new FakeNativeContext(project);
+  makeSession(context, "ses_root");
 
-  test("the first runtime start converts legacy bindings into root metadata and prunes directories", async () => {
-    const dataHome = await isolateDataHome();
-    const project = await createProject({ smart: "prov/m-current" });
-    const context = new FakeNativeContext(project);
-    makeSession(context, "ses_root");
+  // Seed the legacy layout: one live family, one dead family.
+  const scope = createHash("sha256").update("proj").digest("hex").slice(0, 32);
+  const bindingsDir = join(dataHome, "vvoc", "bindings", scope);
+  await mkdir(join(bindingsDir, "families"), { recursive: true });
+  await mkdir(join(bindingsDir, "policies"), { recursive: true });
+  await writeFile(
+    join(bindingsDir, "families", "ses_root.json"),
+    JSON.stringify({ familyId: "ses_root", snapshotHash: "hash1", boundAt: "2026-01-01" }),
+    "utf8",
+  );
+  await writeFile(
+    join(bindingsDir, "families", "ses_dead.json"),
+    JSON.stringify({ familyId: "ses_dead", snapshotHash: "hash2", boundAt: "2026-01-01" }),
+    "utf8",
+  );
+  await writeFile(
+    join(bindingsDir, "policies", "hash1.json"),
+    JSON.stringify({
+      roleModels: { smart: { providerID: "prov", modelID: "m-legacy" } },
+      agentBindings: [],
+      policy: {
+        ...createDefaultVvocConfig(),
+        roles: { smart: "prov/m-legacy" },
+        orchestration: { profile: "orchestrated" },
+      },
+    }),
+    "utf8",
+  );
+  await mkdir(join(dataHome, "vvoc", "snapshots", scope), { recursive: true });
+  await mkdir(join(dataHome, "vvoc", "rebind"), { recursive: true });
 
-    // Seed the legacy layout: one live family, one dead family.
-    const scope = createHash("sha256").update("proj").digest("hex").slice(0, 32);
-    const bindingsDir = join(dataHome, "vvoc", "bindings", scope);
-    await mkdir(join(bindingsDir, "families"), { recursive: true });
-    await mkdir(join(bindingsDir, "policies"), { recursive: true });
-    await writeFile(
-      join(bindingsDir, "families", "ses_root.json"),
-      JSON.stringify({ familyId: "ses_root", snapshotHash: "hash1", boundAt: "2026-01-01" }),
-      "utf8",
-    );
-    await writeFile(
-      join(bindingsDir, "families", "ses_dead.json"),
-      JSON.stringify({ familyId: "ses_dead", snapshotHash: "hash2", boundAt: "2026-01-01" }),
-      "utf8",
-    );
-    await writeFile(
-      join(bindingsDir, "policies", "hash1.json"),
-      JSON.stringify({
-        roleModels: { smart: { providerID: "prov", modelID: "m-legacy" } },
-        agentBindings: [],
-        policy: {
-          ...createDefaultVvocConfig(),
-          roles: { smart: "prov/m-legacy" },
-          orchestration: { profile: "orchestrated" },
-        },
-      }),
-      "utf8",
-    );
-    await mkdir(join(dataHome, "vvoc", "snapshots", scope), { recursive: true });
-    await mkdir(join(dataHome, "vvoc", "rebind"), { recursive: true });
-
-    makeSession(context, "ses_root", { locationDirectory: "/other" });
-    const foreign = await acquireRuntime(context, { enabled: false });
+  const runtime = await acquireRuntime(context, { enabled: false });
+  try {
     expect(context.updateCalls).toHaveLength(0);
-    await foreign.release();
-    makeSession(context, "ses_root");
-
-    const get = context.session.get;
-    let unavailable = true;
-    context.session.get = async (input) => {
-      if (unavailable && input.sessionID === "ses_root") throw new Error("temporary failure");
-      return get(input);
-    };
-    const runtime = await acquireRuntime(context, { enabled: false });
-    expect(context.updateCalls).toHaveLength(0);
-    unavailable = false;
-    const recovered = await runtime.settings.configFor("ses_root");
-    expect(recovered?.settings.roles.smart).toBe("prov/m-legacy");
-    const stored = readSettingsFromMetadata(
-      context.sessions.get("ses_root")?.metadata as Record<string, unknown>,
+    expect((await runtime.settings.configFor("ses_root"))?.settings.roles.smart).toBe(
+      "prov/m-current",
     );
-    expect(stored?.settings?.roles).toEqual({
-      smart: "prov/m-legacy",
+    expect(await Bun.file(join(bindingsDir, "families", "ses_root.json")).json()).toMatchObject({
+      snapshotHash: "hash1",
     });
-    // The migrated family keeps the profile it was previously bound to.
-    expect(stored?.settings?.profile).toBe("orchestrated");
-    // The runtime itself resolves the converted record after a restart too.
-    const view = await runtime.settings.configFor("ses_root");
-    expect(view?.settings.roles.smart).toBe("prov/m-legacy");
+  } finally {
     await runtime.release();
-
-    // Second start: migration is a no-op with the directories gone.
-    const secondRuntime = await acquireRuntime(context, { enabled: false });
-    const again = await secondRuntime.settings.configFor("ses_root");
-    expect(again?.settings.roles.smart).toBe("prov/m-legacy");
-    await secondRuntime.release();
-    const { readdir } = await import("node:fs/promises");
-    await expect(readdir(join(dataHome, "vvoc", "bindings", scope))).rejects.toBeDefined();
-    await expect(readdir(join(dataHome, "vvoc", "rebind"))).rejects.toBeDefined();
-  });
+  }
 });

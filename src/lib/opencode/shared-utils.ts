@@ -6,7 +6,6 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { PACKAGE_NAME } from "../package.js";
-import { renderVvocConfig, type VvocConfig } from "../vvoc-config.js";
 
 export const CLI_NAME = "vvoc";
 export const OPENCODE_SCHEMA_URL = "https://opencode.ai/config.json";
@@ -71,7 +70,7 @@ export function parseObjectDocument(text: string, label: string): JsonObject {
 export function isManagedPluginTarget(value: string): boolean {
   return (
     value === PACKAGE_NAME ||
-    value.startsWith(`${PACKAGE_NAME}@`) ||
+    (value.startsWith(`${PACKAGE_NAME}@`) && !value.slice(PACKAGE_NAME.length + 1).includes("/")) ||
     value === `${PACKAGE_NAME}/tui` ||
     (value.startsWith(`${PACKAGE_NAME}@`) && value.endsWith("/tui"))
   );
@@ -543,24 +542,6 @@ export function stripMarkdownFrontmatter(text: string): string {
 
 export function ensureTrailingNewline(text: string): string {
   return text.endsWith("\n") ? text : `${text}\n`;
-}
-
-export async function writeResolvedVvocConfig(
-  path: string,
-  currentText: string | undefined,
-  config: VvocConfig,
-): Promise<WriteResult> {
-  const nextText = renderVvocConfig(config);
-
-  if ((currentText ?? "") === nextText) {
-    return { action: "kept", path };
-  }
-
-  await writeText(path, nextText);
-  return {
-    action: currentText ? "updated" : "created",
-    path,
-  };
 }
 
 export async function readOptionalText(path: string): Promise<string | undefined> {

@@ -30,7 +30,7 @@ const main = defineCommand({
     name: "vvoc",
     version: packageVersion,
     description:
-      "OpenCode integration — 11 plugins for the server, managed agents, two native skills, and the vvoc CLI.",
+      "OpenCode integration — 9 plugins for the server, managed agents, two native skills, and the vvoc CLI.",
   },
   subCommands: {
     analytics,

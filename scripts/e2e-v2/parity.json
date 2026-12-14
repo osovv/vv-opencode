@@ -165,11 +165,11 @@
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
-      "id": "plugin.hashline-edit",
-      "surface": "Hashline edit routing and fresh anchor checks",
+      "id": "plugin.edit-routing",
+      "surface": "Edit routing and fresh anchor checks",
       "phase": "integration",
       "status": "implemented-full",
-      "acceptance": "Per-model edit routing, fresh hashline checks, and edit-tool visibility/execution enforcement under native schemas.",
+      "acceptance": "Canonical edit-routing selection, fresh hashline checks, and edit-tool visibility/execution enforcement under native schemas. The routed tool id remains hashline_edit.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
@@ -221,11 +221,19 @@
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
-      "id": "plugin.system-context-injection",
+      "id": "managed.controller-isolation",
       "surface": "Custom controller prompt isolation",
-      "phase": "plugins",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "An explicit controller prompt reaches the primary request without managed defaults. Discovery probes separately check native managed controller delivery.",
+      "command": "bun scripts/e2e-v2.ts --aggregate"
+    },
+    {
+      "id": "context.native-replay",
+      "surface": "Native tool replay with Context Management off",
+      "phase": "integration",
+      "status": "implemented-full",
+      "acceptance": "The original large grep result reaches the provider unchanged after twelve further tool results.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
@@ -250,14 +258,6 @@
       "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Check the compact catalog prefix on actual primary, warming and summary requests and durable checkpoints with a scripted loopback provider.",
-      "command": "bun scripts/e2e-v2.ts --aggregate"
-    },
-    {
-      "id": "plugin.tool-history-compaction",
-      "surface": "Tool-history compaction cutoff",
-      "phase": "plugins",
-      "status": "implemented-full",
-      "acceptance": "Post-compaction recent tool history is preserved and the protected window is honored.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {
@@ -305,7 +305,7 @@
       "surface": "config/plugin management and completions",
       "phase": "setup",
       "status": "implemented-full",
-      "acceptance": "Strict canonical vvoc v3 config, conservative idempotent writes, and native plugin toggles.",
+      "acceptance": "Strict canonical vvoc v4 config, conservative idempotent writes, and native plugin toggles under the canonical edit-routing name; retired plugin names are rejected.",
       "command": "bun scripts/e2e-v2.ts --installed"
     },
     {

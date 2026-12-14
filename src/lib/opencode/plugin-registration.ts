@@ -3,6 +3,7 @@ import { lstat, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { getPinnedPackageSpecifier, PACKAGE_NAME, PACKAGE_VERSION } from "../package.js";
 import {
+  isManagedPluginTarget as isManagedPackageTarget,
   assertNativeOpenCodeDocument,
   ensureTrailingNewline,
   OPENCODE_SCHEMA_URL,
@@ -15,7 +16,7 @@ import {
   type JsonObject,
   type OpenCodePluginEntry,
 } from "./shared-utils.js";
-import type { ResolvedPaths } from "./paths.js";
+import { assertManagedPinWriteAllowed, type ResolvedPaths } from "./paths.js";
 
 export {
   MIN_SUPPORTED_OPENCODE_VERSION,
@@ -90,6 +91,7 @@ export async function ensureGlobalPluginDefaults(paths: ResolvedPaths): Promise<
   const path = paths.opencodeConfigPath;
   const next = planGlobalPluginDefaults(paths, await readOptionalText(path));
   if (next === undefined) return;
+  await assertManagedPinWriteAllowed(paths);
   const server = await lstat(path);
   const client = await stat(paths.cliConfigPath).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
@@ -154,6 +156,7 @@ export async function ensurePackageInstalled(paths: ResolvedPaths): Promise<{
   path: string;
   changed: boolean;
 }> {
+  await assertManagedPinWriteAllowed(paths);
   const currentText = await readOptionalText(paths.opencodeConfigPath);
   const nextText = ensurePackageConfigText(currentText, await getPinnedPackageSpecifier(), {
     configDir: dirname(paths.opencodeConfigPath),
@@ -168,13 +171,7 @@ export async function ensurePackageInstalled(paths: ResolvedPaths): Promise<{
   return { path: paths.opencodeConfigPath, changed: true };
 }
 
-export function isManagedPackageTarget(value: string): boolean {
-  return (
-    isBasePackageSpecifier(value) ||
-    value === `${PACKAGE_NAME}/tui` ||
-    (value.startsWith(`${PACKAGE_NAME}@`) && value.endsWith("/tui"))
-  );
-}
+export { isManagedPackageTarget };
 
 export function normalizePluginEntries(
   currentPlugins: OpenCodePluginEntry[],
@@ -216,12 +213,6 @@ export function normalizePluginEntries(
   }
 
   return nextPlugins;
-}
-
-function isBasePackageSpecifier(value: string): boolean {
-  if (value === PACKAGE_NAME) return true;
-  const prefix = `${PACKAGE_NAME}@`;
-  return value.startsWith(prefix) && !value.slice(prefix.length).includes("/");
 }
 
 export type { JsonObject };

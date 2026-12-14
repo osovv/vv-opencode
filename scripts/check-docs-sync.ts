@@ -256,24 +256,11 @@ export function readDocsSyncRegistries(root: string): DocsSyncRegistries {
     });
   }
   const pluginNames = pluginSubpaths.map((subpath) => pluginExportName(subpath));
-  const editorPaths = ["./plugins/edit-routing", "./plugins/hashline-edit"];
-  const hasEditor = editorPaths.some((path) => pluginSubpaths.includes(path));
-  if (hasEditor) {
-    for (const path of editorPaths) {
-      const target = manifest?.exports?.[path] as { import?: unknown; types?: unknown } | undefined;
-      if (target?.import !== "./dist/plugins/hashline-edit/index.js" ||
-          target.types !== "./dist/plugins/hashline-edit/index.d.ts") {
-        anchorIssues.push({
-          file: "package.json",
-          code: "REGISTRY_MISMATCH",
-          message: `${path} must export the shared hashline-edit runtime and declarations`,
-        });
-      }
-    }
+  const editor = manifest?.exports?.["./plugins/edit-routing"] as { import?: unknown; types?: unknown } | undefined;
+  if (editor && (editor.import !== "./dist/plugins/hashline-edit/index.js" || editor.types !== "./dist/plugins/hashline-edit/index.d.ts")) {
+    anchorIssues.push({file:"package.json",code:"REGISTRY_MISMATCH",message:"edit-routing must export its runtime and declarations"});
   }
-  const serverNames = pluginSubpaths
-    .filter((path) => path !== "./plugins/hashline-edit")
-    .map(pluginExportName);
+  const serverNames = pluginNames;
 
   const cliSource = read("src/cli.ts");
   const cliCommands = cliSource !== undefined ? parseCliCommands(cliSource) : undefined;

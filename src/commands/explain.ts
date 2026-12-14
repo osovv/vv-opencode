@@ -6,7 +6,7 @@ import {
   diagnosticSessionID as validID,
 } from "../lib/diagnostic-identifier.js";
 import { getBuiltInRoleBindings, parseModelSelectionWithVariant } from "../lib/model-roles.js";
-import { familyPluginName, PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
+import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
 import { canonicalModelVariant } from "../runtime/snapshot-config.js";
 import { inspectCatalog } from "./inspect.js";
 import { acquireSessionClient, readFamilySettingsViaClient } from "./session.js";
@@ -94,9 +94,10 @@ async function collect(client: OpenCodeClient, sessionID: string, topic?: Topic)
   const candidate = role ? recordedModel(family?.roles[role]) : null;
   const plugins = family
     ? Object.fromEntries(
-        PLUGIN_TOGGLE_NAMES.filter((name) =>
-          Object.hasOwn(family.plugins, familyPluginName(name)),
-        ).map((name) => [name, family.plugins[familyPluginName(name)]]),
+        PLUGIN_TOGGLE_NAMES.filter((name) => Object.hasOwn(family.plugins, name)).map((name) => [
+          name,
+          family.plugins[name],
+        ]),
       )
     : null;
   const observation = inspection?.request;

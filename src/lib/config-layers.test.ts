@@ -328,6 +328,161 @@ describe("config layer resolution", () => {
     expect(first.source.path).toBe(getProjectVvocConfigPath(firstDir));
     expect(second.source.path).toBe(getProjectVvocConfigPath(secondDir));
   });
+
+  test("existing JSONC is the project read source and write target", async () => {
+    const projectDir = await createTempRoot("vvoc-layer-jsonc-both-");
+    await touch(join(projectDir, ".opencode", "opencode.json"));
+    await touch(join(projectDir, ".opencode", "opencode.jsonc"));
+
+    const source = await resolveOpenCodeConfigSource({ scope: "project", cwd: projectDir });
+    const targets = await resolveConfigWriteTargets({
+      scope: "project",
+      cwd: projectDir,
+      configDir: join(projectDir, "config"),
+    });
+    const root = await findNearestProjectConfigRoot(projectDir);
+
+    expect(source.path).toBe(join(projectDir, ".opencode", "opencode.jsonc"));
+    expect(targets.opencodeConfigPath).toBe(join(projectDir, ".opencode", "opencode.jsonc"));
+    expect(root?.opencodeConfigPath).toBe(join(projectDir, ".opencode", "opencode.jsonc"));
+  });
+
+  test("a lone JSON layer is retained and a missing layer starts as JSON", async () => {
+    const jsonOnly = await createTempRoot("vvoc-layer-json-only-");
+    await touch(join(jsonOnly, ".opencode", "opencode.json"));
+    const missing = await createTempRoot("vvoc-layer-missing-");
+
+    const jsonSource = await resolveOpenCodeConfigSource({ scope: "project", cwd: jsonOnly });
+    const jsonTargets = await resolveConfigWriteTargets({
+      scope: "project",
+      cwd: jsonOnly,
+      configDir: join(jsonOnly, "config"),
+    });
+    const missingTargets = await resolveConfigWriteTargets({
+      scope: "project",
+      cwd: missing,
+      configDir: join(missing, "config"),
+    });
+
+    expect(jsonSource.path).toBe(join(jsonOnly, ".opencode", "opencode.json"));
+    expect(jsonTargets.opencodeConfigPath).toBe(join(jsonOnly, ".opencode", "opencode.json"));
+    expect(missingTargets.opencodeConfigPath).toBe(join(missing, ".opencode", "opencode.json"));
+  });
+
+  test("global write targets prefer an existing JSONC layer but create JSON", async () => {
+    const configHome = await createTempRoot("vvoc-layer-global-jsonc-");
+    const emptyHome = await createTempRoot("vvoc-layer-global-empty-");
+    await touch(join(configHome, "opencode", "opencode.json"));
+    await touch(join(configHome, "opencode", "opencode.jsonc"));
+
+    const existing = await resolveConfigWriteTargets({
+      scope: "global",
+      cwd: configHome,
+      configDir: configHome,
+    });
+    const source = await resolveOpenCodeConfigSource({
+      scope: "global",
+      cwd: configHome,
+      configDir: configHome,
+    });
+    const fresh = await resolveConfigWriteTargets({
+      scope: "global",
+      cwd: emptyHome,
+      configDir: emptyHome,
+    });
+
+    expect(existing.opencodeConfigPath).toBe(join(configHome, "opencode", "opencode.jsonc"));
+    expect(source.path).toBe(join(configHome, "opencode", "opencode.jsonc"));
+    expect(fresh.opencodeConfigPath).toBe(join(emptyHome, "opencode", "opencode.json"));
+  });
+
+  test("a nested .opencode layer does not hide an ancestor .vvoc profile", async () => {
+    const projectDir = await createTempRoot("vvoc-layer-independent-project-");
+    const configHome = await createTempRoot("vvoc-layer-independent-config-");
+    const nestedDir = join(projectDir, "packages", "app");
+    await mkdir(join(projectDir, ".git"), { recursive: true });
+    await writeValidVvocConfig(getProjectVvocConfigPath(projectDir));
+    await touch(join(nestedDir, ".opencode", "opencode.json"));
+    await touch(join(nestedDir, ".opencode", "opencode.jsonc"));
+
+    const vvocSource = await resolveVvocConfigSource({
+      scope: "effective",
+      allowDefault: true,
+      cwd: nestedDir,
+      configDir: configHome,
+      env: {},
+    });
+    const opencodeSource = await resolveOpenCodeConfigSource({
+      scope: "project",
+      cwd: nestedDir,
+    });
+    const targets = await resolveConfigWriteTargets({
+      scope: "project",
+      cwd: nestedDir,
+      configDir: configHome,
+    });
+
+    expect(vvocSource.kind).toBe("project");
+    expect(vvocSource.path).toBe(getProjectVvocConfigPath(projectDir));
+    expect(vvocSource.rootDir).toBe(projectDir);
+    expect(opencodeSource.path).toBe(join(nestedDir, ".opencode", "opencode.jsonc"));
+    // Reading inherited defaults isn't permission to write through to the parent.
+    expect(
+      (await resolveVvocConfigSource({ scope: "project", cwd: nestedDir, allowDefault: false }))
+        .kind,
+    ).toBe("missing");
+    expect(targets.projectRoot).toBe(nestedDir);
+    expect(targets.opencodeBaseDir).toBe(join(nestedDir, ".opencode"));
+    expect(targets.vvocBaseDir).toBe(join(nestedDir, ".vvoc"));
+    expect(targets.opencodeConfigPath).toBe(join(nestedDir, ".opencode", "opencode.jsonc"));
+  });
+
+  test("project profile lookup does not cross a repository boundary", async () => {
+    const outerDir = await createTempRoot("vvoc-layer-boundary-outer-");
+    const repoDir = join(outerDir, "repo");
+    const cwd = join(repoDir, "packages", "app");
+    const configHome = await createTempRoot("vvoc-layer-boundary-config-");
+    await writeValidVvocConfig(getProjectVvocConfigPath(outerDir));
+    await mkdir(join(repoDir, ".git"), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+
+    const source = await resolveVvocConfigSource({
+      scope: "effective",
+      allowDefault: true,
+      cwd,
+      configDir: configHome,
+      env: {},
+    });
+    const targets = await resolveConfigWriteTargets({
+      scope: "project",
+      cwd,
+      configDir: configHome,
+    });
+
+    expect(source).toMatchObject({ kind: "default" });
+    expect(targets.projectRoot).toBe(cwd);
+    expect(targets.vvocBaseDir).toBe(join(cwd, ".vvoc"));
+  });
+
+  test("project OpenCode lookup does not cross a repository boundary", async () => {
+    const outerDir = await createTempRoot("vvoc-layer-opencode-boundary-outer-");
+    const repoDir = join(outerDir, "repo");
+    const cwd = join(repoDir, "packages", "app");
+    await touch(join(outerDir, ".opencode", "opencode.json"));
+    await mkdir(join(repoDir, ".git"), { recursive: true });
+    await mkdir(cwd, { recursive: true });
+
+    const source = await resolveOpenCodeConfigSource({ scope: "project", cwd });
+    const targets = await resolveConfigWriteTargets({
+      scope: "project",
+      cwd,
+      configDir: join(cwd, "config"),
+    });
+
+    expect(source).toMatchObject({ kind: "missing" });
+    expect(targets.opencodeBaseDir).toBe(join(cwd, ".opencode"));
+    expect(targets.opencodeConfigPath).toBe(join(cwd, ".opencode", "opencode.json"));
+  });
 });
 
 describe("getCacheHome", () => {

@@ -165,7 +165,7 @@ test("validateVvocConfigContent - missing required section fails", () => {
     JSON.stringify(
       {
         $schema: VVOC_CONFIG_SCHEMA_URL,
-        version: 2,
+        version: 4,
         guardian: {
           timeoutMs: 90000,
           approvalRiskThreshold: 80,
@@ -191,7 +191,7 @@ test("validateVvocConfigContent - missing required section fails", () => {
   ).toBe(true);
 });
 
-test("validateVvocConfigContent - current v3 missing plugins fails", () => {
+test("validateVvocConfigContent - current v4 missing plugins fails", () => {
   const config = { ...createDefaultVvocConfig() } as Record<string, unknown>;
   delete config.plugins;
   const result = validateVvocConfigContent(JSON.stringify(config, null, 2), FP);
@@ -252,4 +252,12 @@ test("validateVvocConfig with project scope is strict and does not create config
     await rm(projectDir, { recursive: true, force: true });
     await rm(configHome, { recursive: true, force: true });
   }
+});
+
+test("duplicate keys are refused at the same boundary as runtime reads", () => {
+  const doc = JSON.stringify(createDefaultVvocConfig()).replace(
+    '"guardian":{',
+    '"guardian":{"timeoutMs":5,',
+  );
+  expect(validateVvocConfigContent(doc, FP).errors.join(" ")).toContain("duplicate JSON key");
 });

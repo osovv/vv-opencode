@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { isRoleReference } from "../model-roles.js";
 import { getPinnedPackageSpecifier } from "../package.js";
 import { ensureAgentConfigText, readAgentMap } from "./agent-registrations.js";
-import type { ResolvedPaths } from "./paths.js";
+import { assertManagedPinWriteAllowed, type ResolvedPaths } from "./paths.js";
 import {
   applyModelIntent,
   assertNativeOpenCodeDocument,
@@ -109,6 +109,7 @@ export async function writeOpenCodeAgentModel(
   agentName: string,
   options: { model?: string; ensureEntry: boolean },
 ): Promise<WriteResult> {
+  await assertManagedPinWriteAllowed(paths);
   const currentText = await readOptionalText(paths.opencodeConfigPath);
   if (!currentText && !options.ensureEntry) {
     return { action: "kept", path: paths.opencodeConfigPath };
@@ -170,6 +171,7 @@ export async function writeOpenCodeDefaultModel(
   key: OpenCodeDefaultModelKey,
   options: { model?: string; ensureEntry: boolean },
 ): Promise<WriteResult> {
+  await assertManagedPinWriteAllowed(paths);
   const currentText = await readOptionalText(paths.opencodeConfigPath);
   if (!currentText && !options.ensureEntry) {
     return { action: "kept", path: paths.opencodeConfigPath };

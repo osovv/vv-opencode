@@ -155,9 +155,9 @@ describe("applySessionSettingsAction", () => {
     });
   });
 
-  test("CLI and TUI aliases update one legacy toggle on disk", async () => {
+  test("CLI and TUI actions write the canonical editor toggle and reject the retired alias", async () => {
     const host = new FakeHost();
-    const record = { version: 1, roles: {}, plugins: { "hashline-edit": false } };
+    const record = { version: 1, roles: {}, plugins: { "edit-routing": false } };
     host.add({ id: "root", metadata: { "vvoc:settings": record } });
     const target = { client: host.client(), sessionID: "root" };
     await applySessionSettingsAction({
@@ -166,13 +166,15 @@ describe("applySessionSettingsAction", () => {
     });
     expect(host.updates[0]?.metadata["vvoc:settings"]).toEqual({
       ...record,
-      plugins: { "hashline-edit": true },
+      plugins: { "edit-routing": true },
     });
-    await applySessionSettingsAction({
-      ...target,
-      action: parseSessionSettingsAction("plugin hashline-edit off"),
-    });
-    expect(host.updates[1]?.metadata["vvoc:settings"]).toEqual(record);
+    await expect(
+      applySessionSettingsAction({
+        ...target,
+        action: parseSessionSettingsAction("plugin hashline-edit off"),
+      }),
+    ).rejects.toThrow(/unknown plugin/);
+    expect(host.updates).toHaveLength(1);
   });
 
   test("changes only the named family and preserves foreign metadata keys", async () => {
@@ -206,7 +208,7 @@ describe("applySessionSettingsAction", () => {
     }
   });
 
-  test("preset resolves the configured preset's roles without recording a profile", async () => {
+  test("preset merges its roles into the effective default roles", async () => {
     const host = new FakeHost();
     host.add({ id: "ses_root" });
     const project = await makeProject();
@@ -225,10 +227,49 @@ describe("applySessionSettingsAction", () => {
         configDir: project,
       });
       expect(result.settings.preset).toBe("vv-test");
-      expect(result.settings.profile).toBeUndefined();
+      expect(result.settings).not.toHaveProperty("profile");
+      // Like `vvoc preset <name>`, the preset changes only its own roles.
+      expect(result.settings.roles).toEqual({
+        ...createDefaultVvocConfig().roles,
+        smart: "prov/m-smart#high",
+        fast: "prov/m-fast",
+      });
+    } finally {
+      await rm(project, { recursive: true, force: true });
+    }
+  });
+
+  test("preset keeps roles already recorded on the family", async () => {
+    const host = new FakeHost();
+    host.add({
+      id: "ses_root",
+      metadata: {
+        "vvoc:settings": {
+          version: 1,
+          roles: { smart: "prov/m-old", fast: "prov/m-fast", custom: "prov/m-custom" },
+          plugins: {},
+        },
+      },
+    });
+    const project = await makeProject();
+    try {
+      await writeProjectConfig(project, (config) => {
+        config.presets["vv-partial"] = {
+          description: "partial preset",
+          agents: { smart: "prov/m-smart#high" },
+        };
+      });
+      const result = await applySessionSettingsAction({
+        client: host.client(),
+        sessionID: "ses_root",
+        action: { kind: "preset", name: "vv-partial" },
+        cwd: project,
+        configDir: project,
+      });
       expect(result.settings.roles).toEqual({
         smart: "prov/m-smart#high",
         fast: "prov/m-fast",
+        custom: "prov/m-custom",
       });
     } finally {
       await rm(project, { recursive: true, force: true });
@@ -326,8 +367,6 @@ describe("applySessionSettingsAction", () => {
         configDir: project,
       });
       expect(result.settings.preset).toBeUndefined();
-      // pull-defaults is an explicit rewrite: the recorded profile marker is cleared.
-      expect(result.settings.profile).toBeUndefined();
       // The RMW write still preserves the foreign key.
       expect(host.sessions.get("ses_root")?.metadata?.keep).toBe("me");
     } finally {
@@ -352,15 +391,19 @@ describe("applySessionSettingsAction", () => {
     });
     const read = await readFamilySettingsViaClient({ client, sessionID: "ses_child" });
     expect(read?.roles.smart).toBe("prov/m2");
-    expect(read?.profile).toBeUndefined();
   });
 
-  test("a legacy recorded profile is readable and is cleared by an explicit rewrite", async () => {
+  test("an obsolete recorded profile is ignored and dropped by an explicit rewrite", async () => {
     const host = new FakeHost();
     host.add({
       id: "ses_root",
       metadata: {
-        "vvoc:settings": { version: 1, roles: {}, profile: "delegated", plugins: {} },
+        "vvoc:settings": {
+          version: 1,
+          roles: { smart: "prov/m-old" },
+          profile: "delegated",
+          plugins: {},
+        },
       },
     });
     const client = host.client();
@@ -368,7 +411,8 @@ describe("applySessionSettingsAction", () => {
     tempDirs.push(project);
 
     const legacy = await readFamilySettingsViaClient({ client, sessionID: "ses_root" });
-    expect(legacy?.profile).toBe("delegated");
+    expect(legacy?.roles.smart).toBe("prov/m-old");
+    expect(legacy).not.toHaveProperty("profile");
 
     await applySessionSettingsAction({
       client,
@@ -377,32 +421,31 @@ describe("applySessionSettingsAction", () => {
       cwd: project,
       configDir: project,
     });
-    const rewritten = await readFamilySettingsViaClient({ client, sessionID: "ses_root" });
-    expect(rewritten?.profile).toBeUndefined();
+    const rewritten = readSettingsFromMetadata(host.sessions.get("ses_root")?.metadata);
+    expect(rewritten?.settings?.roles.smart).toBe("prov/m2");
+    expect(rewritten?.settings).not.toHaveProperty("profile");
   });
 });
 
 describe("describeFamilySettings", () => {
-  test("renders bounded deterministic summary lines and omits an absent profile", () => {
+  test("renders bounded deterministic summary lines", () => {
     const lines = describeFamilySettings({
       version: 1,
       preset: "vv-zai",
       roles: { smart: "prov/m2", default: "prov/m1" },
-      profile: "orchestrated",
-      plugins: { "secrets-redaction": true, "hashline-edit": false },
+      plugins: { "secrets-redaction": true, "edit-routing": false },
     });
     expect(lines).toEqual([
       "preset: vv-zai",
       "roles: default=prov/m1, smart=prov/m2",
-      "profile: orchestrated",
       "plugins: edit-routing=off, secrets-redaction=on",
     ]);
 
-    const withoutProfile = describeFamilySettings({
+    const defaults = describeFamilySettings({
       version: 1,
       roles: { default: "prov/m1" },
       plugins: {},
     });
-    expect(withoutProfile).toEqual(["roles: default=prov/m1", "plugins: (defaults)"]);
+    expect(defaults).toEqual(["roles: default=prov/m1", "plugins: (defaults)"]);
   });
 });

@@ -1,14 +1,7 @@
 # Upgrading to VVOC 3.0
 
-## System One
-
-VVOC no longer calls `/v1/systemone` or resolves its API key. Existing v3 documents remain readable. A Guardian backend of `"systemone"` leaves requests for manual review, even if the old connection or toggle is disabled. To keep automated review:
-
-1. Configure the decision provider and credentials in OpenCode. Verify that your chosen model is enabled as a decision model.
-2. Set `guardian.decisionBackend` to `"native"` and top-level `decisionModel` to the exact `provider/model` if you want to restrict billing to that route. Keep `guardian.systemone.lowRiskThreshold` if customized. Alternatively select `"fast"` to use the normal auxiliary model.
-3. Remove the obsolete top-level `systemone` connection and `plugins.systemone` toggle from your configs. The legacy toggle does not disable native calls. Disable Guardian itself if you want manual review only.
-
-VVOC does not copy credentials. [Idle classification](plugins.md#idle-decisions) now runs automatically, independently of Guardian. Without a pin, the selector can send data to another enabled provider. Set top-level `decisionModel: false` to disable both native consumers; native Guardian will defer to manual approval.
+Before upgrading, follow [Move a VVOC installation to 3.0](migrate-to-v3.md).
+The current CLI requires schema 4. It does not convert older VVOC documents.
 
 ## Before changing a working installation
 
@@ -43,18 +36,13 @@ For a global Bun installation, opt in with `vvoc upgrade --rc` during RC testing
 For project-only setup, install the chosen CLI version explicitly and run
 `vvoc sync --scope project` rather than triggering global setup.
 
-`vvoc upgrade` runs `vvoc sync` after installing the CLI. Sync automatically removes `plugins.spec-guard`, even when disabled, from both the current project's `.vvoc/vvoc.json` and the global `$XDG_CONFIG_HOME/vvoc/vvoc.json` (`~/.config/vvoc/vvoc.json` by default), if present. Run `vvoc sync --scope project` in each other project that has its own installation. Install and confirmed or noninteractive init migrate only the selected profile. Status, doctor and config validation never edit files.
-
-Before replacement, VVOC reports a private, byte-for-byte recovery copy. Project,
-Git-managed and linked files use `$XDG_DATA_HOME/vvoc/backups/<profile-hash>/`
-(default `~/.local/share/vvoc/backups/`). Ordinary global files retain sibling
-backups. Keep the data directory outside repositories and projects. Existing
-backups are not moved or deleted. Repeat sync creates no new backup unless
-retired settings reappear.
+`vvoc upgrade` runs `vvoc sync` after installing the CLI. If the selected
+profile is incompatible, setup stops before writing it. Complete the [migration](migrate-to-v3.md)
+with the new CLI, then sync each installed scope separately. Back up profiles yourself.
 
 ### Config replacement
 
-After backing up `opencode.json(c)` or `vvoc.json`, VVOC creates a new, private
+When migrating a legacy native document, after backing up `opencode.json(c)`, VVOC creates a new, private
 file (`0600` on POSIX) beside the target. Before renaming it over the target,
 VVOC checks that the original is still the same regular file with one hard link
 and unchanged bytes. On POSIX, it refuses to replace an OpenCode file you do
@@ -97,7 +85,7 @@ vvoc doctor --scope global
 ```
 
 Use `project` instead for a configured project. Compare the CLI and the server plugin
-pin, and check any existing `cli.json` pin. The config field `version: 3` is not a check
+pin, and check any existing `cli.json` pin. The config field `version: 4` is not a check
 of the installed CLI version. Read warnings even when the command exits successfully.
 
 For reflection, check that `vvoc-project-session-history/scripts/session-graph.py` is
@@ -142,43 +130,3 @@ before backing up or replacing that `opencode.json(c)` file.
   `title` agent's `model`.
 
 Save the edited file and rerun `vvoc sync`.
-
-## Legacy orchestration migration
-
-Earlier versions offered four session-wide orchestration profiles. They are no longer a CLI, config, preset, or session-settings choice: `vvoc orchestration`, `vvoc session set --profile`, and the `/vv-settings profile` action are gone, presets assign roles only, and completions and `vvoc status` never offer a profile.
-
-Use `vvoc sync` to remove legacy root and per-preset `orchestration` sections. When a file also contains `plugins.spec-guard`, setup removes both in the same migration with one backup. Install and init do not migrate orchestration-only profiles. Migration checks the proposed documents before writing; malformed JSON and duplicate keys require manual resolution.
-
-### Linked vvoc.json
-
-`vvoc sync` accepts an absolute or relative link to a regular file in dotfiles.
-It checks both profiles, leaves current linked files byte-for-byte unchanged and
-never replaces the link. To remove retired settings, it backs up the original
-in the private data directory, reports the backup path and updates the target.
-Keep older `*.vvoc-backup-*` files out of Git: backups can contain secrets.
-Check project links before syncing, even in global mode.
-
-Repair broken or cyclic links first. Linked setup directories, hard-linked files
-and two profiles pointing to the same file are rejected. This exception is for
-`vvoc sync` only, not `install`, `init` or managed skills.
-
-Run `vvoc sync` to update a managed controller body. If you rely on an inline or
-custom prompt, include any guidance you need there: the plugin no longer adds
-missing sections. An agent defined without a system prompt uses OpenCode's fallback.
-
-With `system-context-injection` enabled, a family whose recorded `vvoc:settings`
-already contains a profile keeps its policy at the request tail. It takes precedence
-over the normal execution defaults without replacing the native system prompt.
-This preserves guidance, not retired tools or enforcement. An explicit rewrite
-through `vvoc session set` or `/vv-settings`, including `pull-defaults`, drops the
-recorded profile.
-
-## Removed workflow plugin (upgrade from ≤ 2.11.0)
-
-vv-opencode no longer ships the WorkflowPlugin. The root `WorkflowPlugin` export, the `./plugins/workflow` subpath export, the five tools (`work_item_open`, `work_item_list`, `work_item_close`, `work_item_decide`, `work_checkpoint`), the managed `workflow` plugin toggle, and the tracked classic/delegated execution modes are removed. There is no compatibility shim, hidden toggle, or replacement tracker: subagent launch and delivery are owned by OpenCode, and reviews are plain native subagent calls (see below).
-
-What you lose and how to upgrade:
-
-- **Unfinished runs and saved state.** Existing `workflow-state.json` files under `$XDG_DATA_HOME/vvoc/workflow/` are neither read, migrated, resumed, nor deleted by this or future versions; they are inert history. Remove the directory manually if you no longer want it.
-- **Old config stays valid.** An existing `vvoc.json` with `"workflow": true` (or `false`) in `plugins` remains valid: the key is inert, is not offered by `vvoc plugin enable/disable`, completion, or settings, and survives `vvoc sync` untouched. Delete it manually if you want a tidy file.
-- **Custom prompts and agents.** A user-owned prompt override that still teaches the old protocol keeps working as text, but nothing enforces it and the retired tools do not exist; `vvoc doctor` flags stale managed prompts and gives manual instructions instead of overwriting your files.

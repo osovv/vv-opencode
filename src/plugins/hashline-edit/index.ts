@@ -14,7 +14,6 @@ import {
 } from "../../runtime/context.js";
 import { withRegistrations } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
-import { storedPluginName } from "../../lib/plugin-toggle-config.js";
 import { ContractInputError, formatContractIssues } from "../../lib/agent-tool-contract.js";
 import { createUtf8FileExclusively, writeUtf8FileAtomically } from "./atomic-write.js";
 import { findFirstChangedLine, summarizeEditDiff } from "./diff-summary.js";
@@ -1260,7 +1259,7 @@ async function resolveSettings(
   if (view === undefined) return undefined;
   try {
     const plugins = view.vvoc.plugins;
-    return parseHashlineEditPluginEntry(plugins?.[storedPluginName(plugins, "edit-routing")]);
+    return parseHashlineEditPluginEntry(plugins?.["edit-routing"]);
   } catch {
     return undefined;
   }
@@ -1285,7 +1284,7 @@ export interface HashlineEditPluginOptions {
 /** Native hashline-edit plugin factory; the default export uses the real shared runtime. */
 export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}): Plugin.Plugin {
   return Plugin.define({
-    id: "vvoc.hashline-edit",
+    id: "vvoc.edit-routing",
     setup: async (ctx) => {
       const runtime = await (options.acquireRuntime ?? acquireNativeSnapshotRuntime)(ctx);
       return withRegistrations(runtime, async (own) => {
@@ -1335,5 +1334,4 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
 }
 
 export const EditRoutingPlugin: Plugin.Plugin = createHashlineEditPlugin();
-export const HashlineEditPlugin = EditRoutingPlugin;
 export default EditRoutingPlugin;

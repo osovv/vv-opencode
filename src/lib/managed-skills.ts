@@ -46,19 +46,15 @@ export async function linkedSkillPath(
 }
 
 // Paths below the selected project or config home can redirect all setup writes.
-export async function assertSetupRoots(
-  paths: {
-    vvocBaseDir: string;
-    opencodeBaseDir: string;
-    cliConfigPath: string;
-  },
-  otherVvocRoot?: string,
-): Promise<void> {
+export async function assertSetupRoots(paths: {
+  vvocBaseDir: string;
+  opencodeBaseDir: string;
+  cliConfigPath: string;
+}): Promise<void> {
   for (const dir of new Set([
     paths.vvocBaseDir,
     paths.opencodeBaseDir,
     dirname(paths.cliConfigPath),
-    otherVvocRoot,
   ])) {
     if (dir && (await statEntry(dir))?.isSymbolicLink()) {
       throw new Error(

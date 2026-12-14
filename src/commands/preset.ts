@@ -1,20 +1,13 @@
 import { defineCommand } from "citty";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import {
   loadVvocConfigForRead,
   type ConfigReadScope,
   type ConfigWriteScope,
 } from "../lib/config-layers.js";
 import { parseModelSelection } from "../lib/model-roles.js";
-import { resolvePaths } from "../lib/opencode.js";
-import {
-  createDefaultVvocConfig,
-  validateVvocConfigDocument,
-  type VvocConfig,
-  type VvocPreset,
-  type VvocPresets,
-} from "../lib/vvoc-config.js";
+import { resolvePaths, type ResolvedPaths } from "../lib/opencode.js";
+import { updateVvocConfigDocument } from "../lib/opencode/vvoc-config-io.js";
+import { createDefaultVvocPresets, type VvocPreset, type VvocPresets } from "../lib/vvoc-config.js";
 
 type ListedPreset = {
   name: string;
@@ -106,44 +99,37 @@ export async function applyPreset(
   changes: AppliedPresetChange[];
   path: string;
 }> {
-  const { config, paths, currentText } = await loadScopedVvocConfigForWrite(options);
-  const resolved = resolvePreset(presetName, config.presets);
-  const validatedRoles = Object.entries(resolved.preset.agents).map(
-    ([rawRoleId, rawModelSelection]) => {
-      const roleId = normalizeRoleId(rawRoleId, `preset ${resolved.name}`);
-      const model = parseModelSelection(
-        normalizePresetModelSelection(rawModelSelection, `preset ${resolved.name} role ${roleId}`),
-      ).normalized;
-      return { roleId, model };
-    },
-  );
-  const nextRoles: Record<string, string> = { ...config.roles };
-  const changes: AppliedPresetChange[] = [];
+  const paths = await resolveWritePaths(options);
+  const { result, write } = await updateVvocConfigDocument(paths, (config) => {
+    const resolved = resolvePreset(presetName, {
+      ...config.presets,
+      ...createDefaultVvocPresets(),
+    });
+    // Validate every selection before touching the role assignments.
+    const validatedRoles = Object.entries(resolved.preset.agents).map(
+      ([rawRoleId, rawModelSelection]) => {
+        const roleId = normalizeRoleId(rawRoleId, `preset ${resolved.name}`);
+        const model = parseModelSelection(
+          normalizePresetModelSelection(
+            rawModelSelection,
+            `preset ${resolved.name} role ${roleId}`,
+          ),
+        ).normalized;
+        return { roleId, model };
+      },
+    );
+    const changes: AppliedPresetChange[] = [];
 
-  for (const { roleId, model } of validatedRoles) {
-    const action: "updated" | "kept" = nextRoles[roleId] === model ? "kept" : "updated";
-    nextRoles[roleId] = model;
-    changes.push({ roleId, model, action });
-  }
+    for (const { roleId, model } of validatedRoles) {
+      const action: "updated" | "kept" = config.roles[roleId] === model ? "kept" : "updated";
+      config.roles[roleId] = model;
+      changes.push({ roleId, model, action });
+    }
 
-  const changed =
-    currentText === undefined || changes.some((change) => change.action === "updated");
+    return { name: resolved.name, preset: resolved.preset, changes };
+  });
 
-  if (changed) {
-    const nextConfig: VvocConfig = {
-      ...config,
-      roles: nextRoles,
-    };
-    await mkdir(dirname(paths.vvocConfigPath), { recursive: true });
-    await writeFile(paths.vvocConfigPath, `${JSON.stringify(nextConfig, null, 2)}\n`, "utf8");
-  }
-
-  return {
-    name: resolved.name,
-    preset: resolved.preset,
-    changes,
-    path: paths.vvocConfigPath,
-  };
+  return { ...result, path: write.path };
 }
 
 async function listPresets(
@@ -228,51 +214,16 @@ async function readConfiguredPresets(
   return config.presets;
 }
 
-async function loadScopedVvocConfigForWrite(options: {
+async function resolveWritePaths(options: {
   cwd?: string;
   configDir?: string;
   scope?: ConfigWriteScope;
-}) {
-  const paths = await resolvePaths({
+}): Promise<Pick<ResolvedPaths, "vvocConfigPath">> {
+  return resolvePaths({
     scope: options.scope ?? "global",
     cwd: options.cwd ?? process.cwd(),
     configDir: options.configDir,
   });
-
-  try {
-    const text = await readFile(paths.vvocConfigPath, "utf8");
-    return {
-      config: parseRawVvocConfigText(text, paths.vvocConfigPath),
-      paths,
-      currentText: text,
-    };
-  } catch (error) {
-    if (!isMissingFileError(error)) {
-      throw error;
-    }
-  }
-
-  return { config: createDefaultVvocConfig(), paths, currentText: undefined };
-}
-
-function parseRawVvocConfigText(text: string, label: string): VvocConfig {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new Error(`${label}: invalid JSON`);
-  }
-
-  const errors = validateVvocConfigDocument(value);
-  if (errors.length > 0) {
-    throw new Error(`${label}: ${errors.join("; ")}`);
-  }
-
-  return value as VvocConfig;
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 function normalizeRoleId(roleId: string, context: string): string {

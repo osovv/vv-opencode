@@ -11,11 +11,7 @@ import {
   type JsonObject,
 } from "./shared-utils.js";
 import type { ResolvedPaths } from "./paths.js";
-import {
-  BackupSafetyError,
-  replaceMigrationFile,
-  saveMigrationBackup,
-} from "./migration-backup.js";
+import { BackupSafetyError, commitConfigFile, saveMigrationBackup } from "./migration-backup.js";
 
 const TOP_LEVEL_V1_KEYS = [
   "plugin",
@@ -821,11 +817,10 @@ async function applyMigration(
   const backup = await saveMigrationBackup(
     paths.opencodeConfigPath,
     Buffer.from(currentText),
-    paths.opencodeConfigPath,
     paths.scope === "project" ? (paths.projectRoot ?? paths.cwd) : undefined,
   );
   try {
-    await replaceMigrationFile(backup, nextText, "opencode");
+    await commitConfigFile(backup.file, nextText, backup);
   } catch (error) {
     const reason =
       error instanceof BackupSafetyError ? error.message : (error as NodeJS.ErrnoException).code;

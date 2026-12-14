@@ -128,7 +128,7 @@ test("configured global batch init adds only missing defaults without repinning 
   }
 });
 
-test("interactive init defers migration until overwrite is confirmed", async () => {
+test("interactive init rejects a stale profile before prompting or writing", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "vvoc-confirm-init-"));
   const options = {
     scope: "project" as const,
@@ -144,24 +144,25 @@ test("interactive init defers migration until overwrite is confirmed", async () 
   try {
     await runInit({ ...options, nonInteractive: true });
     const paths = await resolvePaths(options);
-    const cfg = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
-    cfg.plugins["spec-guard"] = false;
-    const before = JSON.stringify(cfg);
-    await writeFile(paths.vvocConfigPath, before);
+    const currentText = await readFile(paths.vvocConfigPath, "utf8");
+    const stale =
+      JSON.stringify({ ...(JSON.parse(currentText) as object), version: 3 }, null, 2) + "\n";
+    await writeFile(paths.vvocConfigPath, stale);
+    await expect(runInit({ ...options, nonInteractive: false })).rejects.toThrow(
+      "docs/migrate-to-v3.md",
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await readFile(paths.vvocConfigPath, "utf8")).toBe(stale);
+    expect((await readdir(paths.vvocBaseDir)).some((n) => n.includes("vvoc-backup"))).toBe(false);
+    expect((await readdir(data, { recursive: true })).some((n) => n.includes("vvoc-backup"))).toBe(
+      false,
+    );
+
+    await writeFile(paths.vvocConfigPath, currentText);
     await runInit({ ...options, nonInteractive: false });
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(await readFile(paths.vvocConfigPath, "utf8")).toBe(before);
+    expect(await readFile(paths.vvocConfigPath, "utf8")).toBe(currentText);
     expect((await readdir(paths.vvocBaseDir)).some((n) => n.includes("vvoc-backup"))).toBe(false);
-    confirm.mockResolvedValue(true);
-    await runInit({ ...options, nonInteractive: false });
-    expect(JSON.parse(await readFile(paths.vvocConfigPath, "utf8")).plugins).not.toHaveProperty(
-      "spec-guard",
-    );
-    const backups = (await readdir(data, { recursive: true })).filter((n) =>
-      n.includes("vvoc-backup"),
-    );
-    expect(backups).toHaveLength(1);
-    expect(await readFile(join(data, backups[0]!), "utf8")).toBe(before);
   } finally {
     if (previous === undefined) delete process.env.XDG_DATA_HOME;
     else process.env.XDG_DATA_HOME = previous;

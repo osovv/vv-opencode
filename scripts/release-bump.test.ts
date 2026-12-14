@@ -24,7 +24,7 @@ type CapturedCommand = {
 describe("release workflow dispatch", () => {
   test("release staging is limited to versioned metadata and changelog", () => {
     const source = readFileSync(new URL("./release-bump.ts", import.meta.url), "utf8");
-    expect(ALLOWED_RELEASE_FILES).toEqual(["package.json", "schemas/vvoc/v3.json", "CHANGELOG.md"]);
+    expect(ALLOWED_RELEASE_FILES).toEqual(["package.json", "schemas/vvoc/v4.json", "CHANGELOG.md"]);
     expect(source).toContain('["add", ...ALLOWED_RELEASE_FILES]');
     expect(source).not.toContain("contracts:generate");
   });

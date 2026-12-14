@@ -2,32 +2,14 @@ export const PLUGIN_TOGGLE_NAMES = [
   "guardian",
   "edit-routing",
   "model-roles",
-  "system-context-injection",
   "secrets-redaction",
   "context",
   "web-tools",
-  "tool-history-compaction",
   "context-management",
   "analytics",
   "peak-hours",
-  "systemone",
   "telegram",
 ] as const;
-
-export function canonicalPluginName(name: string): string {
-  return name === "hashline-edit" ? "edit-routing" : name;
-}
-
-export function familyPluginName(name: string): string {
-  return name === "edit-routing" ? "hashline-edit" : name;
-}
-
-export function storedPluginName(plugins: Record<string, unknown>, name: string): string {
-  const canonical = canonicalPluginName(name);
-  return canonical === "edit-routing" && Object.hasOwn(plugins, "hashline-edit")
-    ? "hashline-edit"
-    : canonical;
-}
 
 export type VvocPluginEntryConfig = {
   enabled?: boolean;
@@ -36,9 +18,16 @@ export type VvocPluginEntryConfig = {
 
 export type VvocPluginToggleConfig = Record<string, boolean | VvocPluginEntryConfig>;
 
-// Default edit-routing table for the hashline-edit plugin. Materialized into vvoc.json
-// on sync/init so it is visible and editable; kept as a plain config-shape object
-// (rules as a pattern->mode record). The plugin converts it to its runtime form.
+export const EDIT_MODES = [
+  "apply_patch",
+  "edit",
+  "str_replace_editor",
+  "hashline_edit",
+  "native",
+  "dsh",
+] as const;
+
+// New profiles expose the same routing defaults as the runtime.
 export const DEFAULT_HASHLINE_EDIT_ROUTING = {
   default: "hashline_edit",
   rules: {
@@ -49,32 +38,6 @@ export const DEFAULT_HASHLINE_EDIT_ROUTING = {
     gpt: "native",
     codex: "native",
   },
-} as const;
-
-// Default retention list and materializable entry for the tool-history-compaction plugin.
-export const DEFAULT_TOOL_HISTORY_COMPACTION_RETAIN_TOOLS = [
-  "webfetch",
-  "web_fetch",
-  "web-reader",
-  "webreader",
-  "search",
-  "brave",
-  "skill",
-  "task",
-  "agent",
-] as const;
-
-export const DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY = {
-  enabled: true,
-  protectLastCalls: 3,
-  protectRecentMessages: 8,
-  savePrunedOutput: true,
-  minSavingsChars: 2000,
-  outputMaxChars: 2048,
-  headChars: 1200,
-  tailChars: 400,
-  readSlim: true,
-  retainTools: [...DEFAULT_TOOL_HISTORY_COMPACTION_RETAIN_TOOLS],
 } as const;
 
 // Revision-dated best-effort peak windows verified on 2026-08-21 from provider
@@ -118,157 +81,12 @@ export function createDefaultPluginToggleConfig(): VvocPluginToggleConfig {
   return config;
 }
 
-function defaultHashlineRoutingCopy(): Record<string, unknown> {
-  return {
-    default: DEFAULT_HASHLINE_EDIT_ROUTING.default,
-    rules: { ...DEFAULT_HASHLINE_EDIT_ROUTING.rules },
-  };
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Materialize the editor's routing table for recognized editor entries.
- * Conservative: a user value that differs from the default
- * is never overwritten. Boolean or missing entries expand to the full object with
- * the default routing table; object entries keep their enabled flag and routing
- * block when present, filling routing with the default only when it is absent.
- */
-export function materializeHashlineEditEntry(
-  current: boolean | VvocPluginEntryConfig | undefined,
-): VvocPluginEntryConfig {
-  if (current === undefined || typeof current === "boolean") {
-    return {
-      enabled: current === undefined ? true : current,
-      routing: defaultHashlineRoutingCopy(),
-    };
-  }
-
-  // Schema v3 also allowed generic plugin settings under this name. Adding
-  // routing to a generic entry can invalidate it; never drop fields to fit.
-  if (Object.keys(current).some((key) => key !== "enabled" && key !== "routing")) return current;
-  const materialized: VvocPluginEntryConfig = {
-    enabled: current.enabled ?? true,
-  };
-  materialized.routing = isPlainRecord(current.routing)
-    ? current.routing
-    : defaultHashlineRoutingCopy();
-  return materialized;
-}
-
-function defaultToolHistoryCompactionCopy(): Record<string, unknown> {
-  return {
-    protectLastCalls: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.protectLastCalls,
-    protectRecentMessages: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.protectRecentMessages,
-    savePrunedOutput: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.savePrunedOutput,
-    minSavingsChars: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.minSavingsChars,
-    outputMaxChars: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.outputMaxChars,
-    headChars: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.headChars,
-    tailChars: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.tailChars,
-    readSlim: DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.readSlim,
-    retainTools: [...DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY.retainTools],
-  };
-}
-
-/**
- * Materialize the tool-history-compaction plugin entry so the compaction config is
- * always present in vvoc.json. Conservative: user values are never overwritten;
- * boolean or missing entries expand to the full default entry; object entries keep
- * their enabled flag and any user-provided config keys, filling only absent keys
- * with defaults.
- */
-export function materializeToolHistoryCompactionEntry(
-  current: boolean | VvocPluginEntryConfig | undefined,
-): VvocPluginEntryConfig {
-  const defaults = defaultToolHistoryCompactionCopy();
-  if (current === undefined || typeof current === "boolean") {
-    return {
-      enabled: current === undefined ? true : current,
-      ...defaults,
-    };
-  }
-  const materialized: VvocPluginEntryConfig = {
-    enabled: current.enabled ?? true,
-    ...defaults,
-  };
-  for (const key of Object.keys(defaults)) {
-    if (current[key] !== undefined) {
-      materialized[key] = current[key];
-    }
-  }
-  return materialized;
-}
-
-function defaultPeakHoursSchedulesCopy(): Record<string, unknown> {
-  return {
-    deepseek: {
-      windows: DEFAULT_PEAK_HOURS_SCHEDULES.deepseek.windows.map((window) => ({ ...window })),
-    },
-    "z-ai": {
-      windows: DEFAULT_PEAK_HOURS_SCHEDULES["z-ai"].windows.map((window) => ({ ...window })),
-    },
-    qwen: {
-      windows: DEFAULT_PEAK_HOURS_SCHEDULES.qwen.windows.map((window) => ({ ...window })),
-    },
-  };
-}
-
-/**
- * Materialize the peak-hours plugin entry so defaults are always present in
- * vvoc.json. Conservative: user values are never overwritten. Boolean or
- * missing entries expand to the full default entry with the revision-dated
- * schedules; object entries keep their enabled flag, mode, grace flag, and any
- * user-provided schedules object, filling only absent keys with defaults.
- */
-export function materializePeakHoursEntry(
-  current: boolean | VvocPluginEntryConfig | undefined,
-): VvocPluginEntryConfig {
-  if (current === undefined || typeof current === "boolean") {
-    return {
-      enabled: current === undefined ? true : current,
-      mode: DEFAULT_PEAK_HOURS_ENTRY.mode,
-      graceActiveSessions: DEFAULT_PEAK_HOURS_ENTRY.graceActiveSessions,
-      schedules: defaultPeakHoursSchedulesCopy(),
-    };
-  }
-
-  return {
-    enabled: current.enabled ?? true,
-    mode: current.mode ?? DEFAULT_PEAK_HOURS_ENTRY.mode,
-    graceActiveSessions:
-      current.graceActiveSessions ?? DEFAULT_PEAK_HOURS_ENTRY.graceActiveSessions,
-    schedules: isPlainRecord(current.schedules)
-      ? current.schedules
-      : defaultPeakHoursSchedulesCopy(),
-  };
-}
-
 export function isPluginEnabled(
   config: { plugins?: VvocPluginToggleConfig },
   pluginName: string,
 ): boolean {
-  const pluginValue = config.plugins?.[storedPluginName(config.plugins, pluginName)];
-  // If the specific plugin is not listed, default to enabled
-  if (pluginValue === undefined) {
-    return true;
-  }
-
-  if (typeof pluginValue === "boolean") {
-    if (process.env.DEBUG?.includes("vvoc")) {
-      console.log(
-        "[plugin-toggle][isPluginEnabled][BLOCK_CHECK_PLUGIN_ENABLED] plugin " +
-          pluginName +
-          " enabled: " +
-          pluginValue,
-      );
-    }
-    return pluginValue;
-  }
-
-  // Object entry: enabled defaults to true; plugin-owned sections do not disable it.
-  return pluginValue.enabled !== false;
+  const pluginValue = config.plugins?.[pluginName];
+  return typeof pluginValue === "boolean" ? pluginValue : pluginValue?.enabled !== false;
 }
 
 export const isVvocPluginEnabled = isPluginEnabled;

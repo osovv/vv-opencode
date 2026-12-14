@@ -686,6 +686,9 @@ describe("full installed-artifact parity runner", () => {
     const inventory = readParityInventory(process.cwd());
     expect(inventory).toHaveLength(43);
     for (const id of [
+      "plugin.edit-routing",
+      "managed.controller-isolation",
+      "context.native-replay",
       "plugin.context-management",
       "plugin.automatic-cache-policy",
       "managed.discovery-native",
@@ -693,6 +696,12 @@ describe("full installed-artifact parity runner", () => {
       "managed.installed-history",
     ])
       expect(inventory.some((row) => row.id === id)).toBe(true);
+    for (const id of [
+      "plugin.hashline-edit",
+      "plugin.system-context-injection",
+      "plugin.tool-history-compaction",
+    ])
+      expect(inventory.some((row) => row.id === id)).toBe(false);
     const dir = await scratch();
     const evidencePath = join(dir, "parity-evidence.json");
     const summary = await runFull(

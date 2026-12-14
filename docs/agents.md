@@ -48,9 +48,9 @@ The controller requests independent review when required or requested and consid
 the consequences of missed defects otherwise. Data isolation, irreversible changes
 and shared contracts favor review; a routine local edit usually doesn't need one.
 
-The `system-context-injection` toggle now controls only the transient policy appended
-to the final user turn for a controller family with a [recorded legacy profile](migration.md#legacy-orchestration-migration).
-It does not turn the native agent prompt on or off.
+OpenCode loads the controller prompt directly. VVOC does not append older
+orchestration policies to user messages. A custom controller prompt owns its
+own delegation instructions.
 
 ## Independent review without a tracker
 

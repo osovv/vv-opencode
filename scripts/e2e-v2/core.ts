@@ -1393,7 +1393,7 @@ export async function runAggregateParity(input: {
       );
       const preserved = system?.startsWith(controllerSystem) && !system.includes("<ownership>");
       checks.push({
-        id: "plugin.system-context-injection",
+        id: "managed.controller-isolation",
         ok: preserved === true,
         detail: `customControllerPreserved=${preserved === true}`,
       });
@@ -1408,10 +1408,56 @@ export async function runAggregateParity(input: {
     }
   } catch (error) {
     checks.push({
-      id: "plugin.system-context-injection",
+      id: "managed.controller-isolation",
       ok: false,
       detail: error instanceof Error ? error.message : String(error),
     });
+  }
+
+  // Compare the actual early and late provider payloads. A missing result or
+  // an error string repeated verbatim must not count as stable replay.
+  const replayId = "context.native-replay";
+  try {
+    const label = "native-replay";
+    const path = join(input.scratchDir, `${label}-project`, "history.txt");
+    const probe = "native replay probe";
+    const host = await bootAggregateHost({
+      ...input,
+      label,
+      vvocOverrides(config) {
+        config.plugins["context-management"] = false;
+      },
+      toolPlanActivationText: probe,
+      toolPlan: [
+        { tool: "grep", args: { pattern: "HISTORY_ROW", path } },
+        ...Array.from({ length: 12 }, (_, index) => ({
+          tool: "grep",
+          args: { pattern: `STEP_${index}_END`, path },
+        })),
+      ],
+    });
+    try {
+      await writeFile(path, Array.from({ length: 80 }, (_, i) =>
+        `HISTORY_ROW ${i} STEP_${i}_END ${"probe ".repeat(10)}`).join("\n"));
+      await controlPrompt(host.api, host.projectDir, probe, timeoutMs);
+      const observed = await pollFor(async () =>
+        (await readProviderTrace(host.tracePath)).flatMap((record) => {
+          if (record.event !== "provider.request") return [];
+          const body = record.body as { messages?: Array<{ role: string; content: unknown }> };
+          const tools = body?.messages?.filter((message) => message.role === "tool") ?? [];
+          return tools.length ? [tools] : [];
+        }), (batches) => batches.some((batch) => batch.length === 13), timeoutMs, 150);
+      const first = observed?.find((batch) => batch.length === 1)?.[0]?.content;
+      const last = observed?.find((batch) => batch.length === 13);
+      const ok = typeof first === "string" && first.includes("HISTORY_ROW 79") &&
+        first.length > 4096 && last?.[0]?.content === first &&
+        last.slice(1).every((message, i) => String(message.content).includes(`STEP_${i}_END`));
+      checks.push({ id: replayId, ok, detail: `nativeOutputUnchanged=${ok}` });
+    } finally {
+      host.stop();
+    }
+  } catch (error) {
+    checks.push({ id: replayId, ok: false, detail: error instanceof Error ? error.message : String(error) });
   }
 
   // peak-hours: a covering hard window must deny BEFORE provider dispatch for a
@@ -1896,7 +1942,7 @@ export async function runToolControlPlaneParity(input: {
     });
   }
 
-  // hashline-edit: the routed edit tool is `hashline_edit` (native edit/patch
+  // edit-routing: the routed edit tool is `hashline_edit` (native edit/patch
   // hidden), and an anchor that is stale after an external change is rejected.
   try {
     const target = join(input.scratchDir, "hashline-target.txt");
@@ -1949,7 +1995,7 @@ export async function runToolControlPlaneParity(input: {
         JSON.stringify(record.body ?? "").includes("changed since last read"),
       );
       checks.push({
-        id: "plugin.hashline-edit",
+        id: "plugin.edit-routing",
         ok: anchor !== undefined && routed && staleRejected,
         detail: `readAnchor=${anchor ?? "missing"} routedHashlineEdit=${routed} staleAnchorRejected=${staleRejected}`,
       });
@@ -1958,7 +2004,7 @@ export async function runToolControlPlaneParity(input: {
     }
   } catch (error) {
     checks.push({
-      id: "plugin.hashline-edit",
+      id: "plugin.edit-routing",
       ok: false,
       detail: error instanceof Error ? error.message : String(error),
     });
@@ -1968,64 +2014,6 @@ export async function runToolControlPlaneParity(input: {
   const { runContextParity, runCacheParity } = await import("./context-management.ts");
   checks.push(await runContextParity(input));
   checks.push(await runCacheParity(input));
-
-  // tool-history-compaction: a long tool history is compacted on the real
-  // dispatched request while the protected recent window stays intact.
-  try {
-    const label = "compaction";
-    const bigDir = join(input.scratchDir, `${label}-project`, "big");
-    await mkdir(bigDir, { recursive: true });
-    await writeFile(
-      join(bigDir, "big.txt"),
-      Array.from(
-        { length: 400 },
-        (_, index) => `line ${index} MATCHTOKEN filler filler filler filler filler`,
-      ).join("\n"),
-      "utf8",
-    );
-    const grepArgs = { pattern: "MATCHTOKEN", path: bigDir };
-    const host = await bootAggregateHost({
-      ...input,
-      label,
-      vvocOverrides: (config) => {
-        config.plugins["context-management"] = false;
-        config.plugins["tool-history-compaction"] = {
-          enabled: true,
-          protectLastCalls: 1,
-          protectRecentMessages: 0,
-        };
-      },
-      toolPlanActivationText: "compaction probe",
-      toolPlan: [
-        { tool: "grep", args: grepArgs },
-        { tool: "grep", args: grepArgs },
-        { tool: "grep", args: grepArgs },
-      ],
-    });
-    try {
-      await controlPrompt(host.api, host.projectDir, "compaction probe", timeoutMs);
-      await controlDelay(8_000);
-      const records = await readProviderTrace(host.tracePath);
-      const bodies = records
-        .filter((record) => record.event === "provider.request")
-        .map((record) => JSON.stringify(record.body ?? ""));
-      const compacted = bodies.some((body) => body.includes("[... tool output pruned ...]"));
-      const protectedRecent = bodies.some((body) => (body.match(/MATCHTOKEN/g)?.length ?? 0) >= 50);
-      checks.push({
-        id: "plugin.tool-history-compaction",
-        ok: compacted && protectedRecent,
-        detail: `olderOutputCompacted=${compacted} recentWindowPreserved=${protectedRecent}`,
-      });
-    } finally {
-      host.stop();
-    }
-  } catch (error) {
-    checks.push({
-      id: "plugin.tool-history-compaction",
-      ok: false,
-      detail: error instanceof Error ? error.message : String(error),
-    });
-  }
 
   // model-roles explicit subagent model: the subagent tool's `model` parameter
   // is an explicit creation-time choice, so vvoc role reconciliation must never
@@ -2558,16 +2546,21 @@ export async function runNativeDeliveryParity(input: {
 export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
   "EditRoutingPlugin",
-  "HashlineEditPlugin",
   "ModelRolesPlugin",
-  "SystemContextInjectionPlugin",
   "SecretsRedactionPlugin",
   "WebToolsPlugin",
-  "ToolHistoryCompactionPlugin",
   "ContextManagementPlugin",
   "AnalyticsPlugin",
   "PeakHoursPlugin",
   "TelegramBridgePlugin",
+] as const;
+
+/** Named exports and native ids retired from the public package surface. */
+export const RETIRED_PLUGIN_EXPORTS = [
+  "HashlineEditPlugin",
+  "SystemContextInjectionPlugin",
+  "ToolHistoryCompactionPlugin",
+  "SpecGuardPlugin",
 ] as const;
 
 /** The vvoc-owned tool ids; the host `subagent` tool is never an owned registration. */
@@ -2629,24 +2622,23 @@ export async function runInstalledSurface(input: {
       return issue === undefined ? undefined : `${name}: ${issue}`;
     }).filter((issue): issue is string => issue !== undefined);
     const editor = root.EditRoutingPlugin;
-    if (editor !== root.HashlineEditPlugin ||
-        (editor as { id?: unknown } | undefined)?.id !== "vvoc.hashline-edit") {
-      namedIssues.push("editor exports must share the vvoc.hashline-edit entry");
+    if ((editor as { id?: unknown } | undefined)?.id !== "vvoc.edit-routing") {
+      namedIssues.push("editor export must use the vvoc.edit-routing native id");
     }
     const aggregate = root.VVOC_SERVER_PLUGINS;
-    // Tool history has an aggregate-specific instance, so compare IDs for the full set.
     const ids = new Set(ROOT_PLUGIN_EXPORTS.map((name) => (root[name] as { id?: unknown })?.id));
     if (
-      !Array.isArray(aggregate) || aggregate.length !== 11 || ids.size !== 11 ||
-      !aggregate.includes(editor) || new Set(aggregate.map((entry) => entry?.id)).size !== 11 ||
+      !Array.isArray(aggregate) || aggregate.length !== 9 || ids.size !== 9 ||
+      !aggregate.includes(editor) || new Set(aggregate.map((entry) => entry?.id)).size !== 9 ||
       !aggregate.every((entry) => nativeEntryIssue(entry) === undefined && ids.has(entry.id))
     ) {
-      namedIssues.push("expected eleven distinct registered plugins including the shared editor");
+      namedIssues.push("expected nine distinct registered plugins including the editor");
     }
+    const retiredIssues = RETIRED_PLUGIN_EXPORTS.filter((name) => name in root);
     record(
       "root-aggregate",
-      defaultIssue === undefined && namedIssues.length === 0 && !("SpecGuardPlugin" in root),
-      `default=${defaultIssue ?? "ok"} named=${namedIssues.length === 0 ? "all native" : namedIssues.join("; ")}`,
+      defaultIssue === undefined && retiredIssues.length === 0 && namedIssues.length === 0,
+      `default=${defaultIssue ?? "ok"} retired=${retiredIssues.join(",") || "none"} named=${namedIssues.length === 0 ? "all native" : namedIssues.join("; ")}`,
     );
   } catch (error) {
     record("root-aggregate", false, error instanceof Error ? error.message : String(error));
@@ -2662,11 +2654,18 @@ export async function runInstalledSurface(input: {
   );
   const subpathFailures: string[] = [];
   const missingNames = new Set<string>(ROOT_PLUGIN_EXPORTS);
-  const editorPaths = ["./plugins/edit-routing", "./plugins/hashline-edit"];
+  const editorPaths = ["./plugins/edit-routing"];
   for (const path of editorPaths) {
     if (!manifest.exports?.[path]) subpathFailures.push(`missing ${path}`);
   }
-  if (manifest.exports?.["./plugins/spec-guard"]) subpathFailures.push("retired guard export");
+  for (const path of [
+    "./plugins/hashline-edit",
+    "./plugins/system-context-injection",
+    "./plugins/tool-history-compaction",
+    "./plugins/spec-guard",
+  ]) {
+    if (manifest.exports?.[path]) subpathFailures.push(`retired export ${path}`);
+  }
   for (const [subpath, value] of subpaths) {
     const target =
       typeof value === "string"
@@ -2706,7 +2705,7 @@ export async function runInstalledSurface(input: {
           (value as { types?: unknown }).types !== "./dist/plugins/hashline-edit/index.d.ts" ||
           module.default !== root.EditRoutingPlugin ||
           module.EditRoutingPlugin !== root.EditRoutingPlugin ||
-          module.HashlineEditPlugin !== root.EditRoutingPlugin
+          "HashlineEditPlugin" in module
         ) {
           subpathFailures.push(`${subpath}: editor target or identity mismatch`);
         }
@@ -2716,12 +2715,12 @@ export async function runInstalledSurface(input: {
     }
   }
   for (const name of missingNames) subpathFailures.push(`missing plugin path for ${name}`);
-  const standalone = subpaths.length === 12 && subpathFailures.length === 0;
+  const standalone = subpaths.length === 9 && subpathFailures.length === 0;
   record(
     "standalone-subpaths",
     standalone,
     standalone
-      ? `12 standalone plugin subpaths loaded for 11 native entries`
+      ? `9 standalone plugin subpaths loaded for 9 native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 
@@ -2851,6 +2850,18 @@ export async function runInstalledSurface(input: {
       const globalInit = await runCli(["init", "--non-interactive"]);
       const projectInit = await runCli(["init", "--non-interactive", "--scope", "project"]);
       const globalValid = existsSync(globalVvocPath) ? await readFile(globalVvocPath, "utf8") : "";
+      const globalConfig = (() => {
+        try {
+          return JSON.parse(globalValid) as { version?: unknown; $schema?: unknown };
+        } catch {
+          return undefined;
+        }
+      })();
+      const configV4 =
+        globalConfig?.version === 4 &&
+        typeof globalConfig.$schema === "string" &&
+        globalConfig.$schema.endsWith("/schemas/vvoc/v4.json") &&
+        !globalValid.includes("/schemas/vvoc/v3.json");
       const sync1 = await runCli(["sync"]);
       const syncHash1 = existsSync(opencodePath) ? await sha256File(opencodePath) : "missing";
       const sync2 = await runCli(["sync"]);
@@ -2871,14 +2882,30 @@ export async function runInstalledSurface(input: {
       const configValidate = await runCli(["config", "validate"]);
       const guardianOff = await runCli(["plugin", "disable", "guardian"]);
       const guardianOn = await runCli(["plugin", "enable", "guardian"]);
-      const pluginDisable = await runCli(["plugin", "disable", "hashline-edit"]);
+      const pluginDisable = await runCli(["plugin", "disable", "edit-routing"]);
       const pluginList = await runCli(["plugin", "list", "--scope", "global"]);
       const pluginEnable = await runCli(["plugin", "enable", "edit-routing"]);
       const restored = await runCli(["plugin", "list", "--scope", "global"]);
+      const retiredToggleNames = [
+        "hashline-edit",
+        "system-context-injection",
+        "tool-history-compaction",
+        "systemone",
+      ];
+      const retiredToggleStatuses: number[] = [];
+      for (const name of retiredToggleNames) {
+        retiredToggleStatuses.push((await runCli(["plugin", "disable", name])).status);
+      }
+      const afterRetiredToggles = await runCli(["plugin", "list", "--scope", "global"]);
       const editorToggled = restored.status === 0 &&
         /^\s*edit-routing\s+disabled\s*$/m.test(pluginList.stdout) &&
         /^\s*edit-routing\s+enabled\s*$/m.test(restored.stdout) &&
         !/^\s*hashline-edit\s+/m.test(pluginList.stdout + restored.stdout);
+      const retiredTogglesRejected =
+        retiredToggleStatuses.every((status) => status !== 0) &&
+        retiredToggleNames.every(
+          (name) => !new RegExp(`^\\s*${name}\\s+`, "m").test(afterRetiredToggles.stdout),
+        );
       const completion = await runCli(["completion"]);
       record(
         "cli.config-plugin-completions",
@@ -2887,12 +2914,14 @@ export async function runInstalledSurface(input: {
           retired.status !== 0 &&
           /Unknown command/.test(retired.stdout + retired.stderr) &&
           configValidate.status === 0 &&
+          configV4 &&
           guardianOff.status === 0 && guardianOn.status === 0 &&
           pluginList.status === 0 && editorToggled &&
           pluginDisable.status === 0 &&
           pluginEnable.status === 0 &&
+          retiredTogglesRejected &&
           completion.status === 0,
-        `configValidate=${configValidate.status} pluginList=${pluginList.status} toggle=${pluginDisable.status}/${pluginEnable.status} editorToggled=${editorToggled} completion=${completion.status}`,
+        `configValidate=${configValidate.status} configV4=${configV4} pluginList=${pluginList.status} toggle=${pluginDisable.status}/${pluginEnable.status} editorToggled=${editorToggled} retiredTogglesRejected=${retiredTogglesRejected} completion=${completion.status}`,
       );
 
       // Invalid global config must be refused before any write, then restored.

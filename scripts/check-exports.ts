@@ -86,9 +86,14 @@ function findPluginDeclarations(): PluginDeclaration[] {
   return plugins;
 }
 
-function getPluginExportPath(pluginFilePath: string): string | null {
+function getPluginExportPath(pluginFilePath: string, exports: Map<string, ExportEntry>): string | null {
   const match = pluginFilePath.match(/^plugins\/(.+)\/index\.ts$/);
-  if (match) return `./plugins/${match[1]}`;
+  if (match) {
+    for (const [name, entry] of exports) {
+      if (name.startsWith("./plugins/") && resolveDistPath(entry.import) === `src/${pluginFilePath}`) return name;
+    }
+    return `./plugins/${match[1]}`;
+  }
   if (pluginFilePath.startsWith("tui/")) return "./tui";
   return null;
 }
@@ -142,7 +147,7 @@ function main() {
   const rootIndexContent = readFileSync(join(SRC_DIR, "index.ts"), "utf8");
 
   for (const plugin of plugins) {
-    const exportPath = getPluginExportPath(plugin.filePath);
+    const exportPath = getPluginExportPath(plugin.filePath, exportPaths);
 
     if (exportPath) {
       const hasPluginPathExport = exportPaths.has(exportPath);

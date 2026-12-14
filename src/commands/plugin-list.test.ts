@@ -114,7 +114,7 @@ test("effective plugin listing uses project OpenCode and matching project vvoc t
       join(projectDir, ".vvoc", "vvoc.json"),
       renderVvocConfig({
         ...createDefaultVvocConfig(),
-        plugins: { "hashline-edit": { enabled: false }, guardian: false },
+        plugins: { "edit-routing": { enabled: false }, guardian: false },
       }),
       "utf8",
     );

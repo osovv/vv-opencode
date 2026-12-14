@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { listConfiguredRoles, setRoleAssignment, unsetRoleAssignment } from "./role.js";
 import { readVvocConfig, resolvePaths } from "../lib/opencode.js";
+import { createDefaultVvocConfig } from "../lib/vvoc-config.js";
 
 describe("role helpers", () => {
   test("listConfiguredRoles shows built-ins first in deterministic order", () => {
@@ -128,5 +129,53 @@ describe("role helpers", () => {
     await expect(setRoleAssignment("Team", "openai/gpt-5.4")).rejects.toThrow(
       "set: invalid role id",
     );
+  });
+
+  test("setRoleAssignment edits only the role map of an existing source document", async () => {
+    const configHome = await mkdtemp(join(tmpdir(), "vvoc-role-preserve-"));
+    const projectDir = await mkdtemp(join(tmpdir(), "vvoc-role-preserve-project-"));
+
+    try {
+      const paths = await resolvePaths({
+        scope: "global",
+        cwd: projectDir,
+        configDir: configHome,
+      });
+      const seeded = {
+        ...createDefaultVvocConfig(),
+        decisionModel: false,
+        plugins: { guardian: false, "edit-routing": true },
+        presets: {
+          "vv-codex": {
+            ...createDefaultVvocConfig().presets["vv-codex"],
+            description: "user-tuned preset",
+          },
+          custom: { agents: { custom: "openai/gpt-5.4-mini" } },
+        },
+      };
+      await mkdir(dirname(paths.vvocConfigPath), { recursive: true });
+      const seededText = `${JSON.stringify(seeded, null, 2)}\n`;
+      await writeFile(paths.vvocConfigPath, seededText, "utf8");
+
+      expect(
+        (await setRoleAssignment("team-review", "openai/gpt-5.4", { configDir: configHome }))
+          .action,
+      ).toBe("updated");
+
+      const after = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
+      expect(after.roles["team-review"]).toBe("openai/gpt-5.4");
+      expect(after.decisionModel).toBe(false);
+      // Minimal plugin entries and user-tuned managed presets are untouched.
+      expect(after.plugins).toEqual({ guardian: false, "edit-routing": true });
+      expect(after.presets).toEqual(seeded.presets);
+
+      expect(
+        (await setRoleAssignment("team-review", "openai/gpt-5.4", { configDir: configHome }))
+          .action,
+      ).toBe("kept");
+    } finally {
+      await rm(configHome, { recursive: true, force: true });
+      await rm(projectDir, { recursive: true, force: true });
+    }
   });
 });

@@ -9,8 +9,8 @@ function fixture(
   return {
     pkg: { name: "@osovv/vv-opencode", version: "1.2.3" },
     schema: {
-      $id: "https://cdn.jsdelivr.net/npm/@osovv/vv-opencode@1.2.3/schemas/vvoc/v3.json",
-      properties: { version: { const: 3 } },
+      $id: "https://cdn.jsdelivr.net/npm/@osovv/vv-opencode@1.2.3/schemas/vvoc/v4.json",
+      properties: { version: { const: 4 } },
     },
     changelogText,
     ...overrides,
@@ -18,15 +18,14 @@ function fixture(
 }
 
 describe("release-check latest summary validation", () => {
-  test("refuses stale, missing, duplicate and superseded current notes", () => {
+  test("refuses stale, missing, and duplicate current notes", () => {
     const valid = "## 1.2.3\n\n### Summary\n\nA clear summary.\n";
     for (const text of [
       valid + "## [Unreleased]\n",
       valid.replace("1.2.3", "1.2.30"),
       valid + valid,
-      valid + "Remove plugins.spec-guard manually before syncing.",
     ]) expect(collectReleaseConsistencyErrors(fixture(text)).length).toBeGreaterThan(0);
-    expect(collectReleaseConsistencyErrors(fixture(valid + "## 1.2.2\nRemove plugins.spec-guard manually."))).toEqual([]);
+    expect(collectReleaseConsistencyErrors(fixture(valid + "## 1.2.2\nOlder instructions."))).toEqual([]);
   });
   // -----------------------------------------------------------------------
   // Summary gate tests

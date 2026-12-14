@@ -54,7 +54,6 @@ function makeView(
     settings: {
       version: 1,
       roles,
-      profile: "orchestrated",
       plugins: {},
     },
     vvoc: createDefaultVvocConfig() as VvocConfig,

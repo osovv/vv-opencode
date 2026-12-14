@@ -71,6 +71,7 @@ interface Harness {
   readonly logs: Array<{ level: string; message: string }>;
   setVerdict(text: string | undefined): void;
   setPolicy(p: GuardianReviewPolicy | undefined): void;
+  setPolicyError(error: Error | undefined): void;
   setInferError(error: Error | undefined): void;
   setTransport(transport: GuardianReviewDependencies["decisions"] | undefined): void;
 }
@@ -79,6 +80,7 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
   const inferCalls: Harness["inferCalls"] = [];
   const logs: Harness["logs"] = [];
   let currentPolicy = initial;
+  let policyError: Error | undefined;
   let verdict: string | undefined = undefined;
   let inferError: Error | undefined;
   let transport: GuardianReviewDependencies["decisions"] | undefined;
@@ -86,6 +88,7 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
   const deps: GuardianReviewDependencies = {
     maskFor: async () => (text) => text,
     async policyFor() {
+      if (policyError) throw policyError;
       return currentPolicy;
     },
     async history() {
@@ -113,6 +116,9 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
     },
     setPolicy(p) {
       currentPolicy = p;
+    },
+    setPolicyError(error) {
+      policyError = error;
     },
     setInferError(error) {
       inferError = error;
@@ -217,6 +223,19 @@ describe("Guardian native permission evaluate", () => {
     await handler(event);
     expect(event.effect).toBe("ask");
     expect(harness.inferCalls).toEqual([]);
+  });
+
+  test("defers when policy resolution throws and never infers", async () => {
+    const harness = createHarness(policy(50));
+    harness.setVerdict(verdict("low", 1));
+    harness.setPolicyError(new Error("settings unavailable"));
+    const handler = createGuardianEvaluateHandler(harness.deps);
+
+    const event = makeEvent();
+    await handler(event);
+    expect(event.effect).toBe("ask");
+    expect(harness.inferCalls).toEqual([]);
+    expect(harness.logs.some((entry) => entry.level === "error")).toBe(true);
   });
 
   test("uses the captured fast role and actual action/resources/source in the payload", async () => {
@@ -395,7 +414,7 @@ describe("Guardian native permission evaluate", () => {
   function providerVvoc(plugins: Record<string, unknown>): Record<string, unknown> {
     return {
       $schema: "test",
-      version: 3,
+      version: 4,
       roles: {
         default: "openai/gpt-6-luna#low",
         smart: "openai/gpt-6-luna#low",
@@ -406,20 +425,11 @@ describe("Guardian native permission evaluate", () => {
         timeoutMs: 1_000,
         approvalRiskThreshold: 80,
         reviewToastDurationMs: 1_000,
-        decisionBackend: "systemone",
-        systemone: { lowRiskThreshold: 0.95 },
+        decisionBackend: "fast",
       },
       secretsRedaction: createDefaultSecretsRedactionConfig(),
       presets: {},
       plugins,
-      systemone: {
-        enabled: true,
-        baseUrl: "http://127.0.0.1:9",
-        model: "example",
-        apiKey: "${VVOC_TEST_MISSING_KEY}",
-        timeoutMs: 50,
-        maxRetries: 0,
-      },
     };
   }
 
@@ -427,6 +437,7 @@ describe("Guardian native permission evaluate", () => {
     vvoc: Record<string, unknown>,
     calls: string[] = [],
     probe?: { marker: string; inputs: string[]; unbound?: boolean },
+    options: { generate?: () => Promise<{ text?: string } | undefined> } = {},
   ): Promise<GuardianPermissionEvaluation> {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-guardian-provider-"));
     tempDirs.push(directory);
@@ -443,7 +454,7 @@ describe("Guardian native permission evaluate", () => {
         },
       }),
       auxiliary: {
-        generate: async () => ({ text: verdict("low", 1) }),
+        generate: options.generate ?? (async () => ({ text: verdict("low", 1) })),
       },
       permissions: {},
       effectiveConfig: () => ({ vvoc }),
@@ -518,14 +529,100 @@ describe("Guardian native permission evaluate", () => {
     }
   });
 
-  test("legacy selections defer rather than consulting fast or resolving credentials", async () => {
-    for (const systemone of [true, false]) {
-      const event = await runProviderHook(providerVvoc({ guardian: true, systemone }));
+  function withoutFastRole(vvoc: Record<string, unknown>): Record<string, unknown> {
+    delete (vvoc.roles as Record<string, string>).fast;
+    return vvoc;
+  }
+
+  test("registered hook defers an unsupported backend instead of consulting fast", async () => {
+    let generated = 0;
+    const vvoc = providerVvoc({ guardian: true });
+    vvoc.guardian = { decisionBackend: "unsupported" };
+    const event = await runProviderHook(vvoc, [], undefined, {
+      generate: async () => {
+        generated += 1;
+        return { text: verdict("low", 1) };
+      },
+    });
+    expect(event.effect).toBe("ask");
+    expect(generated).toBe(0);
+  });
+
+  test("registered hook defers when config resolution fails and never reviews", async () => {
+    let generated = 0;
+    const calls: string[] = [];
+    const vvoc = providerVvoc({ guardian: true });
+    vvoc.guardian = { decisionBackend: "native", lowRiskThreshold: 2 };
+    const event = await runProviderHook(vvoc, calls, undefined, {
+      generate: async () => {
+        generated += 1;
+        return { text: verdict("low", 1) };
+      },
+    });
+    expect(event.effect).toBe("ask");
+    expect(generated).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  test("registered hook defers fast reviews when the fast role is missing", async () => {
+    for (const backend of ["fast", undefined] as const) {
+      let generated = 0;
+      const vvoc = withoutFastRole(providerVvoc({ guardian: true }));
+      vvoc.guardian = backend === undefined ? {} : { decisionBackend: backend };
+      const event = await runProviderHook(vvoc, [], undefined, {
+        generate: async () => {
+          generated += 1;
+          return { text: verdict("low", 1) };
+        },
+      });
       expect(event.effect).toBe("ask");
+      expect(generated).toBe(0);
     }
   });
 
-  test("native hook honors global selection and both thresholds; never falls back to fast", async () => {
+  test("registered hook allows a low-risk fast verdict", async () => {
+    for (const guardian of [{ decisionBackend: "fast" }, {}]) {
+      const vvoc = providerVvoc({ guardian: true });
+      vvoc.guardian = guardian;
+      const event = await runProviderHook(vvoc);
+      expect(event.effect).toBe("allow");
+    }
+  });
+
+  test("registered hook allows a native low-risk verdict without a fast role", async () => {
+    const calls: string[] = [];
+    const vvoc = withoutFastRole(providerVvoc({ guardian: true }));
+    vvoc.guardian = { decisionBackend: "native", lowRiskThreshold: 0.95 };
+    const event = await runProviderHook(vvoc, calls);
+    expect(event.effect).toBe("allow");
+    expect(calls).toEqual(["predicate,score"]);
+  });
+
+  test("registered hook defers native reviews without a fast role when native decisions are disabled", async () => {
+    const calls: string[] = [];
+    const vvoc = withoutFastRole(providerVvoc({ guardian: true }));
+    vvoc.decisionModel = false;
+    vvoc.guardian = { decisionBackend: "native", lowRiskThreshold: 0.95 };
+    const event = await runProviderHook(vvoc, calls);
+    expect(event.effect).toBe("ask");
+    expect(calls).toEqual([]);
+  });
+
+  test("registered hook defers without reviewing when Guardian is disabled", async () => {
+    let generated = 0;
+    const calls: string[] = [];
+    const event = await runProviderHook(providerVvoc({ guardian: false }), calls, undefined, {
+      generate: async () => {
+        generated += 1;
+        return { text: verdict("low", 1) };
+      },
+    });
+    expect(event.effect).toBe("ask");
+    expect(generated).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  test("native hook honors global selection and the low-risk threshold; never falls back to fast", async () => {
     for (const [decisionModel, threshold, effect] of [
       ["test/decision", 0.95, "allow"],
       ["test/decision", 0.99, "ask"],
@@ -538,7 +635,7 @@ describe("Guardian native permission evaluate", () => {
       vvoc.decisionModel = decisionModel;
       vvoc.guardian = {
         decisionBackend: "native",
-        systemone: { lowRiskThreshold: threshold },
+        lowRiskThreshold: threshold,
       };
       expect((await runProviderHook(vvoc, calls)).effect).toBe(effect);
       expect(calls).toEqual(

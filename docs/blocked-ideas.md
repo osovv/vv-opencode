@@ -34,39 +34,25 @@ Notes:
 
 ### Idea: builtin `websearch`/`webfetch` provider override
 
-Status: blocked
-Date: 2026-04-20
+Status: blocked on feature parity
+Date: 2026-12-14
 Owner: vvoc
 
-Desired behavior:
+Use OpenCode's provider registry instead of owning separate web tools when
+it can carry the full [VVOC web contract](plugins.md#web-tools).
 
-Let `vvoc` replace OpenCode builtin `websearch` and `webfetch` by name while keeping the same tool interfaces and routing execution to external providers.
+On 2.5.1 a local fake provider registered via `ctx.websearch.transform` was
+visible in the provider list. Posting `query`, `providerID`, `count: 3` and
+`freshness: "week"` returned HTTP 200, but the provider saw **only `query`**.
+The [registry call](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/websearch.ts#L203-L210)
+confirms this. Registration alone does not preserve the requested result count,
+recency filters or per-family provider routing. No paid provider was used.
 
-Why we want it:
-
-Support pluggable external web providers without changing prompts, agent expectations, or downstream tool semantics.
-
-Current blocker:
-
-OpenCode custom tools do take precedence over builtins by name, so name collision itself is not the blocker. The blocker is capability parity between builtin tools and custom/plugin tools.
-
-- Current upstream `@opencode-ai/plugin` `ToolResult` on `dev` is still `string | { output, metadata? }`, not full builtin-style structured results with `title` and `attachments`.
-- OpenCode issue `#21383` tracks that plugin tools cannot return image attachments even though internal tools can.
-- OpenCode PR `#12050` proposes aligning plugin tool types with builtin tool capabilities, including structured results and attachments, but it is not merged yet.
-- Local repro against released OpenCode `1.4.6` showed that overriding builtin `webfetch` by name works for plain string output, but object results crashed at runtime with `J.split is not a function` instead of behaving like builtin `webfetch`.
-
-What would unblock it:
-
-- Merge and release an upstream fix equivalent to PR `#12050`, including stable runtime support for structured custom tool results.
-- Confirm in a released OpenCode build that same-name custom overrides work reliably for both `websearch` and `webfetch`.
-- For `webfetch`, ensure custom/plugin tools can return `title` and `attachments` with the same downstream behavior as builtin tools.
-
-Notes:
-
-- At the time of this V1 observation the fallback used `tools` config. For V2 setup and per-session tool visibility, see [Web tools](plugins.md#web-tools).
-- Relevant upstream links:
-- `https://github.com/anomalyco/opencode/issues/21383`
-- `https://github.com/anomalyco/opencode/pull/12050`
+The native [webfetch implementation](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/tool/plugin/webfetch.ts#L168-L174)
+rejects non-text bodies. VVOC also serves PDFs and images and supports additional
+fetch providers. Revisit search and fetch separately when both request options
+and returned content can pass through without loss. A real-host probe must
+observe the provider input and model-facing result, not just registration.
 
 ### Idea: `/btw` side-question command
 

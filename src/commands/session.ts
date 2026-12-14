@@ -35,7 +35,7 @@ const sessionArg = {
 
 const presetArg = {
   type: "string" as const,
-  description: "Apply a configured preset's roles to the family.",
+  description: "Merge a configured preset's roles into the family.",
 };
 
 const roleArg = {
