@@ -101,9 +101,9 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun scripts/copy-dist-assets.ts",
+    "build": "rm -rf dist && tsrs -p tsconfig.build.json && bun scripts/copy-dist-assets.ts",
     "prepublishOnly": "bun run build",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.json",
     "lint": "oxlint --deny-warnings src",
     "fmt": "oxfmt --write src",
     "fmt:check": "oxfmt --check src",
@@ -146,9 +146,10 @@
     "bun-types": "1.3.11",
     "conventional-changelog-cli": "^5.0.0",
     "lefthook": "2.1.5",
-    "oxfmt": "0.43.0",
-    "oxlint": "1.58.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "solid-js": "1.9.15",
+    "tsrs": "7.1.0-rc.4",
     "typescript": "5.8.2"
   },
   "peerDependencies": {

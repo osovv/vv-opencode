@@ -4,6 +4,11 @@ Run from the root of a clean checkout. Use the Bun version from `package.json`
 and a `timeout` executable. For host checks, follow [host updates](host-updates.md)
 and use disposable profiles. Never run the release wrapper as a test.
 
+`typecheck` and `build` use the pinned `tsrs` compiler in default mode. Install
+optional platform packages so the native binaries for tsrs, Oxlint and Oxfmt
+are available. `typescript` is still a development dependency: the tool-contract
+checker uses its JavaScript AST API, not a second compiler pass.
+
 ```bash
 bun install --frozen-lockfile # Install dependencies
 bun run check                # Typecheck + lint + format check + tool-contract check + docs-sync check + test
