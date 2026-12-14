@@ -1,21 +1,3 @@
-// FILE: src/lib/opencode/native-assets.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Share a trusted inventory and classification between native skill delivery and diagnostics.
-//   SCOPE: Scope-local receipts are advisory only. Match bytes against package templates and path-specific historical digests, including previous analytics guidance for both storage generations, before replacement.
-//   DEPENDS: [node:crypto, node:fs/promises, node:path, src/lib/managed-skills.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts]
-//   LINKS: [M-CLI-CONFIG, M-CLI-MANAGED-SKILLS, V-M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   inspectNativeAssets - Classify each package asset and its required-reader policy without following user links.
-//   deliverNativeAssets - Write missing and verified stale assets, then record the verified inventory.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-004 - Support upgrades to the native usage skill.]
-// END_CHANGE_SUMMARY
-
 import { createHash, randomUUID } from "node:crypto";
 import { link, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -73,7 +55,6 @@ async function localHash(root: string, key: string) {
   }
 }
 
-// START_BLOCK_NATIVE_ASSETS
 export async function inspectNativeAssets(root: string) {
   const assets = [];
   for (const name of MANAGED_SKILL_NAMES) {
@@ -168,4 +149,3 @@ export async function deliverNativeAssets(root: string): Promise<WriteResult[]> 
   }
   return results;
 }
-// END_BLOCK_NATIVE_ASSETS

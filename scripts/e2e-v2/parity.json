@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "change": "C-OPENCODE-V2-NATIVE",
-  "generatedBy": "T-003 versioned parity inventory; T-009-FULL installed-artifact tiers",
+  "change": "native-host",
+  "generatedBy": "core and installed-package suites",
   "statusVocabulary": [
     "implemented-core",
     "implemented-full",
@@ -15,7 +15,7 @@
     {
       "id": "pack.packed-artifact",
       "surface": "Packed package tarball import and activation",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "npm/bun pack tarball installs into an isolated fixture; the packed ./plugins/model-roles subpath and actual dist/runtime load and complete setup.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -23,7 +23,7 @@
     {
       "id": "plugin.model-roles",
       "surface": "Model-roles plugin import, activation, toggle, idle quiescence, cleanup",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "Real ModelRolesPlugin.setup runs via the shared context; the settings service resolves without reload loops and stays bounded.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -31,7 +31,7 @@
     {
       "id": "plugin.model-roles.birth",
       "surface": "Lazy family-settings birth on first resolution",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "A location-only family root births a version-1 settings record into session metadata on first resolution and serves it from metadata thereafter.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -39,7 +39,7 @@
     {
       "id": "plugin.model-roles.fail-soft",
       "surface": "Rejected preparation dispatches nothing; resolution never fails a request",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "A preparation rejection dispatches zero provider requests; the accepted turn dispatches once and repeated settings resolution is stable with no per-request rewrite.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -47,7 +47,7 @@
     {
       "id": "plugin.model-roles.variants",
       "surface": "Native role variants on the same real model",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "The root dispatches its default-role payload (override/high) and the auxiliary child dispatches the fast-role payload (plain/minimal); the final registry readback exposes the configured variant without fabricated entries.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -55,7 +55,7 @@
     {
       "id": "plugin.model-roles.policy",
       "surface": "Session-owned settings versus changed configuration",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "A config change births new families with the new role settings while an already-born family keeps resolving its recorded settings and native model.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -63,7 +63,7 @@
     {
       "id": "plugin.model-roles.synthetic",
       "surface": "Native generate/synthetic without any admission gateway",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "session.generate/session.synthetic complete natively with no pre-binding step and dispatch the session's role variant payload; the family settings resolve for both.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -71,7 +71,7 @@
     {
       "id": "plugin.model-roles.auxiliary",
       "surface": "Auxiliary title child bound to the family settings",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "A persistent native child session is created with parentID, vvocAuxiliary kind/role metadata, and the family fast-role model; exactly one provider dispatch is attributed to the parent, proving the native title dispatch was suppressed.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -79,7 +79,7 @@
     {
       "id": "runtime.lineage",
       "surface": "Child/fork/worktree family lineage resolution",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "The auxiliary child, a native fork with empty parentID and fork.sessionID, and a session moved into a native worktree all resolve the root family settings record through host-verified lineage.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -87,7 +87,7 @@
     {
       "id": "plugin.model-roles.explicit",
       "surface": "Explicit-at-create and explicit switch selection provenance",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "An explicit selection at create and an explicit switch before first work are preserved over the configured default and dispatched in the provider payload; vvoc never rewrites them.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -95,7 +95,7 @@
     {
       "id": "plugin.model-roles.fork",
       "surface": "Native fork with empty parentID and fork.sessionID",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "A native fork records fork.sessionID and no parentID; lineage lookup and the resolved settings record follow the root family.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -111,7 +111,7 @@
     {
       "id": "runtime.settings.stability",
       "surface": "Settings birth stability under an explicit switch race",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "With a fixture preparation delay after the real prompt hook, the birth happens once from the pre-switch config and a later explicit model switch rewrites neither the record nor the session model.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -119,7 +119,7 @@
     {
       "id": "runtime.settings.resolve",
       "surface": "Family-wide resolution: lineage root metadata over live config",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "Every session resolves its family root's metadata record (children carry none of their own); a family without a record resolves the live configuration fail-soft.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -127,7 +127,7 @@
     {
       "id": "runtime.settings-persist",
       "surface": "Durable family settings persistence and restart replay",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "Family settings persist in the host session store (opencode.db); after a real host restart the same persisted record drives the same resolution byte-identically.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -135,7 +135,7 @@
     {
       "id": "runtime.replay-restart",
       "surface": "Durable replay after service restart",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "A second owned host instance replays the persisted family settings for existing root and auxiliary sessions instead of rebirthing them, while a fresh family births the same effective config.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -143,7 +143,7 @@
     {
       "id": "runtime.permissions",
       "surface": "Resource permission guard effects and create/get/reply",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "The awaited guard runs zero effects on deny and exactly one on allow, including a fast reply with no lost event; the raw request resolves allow/deny through native create/reply.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -151,7 +151,7 @@
     {
       "id": "runtime.hooks.probe",
       "surface": "Native hook availability probe",
-      "phase": "T-003",
+      "phase": "core",
       "status": "implemented-core",
       "acceptance": "Records which native hooks register on the pinned host. Availability only, not secrets/SSE restoration parity.",
       "command": "bun scripts/e2e-v2.ts --core"
@@ -159,7 +159,7 @@
     {
       "id": "plugin.guardian",
       "surface": "Guardian approve/defer and permission review",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "Guardian approves only low-risk work, defers uncertainty, and uses family-bound auxiliary inference with native permission events.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -167,7 +167,7 @@
     {
       "id": "plugin.hashline-edit",
       "surface": "Hashline edit routing and fresh anchor checks",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "Per-model edit routing, fresh hashline checks, and edit-tool visibility/execution enforcement under native schemas.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -175,7 +175,7 @@
     {
       "id": "plugin.secrets-redaction",
       "surface": "Secrets redaction and SSE/WS restoration",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "residual-accepted",
       "acceptance": "Primary/auxiliary redaction, split placeholder restore. AC-11 offline residual: the native session WebSocket gate (packages/core/src/session/model-request.ts:326-327, runner/llm.ts webSocket:'session') was not reachable offline with a loopback provider (wsOpened=false); WS framing is verified at unit (stream.test.ts real frame shapes) + HTTP-composition + MID generation3 level.",
       "command": "bun test src/plugins/secrets-redaction",
@@ -184,14 +184,14 @@
         "crossReferences": [
           "src/plugins/secrets-redaction/stream.test.ts (unit: real SSE/WS frame shapes, split TEXT placeholder, opaque-frame, terminal-less carry, disabled control)",
           "HTTP-composition tier evidence (partial-frame SSE composition over captured frames)",
-          "T-009 MID generation3 evidence (per-session framing fix, mid-level composition)"
+          "Per-session framing check at the composition boundary"
         ]
       }
     },
     {
       "id": "plugin.web-tools",
       "surface": "Web search/fetch with permission-before-network",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "Native web_search/web_fetch names; a denied resource permission blocks the network fetch (zero outbound), an allowed permission fetches.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -199,7 +199,7 @@
     {
       "id": "managed.discovery-native",
       "surface": "Native discovery without portable skills",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "Both native skills and the five current profiles are discovered without retired agents. Host permissions deny nested delegation by vv-implementer and vv-reviewer and edits by vv-reviewer. Controller write and read complete on malformed former XML, with exact bytes and no verdict.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -207,7 +207,7 @@
     {
       "id": "managed.discovery-external",
       "surface": "Independent skill discovery",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "An external synthetic vv-spec appears exactly once and loads successfully alongside both native skills in an opt-in compact listing. Native-only discovery retains the default markup.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -215,7 +215,7 @@
     {
       "id": "managed.installed-history",
       "surface": "Installed session extractor",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "The installed read-only reader selects the synthetic native review session and its actual child.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -223,7 +223,7 @@
     {
       "id": "plugin.system-context-injection",
       "surface": "Custom controller prompt isolation",
-      "phase": "T-006",
+      "phase": "plugins",
       "status": "implemented-full",
       "acceptance": "An explicit controller prompt reaches the primary request without managed defaults. Discovery probes separately check native managed controller delivery.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -231,7 +231,7 @@
     {
       "id": "plugin.analytics",
       "surface": "Analytics token/cache usage",
-      "phase": "T-006",
+      "phase": "plugins",
       "status": "implemented-full",
       "acceptance": "Installed CLI reads nonzero OpenCode message usage grouped by the first prompt version. The marker stays off the provider wire and no analytics directory is created.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -239,7 +239,7 @@
     {
       "id": "plugin.automatic-cache-policy",
       "surface": "Native warming and automatic idle policy",
-      "phase": "T-005",
+      "phase": "integration",
       "status": "implemented-full",
       "acceptance": "Compare automatic and disabled scheduling on a loopback model, no transport retention, stable prefix and a completed checkpoint near refreshed expiry.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -247,7 +247,7 @@
     {
       "id": "plugin.context-management",
       "surface": "Portable checkpoints, workspace isolation and stable cache prefixes",
-      "phase": "T-007",
+      "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Check the compact catalog prefix on actual primary, warming and summary requests and durable checkpoints with a scripted loopback provider.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -255,7 +255,7 @@
     {
       "id": "plugin.tool-history-compaction",
       "surface": "Tool-history compaction cutoff",
-      "phase": "T-006",
+      "phase": "plugins",
       "status": "implemented-full",
       "acceptance": "Post-compaction recent tool history is preserved and the protected window is honored.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -263,7 +263,7 @@
     {
       "id": "plugin.peak-hours",
       "surface": "Peak-hours soft/hard policy and exemptions",
-      "phase": "T-006",
+      "phase": "plugins",
       "status": "implemented-full",
       "acceptance": "Hard peak denial precedes PRIMARY provider dispatch without killing existing work; exempt title/auxiliary requests are not counted; soft mode dispatches. Subagent exemptions remain.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -271,7 +271,7 @@
     {
       "id": "tui.context-overview",
       "surface": "Full /context Overview/Tools/MCP collection and rendering",
-      "phase": "T-008",
+      "phase": "tui",
       "status": "implemented-full",
       "acceptance": "Real V2 TUI collection, rendering, tabs, navigation, scrolling, narrow layouts, and cleanup.",
       "command": "bun scripts/e2e-v2.ts --tui"
@@ -279,7 +279,7 @@
     {
       "id": "tui.indicators-footer-banner",
       "surface": "Cache indicator, branding footer, peak-hours banner",
-      "phase": "T-008",
+      "phase": "tui",
       "status": "implemented-full",
       "acceptance": "Indicators, footer, and banner derive from native TUI/client contracts in a real PTY.",
       "command": "bun scripts/e2e-v2.ts --tui"
@@ -287,7 +287,7 @@
     {
       "id": "cli.install-sync-init",
       "surface": "install/init/sync/launch lifecycle",
-      "phase": "T-007",
+      "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Native host version/schema/registration contracts; pinned package specifier retained in OpenCode and TUI plugin arrays.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -295,7 +295,7 @@
     {
       "id": "cli.status-doctor-upgrade",
       "surface": "status/doctor/upgrade surfaces",
-      "phase": "T-007",
+      "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Fresh and repeated setup, invalid config, project isolation, and existing user overrides without touching live configuration.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -303,7 +303,7 @@
     {
       "id": "cli.config-plugin-completions",
       "surface": "config/plugin management and completions",
-      "phase": "T-007",
+      "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Strict canonical vvoc v3 config, conservative idempotent writes, and native plugin toggles.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -311,7 +311,7 @@
     {
       "id": "presets.model-variants",
       "surface": "Canonical presets, roles, and model variants",
-      "phase": "T-007",
+      "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Remove vv-kimi surfaces; preserve prescribed residual provider patches; publish MiMo thinking correctly without PDF.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -319,7 +319,7 @@
     {
       "id": "managed.agents-skills",
       "surface": "Managed agents and skills content",
-      "phase": "T-007",
+      "phase": "setup",
       "status": "implemented-full",
       "acceptance": "Both native skills ship alongside managed agents using native subagent semantics.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -327,7 +327,7 @@
     {
       "id": "contracts.tools",
       "surface": "Strict public tool contracts",
-      "phase": "T-009",
+      "phase": "package",
       "status": "implemented-full",
       "acceptance": "The installed schemas cover all five owned tools, pass the repository fixtures and match the installed package identity.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -335,7 +335,7 @@
     {
       "id": "native-delivery",
       "surface": "Native subagent delivery without the retired tracker",
-      "phase": "C-REMOVE-WORKFLOW-PLUGIN",
+      "phase": "native-delivery",
       "status": "implemented-full",
       "acceptance": "The installed root aggregate on the pinned host INDEPENDENTLY verifies: a background vv-reviewer launched with a plain assignment (no work-item header) returns a plain finding that reaches the parent session's subagent tool part; the five retired tools (work_item_open/list/close/decide, work_checkpoint) are absent from the model-visible tool catalog on the fresh and resumed turns while the four surviving tools are present; a seeded unfinished workflow-state sentinel stays byte-identical with no new workflow directory in the data home; the reviewed file is unchanged.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -343,7 +343,7 @@
     {
       "id": "native-delivery.cancellation",
       "surface": "Native subagent cancellation is a distinct non-pass outcome",
-      "phase": "C-REMOVE-WORKFLOW-PLUGIN",
+      "phase": "native-delivery",
       "status": "implemented-full",
       "acceptance": "Cancel active work on a separate boot. Require a parent tool interruption for foreground execution or a cancelled parent notification for the exact running subagent job on background-only hosts. No delivered finding or new workflow state.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
@@ -351,7 +351,7 @@
     {
       "id": "package.root-assembly",
       "surface": "Root aggregation and all standalone native exports",
-      "phase": "T-009",
+      "phase": "package",
       "status": "implemented-full",
       "acceptance": "Every server plugin and the TUI load through native V2 exports in the packed package with no V1 SDK dependencies.",
       "command": "bun scripts/e2e-v2.ts --installed"
@@ -359,7 +359,7 @@
     {
       "id": "parity.full",
       "surface": "Complete baseline parity acceptance",
-      "phase": "T-009/T-010",
+      "phase": "full",
       "status": "pending",
       "acceptance": "Real-host coverage for every parity row against the installed packed root and TUI; no fixture substitutes for the plugin under acceptance.",
       "command": "bun run e2e:v2"

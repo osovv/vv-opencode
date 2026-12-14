@@ -1,36 +1,3 @@
-// FILE: src/plugins/hashline-edit.integration.test.ts
-// VERSION: 2.2.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Use the shared pinned smoke owner. Both editor names refer to the same native plugin and filter the same request identically.
-//   PURPOSE: Verify request-local file profiles without tool restoration, direct dsh argument translation, native read-output anchoring, hash-anchored and explicit legacy edit execution against real temporary files, awaited permission-before-write, stale-anchor rejection, truthful reporting when metadata publication fails, and process-wide str_replace_editor target coordination with atomic publication.
-//   SCOPE: Invalidate owned session state on native deletion. Native handler seam tests using real temporary files and pinned native tool context/result shapes, including executor schema compatibility, parallel same-target and alias edits, cancellation/failure release, create conflicts, mode preservation, canonical freshness authority, and registration cleanup; plus unchanged pure edit-primitive coverage.
-//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/edit-operation-primitives.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/index.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, scripts/e2e-v2/plugin-smoke.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   METADATA_FAILURE_SECRET - Sentinel secret that must never leak through a metadata failure.
-//   METADATA_FAILURE_MESSAGE - Oversized metadata failure message embedding the sentinel secret.
-//   createHarness - Build native handlers with explicit legacy settings unless overridden and recording permission.
-//   nativeTools - Create native request definitions for file tools.
-//   createToolContext - Build a pinned native tool context fixture (optionally with a throwing progress).
-//   anchorFor - Build a visible hashline anchor for fixture content.
-//   previousConfigHome - Preserved caller config-home environment.
-//   registrations - Live test registrations disposed after every test.
-//   pluginCleanups - Native setup cleanup callbacks awaited after every test.
-//   Harness - Native handler harness with recording permission calls.
-//   recordModel - Record a session model into the handler cache.
-//   REAL_HOST - Pinned host binary from VVOC_E2E_V2_HOST.
-//   realHostDescribe - describe when a real host is configured, describe.skip otherwise.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
-//   PREVIOUS: [C-EDIT-ROUTING T-001 - Verify alias identity and equivalent editor selection.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { pluginSmoke, smokeTurn } from "../../scripts/e2e-v2/plugin-smoke.js";
 import { appendFileSync, symlinkSync } from "node:fs";
@@ -2105,7 +2072,6 @@ describe("pure edit primitives", () => {
   });
 });
 
-// START_BLOCK_REAL_HOST_SMOKE
 /**
  * Optional isolated real-host smoke. Runs only when `VVOC_E2E_V2_HOST` points at
  * the pinned OpenCode binary. It composes the actual built
@@ -2304,4 +2270,3 @@ realHostDescribe("real OpenCode hashline host smoke (built model-roles + hashlin
     expect(await readFile(externalTarget, "utf8")).toBe("alpha\nbeta\n");
   }, 240_000);
 });
-// END_BLOCK_REAL_HOST_SMOKE

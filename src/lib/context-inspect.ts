@@ -1,23 +1,3 @@
-// FILE: src/lib/context-inspect.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Share only recognized native category names with active-step comparison.
-//   PURPOSE: Share metadata-only context usage analysis between the TUI and CLI.
-//   SCOPE: Bound and allowlist source labels, estimates and recent counters for a matching session. No message bodies, arbitrary item labels, client errors or host lifecycle.
-//   DEPENDS: [none]
-//   LINKS: [M-CLI-COMMANDS, M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   contextCategory - Check a native category without exposing the mutable allowlist.
-//   ContextComposition - Host reconstruction and recent step evidence.
-//   readInspectUsage - Project session usage and window independently of the plugin RPC.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-DIFF T-001 - Share category projection with diff.]
-// END_CHANGE_SUMMARY
-
 /** Metadata-only projection, kept separate from measured occupancy. */
 export type ContextComposition = {
   source: "live" | "estimated" | undefined;
@@ -37,7 +17,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// START_BLOCK_HOST_COMPOSITION
 const BUCKETS = new Set([
   "codemode",
   "files",
@@ -164,4 +143,3 @@ export async function readInspectUsage(sessionID: string, read: () => Promise<un
     return undefined;
   }
 }
-// END_BLOCK_HOST_COMPOSITION

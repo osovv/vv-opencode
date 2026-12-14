@@ -1,28 +1,3 @@
-// FILE: src/lib/analytics/types.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Define transient native usage projections and cache metrics for the CLI and TUI.
-//   SCOPE: Usage/session projection record shapes, grouping keys, all-step grouped metrics, and cumulative indicator counters.
-//   DEPENDS: [none]
-//   LINKS: [M-ANALYTICS-STORE, M-ANALYTICS-METRICS, M-PLUGIN-ANALYTICS, M-CLI-ANALYTICS, M-TUI-ANALYTICS-INDICATOR]
-//   ROLE: TYPES
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   UsageTokens - Token counters for one completed model step.
-//   UsageRecord - One native message with reported usage.
-//   SessionRecord - Optional session title projection.
-//   AnalyticsRecord - Union of native projection rows.
-//   AnalyticsGroupKey - Grouping keys supported by the analytics CLI.
-//   GroupedMetrics - Aggregated metrics for one group with nullable hit rate.
-//   IndicatorTokens - Latest cumulative counters used by the live TUI indicator.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Remove the event-log identity and persistence contract.]
-// END_CHANGE_SUMMARY
-
 /** Token counters for one completed model step. All values are non-negative integers. */
 export type UsageTokens = {
   /** Fresh (uncached) input tokens reported by the provider. */

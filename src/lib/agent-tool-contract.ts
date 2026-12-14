@@ -1,66 +1,12 @@
-// FILE: src/lib/agent-tool-contract.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Provide reusable cross-plugin agent-tool contract primitives: registered raw argument maps, strict full-object runtime schemas with output inference, bounded diagnostics, fail-closed definition/pre-execute/direct-execute guards, host-neutral result-envelope helpers, and loaded contract identity.
-//   SCOPE: Generic owned-tool contract descriptors and host-boundary adapters only. No catalog aggregation, no workflow/plugin runtime imports, no permission or state-eligibility decisions. Uses the direct zod instance for schemas and structural result/attachment DTOs; no V1 SDK types. Result-envelope validation is producer/test-only and never wraps post-side-effect execution. Expose package and revision identity without a Markdown path.
-//   DEPENDS: [zod (direct runtime schemas; pinned direct dependency is T-009 package assembly), src/lib/package.ts]
-//   LINKS: [M-AGENT-TOOL-CONTRACT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   AGENT_TOOL_CONTRACT_REVISION - Public tool-contract revision string for loaded identity.
-//   PACKAGE_NAME - Re-exported canonical package name from package.ts.
-//   PACKAGE_VERSION - Re-exported cached package version from package.ts.
-//   MAX_CONTRACT_ISSUES - Maximum structural issues retained per diagnostic.
-//   MAX_ISSUE_PATH_CHARS - Maximum rendered issue path length.
-//   MAX_ISSUE_MESSAGE_CHARS - Maximum rendered issue message length.
-//   MAX_ISSUE_VALUE_CHARS - Maximum safe scalar preview length.
-//   ContractIssueCode - Stable machine-readable structural issue codes.
-//   ContractIssue - Bounded, tokenized structural issue with safe value/type summary.
-//   escapePathSegment - Escape one issue path segment for safe tokenized rendering.
-//   formatIssuePath - Render a Zod path tuple as a bounded, control-safe token path.
-//   summarizeReceivedValue - Safe bounded scalar/container value summary.
-//   toContractIssues - Convert a ZodError into bounded tokenized contract issues (preserves union branch paths).
-//   formatContractIssues - Render issues as a bounded single-line explanation.
-//   ContractInputError - Pre-execution structural rejection with code, category, and issues.
-//   ContractHostCompatibilityError - Fail-closed host-context rejection for unsupported definition publication.
-//   OperationExample - Named accept/reject operation example metadata for a contract.
-//   OwnedToolResult - Host-neutral structured result envelope DTO.
-//   OwnedToolAttachment - Host-neutral file attachment DTO.
-//   ownedToolResult - Build a structured host-neutral tool result envelope.
-//   ownedToolAttachmentSchema - Strict attachment envelope schema for producer/test validation.
-//   ownedToolResultSchema - Strict result envelope schema; metadata/document content remain opaque.
-//   validateOwnedToolResult - Producer/test-only result envelope validation (no post-side-effect wrapper).
-//   strictObject - Build a closed object schema on the direct zod instance.
-//   contractInputJsonSchema - Input-mode JSON Schema projection for a contract schema.
-//   OwnedToolArgs - Schema-inferred argument type for an owned-tool registered map.
-//   OwnedToolContract - Registered raw map plus strict runtime schema and typed parse helpers.
-//   defineOwnedToolContract - Define a closed owned-tool contract from a raw argument map.
-//   parseOwnedToolArgs - Direct-execute parse returning schema-inferred output (defaults applied).
-//   ToolDefinitionHookOutput - Narrow structural view of the SDK tool.definition hook output.
-//   createToolDefinitionAdapter - Owned-only fail-closed tool.definition adapter publishing strict jsonSchema while preserving parameters identity.
-//   createPreExecuteGuard - Owned-only tool.execute.before structural guard that never mutates raw args.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Expose package and revision identity without a Markdown path.]
-// END_CHANGE_SUMMARY
-
 import { z } from "zod";
 import type { ZodError, ZodObject, ZodRawShape, ZodType } from "zod";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package.js";
 
 export { PACKAGE_NAME, PACKAGE_VERSION };
 
-// START_BLOCK_CONTRACT_IDENTITY
 /** Public tool-contract revision; independent of persistence and workflow contract versions. */
 export const AGENT_TOOL_CONTRACT_REVISION = "1";
 
-// END_BLOCK_CONTRACT_IDENTITY
-
-// START_BLOCK_ISSUES
 /** Maximum number of structural issues retained in one diagnostic. */
 export const MAX_CONTRACT_ISSUES = 8;
 /** Maximum rendered path length in characters. */
@@ -308,9 +254,7 @@ export class ContractHostCompatibilityError extends Error {
     this.reason = truncateChars(reason, MAX_ISSUE_MESSAGE_CHARS);
   }
 }
-// END_BLOCK_ISSUES
 
-// START_BLOCK_DESCRIPTORS
 /** Named accept/reject example for a supported operation branch. */
 export interface OperationExample {
   readonly operation: string;
@@ -484,9 +428,7 @@ export function parseOwnedToolArgs<TShape extends ZodRawShape>(
 ): OwnedToolArgs<TShape> {
   return contract.parse(rawArgs);
 }
-// END_BLOCK_DESCRIPTORS
 
-// START_BLOCK_HOST_ADAPTERS
 /** Narrow structural view of the SDK tool.definition hook output. */
 export type ToolDefinitionHookOutput = {
   description: string;
@@ -553,4 +495,3 @@ export function createPreExecuteGuard(
     }
   };
 }
-// END_BLOCK_HOST_ADAPTERS

@@ -1,32 +1,3 @@
-// FILE: src/plugins/secrets-redaction/stream.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Restore placeholders that arrive split across streamed provider text deltas while preserving opaque, binary and tool-protocol frames byte-for-byte.
-//   SCOPE: Bounded carry-aware text restoration, SSE `data:` event decoding for recognized OpenAI chat/Responses, Anthropic and Gemini text shapes (streaming and non-streaming), per-lane carries scoped by response/choice/block/item/channel identity, lane-scoped terminal handling (block/choice/item end flushes only that lane; [DONE]/response.completed/message_stop ends the response), minimal single-lane carry synthesis that never duplicates sibling lanes, bounded line/lane/pending buffers, WebSocket TEXT-frame restoration that shares one long-lived line stream across frames (a partial line, event or lane carry survives frame boundaries; reset only on a recognized global terminal), and safe buffered restoration for non-SSE JSON/text responses. Unknown or unrecognized frames and original separators pass through unchanged; the module never regex-rewrites a whole JSON document and never appends free text to a protocol stream.
-//   DEPENDS: [src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/restore.ts]
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION, DF-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PLACEHOLDER_PREFIX_TOKEN - Placeholder prefix used to detect split placeholders.
-//   TextDeltaRestorer - Carry-aware text restorer that withholds an incomplete placeholder tail.
-//   SseRestoreStream - Line-buffered SSE transformer with lane-scoped carries and terminals.
-//   createSseRestoreStream - Build an SSE restore transformer for one session's mapping.
-//   restoreNonSseBody - Restore recognized text in a complete non-SSE JSON/text body.
-//   createResponseByteTransform - Pick SSE or buffered JSON/text restoration by content type.
-//   FrameRestoreState - Persistent per-connection frame carries reset only on a recognized terminal.
-//   createFrameRestoreState - Build per-connection frame restore state.
-//   restoreProviderFrame - Restore one WebSocket TEXT frame over a long-lived line/lane carry.
-//   createSseByteTransform - Byte-level SSE transform stream restoring split placeholders.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Placeholder recognizers now accept the full token-safe category grammar ([A-Za-z0-9_]+) so split lowercase/digit/punctuation/Unicode/long-category placeholders restore across SSE and WebSocket frames.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE wi-7 - WebSocket TEXT frames now share one long-lived line stream: a partial line/event/lane carry survives frame boundaries and is reset only on a recognized global terminal, so a placeholder split across frames restores and no newline is injected into a mid-line frame; a complete unterminated `data:` JSON line is re-serialized with its canonical newline.]
-// END_CHANGE_SUMMARY
-
 import { restoreText } from "./restore.js";
 import type { PlaceholderSession } from "./session.js";
 
@@ -43,7 +14,6 @@ const PARTIAL_PLACEHOLDER_RE =
   /^__VVOC_SECRET_[A-Za-z0-9_]*(?:_[0-9a-f]{0,12}(?:_\d{0,6})?_{0,2})?$/;
 const GLOBAL_PLACEHOLDER_RE = /__VVOC_SECRET_[A-Za-z0-9_]+_[0-9a-f]{12}(?:_\d+)?__/g;
 
-// START_BLOCK_TEXT_RESTORER
 /** True when `value` is a non-empty, incomplete prefix of a valid placeholder. */
 function isPlaceholderFragment(value: string): boolean {
   if (value.length === 0 || value.length > MAX_CARRY_CHARS) return false;
@@ -111,9 +81,7 @@ export class TextDeltaRestorer {
     return this.carry !== "";
   }
 }
-// END_BLOCK_TEXT_RESTORER
 
-// START_BLOCK_RECOGNIZERS
 type JsonObject = Record<string, unknown>;
 type PathSegment = string | number;
 
@@ -408,9 +376,7 @@ function restoreCompleteJson(obj: JsonObject, session: PlaceholderSession): bool
   }
   return changed;
 }
-// END_BLOCK_RECOGNIZERS
 
-// START_BLOCK_SSE_STREAM
 interface LaneTemplate {
   readonly eventName?: string;
   readonly makeFrame: (text: string) => JsonObject;
@@ -735,9 +701,7 @@ export function createResponseByteTransform(
     },
   });
 }
-// END_BLOCK_SSE_STREAM
 
-// START_BLOCK_FRAME_RESTORE
 /** Persistent per-connection frame carries with terminal-boundary reset. */
 export interface FrameRestoreState {
   sse: SseRestoreStream | null;
@@ -817,4 +781,3 @@ export function restoreProviderFrame(
   if (frame.includes("\u0000")) return frame;
   return state.text.push(frame);
 }
-// END_BLOCK_FRAME_RESTORE

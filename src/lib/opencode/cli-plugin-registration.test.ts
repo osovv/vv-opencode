@@ -1,23 +1,3 @@
-// FILE: src/lib/opencode/cli-plugin-registration.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the mirror-only cli.json pin writer and the server-versus-client pin comparison.
-//   SCOPE: Managed-entry rewrite with comment and options preservation, no creation of documents or arrays, idempotency, conflict refusal, and pin comparison outcomes; no host, no filesystem.
-//   DEPENDS: [bun:test, src/lib/opencode/cli-plugin-registration.ts, src/lib/opencode/shared-utils.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   cliConfig - Build a cli.json document fixture with the given plugins array.
-//   serverPlugins - Build an opencode.json plugins fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CLI-JSON-PIN-SYNC-R1 T-001 - Covered the mirror-only cli.json pin writer and the pin comparison.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   comparePluginPins,

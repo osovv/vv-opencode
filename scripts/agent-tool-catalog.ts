@@ -1,59 +1,3 @@
-// FILE: scripts/agent-tool-catalog.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the pure five-tool agent-tool catalog: one entry per vvoc-owned registered tool aggregating its descriptor contract, model-facing vocabularies, checked positive/negative operation fixtures, execute-time defaults, state/host prerequisites, conditional requirements, path kinds, result variants, representative errors, a fixture runner over the actual exported validators/result schemas, and the recorded contract-size baseline.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Catalog aggregation and verification only. Imports descriptor modules (edit schemas, web schemas, context-management pressure contract) and shared contract primitives; never imports plugin factories, config, stores, filesystem, or network, so no catalog-to-runtime cycle exists. Fixtures are pure synthetic data validated through the owning runtime validators; the catalog grants no permission, state eligibility, or acceptance. Keep executable catalog validation and size measurement independent of documentation.
-//   DEPENDS: [node:path, node:url, src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/web-tools/schemas.ts, src/plugins/context-management/pressure-contract.ts, zod]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, M-PLUGIN-HASHLINE-EDIT, M-PLUGIN-WEB-TOOLS, M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   editEntries - Bind editor fixtures to one schema module.
-//   webEntries - Bind search and fetch fixtures to one schema module.
-//   contextEntries - Bind pressure fixtures to the selected contract.
-//   catalog - Combine all five entries in registration order.
-//   firstIssuePath - Report the first failing input path.
-//   isSchemaObject - Narrow schema nodes for traversal.
-//   ARRAY_PATH_SEGMENT - Mark array elements in fixture paths.
-//   zodLiteralValue - Read a single discriminator value.
-//   literalToken - Format a typed discriminator.
-//   isDiscriminatedResultUnion - Identify result unions with a discriminator.
-//   resolvePathValues - Find fixture values for one path.
-//   matchesAnyAncestor - Check ancestor branch constraints.
-//   OPAQUE_SCAN_KEYWORDS - Schema keywords traversed during input checks.
-//   isPlainObject - Exclude arrays and primitives.
-//   isObjectLike - Detect object constraints.
-//   resolveLocalRef - Follow an in-document schema reference.
-//   CatalogOperation - One checked positive/negative input fixture with coverage metadata.
-//   CatalogVocabulary - A model-facing closed vocabulary for one discriminated input field.
-//   CatalogDefault - An execute-time default applied by a tool schema.
-//   CatalogPathKind - Declared meaning and rules for one path argument.
-//   CatalogResultVariant - One checked result-family fixture for a tool.
-//   CatalogErrorExample - Representative failure diagnostic path/expectation.
-//   CatalogValidationResult - Structural validation outcome exposed for fixture checks.
-//   AgentToolCatalogEntry - Aggregated catalog entry for one owned tool.
-//   CONTRACT_SIZE_BASELINE - Recorded pre-change contract-size baseline with provenance.
-//   agentToolCatalog - The five owned tool catalog entries.
-//   AGENT_TOOL_CATALOG_TOOL_IDS - Sorted tool ids covered by the catalog.
-//   loadBuiltToolCatalog - Bind all five entries to the specified package directory without a source fallback.
-//   measureCatalogContractSize - Current description/input-schema UTF-8 byte measurement.
-//   validateAgentToolCatalog - Run every catalog fixture through the actual validators/result schemas.
-//   ResultBranchAncestor - Nested object-path requirement a result fixture must satisfy.
-//   ResultBranchLocation - One union branch location with its fixture value path.
-//   collectResultBranches - Enumerate nested discriminated-union branches in a result schema.
-//   resultBranchGaps - Result-schema branches a single entry's fixtures do not cover.
-//   resultCoverageGaps - Result-schema union branches not covered by any catalog fixture.
-//   findOpaqueInputObjects - Arbitrary (non-closed) object/unconstrained nodes in a published input schema.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect/checkpoint control entry and its catalog fixtures.]
-//   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Keep executable catalog validation and size measurement independent of documentation. Prior: direct change - Added the deepseek provider result fixtures for web_search and web_fetch alongside the existing provider families. Prior: C-AGENT-TOOL-CONTRACTS T-008 correction r2 - Array-element traversal with finite-primitive (boolean/number) literal discriminators so batch item and nested provider families are coverage-checked; added the batch-failure fixture and the per-operation/branch negative fixtures for review_only, generic open paths, request_changes/rework, verify/review/bind/amend/record_approval/revoke_authority, delete/rename/replace/prepend, and every freshness/format branch.]
-// END_CHANGE_SUMMARY
-
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z, type ZodRawShape, type ZodType } from "zod";
@@ -62,7 +6,6 @@ import * as editSource from "../src/plugins/hashline-edit/schemas.js";
 import * as webSource from "../src/plugins/web-tools/schemas.js";
 import * as contextSource from "../src/plugins/context-management/pressure-contract.js";
 
-// START_BLOCK_TYPES
 /** One checked positive/negative input fixture with independent coverage metadata. */
 export interface CatalogOperation {
   readonly id: string;
@@ -134,9 +77,7 @@ export interface AgentToolCatalogEntry {
   readonly errors: readonly CatalogErrorExample[];
   readonly normalization: readonly string[];
 }
-// END_BLOCK_TYPES
 
-// START_BLOCK_EDIT_ENTRIES
 /**
  * Honest aggregate of the two actual hashline_edit result surfaces: the registered
  * text/Error string return value and the separately published metadata envelope.
@@ -497,9 +438,7 @@ const editEntries = (edit: typeof editSource): AgentToolCatalogEntry[] => [
     normalization: ["model visibility is checked before the tool is used"],
   },
 ];
-// END_BLOCK_EDIT_ENTRIES
 
-// START_BLOCK_WEB_ENTRIES
 const webEntries = (web: typeof webSource): AgentToolCatalogEntry[] => [
   {
     toolId: web.WEB_SEARCH_TOOL_ID,
@@ -928,9 +867,7 @@ const webEntries = (web: typeof webSource): AgentToolCatalogEntry[] => [
     ],
   },
 ];
-// END_BLOCK_WEB_ENTRIES
 
-// START_BLOCK_CONTEXT_ENTRY
 const contextEntries = (context: typeof contextSource): AgentToolCatalogEntry[] => [
   {
     toolId: context.CONTEXT_MANAGEMENT_TOOL_ID,
@@ -1073,9 +1010,7 @@ const contextEntries = (context: typeof contextSource): AgentToolCatalogEntry[] 
     ],
   },
 ];
-// END_BLOCK_CONTEXT_ENTRY
 
-// START_BLOCK_CATALOG
 /**
  * Recorded pre-change contract-size baseline with provenance.
  * Measured once from the clean starting commit; future checks compare against the
@@ -1134,9 +1069,7 @@ export function measureCatalogContractSize(
   }
   return { descriptionBytes, inputSchemaBytes, totalBytes: descriptionBytes + inputSchemaBytes };
 }
-// END_BLOCK_CATALOG
 
-// START_BLOCK_FIXTURE_RUNNER
 function firstIssuePath(issues: readonly ContractIssue[] | undefined): string {
   const first = issues?.[0];
   return first ? first.path : "(root)";
@@ -1378,9 +1311,7 @@ export function resultCoverageGaps(
 ): string[] {
   return entries.flatMap((entry) => resultBranchGaps(entry));
 }
-// END_BLOCK_FIXTURE_RUNNER
 
-// START_BLOCK_OPAQUE_SCAN
 const OPAQUE_SCAN_KEYWORDS = [
   "type",
   "enum",
@@ -1513,4 +1444,3 @@ export function findOpaqueInputObjects(
   }
   return found;
 }
-// END_BLOCK_OPAQUE_SCAN

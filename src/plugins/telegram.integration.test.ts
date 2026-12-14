@@ -1,30 +1,3 @@
-// FILE: src/plugins/telegram.integration.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Drive the assembled TelegramBridgePlugin through its public entry end to end: session creation through the General project picker, prompting and streaming in the session topic, a manual permission round trip, restart persistence without a second General topic, and toggle-disabled no-registration.
-//   SCOPE: One fake plugin context with controllable event stream and poll transport carrying the whole flow across a simulated restart; injected native surfaces record every admitted action; no network, real token, or live model dependency.
-//   DEPENDS: [src/plugins/telegram/index.ts, src/plugins/telegram/gateway.ts]
-//   LINKS: [M-PLUGIN-TELEGRAM-BRIDGE, V-M-PLUGIN-TELEGRAM-BRIDGE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStorage - In-memory plugin storage shared across the simulated restart.
-//   WorldTransport - Recording transport with a controllable getUpdates queue.
-//   WorldEventStream - Controllable async-iterable native event stream.
-//   makeWorld - Assemble one shared context, native surfaces, and injectable deps.
-//   start - Start the assembled plugin against the world and return its cleanup.
-//   waitFor - Poll a predicate until it holds; load-tolerant settling.
-//   WorldSent - One recorded send with its optional inline markup.
-//   msg - Build an owner text update in a topic.
-//   cbk - Build an owner callback query in a topic.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-008 - Added the end-to-end integration coverage: create-through-picker, prompt streaming, permission round trip, restart persistence, and disabled-toggle registration.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { createTelegramBridgePlugin, type NativeClientLike } from "./telegram/index.js";
 import { OFFSET_KEY } from "./telegram/gateway.js";

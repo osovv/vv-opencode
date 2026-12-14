@@ -1,163 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/check-tool-contracts-host.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Exercise canonical edit-routing configuration while preserving the original native tool contracts.
-//   PURPOSE: Run the REAL installed OpenCode host contract checks: the minimal --probe feasibility boundary against a loopback OpenAI-compatible responder, and the default full five-tool matrix against built dist plugins on isolated OpenAI-compatible and Anthropic-compatible responders.
-//   SCOPE: Keep catalog fixtures outside dist. Check the validators and result schemas of the selected artifact. Isolated disposable harnesses with explicit cohort editors, allowlisted child environment, built aggregate as the only tool registrar, loopback responders, outbound definition capture, scripted accept/reject calls with side-effect journaling and fail-closed compatibility evidence. No real provider traffic, host patching or recursive parent deletes.
-//   DEPENDS: [node:fs, node:path, node:crypto, node:child_process, src/lib/agent-tool-contract.ts (probe identity), src/lib/vvoc-config.ts (isolated config), dist/lib/agent-tool-contract.js, dist/plugins/context-management/pressure-contract.js, dist/runtime/context.js, dist/plugins/hashline-edit/{index,schemas}.js, dist/plugins/web-tools/{index,schemas}.js, dist/plugins/context-management/pressure.js]
-//   LINKS: [M-AGENT-TOOL-CONTRACT]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SUPPORTED_LIVE_HOST_VERSION - Live host version this probe is authorized to exercise.
-//   MINIMUM_SUPPORTED_HOST_VERSION - Oldest SDK-supported host (fixture floor; not live-tested here).
-//   PROBE_TOOL_ID - Owned synthetic tool id registered by the local probe plugin.
-//   PROBE_SCRATCH_PARENT - Default session scratch parent under /tmp/opencode (not owned; never recursively deleted).
-//   ALLOWED_ENV_KEYS - Allowlist of environment keys forwarded to the host child process.
-//   PROBE_CALL_SCRIPT - Deterministic tool-call arguments issued by the loopback responder.
-//   buildProbeEnv - Construct the isolated child environment from an allowlist.
-//   parseHostVersion - Extract a semver-like version from `opencode --version` output.
-//   isSupportedLiveHostVersion - Whether the installed host matches the authorized live version.
-//   isOwnedProbeRoot - Containment/ownership predicate for mkdtemp roots under the scratch parent.
-//   cleanupProbeRoot - Delete only an owned mkdtemp root (never the parent); no-op with keep.
-//   JournalParseResult - Fail-closed journal parse result with bounded errors.
-//   parseJournalText - Fail-closed journal JSONL parser with bounded malformed-record diagnostics.
-//   RunStdoutParseResult - Fail-closed host stdout parse result with bounded errors.
-//   parseRunStdout - Fail-closed host stdout parser distinguishing non-JSON chatter from broken records.
-//   OpenAIFunctionTool - OpenAI chat-completions function tool entry (name/description/parameters).
-//   OpenAIToolEntry - Outbound tools[] entry (function or legacy flat form).
-//   OutboundMessage - Outbound chat message fragment captured from the loopback responder.
-//   OutboundRequest - Full outbound chat-completions request body.
-//   JournalEntry - Probe plugin journal record (exec or reject, with callID correlation).
-//   ToolUsePart - Host tool_use event part shape.
-//   RunEvent - One parsed host --format json stdout event.
-//   ProbeObservations - Collected live observations for evaluation.
-//   ProbeEvaluation - Passed/failed assertion labels.
-//   probeToolEntry - Find the probe tool entry in a captured outbound request.
-//   probeToolDescription - Read the probe tool description from a wire entry (function or legacy form).
-//   probeToolParameters - Read the probe tool parameter object from a wire entry.
-//   toolErrorMessage - Extract the string error from a tool_use part's state.
-//   evaluateProbeObservations - Assert outbound definitions, defaults, rejections, and per-call side-effect isolation.
-//   hostCapabilityObservations - Recorded schema-description and argument-normalization observations.
-//   buildUnexercisedMatrix - Explicit rows this probe does not cover.
-//   formatProbeReport - Bounded human-readable probe report including package identity/revision.
-//   ResponderHandle - Loopback responder handle with captured requests and stop().
-//   sseBody - Serialize OpenAI SSE data payloads with a terminal [DONE].
-//   chunkBase - Common OpenAI chat-completion chunk envelope fields.
-//   streamTextResponse - OpenAI SSE response streaming a single text turn.
-//   streamToolCallResponse - OpenAI SSE response streaming a probe tool call.
-//   startLoopbackResponder - Start the deterministic OpenAI-compatible SSE responder.
-//   generateProbePluginSource - Emit the local plugin that imports the real contract helper.
-//   buildHostConfig - Serialize the isolated OpenCode config for the probe host child.
-//   runCommand - Spawn a bounded child command capturing stdout/stderr with a kill timeout.
-//   collectToolParts - Extract tool_use parts from parsed host events.
-//   collectFinalToolMessages - Last-request tool result message contents from captured requests.
-//   probePathsFor - Derive the disposable probe HOME/XDG/tmp/workspace/harness paths.
-//   runProbe - Full isolated live probe; returns a process exit code.
-//   symlinkSafe - Recreate a directory symlink (shares node_modules into the harness).
-//   CONTRACTS_HOST_EVIDENCE_VERSION - Version of the bounded compatibility-evidence document schema.
-//   HOST_EVIDENCE_DIR_NAME - Evidence directory name under the harness scratch base.
-//   HOST_EVIDENCE_FILE_NAME - Observed host evidence file name inside the scratch evidence directory.
-//   HOST_EVIDENCE_MAX_BYTES - Hard cap on the serialized evidence document so payloads stay bounded.
-//   SYNTHETIC_EXA_API_KEY - Synthetic Exa credential injected through the isolated project vvoc config.
-//   SYNTHETIC_PROVIDER_KEY - Synthetic provider key written into the isolated OpenCode config.
-//   SYNTHETIC_LOOPBACK_KEY - Synthetic loopback provider credential accepted only by the isolated responder.
-//   OWNED_TOOL_IDS - The five vvoc-owned tools the cohort union must expose.
-//   PROVENANCE_SOURCES - Provenance URLs the derived provider-lowering fixtures and matrix are based on.
-//   CohortDefinition - One transport/cohort definition exercised by the live matrix.
-//   HOST_COHORTS - The two exercised transports: SDK-compatible OpenAI and Anthropic messages.
-//   NormalizedToolDefinition - Provider-neutral model-visible tool definition.
-//   CapturedWebRequest - One captured provider HTTP request (model or synthetic web provider).
-//   HostSessionContext - Workspace and loopback port for one isolated session's scripted calls.
-//   HostToolStep - One scripted tool call and its expected outcome assertions.
-//   BuiltToolDescriptor - Built descriptor (description + published input schema) for one owned tool.
-//   BuiltContractContext - Identity, descriptors, defaults, and result validators loaded from dist.
-//   HostSessionSpec - One isolated session: scripted steps plus side-effect expectations.
-//   HostCaseRecord - Per-case outcome recorded in the compatibility evidence.
-//   HostSessionResult - Full observed result for one isolated session.
-//   sha256Text - Hex SHA-256 of a string.
-//   fingerprintFile - Path/sha256/byte fingerprint for an existing file; null when missing.
-//   firstMatch - First capture group of a bounded regex, or the empty string.
-//   WireMessage - Minimal provider message shape for transcript flattening.
-//   flattenOpenAIText - Flatten an OpenAI-style message list into searchable text.
-//   flattenAnthropicText - Flatten an Anthropic-style message list into searchable text.
-//   isChildRequest - Whether any user message carries the scripted subagent assignment marker.
-//   countToolResults - Count completed tool results on the parent conversation.
-//   normalizeOpenAIDefinitions - Normalize OpenAI function/legacy wire definitions.
-//   normalizeAnthropicDefinitions - Normalize Anthropic input_schema wire definitions.
-//   HarnessJournalEntry - Composing-wrapper observation journal record.
-//   parseHarnessJournalText - Fail-closed composing-wrapper journal parser.
-//   HostResponder - Cohort loopback responder handle with captured model/web observations.
-//   exaSearchFixture - Deterministic 8-result Exa response envelope matching the adapter contract.
-//   PNG_BYTES - Minimal PNG signature bytes returned by the synthetic media endpoint.
-//   openAISse - Serialize an OpenAI SSE response body.
-//   openAITextResponse - OpenAI SSE response streaming a text turn.
-//   openAIToolCallResponse - OpenAI SSE response streaming a scripted tool call.
-//   anthropicSse - Serialize an Anthropic SSE event stream.
-//   anthropicTextResponse - Anthropic SSE response streaming a text turn.
-//   anthropicToolCallResponse - Anthropic SSE response streaming a scripted tool_use block.
-//   HostPlan - Scripted steps plus child report and completion text for one responder.
-//   startHostResponder - Start the cohort loopback responder (model + Exa + web fetch).
-//   generateHostHarnessPluginSource - Emit the composing wrapper importing built dist plugins and the context-management pressure registration.
-//   buildCohortHostConfig - Build the isolated cohort OpenCode config with synthetic agents.
-//   buildHostVvocConfig - Build the isolated project vvoc config with a synthetic Exa credential and cohort-pinned roles.
-//   CHILD_REPORT - Synthetic plain child report body for native subagent delivery.
-//   openAIPositiveSpec - The positive OpenAI-compatible cohort session spec.
-//   openAINegativeSpec - The negative OpenAI-compatible cohort session spec.
-//   anthropicPositiveSpec - The positive Anthropic-messages cohort session spec.
-//   anthropicNegativeSpec - The negative Anthropic-messages cohort session spec.
-//   hostSessionSpecs - The four isolated sessions of the bounded live matrix.
-//   sessionCheck - Build a pass/fail accumulator closure.
-//   listWorkspaceFiles - Recursively list workspace files (bounded) for side-effect comparison.
-//   firstDifference - First structural difference path between two JSON values.
-//   compareProjection - Exact observed-vs-built projection comparison with a bounded drift path.
-//   subsetMatch - Deep subset match for owned success semantics.
-//   evaluateHostSession - Evaluate one session against built descriptors/identity; failures stop the gate.
-//   runHostSession - Run one isolated session against a loopback responder; returns its observed result.
-//   stripDescriptions - Deep-clone a JSON value with description keys removed.
-//   NATIVE_PINNED_DEPENDENCIES - Exact OpenCode 2.5.1 and Effect 4.1.0 pins required by the live gate.
-//   NATIVE_PINNED_DEV_DEPENDENCIES - Exact native TUI pins the package manifest must declare.
-//   readManifestVersion - Read an installed package manifest version; null when missing or invalid.
-//   CLOSURE_ROOTS - Built plugin/schema/identity roots the local closure is derived from.
-//   EXTRA_FINGERPRINT_PATHS - Package/manifest, instruction, and T009 fixture paths.
-//   FingerprintEntry - Path/sha256/bytes fingerprint row.
-//   extractRelativeSpecifiers - Relative import/export/dynamic specifiers in a module.
-//   resolveLocalSpecifier - Resolve a relative import, mapping an absent `.js` to its `.ts`/`.tsx`.
-//   LocalClosure - Dependency-closure paths plus unresolved relative imports.
-//   collectLocalImportClosure - Conservative local import/re-export closure with src pairing.
-//   uniqueSorted - Deterministic de-duplication of fingerprint paths.
-//   fingerprintAll - Fingerprint every expected path; missing expected files are hard failures.
-//   fingerprintDrift - Detect mid-run material drift between before/after snapshots.
-//   PinnedExpectations - Result of reading the native dependency pins from package.json.
-//   readPinnedExpectations - Read and validate the native pins package.json declares, rejecting any legacy @opencode-ai dependency.
-//   PinnedManifestCheck - Result of matching installed native manifest versions to the pin.
-//   checkPinnedManifests - Require installed native manifests to match the pin and fail closed on any stale @opencode-ai manifest.
-//   resolvePinnedHostBinary - Resolve and SHA-verify the pinned native host binary.
-//   verifyPinnedHost - Isolated version+SHA gate for the pinned native host.
-//   runNativeMatrix - Run the bounded native contract matrix and return observed host evidence.
-//   NATIVE_MATRIX_STEPS - Deterministic native matrix calls over the owned tools, including a read-only context_management inspect.
-//   NATIVE_MATRIX_LIMITS - Declared native-matrix coverage limits recorded in compatibility evidence.
-//   RETIRED_WORKFLOW_TOOL_IDS - Workflow tool ids retired with the plugin; asserted absent from model-visible definitions.
-//   resolveEvidenceTarget - Resolve and create the evidence directory under the harness scratch base.
-//   invalidateEvidence - Remove prior owned passing evidence so a stale pass cannot mislead.
-//   writeEvidenceIfAllowed - Write evidence only on a valid target, no failures, and within cap.
-//   describeDefinition - Bounded per-tool projection/description digest summary.
-//   buildHostEvidenceDocument - Assemble the bounded versioned compatibility-evidence document.
-//   loadBuiltContractContext - Import identity/descriptors/result validators from compiled dist.
-//   runContractsHost - Run the full live matrix and write evidence only on full pass.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TOOL-FIXTURES T-001 - Bind verification fixtures to source or actual artifact schemas.]
-//   PREVIOUS: [C-EDIT-ROUTING T-001 - Exercise canonical editor settings on the pinned host.]
-//   PREVIOUS: [C-CONTEXT-MANAGEMENT T-004 - Added the context_management inspect contract to the owned tool inventory, the composing wrapper registration over the real shared runtime, the model-visible projection checks, the scripted live inspections, and the evidence coverage.]
-//   PREVIOUS: [C-VVOC-3-RC-CLEANUP - Fingerprint executable inputs and host assets without the retired manual. Prior: a missing active change bundle directory fails closed with the exact repo-root-relative mkdir command in the resolveEvidenceTarget reason; the runner still never creates the directory itself, because a bundle directory without a spec.xml turns `grace lint` red (xml.missing-file).]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-SECRETS - Restored generic work_item_open accept coverage in the native matrix (the frozen-input defect was fixed in secrets-redaction deep.ts, not the workflow path) and removed the stale work_item_open nativeLimit workaround; limits are now the exported NATIVE_MATRIX_LIMITS constant.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-HOST - Ported the live harness to native 2.0.18: pinned-binary SHA/version gating, native probe and composing-aggregate plugins (native tool domain + hooks), native cohorts/config/pins/provenance, current-bundle evidence, and a bounded native matrix that verifies the nine owned registrations, native projections, accept/reject diagnostics and side-effect isolation.]
-// END_CHANGE_SUMMARY
 
 import { mkdir, mkdtemp, readdir, rm, writeFile, readFile } from "node:fs/promises";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -180,7 +21,6 @@ import {
   sha256File,
 } from "./e2e-v2/host.ts";
 
-// START_BLOCK_PROBE_CONSTANTS
 /** Live host version this probe exercises (honest single-version claim). */
 export const SUPPORTED_LIVE_HOST_VERSION = PINNED_HOST_VERSION;
 /** Oldest host version below the supported native window; not live-tested by this probe. */
@@ -244,9 +84,7 @@ export const PROBE_CALL_SCRIPT = [
     expectErrorPath: "nested.depth",
   },
 ] as const;
-// END_BLOCK_PROBE_CONSTANTS
 
-// START_BLOCK_PURE_HELPERS
 /** Build the isolated child environment from the allowlist only. */
 export function buildProbeEnv(
   base: Record<string, string | undefined>,
@@ -465,9 +303,7 @@ export function parseRunStdout(stdout: string): RunStdoutParseResult {
   }
   return { events, errors };
 }
-// END_BLOCK_PURE_HELPERS
 
-// START_BLOCK_REPORT
 /** OpenAI chat-completions function tool (name/description/parameters). */
 export type OpenAIFunctionTool = {
   name: string;
@@ -556,7 +392,7 @@ function toolErrorMessage(part: ToolUsePart | undefined): string {
   return typeof error === "string" ? error : "";
 }
 
-/** Assert every mandatory T-001 live-host observation; failures are nonzero-stop conditions. */
+/** Assert every mandatory live-host observation; failures are nonzero-stop conditions. */
 export function evaluateProbeObservations(obs: ProbeObservations): ProbeEvaluation {
   const passed: string[] = [];
   const failed: string[] = [];
@@ -780,9 +616,7 @@ export function formatProbeReport(evaluation: ProbeEvaluation, obs: ProbeObserva
   for (const row of buildUnexercisedMatrix()) lines.push(`  - ${row}`);
   return lines.join("\n");
 }
-// END_BLOCK_REPORT
 
-// START_BLOCK_RESPONDER
 type ResponderHandle = {
   port: number;
   requests: OutboundRequest[];
@@ -904,9 +738,7 @@ export async function startLoopbackResponder(): Promise<ResponderHandle> {
     },
   };
 }
-// END_BLOCK_RESPONDER
 
-// START_BLOCK_PROBE_PLUGIN
 /** Generate the disposable local native plugin that imports the built contract helper. */
 export function generateProbePluginSource(options: {
   contractModuleUrl: string;
@@ -1017,9 +849,7 @@ function buildHostConfig(input: { port: number; pluginDir: string }): string {
     2,
   )}\n`;
 }
-// END_BLOCK_PROBE_PLUGIN
 
-// START_BLOCK_RUN_PROBE
 function runCommand(
   command: string,
   args: string[],
@@ -1280,9 +1110,7 @@ async function symlinkSafe(target: string, linkPath: string): Promise<void> {
   const { symlink } = await import("node:fs/promises");
   await symlink(target, linkPath, "dir");
 }
-// END_BLOCK_RUN_PROBE
 
-// START_BLOCK_FULL_MATRIX_CONSTANTS
 /** Version of the bounded compatibility-evidence document schema. */
 export const CONTRACTS_HOST_EVIDENCE_VERSION = 1;
 /** Evidence directory name under the harness scratch base. */
@@ -1371,9 +1199,7 @@ export const HOST_COHORTS: readonly CohortDefinition[] = [
       "Native anthropic-compatible provider serializes tools as input_schema; the registered schema is forwarded unchanged.",
   },
 ];
-// END_BLOCK_FULL_MATRIX_CONSTANTS
 
-// START_BLOCK_FULL_MATRIX_TYPES
 /** Normalized model-visible tool definition regardless of provider wire shape. */
 export type NormalizedToolDefinition = {
   name: string;
@@ -1492,9 +1318,7 @@ export type HostSessionResult = {
   stdoutErrors: string[];
   stderrTail: string;
 };
-// END_BLOCK_FULL_MATRIX_TYPES
 
-// START_BLOCK_FULL_MATRIX_HELPERS
 function sha256Text(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -1644,9 +1468,7 @@ export function normalizeAnthropicDefinitions(
   }
   return out;
 }
-// END_BLOCK_FULL_MATRIX_HELPERS
 
-// START_BLOCK_FULL_MATRIX_JOURNAL
 /** Harness journal entry recorded by the composing wrapper inside the isolated host process. */
 export type HarnessJournalEntry =
   | {
@@ -1762,9 +1584,7 @@ export function parseHarnessJournalText(text: string): {
   }
   return { entries, errors };
 }
-// END_BLOCK_FULL_MATRIX_JOURNAL
 
-// START_BLOCK_FULL_MATRIX_RESPONDER
 type HostResponder = {
   port: number;
   modelRequests: number;
@@ -2061,9 +1881,7 @@ export async function startHostResponder(
     },
   };
 }
-// END_BLOCK_FULL_MATRIX_RESPONDER
 
-// START_BLOCK_FULL_MATRIX_WRAPPER
 /**
  * Generate the disposable native composing wrapper plugin.
  * It imports the real built dist root aggregate (which sets up every real native
@@ -2385,9 +2203,7 @@ export function buildHostVvocConfig(model: string): string {
   config.roles = Object.fromEntries(Object.keys(config.roles).map((role) => [role, model]));
   return renderVvocConfig(config);
 }
-// END_BLOCK_FULL_MATRIX_WRAPPER
 
-// START_BLOCK_FULL_MATRIX_SPECS
 const CHILD_REPORT = (): string =>
   "DONE\n\nSynthetic noop child body; no repository changes were made.";
 
@@ -2681,9 +2497,7 @@ export function hostSessionSpecs(): HostSessionSpec[] {
     anthropicNegativeSpec(),
   ];
 }
-// END_BLOCK_FULL_MATRIX_SPECS
 
-// START_BLOCK_FULL_MATRIX_EVALUATION
 function sessionCheck(passed: string[], failed: string[]) {
   return (ok: boolean, label: string) => {
     if (ok) passed.push(label);
@@ -3062,9 +2876,7 @@ export function evaluateHostSession(
   );
   return { passed, failed, cases };
 }
-// END_BLOCK_FULL_MATRIX_EVALUATION
 
-// START_BLOCK_FULL_MATRIX_SESSION
 async function runHostSession(
   spec: HostSessionSpec,
   built: BuiltContractContext,
@@ -3265,9 +3077,7 @@ async function runHostSession(
     }
   }
 }
-// END_BLOCK_FULL_MATRIX_SESSION
 
-// START_BLOCK_NATIVE_MATRIX
 /**
  * Deterministic bounded native matrix. The native host repairs tool input before
  * execute (unknown keys stripped, defaults applied), so rejection is proven on
@@ -3645,9 +3455,7 @@ async function runNativeMatrix(
     }
   }
 }
-// END_BLOCK_NATIVE_MATRIX
 
-// START_BLOCK_FULL_MATRIX_ORCHESTRATION
 /**
  * Roots of the local import closure: the built plugin entry points (including the
  * context-management pressure registration the aggregate imports) plus the
@@ -3944,9 +3752,7 @@ export function checkPinnedManifests(
 
 /**
  * Resolve the evidence target under the harness scratch base, creating the
- * evidence directory when missing. Evidence never lands inside the workspace,
- * so a run leaves no files in the GRACE change tree and `grace lint` stays
- * green right after a run.
+ * evidence directory when missing. Use a scratch base outside the workspace.
  */
 export function resolveEvidenceTarget(
   scratchBase: string,
@@ -4215,7 +4021,7 @@ export async function loadBuiltContractContext(repoRoot: string): Promise<BuiltC
  * installed OpenCode host, then write observed compatibility evidence when (and
  * only when) every case passes. Prior owned passing evidence is invalidated at
  * the start and on any failure; evidence stays under the harness scratch base
- * and never lands in the workspace GRACE change tree.
+ * and never lands in the workspace workflow directory.
  */
 export async function runContractsHost(options?: {
   keep?: boolean;
@@ -4387,7 +4193,6 @@ export async function runContractsHost(options?: {
     return 1;
   }
 }
-// END_BLOCK_FULL_MATRIX_ORCHESTRATION
 
 if (import.meta.main) {
   const args = process.argv.slice(2);

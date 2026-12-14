@@ -1,23 +1,3 @@
-// FILE: src/plugins/hashline-edit/atomic-write.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify atomic UTF-8 publication safety for str_replace_editor: exact bytes, preserved mode and ownership, symlink preservation, read-only, special-mode and hardlink refusal, change detection, cancellation, exclusive create, and staging cleanup.
-//   SCOPE: Real temporary files plus deterministic partial-write, corrupt-staging, ownership, cancellation, competing-write, and publication fault injection.
-//   DEPENDS: [bun:test, node:fs, node:fs/promises, node:os, node:path, src/plugins/hashline-edit/atomic-write.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   directories - Temporary directories removed after every test.
-//   withTempDir - Create an isolated temporary directory and remove it after the test body.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [Direct fix - Cover byte-exact staged publication, metadata preservation, cancellation before commit, competing writers, and cleanup after partial writes.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   lstat,

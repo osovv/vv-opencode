@@ -1,26 +1,3 @@
-// FILE: scripts/check-docs-sync.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify registry drift, broken guide links and anchors, and historical and illustrative exclusions in disposable repositories.
-//   SCOPE: mkdtemp fixture roots with consistent package.json/hosts.json/cli.ts/index.ts/core.ts/README.md/AGENTS.md content, then per-case drift injections: a README plugin-count claim saying "eleven", a stale pinned host claim, a missing CLI-table row, a shrunk ROOT_PLUGIN_EXPORTS registry, and a missing installed-surface count literal; plus a live consistency assertion over the real repository.
-//   DEPENDS: [bun:test, node:fs, node:os, node:path, scripts/check-docs-sync]
-//   LINKS: [M-RELEASE-AUTOMATION]
-//   ROLE: SCRIPT
-//   INVARIANT: Only matching editor paths may share a server registration.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CONSISTENT_FIXTURE_FILES - Baseline registries and documents for drift tests.
-//   writeConsistentFixture - Materialize a self-consistent minimal repository under one temp root.
-//   fixtureIssueCodes - Run the gate over a fixture and return only the issue codes.
-//   checkDocsSyncAfterMutation - Exercise the gate exit status on a modified fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-003 - Exercise registry drift across the editor alias.]
-// END_CHANGE_SUMMARY
-
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,7 +8,6 @@ import {
   type DocsSyncIssueCode,
 } from "./check-docs-sync.ts";
 
-// START_BLOCK_FIXTURE
 const CONSISTENT_FIXTURE_FILES: Readonly<Record<string, string>> = {
   "package.json": JSON.stringify(
     {
@@ -118,9 +94,7 @@ function fixtureIssueCodes(mutate?: (root: string) => void): DocsSyncIssueCode[]
     rmSync(root, { recursive: true, force: true });
   }
 }
-// END_BLOCK_FIXTURE
 
-// START_BLOCK_TESTS
 test("editor aliases add two paths but only one canonical server plugin", () => {
   const check = (mutation?: "runtime" | "types" | "duplicate" | "count" | "missing") =>
     fixtureIssueCodes((root) => {
@@ -234,7 +208,6 @@ test("a missing installed-surface count literal fails closed as a missing anchor
 test("the real repository stays consistent with its derived registries", () => {
   expect(collectDocsSyncIssues(process.cwd())).toEqual([]);
 });
-// END_BLOCK_TESTS
 
 function checkDocsSyncAfterMutation(path: string, content: string): number {
   const root = writeConsistentFixture();

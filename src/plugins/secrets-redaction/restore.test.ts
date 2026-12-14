@@ -1,26 +1,3 @@
-// FILE: src/plugins/secrets-redaction/restore.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for placeholder restoration, including the strict tool-input restore path.
-//   SCOPE: plain restoration, unresolved-reference failures (unknown, altered, expired/evicted, cross-family), value-free actionable errors, and safe literal marker text.
-//   DEPENDS: bun:test, restore, session, engine, patterns
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SECRET - HMAC secret fixture.
-//   PREFIX - Placeholder prefix fixture.
-//   CONTEXT - Strict-restore tool/session identity fixture.
-//   redact - Redacts a fixture string through the email/openai builtins.
-//   createSession - Creates a placeholder session for restore tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - New suite proving the strict tool-input restore: known references round-trip byte-exact (including quote/backslash credentials embedded in JSON), while unknown, altered, evicted, and cross-family placeholders throw SECRETS_REFERENCE_UNRESOLVED before execution with value-free messages; single-underscore literals and prefix-only text pass through.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { redactText } from "./engine.js";
 import { buildPatternSet } from "./patterns.js";
@@ -53,7 +30,7 @@ describe("restoreText", () => {
   test("leaves an unknown well-formed placeholder unchanged", () => {
     const session = createSession();
     const invented = "__VVOC_SECRET_EMAIL_0123456789ab__";
-    expect(restoreText(`file://${invented}/spec.xml`, session)).toBe(`file://${invented}/spec.xml`);
+    expect(restoreText(`file://${invented}/spec.md`, session)).toBe(`file://${invented}/spec.md`);
   });
 });
 
@@ -86,7 +63,7 @@ describe("restoreTextStrict", () => {
   test("an unknown well-formed placeholder throws before execution, value-free", () => {
     const session = createSession();
     const invented = "__VVOC_SECRET_EMAIL_0123456789ab__";
-    const input = { file_path: `.vvoc/specs/${invented}/spec.xml` };
+    const input = { file_path: `.vv/specs/${invented}/spec.md` };
 
     expect(() => restoreTextStrict(input.file_path, session, CONTEXT)).toThrow(
       SecretsReferenceUnresolvedError,
@@ -104,7 +81,7 @@ describe("restoreTextStrict", () => {
       expect(unresolved.message).toContain("re-read");
       // Credential-safe: the message names no secret value (there is none) and
       // never embeds the input path beyond the safe placeholder token.
-      expect(unresolved.message).not.toContain("spec.xml");
+      expect(unresolved.message).not.toContain("spec.md");
     }
   });
 

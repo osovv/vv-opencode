@@ -1,23 +1,3 @@
-// FILE: src/lib/opencode/vvoc-orchestration-migration.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Remove retired settings before setup writes. Sync alone accepts file symlinks, backs up the resolved document and replaces its target without replacing the link.
-//   SCOPE: Scope-aware removal of plugins.spec-guard and legacy orchestration, rejecting unsafe inputs before replacement. Preflight obsolete settings across affected scopes, back up originals privately and apply only validated edits.
-//   DEPENDS: [jsonc-parser, node:fs/promises, node:path, src/lib/vvoc-config.ts, src/lib/opencode/migration-backup.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   MigratedVvocDocument - One migrated document with its removed sections and backup path.
-//   migrateVvocConfig - Validate all affected profiles, back up originals, then replace and report changed files.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-STAGED-MIGRATION T-001 - Delegate guarded replacement while retaining multi-profile recovery reporting.]
-// END_CHANGE_SUMMARY
-
 import { parseVvocConfigText, retiredPluginError } from "../vvoc-config.js";
 import { applyEdits, modify, visit } from "jsonc-parser";
 import { lstat, realpath } from "node:fs/promises";
@@ -44,7 +24,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// START_BLOCK_MIGRATION_PREFLIGHT
 function readDocument(bytes: Buffer, path: string): Record<string, unknown> {
   try {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -71,9 +50,6 @@ function readDocument(bytes: Buffer, path: string): Record<string, unknown> {
   }
 }
 
-// END_BLOCK_MIGRATION_PREFLIGHT
-
-// START_BLOCK_MIGRATE_VVOC_CONFIG
 /** Sync handles legacy orchestration too. Setup only migrates profiles carrying the retired guard. */
 export async function migrateVvocConfig(
   paths: ReadonlyArray<{ readonly vvocConfigPath: string; readonly projectRoot?: string }>,
@@ -182,4 +158,3 @@ export async function migrateVvocConfig(
   }
   return { migrated, unchanged, linked };
 }
-// END_BLOCK_MIGRATE_VVOC_CONFIG

@@ -1,34 +1,7 @@
-// FILE: src/lib/analytics/metrics.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Compute token-weighted metrics from unique OpenCode messages.
-//   SCOPE: ISO week bucketing, group key extraction, token-weighted cache hit rate and coverage, inclusive range/project filters, relative and absolute date parsing, and compact display formatting.
-//   DEPENDS: [src/lib/analytics/types.ts]
-//   LINKS: [M-ANALYTICS-TYPES, M-CLI-ANALYTICS, M-TUI-ANALYTICS-INDICATOR]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   isoWeekKey - ISO week key "YYYY-Wnn" for a UTC timestamp.
-//   groupKeyOf - Group key extraction for a usage record.
-//   computeGroupedMetrics - Aggregates native usage rows into per-group metrics.
-//   UsageFilter - Inclusive date-range and project-substring filter shape.
-//   filterUsageRecords - Applies inclusive date-range and project-substring filters.
-//   parseSinceUntil - Parses relative and absolute --since/--until values.
-//   formatTokenCount - Compact human token count formatting.
-//   formatHitRate - Percentage or "n/a" formatting for nullable hit rates.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Remove JSONL replay handling.]
-// END_CHANGE_SUMMARY
-
 import type { AnalyticsGroupKey, GroupedMetrics, UsageRecord } from "./types.js";
 
 const DAY_MS = 86_400_000;
 
-// START_BLOCK_TIME_BUCKETS
 /** ISO week key "YYYY-Wnn" for a UTC timestamp. */
 export function isoWeekKey(ts: string): string {
   const date = new Date(ts);
@@ -67,9 +40,7 @@ export function groupKeyOf(record: UsageRecord, groupBy: AnalyticsGroupKey): str
       return record.opencodeVersion;
   }
 }
-// END_BLOCK_TIME_BUCKETS
 
-// START_BLOCK_GROUPED_METRICS
 /**
  * Aggregates usage records into per-group metrics.
  * hitRate = sum(cacheRead) / sum(cacheRead + cacheWrite + input) over all steps.
@@ -112,9 +83,7 @@ export function computeGroupedMetrics(
   }
   return [...groups.values()];
 }
-// END_BLOCK_GROUPED_METRICS
 
-// START_BLOCK_FILTERS
 export type UsageFilter = {
   /** Inclusive lower date bound "YYYY-MM-DD" (UTC). */
   since?: string;
@@ -153,9 +122,7 @@ export function parseSinceUntil(raw: string | undefined, now: Date): string | un
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
   return null;
 }
-// END_BLOCK_FILTERS
 
-// START_BLOCK_FORMATTERS
 /** Compact human token count: 999 -> "999"; 1234 -> "1.2k"; 2100000 -> "2.1M". */
 export function formatTokenCount(value: number): string {
   if (value < 1000) return String(value);
@@ -167,4 +134,3 @@ export function formatTokenCount(value: number): string {
 export function formatHitRate(rate: number | null): string {
   return rate === null ? "n/a" : `${(rate * 100).toFixed(1)}%`;
 }
-// END_BLOCK_FORMATTERS

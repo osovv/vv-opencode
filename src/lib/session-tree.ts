@@ -1,22 +1,3 @@
-// FILE: src/lib/session-tree.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Reconcile explicitly requested OpenCode DB message groups against authoritative host session totals.
-//   SCOPE: Bound parent-filtered reads including archived children. Exclude fork edges, histories and free-form fields. Withhold unsupported totals and distinguish reported USD from billing.
-//   DEPENDS: [@opencode/client, ./diagnostic-identifier.ts, ./analytics/store.ts, ./analytics/metrics.ts, ./analytics/types.ts]
-//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   TreeGroup - Supported per-observation dimensions.
-//   readSessionTree - Collect allowlisted rows and supported totals or return undefined without a verified root.
-//   formatSessionTree - Render standalone text with explicit gaps.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Read only native messages in the selected tree.]
-// END_CHANGE_SUMMARY
-
 import type { OpenCodeClient, SessionInfo } from "@opencode/client";
 import { readAnalyticsRecords } from "./analytics/store.js";
 import type { AnalyticsRecord, UsageRecord } from "./analytics/types.js";
@@ -113,7 +94,6 @@ function summarize(sessions: Row[], traversalComplete: boolean) {
 type Report = ReturnType<typeof summarize>;
 export type TreeGroup = "agent" | "model" | "provider";
 
-// START_BLOCK_GROUP
 function groupSteps(
   tree: Report,
   projects: Map<string, string>,
@@ -200,9 +180,7 @@ function groupSteps(
     omittedGroups: Math.max(0, ranked.length - 50),
   };
 }
-// END_BLOCK_GROUP
 
-// START_BLOCK_TRAVERSE
 export async function readSessionTree(
   client: OpenCodeClient,
   sessionID: string,
@@ -300,7 +278,6 @@ async function readNativeTree(
   }
   return summarize(sessions, complete);
 }
-// END_BLOCK_TRAVERSE
 
 export function formatSessionTree(
   report: NonNullable<Awaited<ReturnType<typeof readSessionTree>>>,

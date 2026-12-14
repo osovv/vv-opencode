@@ -1,32 +1,6 @@
-// FILE: src/plugins/tool-history-compaction/config.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Define strict tool-history-compaction configuration parsing, validation, and defaults.
-//   SCOPE: Config vocabulary, fail-loud validation of budgets and invariants, boolean-or-object plugin entry parsing, and the default materializable entry for vvoc sync.
-//   DEPENDS: [src/plugins/tool-history-compaction/retention.ts]
-//   LINKS: [M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ToolHistoryCompactionConfig - Resolved immutable compaction settings.
-//   ResolvedToolHistoryCompactionEntry - Enabled flag plus resolved config from an entry.
-//   DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY - Default vvoc materializable plugin entry.
-//   DEFAULT_TOOL_HISTORY_COMPACTION - Resolved default config.
-//   resolveConfig - Strictly resolve a partial config record against defaults.
-//   parseToolHistoryCompactionEntry - Strictly parse the plugins entry into enabled flag and config.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Established config parsing with DSH-style head/tail budgets, retention list, protected tail, and min-savings guard.]
-// END_CHANGE_SUMMARY
-
 import { type RetainTools } from "./retention.js";
 import { PRUNE_MARKER } from "./prune.js";
 import { DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY } from "../../lib/plugin-toggle-config.js";
-
-// START_BLOCK_VOCABULARY
 
 export interface ToolHistoryCompactionConfig {
   /** Number of most recent completed tool calls (plus the last assistant message) never rewritten. */
@@ -53,13 +27,8 @@ export interface ResolvedToolHistoryCompactionEntry {
   enabled: boolean;
   config: ToolHistoryCompactionConfig;
 }
-// END_BLOCK_VOCABULARY
 
-// START_BLOCK_DEFAULTS
 export { DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY };
-// END_BLOCK_DEFAULTS
-
-// START_BLOCK_PARSE
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -198,13 +167,10 @@ export function parseToolHistoryCompactionEntry(raw: unknown): ResolvedToolHisto
   const { enabled: _ignored, ...configRaw } = raw;
   return { enabled, config: resolveConfig(configRaw) };
 }
-// END_BLOCK_PARSE
 
-// START_BLOCK_DEFAULT_RESOLVE
 // Computed after resolveConfig so module-level initialization stays free of TDZ hazards.
 const defaultConfig = Object.fromEntries(
   Object.entries(DEFAULT_TOOL_HISTORY_COMPACTION_ENTRY).filter(([key]) => key !== "enabled"),
 );
 export const DEFAULT_TOOL_HISTORY_COMPACTION: ToolHistoryCompactionConfig =
   resolveConfig(defaultConfig);
-// END_BLOCK_DEFAULT_RESOLVE

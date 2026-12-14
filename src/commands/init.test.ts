@@ -1,23 +1,3 @@
-// FILE: src/commands/init.test.ts
-// VERSION: 0.10.3
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify project initialization on the verified OpenCode host, preservation and reporting of custom prompts, exact native agent inventory, confirmation boundaries and defaults-only global batch reruns including linked client isolation.
-//   SCOPE: Non-interactive init path, local project runtime/TUI config layers, managed agent/skill scaffolding, canonical config scaffolding, global side-effect guards, and idempotent re-run handling. Manage only native skills and report shadow risks without replacing foreign assets. Check confirmation and cancellation before migrating Spec Guard.
-//   DEPENDS: [src/commands/init.ts, @clack/prompts, node:fs/promises, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-INIT, V-M-CLI-INIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SUPPORTED_RUNTIME - Runtime inspector fixture reporting the supported OpenCode host window.
-//   [test scenarios] - Init behavior coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check fresh batch setup with a preexisting controller.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, spyOn, test } from "bun:test";
 import * as p from "@clack/prompts";
 import {

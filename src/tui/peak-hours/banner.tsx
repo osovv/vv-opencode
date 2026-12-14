@@ -1,26 +1,3 @@
-// FILE: src/tui/peak-hours/banner.tsx
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Show a persistent warning banner at the top of the session composer while the current model's provider is in a peak window.
-//   SCOPE: Current model resolution from the native TUI/data surfaces, connected provider suggestions, banner text composition, policy-gated native `session.composer.top` claim, and fail-soft rendering with a disposer.
-//   DEPENDS: [@opencode/plugin/tui, @opentui/core, src/lib/peak-hours.ts, src/tui/policy.ts]
-//   LINKS: [M-TUI-PEAK-HOURS-BANNER, M-PEAK-HOURS-SCHEDULES, M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PeakBannerModelRef - Resolved provider id for the currently selected model.
-//   PeakHoursBannerDependencies - Injectable clock, entry, model, providers, and rendering dependencies for focused tests.
-//   buildPeakBannerText - Compose the one-line banner label with window end and suggestions.
-//   resolveBannerModelRef - Resolve the selected model provider, falling back to the latest message model.
-//   registerPeakHoursBanner - Claim the native composer-top peak banner and return its disposer.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 2 - Reads the shared loading/quarantine-aware policy snapshot and renders no banner while it is unavailable.]
-// END_CHANGE_SUMMARY
-
 import type { JSX } from "@opentui/solid";
 import type { RGBA } from "@opentui/core";
 import type { Plugin } from "@opencode/plugin/tui";
@@ -50,13 +27,6 @@ export type PeakHoursBannerDependencies = {
   renderBanner: (text: string, color: RGBA) => JSX.Element;
 };
 
-// START_CONTRACT: buildPeakBannerText
-//   PURPOSE: Compose the one-line banner label with window end and suggestions.
-//   INPUTS: { providerID: string - peak provider id; peak: ActivePeak - active window hit; suggestions: readonly string[] - connected off-peak provider ids }
-//   OUTPUTS: { string - banner label text }
-//   SIDE_EFFECTS: none
-//   LINKS: formatPeakEndTime
-// END_CONTRACT: buildPeakBannerText
 export function buildPeakBannerText(
   providerID: string,
   peak: ActivePeak,
@@ -70,12 +40,6 @@ export function buildPeakBannerText(
   return `⚠ PEAK ${providerID} until ${until} · elevated pricing${suffix}`;
 }
 
-// START_CONTRACT: resolveBannerModelRef
-//   PURPOSE: Resolve the selected model provider, falling back to the most recent model-bearing message.
-//   INPUTS: { ctx: Plugin.Context - native TUI context }
-//   OUTPUTS: { PeakBannerModelRef | undefined - provider id of the selected model or the newest model-bearing message }
-//   SIDE_EFFECTS: none
-// END_CONTRACT: resolveBannerModelRef
 export function resolveBannerModelRef(ctx: Plugin.Context): PeakBannerModelRef | undefined {
   const selected = ctx.ui.model.current();
   if (selected !== undefined && selected.providerID.length > 0) {
@@ -96,7 +60,6 @@ export function resolveBannerModelRef(ctx: Plugin.Context): PeakBannerModelRef |
   return undefined;
 }
 
-// START_BLOCK_REGISTER_BANNER
 /**
  * Claim the native `session.composer.top` slot and render the peak-hours banner.
  *
@@ -166,4 +129,3 @@ export function registerPeakHoursBanner(
     return () => undefined;
   }
 }
-// END_BLOCK_REGISTER_BANNER

@@ -1,48 +1,3 @@
-// FILE: src/lib/config-layers.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Resolve vvoc and native OpenCode config layers for global, project, and effective scopes.
-//   SCOPE: Env override handling, ancestor project-root discovery, project write-root selection, global fallback paths, singleton runtime vvoc loading, native modelIntent intent extraction, and source metadata.
-//   DEPENDS: [node:fs/promises, node:path, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts]
-//   LINKS: [M-CONFIG-LAYERS, M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   VVOC_CONFIG_ENV - Environment variable name for explicit vvoc config selection.
-//   OPENCODE_CONFIG_ENV - Environment variable name for explicit OpenCode config selection.
-//   OPENCODE_CONFIG_DIR_ENV - Native environment variable that replaces the global OpenCode root.
-//   ConfigWriteScope - Supported write scopes for mutating commands.
-//   ConfigReadScope - Supported read scopes for list/show/diagnostic commands.
-//   ConfigSourceKind - Source kind labels for selected config sources.
-//   ConfigSource - Metadata describing a selected config source.
-//   ConfigWriteTargets - Resolved global or project write target paths.
-//   ProjectConfigRoot - Nearest project config layer metadata.
-//   ConfigLayerOptions - Common layered config resolution inputs.
-//   LoadVvocConfigOptions - Optional runtime config inputs accepted by loadVvocConfig.
-//   findNearestProjectConfigRoot - Finds the closest ancestor with .vvoc/vvoc.json or .opencode/opencode.json(c).
-//   resolveProjectWriteRoot - Select the nearest write root without skipping broken local config links.
-//   resolveProjectOpenCodeConfigPath - Selects the canonical project .opencode/opencode.json(c) path.
-//   resolveVvocConfigSource - Resolves vvoc source metadata for global, project, or effective reads.
-//   resolveOpenCodeConfigSource - Resolves OpenCode source metadata for global, project, or effective reads.
-//   resolveConfigWriteTargets - Returns canonical global or project write paths.
-//   loadVvocConfigForRead - Loads vvoc config for CLI read/list/show commands without creating files.
-//   VvocConfigSnapshot - Immutable runtime vvoc config snapshot plus source metadata.
-//   MODEL_INTENT_OPTION_KEY - Option key on the vvoc plugins entry carrying role intent.
-//   RawOpenCodeModelIntent - Raw root/agent/command model intent from the native modelIntent envelope.
-//   normalizeNativeModelSelection - Normalizes a native model selection string or struct to provider/model#variant.
-//   readRawOpenCodeModelIntent - Conservatively read layered native model intent before native normalization.
-//   loadVvocConfig - Singleton effective vvoc config load for runtime plugins.
-//   loadEffectiveVvocConfig - Uncached effective vvoc config load for multi-location native hosts.
-//   loadEffectiveVvocConfigForRuntime - Backward-compatible alias for loadVvocConfig.
-//   resetVvocConfigForTests - Clears the runtime singleton for deterministic tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-007 - Removed the dedicated TUI config layer and re-pointed the raw intent reader at the native vvoc plugins modelIntent envelope.]
-// END_CHANGE_SUMMARY
-
 import { access, lstat, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
@@ -129,7 +84,6 @@ export type ConfigWriteTargets = {
 
 const OPENCODE_CONFIG_FILE_NAMES = ["opencode.json", "opencode.jsonc"] as const;
 
-// START_BLOCK_PROJECT_LAYER_DISCOVERY
 export async function findNearestProjectConfigRoot(
   cwd: string,
 ): Promise<ProjectConfigRoot | undefined> {
@@ -193,9 +147,7 @@ export async function resolveProjectOpenCodeConfigPath(projectRoot: string): Pro
     join(getProjectOpencodeDir(projectRoot), "opencode.json")
   );
 }
-// END_BLOCK_PROJECT_LAYER_DISCOVERY
 
-// START_BLOCK_SOURCE_RESOLUTION
 export async function resolveVvocConfigSource(
   options: ConfigLayerOptions & { scope: ConfigReadScope; allowDefault: boolean },
 ): Promise<ConfigSource> {
@@ -281,9 +233,7 @@ export async function resolveConfigWriteTargets(
     vvocConfigPath: getProjectVvocConfigPath(projectRoot),
   };
 }
-// END_BLOCK_SOURCE_RESOLUTION
 
-// START_BLOCK_RUNTIME_VVOC_LOADING
 export async function loadVvocConfigForRead(
   options: ConfigLayerOptions & { scope: ConfigReadScope; allowDefault: boolean },
 ): Promise<{ config: VvocConfig; source: ConfigSource; warnings: string[] }> {
@@ -350,7 +300,6 @@ export function loadEffectiveVvocConfig(
   });
 }
 
-// START_BLOCK_RAW_OPENCODE_INTENT
 function readEnvelopeString(value: unknown, label: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string" || !value.trim()) {
@@ -596,7 +545,6 @@ export async function readRawOpenCodeModelIntent(
     ...(sourcePath === undefined ? {} : { sourcePath }),
   };
 }
-// END_BLOCK_RAW_OPENCODE_INTENT
 
 export function resetVvocConfigForTests(): void {
   runtimeConfigPromise = undefined;
@@ -636,7 +584,6 @@ async function _doLoadVvocConfig(
     loadedAt: new Date().toISOString(),
   });
 }
-// END_BLOCK_RUNTIME_VVOC_LOADING
 
 function createRuntimeSignature(
   options: LoadVvocConfigOptions,

@@ -1,24 +1,3 @@
-// FILE: src/lib/opencode/paths.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Scope-aware native path resolution for OpenCode config, discovered agents/skills, and vvoc config locations.
-//   SCOPE: Global/project write-target resolution, native agents/skills directory derivation, alternate config file discovery for opencode.json(c), and the Scope/ResolvedPaths contract shared by every config-mutating zone.
-//   DEPENDS: [node:path, src/lib/config-layers.ts, src/lib/vvoc-paths.ts, src/lib/opencode/shared-utils.ts]
-//   LINKS: [M-CLI-CONFIG, M-CONFIG-LAYERS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   Scope - Supported installation scopes for vvoc config writes.
-//   ResolvedPaths - Scope-aware path bundle for native OpenCode config and vvoc locations.
-//   resolvePaths - Resolves native OpenCode config/discovery and vvoc config paths for global/project scopes.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CLI-JSON-PIN-SYNC-R1 T-001 - Resolved the global-only native TUI client config path (cli.json) beside the server config paths.]
-// END_CHANGE_SUMMARY
-
 import { join } from "node:path";
 import { resolveConfigWriteTargets } from "../config-layers.js";
 import { getConfigHome, getGlobalOpencodeDir, getVvocSkillsDir } from "../vvoc-paths.js";
@@ -52,7 +31,6 @@ export type ResolvedPaths = {
   cliConfigPath: string;
 };
 
-// START_BLOCK_RESOLVE_CONFIG_PATHS
 export async function resolvePaths(options: {
   scope: Scope;
   cwd: string;
@@ -108,4 +86,3 @@ async function resolveConfigAlternates(
 
   return alternates;
 }
-// END_BLOCK_RESOLVE_CONFIG_PATHS

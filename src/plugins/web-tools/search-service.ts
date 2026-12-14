@@ -1,31 +1,3 @@
-// FILE: src/plugins/web-tools/search-service.ts
-// VERSION: 2.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Build the provider-neutral native web_search tool: strict contract validation with explicit execute-time defaults, per-family captured policy/config resolution, awaited resource permission before any network effect, provider dispatch, and ranked Markdown rendering.
-//   SCOPE: Native tool Info factory, per-session policy seams (enabled/disabled/unknown), and Markdown rendering. Validates raw host-forwarded arguments through the shared web_search contract before any permission request or provider dispatch, requests a resource-specific native permission through an injected guard, then delegates transport to the Exa, Brave, direct Z.AI, and direct DeepSeek adapters. No V1 ToolDefinition/context.ask, no startup-global toggle, no credential or provider arguments.
-//   DEPENDS: [@opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/http.ts, src/plugins/web-tools/providers/brave.ts, src/plugins/web-tools/providers/exa.ts, src/plugins/web-tools/providers/zai.ts, src/plugins/web-tools/providers/deepseek.ts]
-//   LINKS: [M-WEB-SEARCH-SERVICE, M-WEB-EXA, M-WEB-BRAVE, M-WEB-ZAI, M-WEB-DEEPSEEK, M-WEB-HTTP, M-PLUGIN-WEB-TOOLS, M-AGENT-TOOL-CONTRACT, V-M-WEB-SEARCH-SERVICE, DF-WEB-SEARCH]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WebPermissionGuard - Narrow resource-permission guard consumed before any network effect.
-//   WebToolsPolicyDecision - Per-session enabled/disabled/unknown policy decision.
-//   WebToolsRuntime - Per-session policy resolver seam consumed by the registered tools.
-//   WebToolsPolicyError - Provider-bound web tool refused because no enabled policy is bound.
-//   renderSearchMarkdown - Render ranked search results as Markdown.
-//   executeWebSearch - Execute one validated search against a resolved config and permission guard.
-//   createWebSearchToolForConfig - Create a web_search tool pre-bound to one resolved config (tests/direct).
-//   createWebSearchTool - Create the native web_search tool bound to a per-session policy resolver.
-//   NativeWebToolContent - Native Tool.Result content frame.
-//   WebToolExecutionResult - Native Tool.Result emitted by the web tools.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Added the direct DeepSeek search dispatch branch alongside the existing providers.]
-// END_CHANGE_SUMMARY
-
 import { z } from "zod";
 import type { ToolContext as NativeToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError } from "../../lib/agent-tool-contract.js";

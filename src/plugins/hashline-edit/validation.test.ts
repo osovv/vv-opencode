@@ -1,22 +1,3 @@
-// FILE: src/plugins/hashline-edit/validation.test.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify hashline reference parsing and validation diagnostics.
-//   SCOPE: Valid reference parsing, malformed reference failures, copied-anchor normalization, context-anchor preservation, old hash rejection, mismatch context, and line-number suggestion hints.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/constants.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/validation.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Hashline validation coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.4.0 - Replaced old whitespace-collapsed hash acceptance coverage with rejection coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { HASHLINE_DICT } from "./constants.js";
 import { computeLineHash } from "./hash-computation.js";

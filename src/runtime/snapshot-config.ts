@@ -1,32 +1,7 @@
-// FILE: src/runtime/snapshot-config.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Extract the effective runtime policy (roles, snapshot-specific worker and other agent bindings, full vvoc document) from a loaded vvoc configuration and decode the native session-creation events the runtime consumes for location-owned creation reconciliation.
-//   SCOPE: Effective role/agent-binding extraction, strict role-selection parsing, native event decoding for session creation, config-update event identification, and canonical selection normalization. No persistence, no admission, no dispatch validation, no location reload, and no credential handling.
-//   DEPENDS: [src/lib/config-layers.ts, src/lib/model-roles.ts, src/runtime/types.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   effectiveRuntimeConfig - Extract roles, snapshot-specific worker and other agent bindings, and full vvoc document.
-//   parseRoleSelections - Parse a role map into concrete selections, failing loudly on invalid bindings.
-//   canonicalModelVariant - Collapse the native absent/`default` variant to undefined.
-//   decodeSessionCreatedEvent - Decode the created session's id and location for creation-time reconciliation.
-//   isConfigUpdateEvent - True when a native config change invalidates cached effective config.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
-//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Dropped the behaviour projection/hash, initial-selection provenance classification, accepted-input decoding, and config-watch plumbing; role parsing now fails with plain errors because no admission layer remains.]
-// END_CHANGE_SUMMARY
-
 import type { VvocConfigSnapshot } from "../lib/config-layers.js";
 import { getBuiltInRoleBindings, parseModelSelectionWithVariant } from "../lib/model-roles.js";
 import type { EffectiveRuntimeConfig, ModelSelection, RuntimeEvent } from "./types.js";
 
-// START_BLOCK_POLICY_EXTRACTION
 /** Extract the effective runtime policy (roles, agent bindings, full vvoc) from a loaded vvoc snapshot. */
 export function effectiveRuntimeConfig(snapshot: VvocConfigSnapshot): EffectiveRuntimeConfig {
   const builtIn = getBuiltInRoleBindings(snapshot.config.roles);
@@ -63,9 +38,6 @@ export function parseRoleSelections(
   return roleModels;
 }
 
-// END_BLOCK_POLICY_EXTRACTION
-
-// START_BLOCK_EVENT_DECODING
 /**
  * Collapse the native `default` variant to undefined. Native session rows store
  * `variant ?? "default"` (core/session/info.ts), while `Model.Resolver.withVariant`
@@ -107,4 +79,3 @@ function decodeLocationDirectory(value: unknown): string | undefined {
 export function isConfigUpdateEvent(event: RuntimeEvent): boolean {
   return event.type === "config.updated";
 }
-// END_BLOCK_EVENT_DECODING

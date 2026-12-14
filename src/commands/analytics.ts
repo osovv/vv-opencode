@@ -1,30 +1,3 @@
-// FILE: src/commands/analytics.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Query local OpenCode message usage read-only, with optional session titles or prompt versions.
-//   SCOPE: Flag validation, store reading with env override, session-only title indexing during usage selection, filter/group pipeline, ordering, limits, JSON and table rendering, and the empty state.
-//   DEPENDS: [citty, src/lib/analytics/store.ts, src/lib/analytics/metrics.ts, src/lib/analytics/types.ts]
-//   LINKS: [M-ANALYTICS-STORE, M-ANALYTICS-METRICS, M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   GROUP_BY_VALUES - Supported --group-by values.
-//   ORDER_VALUES - Supported --order values.
-//   CacheHitRateRow - Row shape projected from grouped metrics for JSON and table output.
-//   cacheHitRateCommand - cache-hit-rate subcommand definition.
-//   orderGroups - Orders grouped metrics by date, steps, or hit rate.
-//   sessionDisplayLabel - Resolves a session display label from session titles with a short-id fallback.
-//   buildCacheHitRateRows - Projects groups and session titles into JSON/table rows.
-//   renderCacheHitRateTable - Renders rows as a padded ASCII table.
-//   default - analytics parent command registering cache-hit-rate.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-USAGE T-003 - Distinguish unavailable native data from empty results.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { readAnalyticsRecords } from "../lib/analytics/store.js";
 import {
@@ -63,7 +36,6 @@ export type CacheHitRateRow = {
   reasoning: number;
 };
 
-// START_BLOCK_ORDER_AND_ROWS
 /** Orders groups: date desc (default), steps desc, or hit-rate desc with null lowest. */
 export function orderGroups(groups: GroupedMetrics[], order: string): GroupedMetrics[] {
   const sorted = [...groups];
@@ -103,9 +75,7 @@ export function sessionDisplayLabel(sessionID: string, titles: Map<string, strin
   const short = sessionID.slice(0, 8);
   return title ? `${title} ${short}` : short;
 }
-// END_BLOCK_ORDER_AND_ROWS
 
-// START_BLOCK_RENDER_TABLE
 /** Renders cache hit rate rows as a padded ASCII table. */
 export function renderCacheHitRateTable(rows: CacheHitRateRow[]): string {
   const header = [
@@ -137,9 +107,7 @@ export function renderCacheHitRateTable(rows: CacheHitRateRow[]): string {
 
   return [render(header), ...lines.map(render)].join("\n");
 }
-// END_BLOCK_RENDER_TABLE
 
-// START_BLOCK_CACHE_HIT_RATE_COMMAND
 export const cacheHitRateCommand = defineCommand({
   meta: {
     name: "cache-hit-rate",
@@ -258,7 +226,6 @@ export const cacheHitRateCommand = defineCommand({
     console.log(renderCacheHitRateTable(rows));
   },
 });
-// END_BLOCK_CACHE_HIT_RATE_COMMAND
 
 export default defineCommand({
   meta: {

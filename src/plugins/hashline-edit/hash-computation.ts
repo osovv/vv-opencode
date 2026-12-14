@@ -1,25 +1,3 @@
-// FILE: src/plugins/hashline-edit/hash-computation.ts
-// VERSION: 0.3.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Compute stable short line hashes and context-anchored hashes used by hashline read output and edit anchors.
-//   SCOPE: Current trailing-whitespace-insensitive line hash computation, context-anchored hash computation, plus formatting helpers for rendered hashline rows.
-//   DEPENDS: [src/plugins/hashline-edit/constants.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   computeLineHash - Compute the current two-character hash for a line using trailing-whitespace-insensitive content.
-//   computeAnchorHash - Compute a two-character context-anchored hash from surrounding lines for collision-resistant references.
-//   formatHashLine - Render a `line#hash|content` row (backward-compatible short format).
-//   formatHashAnchoredLine - Render a `line#hash#anchor|content` row with context-anchored hash.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.3.0 - Removed old whitespace-collapsed hash computation; only current line hashes are accepted.]
-// END_CHANGE_SUMMARY
-
 import { HASHLINE_DICT } from "./constants.js";
 
 const RE_SIGNIFICANT = /[\p{L}\p{N}]/u;

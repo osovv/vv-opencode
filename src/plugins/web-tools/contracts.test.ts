@@ -1,32 +1,3 @@
-// FILE: src/plugins/web-tools/contracts.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Contract coverage of the two registered web tool definitions: model-facing JSON Schema projection (closed roots, provider-neutral fields, representable enums/bounds/defaults/descriptions), SDK-shaped accept/reject fixtures through the actual validators, execute-time default application, closed result metadata/attachment producer schemas checked against real service outputs, and bounded structural/provider error identity.
-//   SCOPE: Pure contract schemas and validators plus deterministic mocked-transport service calls; no live provider calls and no real credentials.
-//   DEPENDS: [bun:test, zod, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/search-service.ts, src/plugins/web-tools/fetch-service.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-PLUGIN-WEB-TOOLS, M-WEB-SEARCH-SERVICE, M-WEB-FETCH-SERVICE, M-AGENT-TOOL-CONTRACT, V-M-PLUGIN-WEB-TOOLS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PNG_BYTES - Minimal PNG payload bytes used by media/attachment fixtures.
-//   projectionOf - Input-mode JSON Schema projection for one web contract.
-//   propertiesOf - Narrow a projection to its properties record.
-//   createContext - Build a tool execution context fixture.
-//   withFetch - Temporarily install a deterministic global fetch fixture.
-//   searchAccepts - Representative accepted web_search fixtures.
-//   searchRejects - Representative rejected web_search fixtures.
-//   fetchAccepts - Representative accepted web_fetch fixtures.
-//   fetchRejects - Representative rejected web_fetch fixtures.
-//   RecordingPermission - Recording resource permission guard.
-//   createPermission - Build a recording resource permission guard.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-006 - Initial projection, fixture, execute-default, real-service result-schema, and error-identity coverage for the web tool contracts.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError } from "../../lib/agent-tool-contract.js";

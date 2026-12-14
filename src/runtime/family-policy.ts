@@ -1,20 +1,3 @@
-// FILE: src/runtime/family-policy.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Resolve host-verified family policy. Keep observation strictly separate from migration and admission.
-//   SCOPE: Coalesce only reads not yet dispatched, initialize absent local roots under writer exclusion, retry deferred migration. Never cache policy across reads.
-//   DEPENDS: [src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts, src/runtime/coordination.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   createFamilyPolicy - Bind read-only inspection and work admission to a single native location.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Separate family policy and side effects from runtime assembly.]
-// END_CHANGE_SUMMARY
-
 import { withFamilyLock } from "./coordination.js";
 import { parseRoleSelections } from "./snapshot-config.js";
 import {

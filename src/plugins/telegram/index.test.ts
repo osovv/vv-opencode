@@ -1,28 +1,3 @@
-// FILE: src/plugins/telegram/index.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the plugin entry: value-free disabled diagnostics for absent sections, unresolved tokens, and disabled toggles; the app-identity singleton across multiple contexts; and full teardown on the last cleanup.
-//   SCOPE: Fake plugin context, storage, native client, transport factory, and runtime acquisition driving the assembled entry; no network or real native dependency.
-//   INVARIANT: Repeated cleanup cannot consume another holder; late leases and failing teardown must not leak the runtime.
-//   DEPENDS: [src/plugins/telegram/index.ts, src/plugins/telegram/gateway.ts, src/plugins/telegram/sessions.ts]
-//   LINKS: [M-PLUGIN-TELEGRAM-BRIDGE, V-M-PLUGIN-TELEGRAM-BRIDGE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStorage - In-memory plugin storage with prefix scan.
-//   FakeTransport - Recording transport counting construction and polling aborts.
-//   makeCtx - Build a fake plugin context with a shared app object.
-//   makeDeps - Build injectable dependencies around the fakes.
-//   makeClient - Build a fake native client.
-//   setupPlugin - Invoke the plugin entry setup through its public surface.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Cover repeated releases, delayed acquisition, and failing stops.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, spyOn, test } from "bun:test";
 import { createTelegramBridgePlugin, type NativeClientLike } from "./index.js";
 import { TelegramGateway } from "./gateway.js";

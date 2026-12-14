@@ -1,35 +1,3 @@
-// FILE: src/plugins/web-tools/index.ts
-// VERSION: 2.1.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Register web_search and web_fetch and select per family without mutating permissions or restoring native tools absent from the current request.
-//   SCOPE: Native Plugin.define entry, stable registration of exactly the two owned tools, per-session context/compaction/generate visibility selection driven by the immutable captured policy (enabled publishes the owned contract; an explicit disabled capture publishes the genuine native builtin definitions; unknown policy exposes neither), strict owned validation, per-session provider-config resolution at execute time, credential-safe diagnostics, and no interception of unrelated host or MCP tools. No V1 config-permission mutation, no fabricated client logger, no startup-global toggle that could hijack another family.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/search-service.ts, src/plugins/web-tools/fetch-service.ts]
-//   LINKS: M-PLUGIN-WEB-TOOLS, M-WEB-CONFIG, M-WEB-SEARCH-SERVICE, M-WEB-FETCH-SERVICE, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-WEB-TOOLS, DF-WEB-SEARCH, DF-WEB-FETCH
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-//   INVARIANT: Drain hooks and tools before releasing the runtime, including on setup failure.
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NATIVE_WEB_TOOL_IDS - Genuine native builtin web tool names (websearch/webfetch).
-//   OWNED_WEB_TOOL_IDS - Owned tool names (web_search/web_fetch).
-//   WebToolsDiagnostic - Credential-safe diagnostic event.
-//   WebToolsSessionDependencies - Per-session policy resolver and diagnostics.
-//   WebToolsRegistrationDependencies - Policy resolver, permission guard and diagnostic sink for registration.
-//   registerWebTools - Register the two owned native tools.
-//   applyWebToolVisibility - Select owned vs native builtins for one session tool map.
-//   createWebToolsLog - Credential-safe bounded diagnostic sink.
-//   WebToolsPluginOptions - Optional injectable runtime acquisition for tests.
-//   createWebToolsPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   WebToolsPlugin - Default production native web-tools plugin object.
-//   NativeToolDefinition - Legacy compatibility type for callers of applyWebToolVisibility.
-//   default - Default export alias of WebToolsPlugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial web tool registration.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import type { ToolEditor } from "@opencode/plugin/promise/tool";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
@@ -159,7 +127,6 @@ function diagnosticsFor(
   }
 }
 
-// START_BLOCK_POLICY
 /** Resolve the family-settings web-tools policy for one session. */
 async function resolvePolicy(
   runtime: NativeSnapshotRuntime,
@@ -188,7 +155,6 @@ async function resolvePolicy(
   diagnosticsFor(view, resolved, log);
   return { resolved, permission: runtime.permissions };
 }
-// END_BLOCK_POLICY
 
 export interface WebToolsPluginOptions {
   /** Test-only injectable runtime acquisition. Default acquires the real shared runtime. */

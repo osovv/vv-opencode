@@ -1,26 +1,3 @@
-// FILE: src/plugins/system-context-injection/index.ts
-// VERSION: 2.2.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Deliver a recorded legacy work policy only on the final user turn for vv-controller.
-//   SCOPE: Exact agent identity, family toggle and recorded profile resolution, transient tail deduplication and cleanup. The host owns the system prompt.
-//   DEPENDS: [@opencode/plugin, src/lib/orchestration.ts, src/lib/plugin-toggle-config.ts, src/runtime/context.ts, src/runtime/dispose.ts]
-//   LINKS: [M-PLUGIN-SYSTEM-CONTEXT-INJECTION, M-ORCHESTRATION-PROFILES, M-NATIVE-RUNTIME, V-M-PLUGIN-SYSTEM-CONTEXT-INJECTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-//   INVARIANT: Release the runtime even if hook setup or disposal fails.
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SystemContextInjectionPluginOptions - Optional injectable runtime acquisition for tests.
-//   createSystemContextInjectionPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   SystemContextInjectionPlugin - Default production native system-context-injection plugin object.
-//   default - Default export alias of SystemContextInjectionPlugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind legacy tail hook registration.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import { policyForRecordedProfile } from "../../lib/orchestration.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
@@ -38,7 +15,6 @@ export interface SystemContextInjectionPluginOptions {
   acquireRuntime?: (ctx: NativeSnapshotContext) => Promise<NativeSnapshotRuntime>;
 }
 
-// START_BLOCK_SYSTEM_CONTEXT_FORMATTING
 /**
  * Append the variable legacy orchestration policy to the tail of the request
  * exactly once, but only when the last message is a user turn. The part is transient:
@@ -63,9 +39,7 @@ function appendTailContext(
   }
   content.push({ type: "text", text: context });
 }
-// END_BLOCK_SYSTEM_CONTEXT_FORMATTING
 
-// START_BLOCK_PLUGIN_ENTRY
 /** Native plugin factory; the default export acquires the real shared runtime. */
 export function createSystemContextInjectionPlugin(
   options: SystemContextInjectionPluginOptions = {},
@@ -99,4 +73,3 @@ export function createSystemContextInjectionPlugin(
 
 export const SystemContextInjectionPlugin: Plugin.Plugin = createSystemContextInjectionPlugin();
 export default SystemContextInjectionPlugin;
-// END_BLOCK_PLUGIN_ENTRY

@@ -1,21 +1,3 @@
-// FILE: src/commands/explain.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Explain session facts separately from family role candidates, canonical recorded toggles and last observed direct tools.
-//   SCOPE: Read the selected session once, optional lineage settings and location-verified catalog evidence only. No history, local config, policy evaluation, provider calls, writes or raw host output.
-//   DEPENDS: [citty, @opencode/client, ./session.ts, ./inspect.ts, src/lib/diagnostic-identifier.ts, src/lib/model-roles.ts, src/lib/plugin-toggle-config.ts, src/runtime/snapshot-config.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   explain - Validate arguments and return one bounded text or JSON v1 report or value-free failure.
-//   default - Run vvoc explain against a running service.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Present the recorded editor toggle under its public name.]
-// END_CHANGE_SUMMARY
-
 import type { OpenCodeClient } from "@opencode/client";
 import { defineCommand } from "citty";
 import {
@@ -29,7 +11,6 @@ import { canonicalModelVariant } from "../runtime/snapshot-config.js";
 import { inspectCatalog } from "./inspect.js";
 import { acquireSessionClient, readFamilySettingsViaClient } from "./session.js";
 
-// START_BLOCK_EVIDENCE
 const topics = ["model", "agent", "config", "tools", "permissions"] as const;
 type Topic = (typeof topics)[number];
 type Session = Awaited<ReturnType<OpenCodeClient["session"]["get"]>>;
@@ -157,9 +138,7 @@ async function collect(client: OpenCodeClient, sessionID: string, topic?: Topic)
       : undefined,
   };
 }
-// END_BLOCK_EVIDENCE
 
-// START_BLOCK_OUTPUT
 function render(report: NonNullable<Awaited<ReturnType<typeof collect>>>) {
   const { model, agent, config, tools, permissions } = report;
   const lines = [`Session  ${report.sessionID}`];
@@ -260,4 +239,3 @@ export default defineCommand({
     }
   },
 });
-// END_BLOCK_OUTPUT

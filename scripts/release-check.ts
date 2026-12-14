@@ -1,35 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/release-check.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify package and schema consistency and require unique current release notes without pending blocks or superseded migration guidance.
-//   SCOPE: Reads package.json, schemas/vvoc/v3.json, and CHANGELOG.md; validates that schema $id matches expected CDN URL, that schema config format const is correct, that CHANGELOG.md exists with valid content, and that the latest release block has a valid ### Summary section.
-//   DEPENDS: [node:fs, scripts/release-summary]
-//   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PKG_PATH - Package manifest path.
-//   SCHEMA_PATH - Canonical vvoc schema path.
-//   CHANGELOG_PATH - Changelog path.
-//   EXPECTED_PACKAGE_NAME - Required npm package name.
-//   EXPECTED_SCHEMA_CONST - Required canonical config version.
-//   SEMVER_PATTERN - Accepted semantic-version pattern.
-//   CHANGELOG_VERSION_HEADER - Latest changelog release-heading pattern.
-//   PackageJson - Package manifest fields consumed by validation.
-//   SchemaJson - Schema fields consumed by validation.
-//   ReleaseConsistencyInputs - Injectable release metadata used by validation and tests.
-//   readJson - Reads and parses one JSON release artifact.
-//   collectReleaseConsistencyErrors - Returns all package, schema, and changelog summary consistency errors for tests and main.
-//   exitWithErrors - Prints release consistency errors and terminates nonzero.
-//   main - Reads release files, prints consistency errors, and exits nonzero on failure.
-// END_MODULE_MAP
-
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.1.0 - Added latest changelog summary validation to release consistency checks.]
-// END_CHANGE_SUMMARY
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

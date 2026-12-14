@@ -1,39 +1,3 @@
-// FILE: src/plugins/telegram/topology.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the durable Telegram DM-topic topology: the fixed General mapping, the topic and session map under versioned storage keys, the activity policy, idempotent reconciliation, and throttled status-emoji titles.
-//   SCOPE: Injectable store and transport boundaries, fingerprint-checked state load with full reset on bot change, General created exactly once per bot, create and reuse transitions, recency-ordered rotation that deletes evicted topics (the only removal the Bot API supports in private chats), an injectable activity window and title-edit throttle, code-point title clamping, and a per-pass report carrying the deleted thread ids.
-//   DEPENDS: [src/plugins/telegram/bot-api.ts]
-//   LINKS: [M-TELEGRAM-TOPICS, M-TELEGRAM-BOT-API, M-TELEGRAM-GATEWAY, V-M-TELEGRAM-TOPICS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TELEGRAM_STORAGE_SCHEMA_VERSION - Current durable topology storage schema version.
-//   TELEGRAM_TOPIC_TITLE_MAX_CHARS - Bot API forum-topic name limit applied by code points.
-//   DEFAULT_MAX_TOPICS - Default cap on session topics kept live beside General.
-//   TOPIC_META_KEY - Storage key holding schema version, bot fingerprint, and the General mapping.
-//   TOPIC_PREFIX - Storage key prefix for per-topic rows.
-//   SESSION_PREFIX - Storage key prefix for per-session rows.
-//   SESSION_STATUS_EMOJI - Fixed status emoji table keyed by session status.
-//   TelegramStore - Injectable durable key-value boundary mirroring ctx.storage.
-//   TelegramStorageEntry - One scanned storage entry.
-//   TopicRow - Persisted per-topic mapping row.
-//   SessionRow - Persisted per-session mapping row.
-//   TopicMeta - Persisted topology metadata.
-//   SessionActivityView - Structural session facts reconciliation consumes.
-//   TopicPassReport - Per-reconcile outcome summary.
-//   isSessionActive - Pure activity policy over running and last-activity recency.
-//   composeTopicTitle - Pure emoji-plus-title composition with code-point clamping.
-//   TelegramTopology - Topology manager bound to injectable store, transport, and clock.
-//   SessionStatus - Session status key of the fixed emoji table.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-003 - Replaced close-not-delete with recency-capped delete-based rotation keeping General plus maxTopics session topics.]
-// END_CHANGE_SUMMARY
-
 import type { TelegramTransport } from "./bot-api.js";
 
 /** Current durable topology storage schema version. */

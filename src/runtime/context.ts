@@ -1,38 +1,3 @@
-// FILE: src/runtime/context.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Assemble native resources, family policy and hooks. Drain every registration before releasing the lease, even on failure. Verify the requester and require a readable family root. Never migrate foreign roots or target foreign auxiliary sessions. Invalidate local request observations on moves, deletion and teardown.
-//   PURPOSE: Acquire, share by exact plugin-context identity, and release the lifecycle-managed native runtime and the centralized native runtime (permission service selected between the in-process permission domain and the authenticated client, client, settings, config/model/auxiliary) consumed by every later native plugin, resolving session-owned family settings from the family root's metadata only for sessions owned by this runtime's location. Select the worker role from that family and preserve explicit worker and reviewer models.
-//   SCOPE: Invalidate owned session state on native deletion. Context-identity reference-counted registries, per-acquisition idempotent leases, lazy authenticated-client caching, permission-service selection (the host's in-process permission domain when the context exposes a callable assert, the client-backed service otherwise), permission-service exposure, native model/agent overlay capture, default-model transform, config.updated reconfiguration, location-owned family-settings birth and resolution through host-verified lineage with read-modify-write metadata writes, one-shot creation reconciliation for host-created location-owned children that preserves an explicitly chosen creation-time model, session-deletion cache hygiene, cross-context coordination, the read-only context-inspection RPC, and idempotent teardown without stopping the host. No candidate staging, no dispatch guard, no family snapshot store, no service discovery until a client is requested, no location-only sharing, no global configuration singleton, and no V1 compatibility facade.
-//   DEPENDS: [node:crypto, @opencode/plugin, src/lib/config-layers.ts, src/runtime/client.ts, src/runtime/coordination.ts, src/runtime/dispose.ts, src/runtime/family-policy.ts, src/runtime/context-inspection.ts, src/runtime/model-registry.ts, src/runtime/permissions.ts, src/runtime/session-settings.ts, src/runtime/snapshot-config.ts, src/runtime/types.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   acquireRuntime - Return a per-acquisition release lease for the runtime shared by one exact plugin context.
-//   NativeSessionInfoLike - Structural native session info used for lineage and provenance.
-//   NativeHookEvents - Structural native hook event map used by the shared runtime.
-//   NativeSnapshotContext - Narrow structural native Plugin.Context used to acquire the shared runtime.
-//   NativeRegistration - Releasable native registration handle.
-//   NativeImportClient - Native client seam for parented imports.
-//   NativeSnapshotRuntimeOptions - Optional injectable native boundaries for the shared runtime.
-//   NativeSnapshotRuntime - Documented shared native runtime: client, permissions, family settings, auxiliary work, effective config, role override, refresh.
-//   acquireNativeSnapshotRuntime - Acquire the shared native runtime for an actual Plugin.Context.
-//   rebuildAgentBindings - Recompute agent bindings from a freshly read policy without trusting a cached vvoc-applied selection.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Initialize policy on real context or generate work, never inspection. Drain every owned registration.]
-//   PREVIOUS: [C-SESSION-MOVE T-001 - Verify ownership from the live requesting session on every policy lookup; cache only stable lineage.]
-//   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Resolve inherited worker bindings against family roles while respecting explicit worker and reviewer models.]
-//   PREVIOUS: [Direct fix - Creation reconciliation now preserves an explicitly chosen creation-time model: a child whose model matches neither the recomputed policy binding nor the last captured native binding is skipped as an explicit choice (the subagent tool's model parameter), while children still carrying an agent policy selection keep adopting the family role model.]
-//   PREVIOUS: [C-INPROCESS-PERMISSIONS T-003 - The managed runtime now selects its permission service between the context's in-process permission domain and the authenticated client, so permission work never requires client acquisition on hosts that expose the domain.]
-//   PREVIOUS: [Direct fix - Session mutation, settings birth, and auxiliary work are now limited to sessions whose location matches this runtime; family roots stay native, and creation reconciliation compares the freshly read session model.]
-//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Replaced the family-binding snapshot service and dispatch guard with session-owned settings: lazy root birth, lineage resolution, RMW metadata writes, one-shot creation reconciliation, and the legacy-binding migration.]
-// END_CHANGE_SUMMARY
-
 import { randomBytes } from "node:crypto";
 import type { OpenCodeClient } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin";
@@ -87,7 +52,6 @@ import {
   type RuntimeLocation,
 } from "./types.js";
 
-// START_BLOCK_RUNTIME_REGISTRY
 const runtimes = new Map<string, ManagedNativeRuntime<RuntimeContext, RuntimeClient>>();
 /**
  * Registry key scopes sharing to one dependency instance and one exact plugin
@@ -98,9 +62,7 @@ const runtimes = new Map<string, ManagedNativeRuntime<RuntimeContext, RuntimeCli
 function registryKey(context: RuntimeContext, deps: object): string {
   return `${nativeObjectId(context)}:${nativeObjectId(deps)}`;
 }
-// END_BLOCK_RUNTIME_REGISTRY
 
-// START_BLOCK_MANAGED_RUNTIME
 class ManagedNativeRuntime<
   Context extends RuntimeContext,
   Client extends RuntimeClient,
@@ -184,9 +146,7 @@ class ManagedNativeRuntime<
     if (handle !== undefined) await handle.dispose();
   }
 }
-// END_BLOCK_MANAGED_RUNTIME
 
-// START_BLOCK_ACQUIRE_RUNTIME
 /** Return a per-acquisition release lease for the runtime shared by one exact plugin context. */
 export function acquireRuntime<Context extends RuntimeContext>(
   context: Context,
@@ -227,9 +187,7 @@ export function acquireRuntime<Context extends RuntimeContext, Client extends Ru
   };
   return lease;
 }
-// END_BLOCK_ACQUIRE_RUNTIME
 
-// START_BLOCK_NATIVE_RUNTIME
 /** Structural native session info used for lineage and provenance. */
 export interface NativeSessionInfoLike {
   readonly id: string;
@@ -593,9 +551,7 @@ export function rebuildAgentBindings(
   }
   return [...result.values()];
 }
-// END_BLOCK_NATIVE_RUNTIME
 
-// START_BLOCK_RUNTIME_INITIALIZATION
 function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
   ctx: NativeSnapshotContext,
   options: NativeSnapshotRuntimeOptions<Client> | undefined,
@@ -1077,4 +1033,3 @@ async function releaseNativeSnapshotRuntime(key: string, entry: NativeRuntimeEnt
   const runtime = await entry.init;
   await runtime.release();
 }
-// END_BLOCK_RUNTIME_INITIALIZATION

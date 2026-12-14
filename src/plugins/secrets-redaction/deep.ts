@@ -1,27 +1,3 @@
-// FILE: src/plugins/secrets-redaction/deep.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Deep traversal helpers for restoring/redacting placeholders in nested objects and arrays.
-//   SCOPE: copy-on-write object/array traversal that never writes into the provided value, cycle-safe with a WeakMap from original to owned copy; a media-leaf guard preserves opaque base64/data-URL payloads byte-for-byte during redaction; a strict restore traversal that fails closed on unresolved references
-//   DEPENDS: session, restore, engine
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   isOpaqueMediaText - true when a string leaf is a base64/data-URL media payload, not prose
-//   restoreDeep - restores placeholders into owned copies of nested objects/arrays
-//   restoreDeepStrict - restores known references and throws on unresolved placeholder references
-//   redactDeep - redacts secrets into owned copies of nested objects/arrays
-//   redactDeepMediaAware - redacts secrets while preserving opaque media leaves byte-for-byte
-//   StrictRestoreContext - Tool and session identity carried into strict failures (re-exported).
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Added the media-leaf guard: redaction of structured tool-call input and tool-result values now preserves data-URL and long pure-base64 media payloads byte-for-byte instead of rewriting them into placeholders (issue: base64 media corruption), while textual leaves, small values, and metadata still redact; added restoreDeepStrict so an unresolved placeholder reference throws before tool execution.]
-// END_CHANGE_SUMMARY
-
 import { type PlaceholderSession } from "./session.js";
 import { type PatternSet } from "./patterns.js";
 import { redactText } from "./engine.js";
@@ -29,7 +5,6 @@ import { restoreText, restoreTextStrict, type StrictRestoreContext } from "./res
 
 export type { StrictRestoreContext };
 
-// START_BLOCK_DEEP_COPY
 /**
  * Copy-on-write deep traversal shared by restore and redact. Arrays and objects
  * are rebuilt into owned copies, so the host-provided value — which the native
@@ -68,9 +43,7 @@ function deepCopyWithText(
   }
   return copy;
 }
-// END_BLOCK_DEEP_COPY
 
-// START_BLOCK_MEDIA_GUARD
 /**
  * Media-leaf predicate for redaction. A string leaf is treated as an opaque
  * media payload — and preserved byte-for-byte — when it is
@@ -97,7 +70,6 @@ const MEDIA_DATA_URL_PREFIX = /^data:[^,;]{1,128};base64,/;
 const MEDIA_DATA_URL =
   /^data:(?:image\/[a-z0-9.+-]+|application\/pdf|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=\s]+$/i;
 const PURE_BASE64_BLOB = /^[A-Za-z0-9+/\-_=\s]{512,}$/;
-// END_BLOCK_MEDIA_GUARD
 
 export function restoreDeep(value: unknown, session: PlaceholderSession): unknown {
   return deepCopyWithText(value, (text) => restoreText(text, session), new WeakMap());

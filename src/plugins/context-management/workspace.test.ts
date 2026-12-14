@@ -1,28 +1,3 @@
-// FILE: src/plugins/context-management/workspace.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify vvoc data path validation, including symlinked note rejection, stable instruction ownership and lifecycle.
-//   SCOPE: Retire workspace ownership on session deletion and guard late prompt completion after shutdown. Deterministic fake keyed-instruction store and temporary XDG data home. No real host, provider, project file or note read.
-//   DEPENDS: [bun:test, node:fs, node:os, node:path, @opencode/plugin, ./workspace.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   dataHome - Isolated XDG root.
-//   previousDataHome - Environment restored after each case.
-//   InstructionEntry - Fake keyed instruction entry.
-//   FakeHostOptions - Failure and capability switches for the fake host.
-//   FakeHost - Fake Context plus observable instruction-store calls.
-//   createFakeHost - Builds a Context double with a stateful instruction store.
-//   promptEvent - Minimal prompt-hook event fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-002 - Added workspace lifecycle coverage.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,

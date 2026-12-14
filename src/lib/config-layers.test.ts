@@ -1,26 +1,3 @@
-// FILE: src/lib/config-layers.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify layered vvoc, OpenCode runtime, and OpenCode TUI config source resolution.
-//   SCOPE: Temp-dir coverage for project-root discovery, env/global/default/missing source kinds, dedicated TUI paths, write target selection, and singleton runtime config loading.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/lib/config-layers.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CONFIG-LAYERS, V-M-CONFIG-LAYERS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   createTempRoot - Creates an isolated temporary project root.
-//   tempDirs - Tracks temporary roots for cleanup.
-//   touch - Creates a fixture file and parent directories.
-//   writeValidVvocConfig - Writes a canonical valid vvoc fixture.
-//   restoreEnv - Restores an environment variable after a test, deleting it when previously unset.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-TUI-PLUGIN - Added dedicated global/project/effective TUI config resolution coverage.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";

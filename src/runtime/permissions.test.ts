@@ -1,35 +1,3 @@
-// FILE: src/runtime/permissions.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify that resource permissions are awaited before side effects through both service implementations - the in-process permission domain lifecycle and the authenticated client transport - and that denied, rejected, disconnected, or cancelled permissions never run the guarded effect.
-//   SCOPE: Deterministic in-process assert/list/reply domain modeling with live-host-pinned failure shapes (wrapped and raw policy denial, plain and feedback rejections), caller and lifetime abort with source-identity pending rejection and late-reply tolerance, and the client-backed create/get/reply plus server.connected/reply event modeling with the feature-detecting selector; no real host, network, or V1 client.
-//   DEPENDS: [bun:test, src/runtime/permissions.js, src/runtime/types.js]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SESSION_ID - Stable session id fixture.
-//   SECRET - Permission secret sentinel value.
-//   Subscriber - Event subscriber callback fixture shape.
-//   FakeNativeEventStream - Asynchronous SSE-like event double with delayed handshake, emit, and disconnect.
-//   FakePermissionHost - Native session permission lifecycle double used by the permission assertions.
-//   FakePermissionDomain - In-process permission domain double with live-host-pinned failure shapes.
-//   DomainVerdict - Verdict selector type for the in-process domain double.
-//   PendingEntry - Deferred pending-request entry inside the in-process domain double.
-//   taggedError - Build a tagged error optionally wrapping an inner tagged error.
-//   domainRequestInput - Builds an in-process domain assert input.
-//   requestInput - Builds a native permission create input.
-//   waitForPending - Waits until the host records a pending request.
-//   flushMacrotasks - Flushes pending macrotasks.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INPROCESS-PERMISSIONS T-002 - Added the in-process domain double and coverage for allow, wrapped/raw denial, plain and feedback rejections, unknown-failure propagation, abort with source-identity pending rejection, lifetime abort, late-reply tolerance, and the selector's both branches.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-001 - Modeled asynchronous handshake, instant reply, disconnect, bounded readiness, and late cancellation.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { PermissionEffect, PermissionGetOutput, PermissionReplyInput } from "@opencode/client";
 import { Session } from "@opencode/schema/session";
@@ -55,7 +23,6 @@ type Subscriber = {
   finish(): void;
 };
 
-// START_BLOCK_FAKE_EVENT_STREAM
 class FakeNativeEventStream {
   private readonly subscribers = new Set<Subscriber>();
   private connecting = false;
@@ -169,9 +136,7 @@ class FakeNativeEventStream {
     };
   }
 }
-// END_BLOCK_FAKE_EVENT_STREAM
 
-// START_BLOCK_FIXTURE_HOST
 class FakePermissionHost {
   effectFor: (input: PermissionCreateInput) => PermissionEffect = () => "ask";
   /** When set, the host replies immediately after creating an ask request. */
@@ -244,7 +209,6 @@ class FakePermissionHost {
     return createPermissionService(() => Promise.resolve(this.client), lifetimeSignal);
   }
 }
-// END_BLOCK_FIXTURE_HOST
 
 function requestInput(metadata?: Record<string, unknown>) {
   return {
@@ -489,7 +453,6 @@ describe("createPermissionService", () => {
   });
 });
 
-// START_BLOCK_FAKE_PERMISSION_DOMAIN
 type DomainVerdict = "allow" | "deny-wrapped" | "deny-raw" | "fail-unknown" | "ask";
 
 interface PendingEntry {
@@ -664,7 +627,6 @@ function domainRequestInput(sourceId?: string) {
       : { source: { type: "tool" as const, messageID: "msg_1", id: sourceId } }),
   };
 }
-// END_BLOCK_FAKE_PERMISSION_DOMAIN
 
 describe("createInProcessPermissionService", () => {
   test("resolves an allowed assert and runs the guarded effect", async () => {

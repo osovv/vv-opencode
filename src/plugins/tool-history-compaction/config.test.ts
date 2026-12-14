@@ -1,22 +1,3 @@
-// FILE: src/plugins/tool-history-compaction/config.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Test strict tool-history-compaction config parsing, defaults, budget invariants, and entry union resolution.
-//   SCOPE: Config vocabulary, validation failures, and boolean-or-object entry parsing.
-//   DEPENDS: [src/plugins/tool-history-compaction/config.ts, src/plugins/tool-history-compaction/retention.ts]
-//   LINKS: [V-M-PLUGIN-TOOL-HISTORY-COMPACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   describe/expect/test - Bun test harness assertions; no module-level helpers.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial config and retention tests.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_TOOL_HISTORY_COMPACTION,

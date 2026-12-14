@@ -1,25 +1,3 @@
-// FILE: src/plugins/hashline-edit/dsh.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Adapt direct native file tools to DSH argument names without changing tool identity.
-//   SCOPE: Accept only simple native scalar fields without references or nested schemas across projection and execution. Translate only unambiguous top-level DSH input.
-//   DEPENDS: [none]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   compatibleDshSchema - Check native fields and supported root schema keywords.
-//   projectDshTools - Replace compatible definitions only in the current request inventory.
-//   nativeDshInput - Restore native argument names without rewriting values or selecting an executor.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial direct file argument adapter.]
-// END_CHANGE_SUMMARY
-
-// START_BLOCK_FIELDS
 const profiles: Record<string, { required: string[]; optional: string[] }> = {
   read: { required: ["path"], optional: ["offset", "limit"] },
   write: { required: ["path", "content"], optional: [] },
@@ -54,9 +32,6 @@ function described(record: Record<string, unknown>) {
   };
 }
 
-// END_BLOCK_FIELDS
-
-// START_BLOCK_PROJECTION
 // Other root keywords can reference native names outside properties/required.
 const supportedRootKeys = new Set([
   "$schema",
@@ -118,9 +93,7 @@ export function projectDshTools(tools: Record<string, unknown>): void {
     };
   }
 }
-// END_BLOCK_PROJECTION
 
-// START_BLOCK_TRANSLATION
 export function nativeDshInput(tool: string, input: unknown): unknown {
   if (!Object.hasOwn(profiles, tool) || !isRecord(input)) return input;
   if (![...aliases.values()].some((key) => Object.hasOwn(input, key))) return input;
@@ -145,4 +118,3 @@ export function nativeDshInput(tool: string, input: unknown): unknown {
   }
   return native;
 }
-// END_BLOCK_TRANSLATION

@@ -1,27 +1,3 @@
-// FILE: src/tui/context/analyze.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Derive honest measured usage plus reconciled observed-context and per-tool attribution from native tagged session data, keeping the registered catalog budget separate.
-//   SCOPE: Native compaction cutoff via message order/timestamps, provider-reported usage with per-field unknown semantics and explicit model/variant + compaction relation, context-limit percentages, skill/tool/message/attachment categorization, deterministic non-guessing tool ownership, residual unknown context, and sorted detail aggregates. Unknown limits and missing usage stay unknown rather than zero.
-//   DEPENDS: [src/tui/context/estimate.ts, src/tui/context/types.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   analyzeContext - Produce the overview and detailed native context analysis rendered by the TUI plugin.
-//   createTokenMetric - Pair estimated tokens with a percentage only when a positive context limit exists.
-//   classifyToolSource - Classify known native built-in/vvoc tools and leave everything else explicitly unattributed.
-//   compareToolUsage - Sort tool detail by combined total descending and ID ascending.
-//   findCompactionCutoff - Latest completed compaction message with its active-context index.
-//   sameModelRef - True when two provider/model/variant references refer to the same real selection.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 attempt 3 - Measured usage now matches the pinned native contextUsage sum of all five token fields (input+output+reasoning+cacheRead+cacheWrite).]
-// END_CHANGE_SUMMARY
-
 import { estimateTextTokens, estimateValueTokens } from "./estimate.js";
 import type {
   ContextAnalysis,
@@ -92,7 +68,6 @@ type ToolUsageDraft = {
   calls: number;
 };
 
-// START_BLOCK_CONTEXT_ANALYSIS
 export function analyzeContext(input: ContextAnalysisInput): ContextAnalysis {
   const compaction = findCompactionCutoff(input.activeMessages);
   const compacted =
@@ -196,9 +171,7 @@ export function analyzeContext(input: ContextAnalysisInput): ContextAnalysis {
     warnings: [...(input.warnings ?? []), ...buildCatalogWarnings(input)],
   };
 }
-// END_BLOCK_CONTEXT_ANALYSIS
 
-// START_BLOCK_DETAILED_ATTRIBUTION
 export function createTokenMetric(
   estimatedTokens: number,
   contextLimit: number | undefined,
@@ -346,9 +319,7 @@ function buildCatalogWarnings(input: ContextAnalysisInput): string[] {
   }
   return [];
 }
-// END_BLOCK_DETAILED_ATTRIBUTION
 
-// START_BLOCK_CATEGORY_COUNTING
 function createCategoryCounter(): CategoryCounter {
   return {
     system: 0,
@@ -460,9 +431,7 @@ function buildKnownCategories(
       source: "estimated" as const,
     }));
 }
-// END_BLOCK_CATEGORY_COUNTING
 
-// START_BLOCK_MEASURED_USAGE
 function createMeasuredUsage(
   message: Extract<ContextMessage, { kind: "assistant" }>,
   activeMessages: readonly ContextMessage[],
@@ -596,4 +565,3 @@ function findLatestUser(
   }
   return undefined;
 }
-// END_BLOCK_MEASURED_USAGE

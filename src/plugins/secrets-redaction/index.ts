@@ -1,44 +1,3 @@
-// FILE: src/plugins/secrets-redaction/index.ts
-// VERSION: 2.3.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Redact provider requests under family policy, refreshing projected patterns while retaining prior web keys for replay and stable placeholder mappings. Restore provider responses and tool inputs, rejecting unresolved tool references even without a bound policy unless explicitly disabled.
-//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Native Plugin.define entry, strict per-family policy resolution through snapshot accept reconciliation BEFORE provider dispatch (unknown policy blocks provider-bound work with a reasoned, actionable error; only an explicit captured disabled policy is a no-redaction path), family-scoped placeholder state with TTL/max bounds and cleanup, per-native-session WebSocket framing discarded at each experimental.ws.handshake request boundary (so an abandoned stream cannot poison later frames) while family placeholder mappings stay shared, credentials-first redaction of system text and message text/reasoning/tool-call/tool-result/metadata fields with opaque media leaves preserved byte-for-byte in structured payloads, strict native tool input restoration that fails closed with a credential-safe error before any side effect when a secret reference has no mapping, SSE/non-SSE http.response restoration, experimental.ws.receive frame restoration, and credential-safe diagnostics. It never mutates the persisted user prompt, never falls back to the current or default config, never formats a fabricated host logger, and never fuzzy-matches or borrows mappings.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/dispose.ts, src/plugins/context-management/pressure-contract.ts, src/runtime/types.ts, src/lib/plugin-toggle-config.ts, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/patterns.ts, src/plugins/secrets-redaction/engine.ts, src/plugins/secrets-redaction/deep.ts, src/plugins/secrets-redaction/restore.ts, src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/stream.ts]
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-NATIVE-RUNTIME, V-M-PLUGIN-SECRETS-REDACTION, DF-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-//   INVARIANT: Do not initialize policy for the context diagnostic tool. Acquire hooks sequentially and unwind hooks, redaction state and runtime on failure or teardown.
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   decisionMask - Resolve family patterns for a one-way native decision request.
-//   PLACEHOLDER_PREFIX - Placeholder namespace prefix for redacted secrets.
-//   SecretsPolicyResolution - Family-scoped policy key plus normalized secrets config.
-//   SecretsPolicyUnboundReason - Why no trustworthy family policy exists (lineage vs config load).
-//   SecretsPolicyUnbound - Unbound decision carrying its fail-closed reason.
-//   SecretsPolicyDecision - Enabled resolution, explicit disable, unbound with reason, or unknown.
-//   SecretsPolicyUnboundError - No trustworthy family policy exists, so provider-bound work is blocked.
-//   SecretsReferenceUnresolvedError - Re-export of the strict tool-input restore failure.
-//   SecretsRedactionHandlers - Native hook handlers for context/generate/compaction/title/tool/http/ws.
-//   SecretsRedactionRegistration - Handlers plus cleanup-owning dispose.
-//   SecretsRedactionDependencies - Injectable strict policy resolver and diagnostic sink.
-//   createSecretsRedactionRegistration - Build per-family state plus native hook handlers.
-//   SecretsRedactionPluginOptions - Optional injectable runtime acquisition for tests.
-//   createSecretsRedactionPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   SecretsRedactionPlugin - Default production native secrets-redaction plugin object.
-//   SecretsContextEvent - Native context/generate/compaction/title request surface.
-//   SecretsToolBeforeEvent - Native tool execute.before input surface.
-//   SecretsHttpResponseEvent - Native http.response surface.
-//   SecretsWsReceiveEvent - Native experimental.ws.receive frame surface.
-//   SecretsWsHandshakeEvent - Native experimental.ws.handshake per-model-call request boundary surface.
-//   default - Default export alias of SecretsRedactionPlugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
-//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial redaction registration.]
-// END_CHANGE_SUMMARY
-
 import { CONTEXT_MANAGEMENT_TOOL_ID } from "../context-management/pressure-contract.js";
 import { Plugin } from "@opencode/plugin";
 import {
@@ -118,7 +77,6 @@ function isUnbound(resolved: SecretsPolicyDecision): resolved is SecretsPolicyUn
   );
 }
 
-// START_BLOCK_NATIVE_EVENTS
 interface NativeSystemPart {
   type?: string;
   text?: string;
@@ -168,7 +126,6 @@ export interface SecretsWsReceiveEvent {
 export interface SecretsWsHandshakeEvent {
   readonly sessionID: string;
 }
-// END_BLOCK_NATIVE_EVENTS
 
 /** Native hook handlers for context/generate/compaction/title/tool/http/ws. */
 export interface SecretsRedactionHandlers {
@@ -203,7 +160,6 @@ interface FamilyState {
   patternSet: PatternSet;
 }
 
-// START_BLOCK_STATE
 function compilePatterns(
   patterns: SecretsRedactionConfig["patterns"],
   webKeys: Set<string>,
@@ -234,9 +190,7 @@ function buildState(config: SecretsRedactionConfig): FamilyState {
     patternSet: compilePatterns(config.patterns, webKeys),
   };
 }
-// END_BLOCK_STATE
 
-// START_BLOCK_REDACTION
 function redactContentPart(part: NativeContentPart, state: FamilyState): void {
   if (typeof part.type !== "string") return;
   switch (part.type) {
@@ -304,9 +258,7 @@ function redactContextRequest(event: SecretsContextEvent, state: FamilyState): v
     }
   }
 }
-// END_BLOCK_REDACTION
 
-// START_BLOCK_HANDLERS
 function createHandlers(deps: SecretsRedactionDependencies): {
   registration: SecretsRedactionRegistration;
   patternsFor: (resolved: SecretsPolicyResolution) => PatternSet;
@@ -455,9 +407,7 @@ function createHandlers(deps: SecretsRedactionDependencies): {
     },
   };
 }
-// END_BLOCK_HANDLERS
 
-// START_BLOCK_PLUGIN_ENTRY
 /**
  * Resolve the family-settings secrets policy. Both failure shapes stay
  * fail-closed; they differ only in the reason surfaced to the operator:
@@ -576,4 +526,3 @@ export function createSecretsRedactionPlugin(
 
 export const SecretsRedactionPlugin: Plugin.Plugin = createSecretsRedactionPlugin();
 export default SecretsRedactionPlugin;
-// END_BLOCK_PLUGIN_ENTRY

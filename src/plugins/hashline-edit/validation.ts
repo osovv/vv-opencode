@@ -1,28 +1,3 @@
-// FILE: src/plugins/hashline-edit/validation.ts
-// VERSION: 0.5.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Parse and validate hashline references with optional context-anchored hashes against the current file snapshot before edits are applied.
-//   SCOPE: Anchor normalization, line reference parsing with optional anchor hash, mandatory three-part edit reference enforcement, full-batch validation with anchor-hash verification, and mismatch diagnostics for current hashline anchors.
-//   DEPENDS: [src/plugins/hashline-edit/constants.ts, src/plugins/hashline-edit/hash-computation.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   LineRef - Parsed `{ line, hash, anchorHash? }` structure for a normalized hashline anchor.
-//   normalizeLineRef - Strip copied prefixes and inline content from a raw anchor string.
-//   parseLineRef - Parse a normalized hashline anchor and fail loudly on malformed references.
-//   requireThreePartRef - Parse an edit anchor and reject two-part references missing the anchor hash.
-//   validateLineRef - Validate a single anchor against the current file lines including context-anchored hash.
-//   validateLineRefs - Validate a batch of anchors and aggregate mismatches.
-//   HashlineMismatchError - Rich mismatch error that includes updated surrounding anchors.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.5.0 - Added requireThreePartRef so edit anchors must carry the full line#hash#anchor triple.]
-// END_CHANGE_SUMMARY
-
 import { HASHLINE_REF_PATTERN } from "./constants.js";
 import { computeAnchorHash, computeLineHash } from "./hash-computation.js";
 

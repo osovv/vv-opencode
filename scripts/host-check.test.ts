@@ -1,22 +1,3 @@
-// FILE: scripts/host-check.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Test host drift classification, reporting and preparation of a versioned scratch directory.
-//   SCOPE: Stable versions including retired 2.x hosts, support levels, next steps, and a first download versus cached reuse with an offline stand-in for the installer.
-//   DEPENDS: bun:test, host-check
-//   LINKS: [M-HOST-COMPAT, V-M-HOST-COMPAT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   registry - Minimal registry document fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Check drift classification on each side of the new minimum.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -1,23 +1,3 @@
-// FILE: src/commands/guardian.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Expose schema-safe Guardian-specific vvoc CLI helpers backed by the canonical vvoc.json config file.
-//   SCOPE: Guardian config command wiring plus strict CLI argument normalization for Guardian model, threshold, and positive-integer duration values.
-//   DEPENDS: [citty, src/lib/opencode.ts]
-//   LINKS: M-CLI-GUARDIAN, M-CLI-COMMANDS, M-CLI-CONFIG, M-PLUGIN-GUARDIAN, V-M-CLI-GUARDIAN
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Guardian command group.
-//   parsePositiveIntegerArg - Normalize optional positive-integer CLI duration arguments.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.4.0 - Exported positive-integer argument normalization for deterministic direct verification without excess CLI subprocesses.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import {
   describeWriteResult,
@@ -66,7 +46,6 @@ const config = defineCommand({
     },
   },
   async run({ args }) {
-    // START_BLOCK_APPLY_GUARDIAN_CONFIG_COMMAND
     const overrides = readGuardianOverridesFromArgs(args);
     if (args.print) {
       process.stdout.write(renderGuardianConfig(overrides));
@@ -83,7 +62,6 @@ const config = defineCommand({
     const result = await writeGuardianConfig(paths, overrides);
 
     console.log(describeWriteResult(result));
-    // END_BLOCK_APPLY_GUARDIAN_CONFIG_COMMAND
   },
 });
 
@@ -98,7 +76,6 @@ export default defineCommand({
 });
 
 function readGuardianOverridesFromArgs(args: Record<string, unknown>): GuardianConfigOverrides {
-  // START_BLOCK_NORMALIZE_GUARDIAN_ARG_OVERRIDES
   const overrides: GuardianConfigOverrides = {};
 
   if (typeof args.model === "string" && args.model.trim()) {
@@ -126,7 +103,6 @@ function readGuardianOverridesFromArgs(args: Record<string, unknown>): GuardianC
     overrides.reviewToastDurationMs = reviewToastDurationMs;
   }
 
-  // END_BLOCK_NORMALIZE_GUARDIAN_ARG_OVERRIDES
   return overrides;
 }
 

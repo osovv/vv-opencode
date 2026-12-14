@@ -1,26 +1,3 @@
-// FILE: src/plugins/secrets-redaction/stream.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify split-placeholder restoration across streamed text deltas and exact preservation of opaque/binary/tool-protocol frames for SSE, byte-level SSE, non-SSE JSON/text bodies and WebSocket TEXT frames.
-//   SCOPE: TextDeltaRestorer carry semantics, per-lane SseRestoreStream restoration for OpenAI chat/Responses, Anthropic and Gemini shapes, terminal-aware flushing before the held terminal frame, CRLF opaque passthrough, bounded buffers, non-SSE body restoration, and WebSocket frame restoration across frame boundaries (complete SSE events, mid-line data-line splits with no injected newline, unterminated complete lines, interleaved lanes, terminal flush/reset).
-//   DEPENDS: [bun:test, src/plugins/secrets-redaction/session.ts, src/plugins/secrets-redaction/stream.ts]
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION, DF-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SECRET_A - First stable secret fixture.
-//   SECRET_B - Second stable secret fixture.
-//   makeSession - Build a placeholder session with two redacted secrets.
-//   splitAt - Split a string into two parts.
-//   chatChunk - Build an OpenAI chat SSE delta frame.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009 - Added category-grammar transport coverage: lowercase/punctuation split across SSE and Unicode/over-long split across WebSocket frames, plus an unrecognized-placeholder disabled control. PREVIOUS: [wi-7 - WebSocket regression coverage for split placeholders, mid-line splits, unterminated JSON lines, interleaved lanes, and terminal flush/reset.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { PlaceholderSession } from "./session.js";
 import {

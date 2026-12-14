@@ -1,24 +1,3 @@
-// FILE: src/tui/settings/plugin.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for the /vv-settings native TUI command: registration shape, gating on an open session, the read path, the write path, and bounded failure toasts.
-//   SCOPE: Keymap command registration and outcomes through injectable apply/describe seams; no host client is contacted.
-//   DEPENDS: [bun:test, @opencode/plugin/tui, src/tui/settings/plugin.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CommandShape - Keymap command shape captured from a registered layer.
-//   createHarness - Fake plugin context recording toasts, route, and the registered command.
-//   dependencies - Injectable apply/describe seams recording their calls.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-005 - Covered /vv-settings registration, session gating, show/apply outcomes, and error containment.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
 import { parseSessionSettingsAction } from "../../commands/session.js";

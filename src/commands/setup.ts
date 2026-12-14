@@ -1,22 +1,3 @@
-// FILE: src/commands/setup.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Share host, root and migration preflight and ordered setup delivery across install, init and sync.
-//   SCOPE: Confirm interactive setup before migration, preflight native sync before VVOC edits, preserve linked profiles and configured batch defaults, and report skipped assets.
-//   DEPENDS: [node:path, src/lib/managed-skills.ts, src/lib/opencode.ts, src/lib/opencode/config-migration.ts, src/lib/opencode/plugin-registration.ts, src/lib/opencode/vvoc-orchestration-migration.ts, src/lib/opencode/migration-backup.ts, src/lib/opencode/cli-plugin-registration.ts, src/lib/package.ts]
-//   LINKS: [M-CLI-COMMANDS, M-CLI-INIT, M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   runSetup - Execute setup with the selected command's policy.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Centralize setup order.]
-// END_CHANGE_SUMMARY
-
 import { dirname, resolve } from "node:path";
 import { getPinnedPackageSpecifier } from "../lib/package.js";
 import { assertNativeWritable, readMigrationInput } from "../lib/opencode/migration-backup.js";

@@ -1,23 +1,3 @@
-// FILE: src/commands/init.ts
-// VERSION: 0.8.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Initialize vvoc interactively by default or in batch mode with --non-interactive.
-//   SCOPE: Scope selection and confirmation before shared setup. Configured batch reruns only reconcile missing global built-ins after preflight and migration.
-//   DEPENDS: [citty, @clack/prompts, src/commands/setup.ts, src/lib/opencode.ts]
-//   LINKS: M-CLI-INIT, M-CLI-CONFIG
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Init command definition for vvoc.
-//   runInit - Validate setup roots before interactive or batch initialization.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Share setup without forcing prompt writes and report skips.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import * as p from "@clack/prompts";
 import type { OpenCodeRuntimeInspection, Scope } from "../lib/opencode.js";
@@ -51,7 +31,6 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    // START_BLOCK_RUN_INIT
     const nonInteractive = args["non-interactive"] === true;
     const scope = args.scope === "project" ? "project" : "global";
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
@@ -70,7 +49,6 @@ export default defineCommand({
         process.exitCode = 1;
       }
     }
-    // END_BLOCK_RUN_INIT
   },
 });
 

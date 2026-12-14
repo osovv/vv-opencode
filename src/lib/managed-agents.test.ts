@@ -1,23 +1,3 @@
-// FILE: src/lib/managed-agents.test.ts
-// VERSION: 0.10.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify prompt loading and review contracts, including rejection of untrusted session readers and preservation of edited scripts.
-//   SCOPE: Bundled inventory and native permissions, bounded worker statuses and independent review with assigned reporting, native controller metadata, scoped prompt lookup, trusted history readers and bounded reflector coverage without portable skills.
-//   DEPENDS: [bun:test, node:child_process, node:fs/promises, node:os, node:path, src/lib/managed-agents.ts, src/lib/vvoc-paths.ts]
-//   LINKS: [M-CLI-MANAGED-AGENTS, V-M-CLI-MANAGED-AGENTS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Managed prompt behavior and native reader lookup are expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-REFLECTOR-PROMPT T-001 - Check the single assignment and truncation reporting independently of Markdown emphasis.]
-//   PREVIOUS: [C-BUNDLE-SESSION-HISTORY-SKILL T-005 - Added script delivery tests: install copies scripts/project_history.py byte-identically, sync keeps an up-to-date copy, and sync refreshes a modified copy back to the template.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";

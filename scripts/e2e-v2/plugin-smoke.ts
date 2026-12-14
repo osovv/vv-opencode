@@ -1,22 +1,3 @@
-// FILE: scripts/e2e-v2/plugin-smoke.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own a pinned OpenCode process, private home and local scripted provider for built-plugin tests.
-//   SCOPE: Verify before allocation, dispose on partial setup as well as assertion failure. Observe a fresh terminal event, never infer success from prompt acceptance.
-//   INVARIANT: Verify and spawn the same absolute path. Reject spawn errors inside the disposal scope.
-//   DEPENDS: [node:events, node:fs/promises, node:path, scripts/e2e-v2/host.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   pluginSmoke - Acquire with await using before setting up a scenario.
-//   smokeTurn - Create a session, submit a prompt and return the fresh idle record and context.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share resources and native observation across plugin scenarios.]
-// END_CHANGE_SUMMARY
-
 import { once } from "node:events";
 import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";

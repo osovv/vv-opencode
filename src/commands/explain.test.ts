@@ -1,22 +1,3 @@
-// FILE: src/commands/explain.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Explanation never requests usage or history, and reuses the selected session read.
-//   PURPOSE: Verify explain projection including canonical editor naming, targeting, filtering and safe degradation.
-//   SCOPE: Scripted client only; no local config, live service or inference.
-//   DEPENDS: [bun:test, @opencode/client, ./explain.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   fixture - Supply hostile session and family records with read tracking.
-//   [test scenarios] - Assert report evidence and failures.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Verify canonical editor output in both formats.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import type { OpenCodeClient } from "@opencode/client";
 import { explain } from "./explain.js";

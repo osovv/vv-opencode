@@ -1,36 +1,3 @@
-// FILE: src/lib/managed-skills.grammar.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Enforce the canonical six-block grammar for every managed skill template and the reference-file contract around it.
-//   SCOPE: Frontmatter identity, top-level block allowlist and order, required blocks, attribute policy, nested step and rule placement, reference existence and one-level depth, and contents coverage for long hand-authored markdown references. Apply the contents requirement to all long Markdown references.
-//   DEPENDS: [bun:test, node:fs/promises, src/lib/managed-skills.ts]
-//   LINKS: M-CLI-MANAGED-SKILLS, V-M-CLI-MANAGED-SKILLS
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   BLOCKS - Canonical top-level block names in required order.
-//   REQUIRED_BLOCKS - Blocks every skill must declare.
-//   ALLOWED_ELEMENTS - Block names plus the two addressable nested elements.
-//   VALID_SKILL - Positive synthetic skill fixture.
-//   frontmatterOf - Split a skill document into frontmatter and body.
-//   assertSkillGrammar - Validate one skill document against the canonical grammar.
-//   ReferenceFixture - Injectable reference-directory data for contract validation.
-//   REFERENCE_TEMPLATE - Minimal refs block used by reference-contract fixtures.
-//   referenceFixture - Build a reference-contract fixture with overrides.
-//   contentsNearTop - Check that a markdown reference declares its contents near the title.
-//   assertReferenceContract - Validate files, directories, refs, and contents from injected data.
-//   assertReferenceSet - Validate the reference directory contract for one shipped skill.
-//   stripCdata - Remove nested CDATA regions before tag scanning.
-//   stripFences - Remove fenced code blocks before tag scanning.
-//   stripInlineCode - Remove inline code spans before tag scanning.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Apply the contents requirement to all long Markdown references.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import {

@@ -1,33 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/provider.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Serve deterministic loopback-only OpenAI responses, optionally simulate high cached usage and text summaries, and record owned requests.
-//   SCOPE: In-process 127.0.0.1 HTTP server, `/v1/models` catalog response, chat completion and streaming responses, JSONL trace of request bodies and models with all authorization material dropped, and loopback-only binding. It performs no paid or public network calls and never proxies to another origin.
-//   DEPENDS: [node:fs, node:path, scripts/e2e-v2/host.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ProviderRequestRecord - One recorded provider request with model, path, and redacted body.
-//   LoopbackProvider - Running loopback provider handle with base URL, trace path, and stop.
-//   traceAppend - Append one recorded provider request to the JSONL trace.
-//   streamChunk - Wrap one chat-completion chunk as an SSE data frame.
-//   wsChunk - Build one OpenAI chat-completion chunk object.
-//   streamUsageChunk - Terminal SSE chunk carrying provider-reported token usage.
-//   streamToolCallResponse - SSE response streaming one scripted function call so the host executes a tool.
-//   ProviderToolStep - One scripted tool call the loopback provider streams to make the host execute a tool.
-//   createLoopbackProvider - Start the loopback provider and JSONL trace on 127.0.0.1.
-//   readProviderTrace - Read the recorded provider requests in order.
-//   providerCatalog - Load the pinned model catalog fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-MANAGEMENT T-007 - Add isolated cache usage and structured checkpoint fixtures.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Streaming responses carry an OpenAI usage chunk (real analytics), a scripted tool-call plan (per-step args derived from the request, a pre-call side-effect hook, and optional activation-marker gating) makes the host execute named tools, and a loopback WebSocket transport responder records provider.websocket events and echoes a split placeholder across frames.]
-// END_CHANGE_SUMMARY
 
 import { appendFileSync, mkdirSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";

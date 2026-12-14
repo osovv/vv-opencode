@@ -1,40 +1,3 @@
-// FILE: src/plugins/telegram/bot-api.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the narrow Telegram Bot API surface the bridge consumes, with a raw HTTP production transport (vv-chat shape) and an injectable call seam for deterministic tests.
-//   SCOPE: The TelegramTransport interface (topics, sends, edits, drafts and rich messages with permanent unsupported latches, callbacks, commands, file download with a hard size cap, getUpdates polling reads, and markdown chunking with fence balancing, typed structural update shapes, credential-safe error normalization that never exposes the token, connectivity wiring for a custom API root or an outbound proxy (never both), and a raw HTTP call factory that performs no I/O at module import.
-//   DEPENDS: [none]
-//   LINKS: [M-TELEGRAM-BOT-API, M-TELEGRAM-GATEWAY, M-TELEGRAM-CONFIG, V-M-TELEGRAM-BOT-API]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TELEGRAM_DEFAULT_API_ROOT - Default Bot API root.
-//   TelegramCall - Low-level method-call seam (method, payload) to result.
-//   TelegramApiError - Normalized Bot API failure with optional code, description, and retryAfter.
-//   TelegramUnsupportedError - Permanent signal that a method is unavailable for this bot.
-//   TelegramUser - Structural update sender shape.
-//   TelegramChat - Structural update chat shape.
-//   TelegramPhotoSize - Structural photo size variant.
-//   TelegramMessage - Structural update message shape (thread, text, media, album grouping).
-//   TelegramCallbackQuery - Structural callback query shape.
-//   TelegramUpdate - Structural update envelope with album grouping key.
-//   TelegramBotCommand - Registered command description.
-//   TelegramTransport - The narrow send-side plus polling-read API surface the bridge consumes.
-//   createRawHttpCallApi - Raw HTTP Bot API call seam (vv-chat transport shape) with credential-safe errors.
-//   TELEGRAM_RICH_MAX_CHARS - Rich-message character cap per message.
-//   TELEGRAM_PLAIN_MAX_CHARS - Plain-message fallback character cap per message.
-//   chunkText - Cap-aware text splitting with code-fence balancing.
-//   createTelegramTransport - Assemble the transport over an injectable call seam with the drafts and rich latches and credential-safe errors.
-//   TelegramInlineButton - Inline keyboard button description.
-//   TelegramTransportOptions - Construction options for the transport assembly.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-002 - Replaced the DM-unsupported close and reopen topic methods with deleteForumTopic for delete-based rotation.]
-// END_CHANGE_SUMMARY
-
 /** Default Bot API root; a custom root or proxy replaces it through configuration. */
 export const TELEGRAM_DEFAULT_API_ROOT = "https://api.telegram.org";
 
@@ -98,7 +61,6 @@ export class TelegramUnsupportedError extends Error {
   }
 }
 
-// START_BLOCK_STRUCTURAL_UPDATES
 /** Structural update sender; only the fields the bridge routes on. */
 export interface TelegramUser {
   readonly id: number;
@@ -173,7 +135,6 @@ export interface TelegramBotCommand {
   readonly command: string;
   readonly description: string;
 }
-// END_BLOCK_STRUCTURAL_UPDATES
 
 /** Inline keyboard button description. */
 export interface TelegramInlineButton {
@@ -274,7 +235,6 @@ export type TelegramTransportOptions = {
   readonly fetchFile?: ((url: string, init: RequestInit) => Promise<Response>) | undefined;
 };
 
-// START_BLOCK_RAW_FACTORY
 /**
  * Raw HTTP Bot API call seam (the vv-chat transport shape): one POST per method to
  * `${apiRoot}/bot<token>/<method>` with a JSON body. The token exists only inside the
@@ -321,9 +281,7 @@ export function createRawHttpCallApi(options: {
     return body.result;
   };
 }
-// END_BLOCK_RAW_FACTORY
 
-// START_BLOCK_TRANSPORT
 /**
  * Assemble the transport over an injectable call seam. Draft availability is a
  * per-transport permanent latch: the first unsupported signal switches every
@@ -546,4 +504,3 @@ export function createTelegramTransport(options: TelegramTransportOptions): Tele
     },
   };
 }
-// END_BLOCK_TRANSPORT

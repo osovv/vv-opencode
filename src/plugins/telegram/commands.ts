@@ -1,32 +1,3 @@
-// FILE: src/plugins/telegram/commands.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Own the Telegram-facing interaction and command surface: manual permission and question prompts with an input gate, General control commands with a project picker and /sync, session-topic commands including the model picker, rename, message history with revert and fork, abort, runtime settings, and bounded inbound attachments.
-//   SCOPE: Injectable native project, model, history, permission, and question surfaces; callback-data builders and parsing; per-topic interaction state with truthful closure; the custom-answer input gate consumed before prompt admission; per-topic merge windows with an injectable scheduler; attachment download with size and count caps; unknown-command fallbacks.
-//   DEPENDS: [src/plugins/telegram/bot-api.ts, src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts, src/plugins/telegram/sessions.ts, src/plugins/telegram/config.ts]
-//   LINKS: [M-TELEGRAM-GATEWAY, M-TELEGRAM-DELIVERY, M-TELEGRAM-TOPICS, V-M-TELEGRAM-GATEWAY]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NativeProjectSurface - Injectable native project listing and session creation.
-//   NativeModelSurface - Injectable native model listing.
-//   NativeHistorySurface - Injectable native message listing, revert, and fork.
-//   NativePermissionSurface - Injectable native permission list and reply.
-//   NativeQuestionSurface - Injectable native question reply.
-//   permissionCallbackData - Pure callback-data builder for permission actions.
-//   questionCallbackData - Pure callback-data builder for question options.
-//   questionCustomCallbackData - Pure callback-data builder for the custom-answer action.
-//   parseCallbackData - Pure callback-data parser shared by interactions and pickers.
-//   TelegramInteractions - Permission and question prompts with the per-topic input gate.
-//   TelegramCommands - Command dispatch for the General and session topics with pickers and attachments.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Question prompts now carry decoded form fields and reply through the native form answer record with label-to-value mapping and boolean parsing.]
-// END_CHANGE_SUMMARY
-
 import type { TelegramCallbackQuery, TelegramTransport } from "./bot-api.js";
 import { TelegramInputMerger } from "./delivery.js";
 import type { TelegramDelivery } from "./delivery.js";
@@ -78,7 +49,6 @@ export interface NativeQuestionSurface {
   }): Promise<void>;
 }
 
-// START_BLOCK_CALLBACK_DATA
 const PERMISSION_PREFIX = "vvocp";
 const QUESTION_PREFIX = "vvocq";
 const QUESTION_CUSTOM_PREFIX = "vvocqc";
@@ -127,7 +97,6 @@ export function parseCallbackData(data: string):
   }
   return undefined;
 }
-// END_BLOCK_CALLBACK_DATA
 
 /** Map one plain answer per visible field onto the native form answer record. */
 function buildFormAnswers(

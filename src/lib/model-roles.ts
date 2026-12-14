@@ -1,37 +1,3 @@
-// FILE: src/lib/model-roles.ts
-// VERSION: 0.2.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Define built-in role IDs, role-reference parsing, concrete model-selection parsing, and deterministic built-in role bindings.
-//   SCOPE: Role ID validation, vv-role reference detection/resolution, provider/model parsing, and bundled bindings with an optional implementer role.
-//   DEPENDS: [none]
-//   LINKS: M-MODEL-ROLES
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   BUILTIN_ROLE_NAMES - Built-in role IDs in deterministic order.
-//   REFLECTOR_ROLE_NAME - Dedicated seeded role id for the vv-reflector agent.
-//   SEEDED_ROLE_NAMES - Built-in plus seeded role ids that cannot be unset.
-//   ROLE_REFERENCE_PREFIX - Stable role-reference prefix.
-//   isRoleReference - Checks whether a value is a vv-role reference.
-//   parseModelSelection - Parses provider/model into normalized parts.
-//   parseModelSelectionWithVariant - Parses canonical provider/model#variant into normalized parts.
-//   resolveRoleReference - Resolves vv-role references through a canonical role map.
-//   getBuiltInRoleBindings - Returns OpenCode and bundled bindings for the supplied role set.
-//   BuiltInRoleName - Union type for built-in role IDs.
-//   ModelRolesErrorCode - Error code string literals.
-//   ModelRolesError - Custom error class for role errors.
-//   ParsedModelSelection - Parsed provider/model[:variant] result.
-//   ResolvedRoleSelection - Resolved role reference result.
-//   BuiltInRoleBindings - Hard-coded built-in role mapping.
-//   ParsedVariantSelection - Parsed provider/model with an optional canonical variant.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-002 - Bind one reviewer and select the optional implementer role without seeding a model.]
-// END_CHANGE_SUMMARY
-
 export const BUILTIN_ROLE_NAMES = ["default", "smart", "fast", "reviewer"] as const;
 export type BuiltInRoleName = (typeof BUILTIN_ROLE_NAMES)[number];
 
@@ -117,25 +83,11 @@ const BUILTIN_ROLE_BINDINGS: BuiltInRoleBindings = {
   },
 };
 
-// START_CONTRACT: isRoleReference
-//   PURPOSE: Check whether a model-like value is a vv-role:* reference.
-//   INPUTS: { value: string - Candidate model-like string. }
-//   OUTPUTS: { boolean - True only when the value starts with the vv-role prefix and has a non-empty suffix. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-isRoleReference, fn-resolveRoleReference]
-// END_CONTRACT: isRoleReference
 export function isRoleReference(value: string): boolean {
   const trimmed = value.trim();
   return trimmed.startsWith(ROLE_REFERENCE_PREFIX) && trimmed.length > ROLE_REFERENCE_PREFIX.length;
 }
 
-// START_CONTRACT: parseModelSelection
-//   PURPOSE: Parse provider/model syntax into normalized model-selection parts.
-//   INPUTS: { modelSelection: string - Concrete model-selection input. }
-//   OUTPUTS: { ParsedModelSelection - Normalized provider/model values. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-parseModelSelection]
-// END_CONTRACT: parseModelSelection
 export function parseModelSelection(modelSelection: string): ParsedModelSelection {
   const trimmed = modelSelection.trim();
   const match = MODEL_SELECTION_PATTERN.exec(trimmed);
@@ -154,13 +106,6 @@ export function parseModelSelection(modelSelection: string): ParsedModelSelectio
   return { provider, model, normalized };
 }
 
-// START_CONTRACT: parseModelSelectionWithVariant
-//   PURPOSE: Parse a canonical native provider/model#variant selection while keeping provider/model parsing rules.
-//   INPUTS: { modelSelection: string - Concrete provider/model or provider/model#variant input. }
-//   OUTPUTS: { ParsedVariantSelection - Normalized provider/model plus optional variant. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-parseModelSelection]
-// END_CONTRACT: parseModelSelectionWithVariant
 export function parseModelSelectionWithVariant(modelSelection: string): ParsedVariantSelection {
   const trimmed = modelSelection.trim();
   const variantStart = trimmed.indexOf("#");
@@ -180,18 +125,10 @@ export function parseModelSelectionWithVariant(modelSelection: string): ParsedVa
   return { ...parsed, variant };
 }
 
-// START_CONTRACT: resolveRoleReference
-//   PURPOSE: Resolve a vv-role:* reference to a concrete provider/model selection.
-//   INPUTS: { roleRef: string - vv-role reference, roleMap: Record<string, string> - canonical role assignments. }
-//   OUTPUTS: { ResolvedRoleSelection - Parsed concrete model selection plus normalized role information. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-resolveRoleReference, fn-parseModelSelection]
-// END_CONTRACT: resolveRoleReference
 export function resolveRoleReference(
   roleRef: string,
   roleMap: Record<string, string>,
 ): ResolvedRoleSelection {
-  // START_BLOCK_RESOLVE_ROLE_REFERENCE
   const roleId = parseRoleReference(roleRef);
   if (!Object.hasOwn(roleMap, roleId)) {
     throw createModelRolesError("UNKNOWN_ROLE", "roleRef", roleRef, `unknown role: ${roleId}`);
@@ -223,16 +160,8 @@ export function resolveRoleReference(
     roleRef: `${ROLE_REFERENCE_PREFIX}${roleId}`,
     ...parsed,
   };
-  // END_BLOCK_RESOLVE_ROLE_REFERENCE
 }
 
-// START_CONTRACT: getBuiltInRoleBindings
-//   PURPOSE: Return deterministic built-in role bindings used by OpenCode defaults and bundled agents.
-//   INPUTS: { roles: optional role map - Only the worker may select the custom implementer role. }
-//   OUTPUTS: { BuiltInRoleBindings - Fresh bindings with default worker fallback. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-getBuiltInRoleBindings, const-BUILTIN_ROLE_NAMES]
-// END_CONTRACT: getBuiltInRoleBindings
 export function getBuiltInRoleBindings(
   roles: Readonly<Record<string, unknown>> = {},
 ): BuiltInRoleBindings {

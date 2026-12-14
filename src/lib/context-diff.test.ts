@@ -1,21 +1,3 @@
-// FILE: src/lib/context-diff.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Exercise step deltas and safe indexing under malformed and changing host data.
-//   SCOPE: Scripted client, no service, credentials or inference.
-//   DEPENDS: [bun:test, @opencode/client, ./context-diff.ts]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   fixture - Two steps with distinct wire boundaries and untrusted labels.
-//   [test scenarios] - Missing and misaligned evidence, projection and arithmetic.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT-DIFF T-001 - Check active-step comparison.]
-// END_CHANGE_SUMMARY
-
 import { test, expect } from "bun:test";
 import type { OpenCodeClient } from "@opencode/client";
 import { readContextDiff, formatContextDiff } from "./context-diff.js";

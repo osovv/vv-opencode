@@ -1,26 +1,5 @@
-// FILE: src/lib/plugin-toggle-config.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the canonical inventory and single-toggle compatibility with legacy editor configurations.
-//   SCOPE: Deterministic assertions for the utility module, including idempotent fresh and user-owned edit routing. Prevent defaults from restoring the retired guard.
-//   DEPENDS: [bun:test, src/lib/plugin-toggle-config.js]
-//   LINKS: [M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-TOGGLE-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WEB_TOOLS_PLUGIN_NAME - Canonical web-tools toggle key used by focused assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-001 - Exercise both spellings of the editor policy.]
-//   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added systemone toggle coverage and updated the canonical plugin count.]
-// END_CHANGE_SUMMARY
-
 import { describe, test, expect } from "bun:test";
 
-// START_BLOCK_IMPORT_HELPERS
 // We import the module under test
 import {
   PLUGIN_TOGGLE_NAMES,
@@ -34,11 +13,9 @@ import {
   DEFAULT_PEAK_HOURS_SCHEDULES,
   DEFAULT_PEAK_HOURS_ENTRY,
 } from "./plugin-toggle-config.js";
-// END_BLOCK_IMPORT_HELPERS
 
 const WEB_TOOLS_PLUGIN_NAME = "web-tools";
 
-// START_BLOCK_CONSTANTS_TEST
 describe("PLUGIN_TOGGLE_NAMES", () => {
   test("contains exactly the vvoc-managed plugins", () => {
     expect(PLUGIN_TOGGLE_NAMES).toEqual([
@@ -62,9 +39,7 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
     expect(PLUGIN_TOGGLE_NAMES.length).toBe(13);
   });
 });
-// END_BLOCK_CONSTANTS_TEST
 
-// START_BLOCK_DEFAULT_CONFIG_TEST
 describe("createDefaultPluginToggleConfig", () => {
   test("both editor spellings read the same disabled policy", () => {
     for (const stored of ["hashline-edit", "edit-routing"]) {
@@ -87,9 +62,7 @@ describe("createDefaultPluginToggleConfig", () => {
     expect(a).toEqual(b);
   });
 });
-// END_BLOCK_DEFAULT_CONFIG_TEST
 
-// START_BLOCK_IS_PLUGIN_ENABLED_TESTS
 describe("isPluginEnabled", () => {
   test("returns true when plugins section is absent", () => {
     const result = isPluginEnabled({}, "guardian");
@@ -117,9 +90,7 @@ describe("isPluginEnabled", () => {
     expect(result).toBe(true);
   });
 });
-// END_BLOCK_IS_PLUGIN_ENABLED_TESTS
 
-// START_BLOCK_WEB_TOOLS_TOGGLE_TESTS
 describe("web-tools toggle", () => {
   test("createDefaultPluginToggleConfig sets web-tools to true", () => {
     expect(createDefaultPluginToggleConfig()[WEB_TOOLS_PLUGIN_NAME]).toBe(true);
@@ -135,9 +106,7 @@ describe("web-tools toggle", () => {
     ).toBe(false);
   });
 });
-// END_BLOCK_WEB_TOOLS_TOGGLE_TESTS
 
-// START_BLOCK_OBJECT_ENTRY_TESTS
 describe("object-form plugin entries", () => {
   test("object entry without enabled defaults to enabled", () => {
     expect(
@@ -172,9 +141,7 @@ describe("object-form plugin entries", () => {
     expect(isPluginEnabled(config, "hashline-edit")).toBe(true);
   });
 });
-// END_BLOCK_OBJECT_ENTRY_TESTS
 
-// START_BLOCK_MATERIALIZE_TESTS
 describe("materializeHashlineEditEntry", () => {
   test("expands undefined and boolean entries to the full object with default routing", () => {
     expect(materializeHashlineEditEntry(undefined)).toEqual({
@@ -228,9 +195,7 @@ describe("materializeHashlineEditEntry", () => {
     expect(DEFAULT_HASHLINE_EDIT_ROUTING.rules.qwen).toBe("edit");
   });
 });
-// END_BLOCK_MATERIALIZE_TESTS
 
-// START_BLOCK_TOOL_HISTORY_MATERIALIZE_TESTS
 describe("materializeToolHistoryCompactionEntry", () => {
   test("expands undefined and boolean entries to the full default entry", () => {
     expect(materializeToolHistoryCompactionEntry(undefined)).toEqual({
@@ -258,9 +223,6 @@ describe("materializeToolHistoryCompactionEntry", () => {
   });
 });
 
-// END_BLOCK_TOOL_HISTORY_MATERIALIZE_TESTS
-
-// START_BLOCK_PEAK_HOURS_MATERIALIZE_TESTS
 describe("materializePeakHoursEntry", () => {
   test("expands undefined and boolean entries to the full default entry", () => {
     expect(materializePeakHoursEntry(undefined)).toEqual({
@@ -304,7 +266,6 @@ describe("materializePeakHoursEntry", () => {
     expect(DEFAULT_PEAK_HOURS_SCHEDULES.deepseek.windows[0]!.start).toBe("01:00");
   });
 });
-// END_BLOCK_PEAK_HOURS_MATERIALIZE_TESTS
 
 describe("systemone toggle", () => {
   test("is canonical, defaults enabled, and can be disabled", () => {

@@ -1,42 +1,3 @@
-// FILE: src/lib/peak-hours.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Pure provider-level peak-hours schedule evaluation shared by the peak-hours server plugin and TUI banner.
-//   SCOPE: Window parsing with explicit timezones, cross-midnight and weekday handling, provider id normalization and aliases, active-window lookup with end boundaries, connected-provider suggestion filtering, plugin entry parsing, and bounded display formatting.
-//   DEPENDS: [none]
-//   LINKS: [M-PEAK-HOURS-SCHEDULES, M-PLUGIN-PEAK-HOURS, M-TUI-PEAK-HOURS-BANNER]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PeakWindowSpec - Raw window shape from configuration with start, end, optional tz, and optional days.
-//   PeakProviderSchedule - Per-provider schedule with optional mode override and windows.
-//   PeakSchedules - Provider-keyed schedule map.
-//   ParsedPeakWindow - Validated window with minute offsets, timezone, sorted days, and cross-midnight flag.
-//   PeakHoursClock - Injectable clock returning the current Date.
-//   PeakHoursMode - Soft or hard enforcement mode.
-//   PeakHoursEntryConfig - Fully seeded plugin entry shape used by the server plugin and banner.
-//   ActivePeak - Active window hit with provider ids, boundary dates, and remaining minutes.
-//   DEFAULT_PEAK_TIMEZONE - Default window timezone (UTC).
-//   DEFAULT_PEAK_HOURS_MODE - Default enforcement mode (soft).
-//   ALL_WEEKDAYS - All seven weekday indexes.
-//   PROVIDER_KEY_ALIASES - Known provider id spellings mapped onto canonical schedule keys.
-//   normalizeProviderId - Lowercases, trims, and canonicalizes separators in a provider id.
-//   resolveProviderKey - Maps a provider id onto a schedule key through exact and alias matching.
-//   parseTimeOfDay - Parses HH:MM into minutes past midnight.
-//   parsePeakWindow - Validates one raw window and returns it with a warning on malformed input.
-//   findActivePeak - Returns the active window hit for a provider at a time, if any.
-//   suggestOffPeakProviders - Filters connected provider ids down to those outside active peak windows.
-//   formatWaitMinutes - Renders remaining minutes as a bounded human string.
-//   formatPeakEndTime - Renders a window end instant as a deterministic HH:MM UTC label.
-//   parsePeakHoursEntry - Normalizes a plugins["peak-hours"] value into a seeded entry with warnings.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [DIRECT-FIX - Softened the default enforcement mode and restricted gating to registry-verified plan provider ids.]
-// END_CHANGE_SUMMARY
-
 export type PeakHoursClock = () => Date;
 
 export type PeakWindowSpec = {
@@ -106,13 +67,6 @@ export const PROVIDER_KEY_ALIASES: Record<string, string> = {
   "alibaba-token-plan-cn": "qwen",
 };
 
-// START_CONTRACT: normalizeProviderId
-//   PURPOSE: Canonicalize a provider id for schedule matching.
-//   INPUTS: { id: string - provider id as observed from OpenCode surfaces }
-//   OUTPUTS: { string - lowercased id with whitespace and underscores folded to single hyphens }
-//   SIDE_EFFECTS: none
-//   LINKS: resolveProviderKey
-// END_CONTRACT: normalizeProviderId
 export function normalizeProviderId(id: string): string {
   return id
     .trim()
@@ -120,13 +74,6 @@ export function normalizeProviderId(id: string): string {
     .replace(/[\s_]+/g, "-");
 }
 
-// START_CONTRACT: resolveProviderKey
-//   PURPOSE: Map an observed provider id onto a schedule key via exact then alias matching.
-//   INPUTS: { providerID: string - observed provider id; schedules: PeakSchedules - loaded schedule map }
-//   OUTPUTS: { string | undefined - matching schedule key, or undefined when the provider owns no schedule }
-//   SIDE_EFFECTS: none
-//   LINKS: normalizeProviderId, PROVIDER_KEY_ALIASES
-// END_CONTRACT: resolveProviderKey
 export function resolveProviderKey(
   providerID: string,
   schedules: PeakSchedules,
@@ -142,13 +89,6 @@ export function resolveProviderKey(
   return undefined;
 }
 
-// START_CONTRACT: parseTimeOfDay
-//   PURPOSE: Parse an HH:MM string into minutes past midnight.
-//   INPUTS: { value: string - candidate time-of-day string }
-//   OUTPUTS: { number | undefined - minutes 0 through 1439, or undefined for malformed input }
-//   SIDE_EFFECTS: none
-//   LINKS: parsePeakWindow
-// END_CONTRACT: parseTimeOfDay
 export function parseTimeOfDay(value: string): number | undefined {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
   if (!match) return undefined;
@@ -164,13 +104,6 @@ function isValidTimezone(timeZone: string): boolean {
   }
 }
 
-// START_CONTRACT: parsePeakWindow
-//   PURPOSE: Validate one raw window spec and return the parsed window, failing open with a warning.
-//   INPUTS: { spec: unknown - raw window value from configuration }
-//   OUTPUTS: { { window?: ParsedPeakWindow; warning?: string } - parsed window when valid, or a warning string when malformed }
-//   SIDE_EFFECTS: none
-//   LINKS: parseTimeOfDay
-// END_CONTRACT: parsePeakWindow
 export function parsePeakWindow(spec: unknown): { window?: ParsedPeakWindow; warning?: string } {
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
     return { warning: "window must be an object" };
@@ -271,13 +204,6 @@ function windowDurationMinutes(window: ParsedPeakWindow): number {
     : window.endMinutes - window.startMinutes;
 }
 
-// START_CONTRACT: findActivePeak
-//   PURPOSE: Find the active peak window hit for a provider at a given time.
-//   INPUTS: { now: Date - evaluation instant; schedules: PeakSchedules - loaded schedule map; providerID: string - observed provider id }
-//   OUTPUTS: { ActivePeak | undefined - hit with boundaries and remaining minutes, or undefined when not in peak or unscheduled }
-//   SIDE_EFFECTS: none
-//   LINKS: resolveProviderKey, parsePeakWindow
-// END_CONTRACT: findActivePeak
 export function findActivePeak(
   now: Date,
   schedules: PeakSchedules,
@@ -312,13 +238,6 @@ export function findActivePeak(
   };
 }
 
-// START_CONTRACT: suggestOffPeakProviders
-//   PURPOSE: Filter connected provider ids down to those currently outside any active peak window.
-//   INPUTS: { now: Date - evaluation instant; schedules: PeakSchedules - loaded schedule map; connectedProviderIDs: readonly string[] - observed connected provider ids in display order }
-//   OUTPUTS: { string[] - original provider ids not currently in peak, deduplicated, preserving input order }
-//   SIDE_EFFECTS: none
-//   LINKS: findActivePeak, normalizeProviderId
-// END_CONTRACT: suggestOffPeakProviders
 export function suggestOffPeakProviders(
   now: Date,
   schedules: PeakSchedules,
@@ -338,13 +257,6 @@ export function suggestOffPeakProviders(
   return suggestions;
 }
 
-// START_CONTRACT: formatWaitMinutes
-//   PURPOSE: Render remaining minutes as a bounded human-readable string.
-//   INPUTS: { minutes: number - remaining whole minutes }
-//   OUTPUTS: { string - "N min" below an hour, otherwise "H h M min" }
-//   SIDE_EFFECTS: none
-//   LINKS: none
-// END_CONTRACT: formatWaitMinutes
 export function formatWaitMinutes(minutes: number): string {
   const bounded = Math.max(0, Math.round(minutes));
   if (bounded < 60) return `${bounded} min`;
@@ -353,24 +265,10 @@ export function formatWaitMinutes(minutes: number): string {
   return remainder === 0 ? `${hours} h` : `${hours} h ${remainder} min`;
 }
 
-// START_CONTRACT: formatPeakEndTime
-//   PURPOSE: Render a window end instant as a deterministic UTC label.
-//   INPUTS: { date: Date - window end instant }
-//   OUTPUTS: { string - "HH:MM UTC" label }
-//   SIDE_EFFECTS: none
-//   LINKS: none
-// END_CONTRACT: formatPeakEndTime
 export function formatPeakEndTime(date: Date): string {
   return `${date.toISOString().slice(11, 16)} UTC`;
 }
 
-// START_CONTRACT: parsePeakHoursEntry
-//   PURPOSE: Normalize a plugins["peak-hours"] value into a seeded entry, failing open on malformed pieces.
-//   INPUTS: { value: unknown - boolean, object, or undefined plugin entry value from the vvoc config }
-//   OUTPUTS: { { entry: PeakHoursEntryConfig; warnings: string[] } - seeded entry plus warnings for skipped malformed pieces }
-//   SIDE_EFFECTS: none
-//   LINKS: parsePeakWindow, DEFAULT_PEAK_HOURS_MODE
-// END_CONTRACT: parsePeakHoursEntry
 export function parsePeakHoursEntry(value: unknown): {
   entry: PeakHoursEntryConfig;
   warnings: string[];

@@ -1,32 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/tui-local.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Build and launch a local native TUI export against existing OpenCode/vvoc configs by pointing the native cli.json plugin list at a local package directory forwarder.
-//   SCOPE: Local build execution, effective/project/global launch selection, local plugin-directory forwarder generation, isolated XDG config home with a merged cli.json, OpenCode arg forwarding, and cleanup. It never edits live user configuration.
-//   DEPENDS: [node:fs/promises, node:os, node:path, node:url, jsonc-parser, src/commands/launch.ts, src/lib/vvoc-paths.ts]
-//   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   LocalTuiArguments - Parsed local-launch scope and forwarded OpenCode arguments.
-//   PreparedLocalTuiLaunch - Temporary cli.json, plugin forwarder, command, and environment for one local TUI run.
-//   parseLocalTuiArguments - Removes the local --scope option while preserving OpenCode passthrough arguments.
-//   renderLocalCliConfig - Merges the local plugin directory into an existing cli.json while preserving unrelated settings and comments.
-//   createLocalTuiEnvironment - Combines selected config paths with an isolated XDG config home.
-//   prepareLocalTuiLaunch - Resolves normal launch sources, writes the forwarder and temporary cli.json.
-//   parseScope - Validates the local launch scope option.
-//   runBuild - Builds the local package before launch.
-//   main - Runs the isolated local TUI launch workflow.
-//   isManagedVvocEntry - True when a cli.json plugin entry targets the vvoc package.
-//   isRecord - Narrow a value to a plain record.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Replaced the removed V1 tui.json/opencodeTuiSource flow with the native cli.json plugin directory forwarder.]
-// END_CHANGE_SUMMARY
 
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

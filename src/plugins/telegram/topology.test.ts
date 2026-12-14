@@ -1,27 +1,3 @@
-// FILE: src/plugins/telegram/topology.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the durable topic topology: General-once, fingerprint reset, create, recency-capped delete-based rotation, reuse within the cap, idempotent reconcile, the activity policy, throttled status-emoji titles, clamping, restart survival, and failure containment.
-//   SCOPE: Fake transport, store, and clock driving every transition; second-instance reload proving durable authority; bot-change reset clearing rows and recreating General; per-transition failure counting with continued processing; no network or real Bot API dependency.
-//   DEPENDS: [src/plugins/telegram/topology.ts]
-//   LINKS: [M-TELEGRAM-TOPICS, V-M-TELEGRAM-TOPICS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStore - In-memory durable store with prefix scan.
-//   FakeTransport - Recording transport with scriptable failures.
-//   Clock - Mutable injected clock.
-//   makeTopology - Assemble a topology over fresh or shared fakes.
-//   threadOf - Resolve a mapped thread id or fail loudly in tests.
-//   view - Build a session activity view.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-003 - Covered the recency cap, delete-based eviction with reported thread ids, within-cap reuse, gone-topic tolerance, and failure containment.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   composeTopicTitle,

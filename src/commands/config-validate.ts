@@ -1,26 +1,3 @@
-// FILE: src/commands/config-validate.ts
-// VERSION: 0.6.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Validate a selected vvoc.json configuration file with human-readable error reporting.
-//   SCOPE: Layered vvoc config file discovery, strict JSON parse error reporting, JSON Schema validation, and pass/fail terminal output without creating files.
-//   DEPENDS: [citty, jsonc-parser, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-CONFIG-VALIDATE, M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - ConfigValidate command definition for vvoc.
-//   validateVvocConfig - Validate the canonical vvoc.json file for the selected config root.
-//   validateVvocConfigContent - Validate vvoc.json content and report schema violations.
-//   validateVvocConfigFile - Validate a vvoc.json file path and report schema violations.
-//   ConfigValidateResult - Outcome of a canonical vvoc config validation run.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.7.0 - Added global/project/effective validation scopes without creating missing configs.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { parse, type ParseError } from "jsonc-parser";
 import { readFileSync } from "node:fs";
@@ -54,13 +31,11 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    // START_BLOCK_RUN_VALIDATE
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
     const result = await validateVvocConfig(process.cwd(), configDir, resolveReadScope(args.scope));
 
     printResult(result);
     process.exitCode = result.valid ? 0 : 1;
-    // END_BLOCK_RUN_VALIDATE
   },
 });
 

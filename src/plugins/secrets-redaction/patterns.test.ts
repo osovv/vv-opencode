@@ -1,22 +1,3 @@
-// FILE: src/plugins/secrets-redaction/patterns.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for buildPatternSet and builtin patterns
-//   SCOPE: pattern building, regex normalization
-//   DEPENDS: patterns
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Secret-pattern coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Covered the two new context-scoped builtins (bearer_auth group isolation, jwt shape) with identifier/UUID/dated-slug counterexamples, keyword caseSensitive semantics, case-insensitive exclude normalization, and the 15-name registry invariant (13 legacy opt-ins preserved).]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { buildPatternSet, BUILTIN_PATTERNS } from "./patterns.js";
 
@@ -143,7 +124,7 @@ describe("BUILTIN_PATTERNS", () => {
     const builtin = BUILTIN_PATTERNS.get("bearer_auth")!;
     const regex = new RegExp(builtin.pattern, "i");
     expect(regex.test("tool-output-redaction-and-truncated-results")).toBe(false);
-    expect(regex.test("M-PLUGIN-SYSTEM-CONTEXT-INJECTION")).toBe(false);
+    expect(regex.test("PROJECT-SYSTEM-CONTEXT-INJECTION")).toBe(false);
     expect(regex.test("APPLICATIONINSIGHTS_CONNECTION_STRING")).toBe(false);
     expect(regex.test("2026-11-09-meeting-notes-and-agenda")).toBe(false);
     expect(regex.test("550e8400-e29b-41d4-a716-446655440000")).toBe(false);
@@ -156,7 +137,7 @@ describe("BUILTIN_PATTERNS", () => {
       regex.test("token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4"),
     ).toBe(true);
     // Ordinary identifiers, directories and UUIDs never look like a JWS.
-    expect(regex.test("M-PLUGIN-SYSTEM-CONTEXT-INJECTION")).toBe(false);
+    expect(regex.test("PROJECT-SYSTEM-CONTEXT-INJECTION")).toBe(false);
     expect(regex.test("550e8400-e29b-41d4-a716-446655440000")).toBe(false);
     expect(regex.test("2026-11-09-meeting-notes-and-agenda")).toBe(false);
   });

@@ -1,28 +1,3 @@
-// FILE: src/plugins/secrets-redaction/patterns.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Builds the internal pattern set from config — keywords, regex rules, and builtin patterns.
-//   SCOPE: pattern parsing, normalization, deduplication; capture-group (context-anchored) builtin
-//          rules that redact only the credential span; keyword case sensitivity; exclude
-//          normalization to a lowercased set
-//   DEPENDS: node:crypto (for hashing)
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   buildPatternSet - builds pattern set from config object
-//   BUILTIN_PATTERNS - Map of 15 builtin pattern definitions (13 legacy opt-ins + bearer_auth + jwt)
-//   PatternRule - Individual pattern matching rule.
-//   PatternSet - Group of related pattern rules.
-//   PatternsConfig - Patterns configuration schema.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Credentials-first defaults became two new context-scoped builtins (bearer_auth redacts only the token after a Bearer prefix via capture group; jwt matches compact JWS) while every legacy builtin keeps its exact prior semantics as an opt-in; keyword rules gained optional caseSensitive (default case-insensitive, unchanged) and the exclude set is lowercased at build so exclusion is genuinely case-insensitive.]
-// END_CHANGE_SUMMARY
-
 export interface PatternRule {
   pattern: RegExp;
   category: string;

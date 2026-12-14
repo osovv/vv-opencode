@@ -1,24 +1,3 @@
-// FILE: src/commands/plugin-toggle.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Generic v3 entries remain valid after toggling an unrelated plugin.
-//   PURPOSE: Verify plugin enable/disable CLI toggles including editor aliases and scoped config preservation.
-//   SCOPE: Deterministic assertions for plugin name validation and toggle value. Keep the retired guard out of the known plugin inventory.
-//   DEPENDS: [bun:test, src/commands/plugin-toggle.js, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-PLUGIN-TOGGLE, V-M-CLI-PLUGIN-TOGGLE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WEB_TOOLS_PLUGIN_NAME - Canonical web-tools toggle key used by inventory assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Check CLI aliases preserve saved editor routing.]
-//   PREVIOUS: [C-SYSTEMONE-DECISION-BACKEND T-003 - Added the systemone toggle name and updated the inventory count.]
-// END_CHANGE_SUMMARY
-
 import { describe, test, expect } from "bun:test";
 import { mkdtempSync, mkdirSync } from "node:fs";
 import { writeFile, readFile, rm } from "node:fs/promises";

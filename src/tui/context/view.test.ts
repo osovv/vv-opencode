@@ -1,29 +1,3 @@
-// FILE: src/tui/context/view.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native /context dialog composition, responsive tab rendering, unavailable-catalog disclosure, tab navigation, bounded scrolling, and host dialog sizing.
-//   SCOPE: Pure helpers plus deterministic OpenTUI test-renderer frames including Inspect evidence and unavailable states; no running OpenCode process.
-//   DEPENDS: [bun:test, @opencode/plugin/tui, @opentui/solid, src/tui/context/view.tsx]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   THEME - Terminal theme fixture for the dialog renderer.
-//   CapturedCommand - Captured command entry rendered in the keymap.
-//   CapturedLayer - Captured keymap layer with optional commands.
-//   createKeymapHarness - Build the keymap and command capture harness.
-//   toolUsage - Build a ContextToolUsage fixture.
-//   detailedAnalysis - Build a detailed ContextAnalysis fixture.
-//   emptyAnalysis - Build an empty ContextAnalysis fixture.
-//   renderDialog - Render the context dialog and capture its visible output.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-002 - Verify fourth tab navigation and report.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
 import { createComponent, testRender } from "@opentui/solid";

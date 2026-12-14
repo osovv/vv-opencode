@@ -1,22 +1,3 @@
-// FILE: src/commands/preset.test.ts
-// VERSION: 0.6.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-PRESET - declarative named preset workflows.
-//   SCOPE: Built-in role matrices, preset rendering, atomic role application, no-opencode rewrite guarantees, section preservation, invalid-write safety, and CLI output paths.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/preset.ts, src/commands/registered-cli.test-helpers.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-PRESET, M-ORCHESTRATION-PROFILES, V-M-CLI-PRESET]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Preset behavior coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-004 - Dropped the force-rebind marker coverage together with the removed preset --force/--session flags.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

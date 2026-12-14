@@ -1,22 +1,3 @@
-// FILE: src/commands/config-validate.test.ts
-// VERSION: 0.9.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for M-CLI-CONFIG-VALIDATE - canonical vvoc.json validation.
-//   SCOPE: Strict JSON parse error reporting, canonical schema v3 validation, legacy orchestration rejection, and role/preset validation, and pass/fail terminal output.
-//   DEPENDS: [src/commands/config-validate.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-CONFIG-VALIDATE, M-ORCHESTRATION-PROFILES, V-M-CLI-CONFIG-VALIDATE]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FP - Fixture path aliases used by canonical vvoc.json validation tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DELEGATED-WORKFLOW-ASTRA-PRESETS - Added delegated root and preset profile validation coverage.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

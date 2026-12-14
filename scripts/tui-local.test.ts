@@ -1,22 +1,3 @@
-// FILE: scripts/tui-local.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify local native TUI argument parsing, conservative cli.json plugin merging, and isolated child environment construction.
-//   SCOPE: Pure helper tests; no OpenCode process launch or user config mutation.
-//   DEPENDS: [bun:test, scripts/tui-local.ts]
-//   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Local native TUI launcher coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Rewrote launcher coverage for native cli.json plugin merging.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   createLocalTuiEnvironment,

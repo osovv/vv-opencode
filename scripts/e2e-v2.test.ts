@@ -1,30 +1,3 @@
-// FILE: scripts/e2e-v2.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native harness controls, scratch and process safety, parity inventory including automatic cache scheduling and installed-artifact gates.
-//   SCOPE: Argument parsing, full/TUI refusal, missing-host refusal, injected core exit codes, installed-artifact parity-row outcomes and mandatory-row failures, default evidence-path placement outside the workspace GRACE tree, loopback/scratch/cleanup guards, actual scratch creation and removal, env allow-list and redaction, live-handle owner refusal, parity.json vocabulary, packed-version semver pattern, fixture guard forwarding and failure cleanup. Prove installed native resources and independent skill discovery without artifact enforcement.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, scripts/e2e-v2.ts, scripts/e2e-v2/cases.ts, scripts/e2e-v2/full.ts, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/fixtures/plugin.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/plugin-smoke.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: TEST
-//   INVARIANT: Use the shared pinned smoke owner. Settings probes must use readOnly, never initialize policy. Fresh inventory checks reject retired agents and missing worker restrictions. Cancellation evidence rejects missing and unrelated children.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   scratchDirs - Temporary scratch directories removed after each test.
-//   scratch - Create a temporary guarded test base.
-//   hookHandlers - Hook handlers recorded through the minimal fake context.
-//   disposeCalls - Disposal targets recorded through the minimal fake context.
-//   fakeCtx - Minimal native plugin context that records registrations for the fixture test.
-//   fakeRuntime - Minimal real-runtime stand-in that records forwarded calls.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
-//   PREVIOUS: [C-HOST-FLOOR T-002 - Check cancellation notification correlation.]
-//   PREVIOUS: [Direct fix - Covered the packed-version semver pattern: stable, prerelease, and build-suffixed versions pass while malformed versions fail.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -70,7 +43,6 @@ async function scratch(): Promise<string> {
   return dir;
 }
 
-// START_BLOCK_FAKE_RUNTIME
 const hookHandlers = new Map<string, (event: unknown) => Promise<void> | void>();
 const disposeCalls: string[] = [];
 
@@ -136,7 +108,6 @@ function fakeRuntime(calls: string[]): unknown {
     },
   };
 }
-// END_BLOCK_FAKE_RUNTIME
 
 test("only the active child's cancelled subagent notification proves cancellation", () => {
   const metadata = { source: "subagent", childID: "child", state: "cancelled" };
@@ -258,7 +229,7 @@ describe("harness argument and mode contract", () => {
           {
             id: "x",
             title: "x",
-            phase: "T-003",
+            phase: "core",
             parity: [],
             status: "fail",
             detail: "",
@@ -281,13 +252,13 @@ describe("harness argument and mode contract", () => {
     expect(status).toBe(0);
   });
 
-  test("defaultEvidencePath stays under the scratch base and out of the GRACE tree", () => {
+  test("defaultEvidencePath stays under the scratch base and out of the `.vv` directory", () => {
     const path = defaultEvidencePath("/tmp/opencode", "core-evidence.json");
     expect(path).toBe(join("/tmp/opencode", "vvoc-e2e-evidence", "core-evidence.json"));
-    expect(path.includes(join(".grace", "changes"))).toBe(false);
+    expect(path.split(/[\\/]/).includes(".vv")).toBe(false);
   });
 
-  test("core mode resolves the default evidence path outside the workspace GRACE tree", async () => {
+  test("core mode resolves the default evidence path outside the workspace `.vv` directory", async () => {
     const dir = await scratch();
     let seen: string | undefined;
     const status = await runCli(["--core"], {
@@ -304,11 +275,11 @@ describe("harness argument and mode contract", () => {
     expect(seen).toBeDefined();
     expect(seen?.startsWith(join(dir, "vvoc-e2e-evidence"))).toBe(true);
     expect(seen?.endsWith("core-evidence.json")).toBe(true);
-    expect(seen?.includes(join(".grace", "changes"))).toBe(false);
+    expect(seen?.split(/[\\/]/).includes(".vv")).toBe(false);
     expect(seen?.startsWith(process.cwd())).toBe(false);
   });
 
-  test("full mode resolves the default parity evidence path outside the workspace GRACE tree", async () => {
+  test("full mode resolves the default parity evidence path outside the workspace `.vv` directory", async () => {
     const dir = await scratch();
     let seen: string | undefined;
     const status = await runCli(["--full"], {
@@ -328,7 +299,7 @@ describe("harness argument and mode contract", () => {
     expect(seen).toBeDefined();
     expect(seen?.startsWith(join(dir, "vvoc-e2e-evidence"))).toBe(true);
     expect(seen?.endsWith("parity-evidence.json")).toBe(true);
-    expect(seen?.includes(join(".grace", "changes"))).toBe(false);
+    expect(seen?.split(/[\\/]/).includes(".vv")).toBe(false);
     expect(seen?.startsWith(process.cwd())).toBe(false);
   });
 });
@@ -808,7 +779,7 @@ describe("full installed-artifact parity runner", () => {
     expect(summary.error).toContain("pinned host is unavailable");
   });
 
-  test("the core tier inside a full run records evidence outside the workspace GRACE tree", async () => {
+  test("the core tier inside a full run records evidence outside the workspace `.vv` directory", async () => {
     const dir = await scratch();
     let coreEvidencePath: string | undefined;
     const summary = await runFull(
@@ -837,7 +808,7 @@ describe("full installed-artifact parity runner", () => {
     expect(coreEvidencePath).toBeDefined();
     expect(coreEvidencePath?.startsWith(join(dir, "vvoc-e2e-evidence"))).toBe(true);
     expect(coreEvidencePath?.endsWith("core-evidence.json")).toBe(true);
-    expect(coreEvidencePath?.includes(join(".grace", "changes"))).toBe(false);
+    expect(coreEvidencePath?.split(/[\\/]/).includes(".vv")).toBe(false);
     expect(coreEvidencePath?.startsWith(process.cwd())).toBe(false);
     // The full-run summary still reports the injected parity evidence path.
     expect(summary.evidencePath).toBe(join(dir, "parity-evidence.json"));

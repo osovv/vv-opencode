@@ -1,28 +1,3 @@
-// FILE: src/plugins/hashline-edit/edit-operation-primitives.ts
-// VERSION: 0.3.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Apply validated hashline edit operations literally to an in-memory file snapshot one mutation at a time.
-//   SCOPE: Single-line replace, range replace, anchored insert-before/after with exact-match echo trimming, neighbor-duplication warnings for insertions, and BOF/EOF insert helpers that preserve trailing-newline sentinels.
-//   DEPENDS: [src/plugins/hashline-edit/edit-text-normalization.ts, src/plugins/hashline-edit/validation.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EditApplyOptions - Optional validation skip and warning collector for primitive apply calls.
-//   applySetLine - Replace or delete a single anchored line literally.
-//   applyReplaceLines - Replace or delete an inclusive anchored line range literally, trimming only exact boundary echoes.
-//   applyInsertAfter - Insert lines after an anchored line, trimming only an exact anchor echo.
-//   applyInsertBefore - Insert lines before an anchored line, trimming only an exact anchor echo.
-//   applyAppend - Insert lines at EOF without creating a phantom blank line before the trailing newline.
-//   applyPrepend - Insert lines at BOF, creating content for an empty file.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.3.0 - Added visible warnings when append/prepend payloads duplicate the lines already adjacent to the anchor, applied literally.]
-// END_CHANGE_SUMMARY
-
 import {
   stripExactBoundaryEchoes,
   stripExactInsertBeforeEcho,

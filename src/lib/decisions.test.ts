@@ -1,21 +1,3 @@
-// FILE: src/lib/decisions.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
-//   PURPOSE: Verify native decision isolation and bounded failure.
-//   SCOPE: Synthetic catalog, typed answers, cancellation and timeout without real providers.
-//   DEPENDS: [bun:test, ./decisions.ts]
-//   LINKS: [M-NATIVE-DECISIONS, V-M-NATIVE-DECISIONS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   fixture - Build an isolated host and request.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Cover typed decisions.]
-// END_CHANGE_SUMMARY
 import { expect, test } from "bun:test";
 import { decide, type DecisionRequest } from "./decisions.js";
 

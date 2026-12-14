@@ -1,25 +1,3 @@
-// FILE: src/plugins/context-management/disposition.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Run one early, non-blocking forecast with a global selector.
-//   PURPOSE: Assess explicit signals about this thread, not task completion.
-//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. Bound recent user and assistant prose, discard non-dialogue and ambiguous answers; no persistence or diagnostics.
-//   DEPENDS: [@opencode/plugin, ../../lib/decisions.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-DECISIONS, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   Disposition - Mutually exclusive policy signal, not a calibrated probability.
-//   conversationTail - Select the ends of at most six visible messages.
-//   assessDisposition - Resolve explicit, uncontested signals using native predicates.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
-//   PREVIOUS: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Bound and interpret idle signals.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin";
 import { decide } from "../../lib/decisions.js";
 

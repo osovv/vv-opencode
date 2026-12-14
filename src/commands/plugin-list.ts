@@ -1,27 +1,3 @@
-// FILE: src/commands/plugin-list.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Display installed OpenCode plugins with status, selected source paths and canonical vvoc toggle names.
-//   SCOPE: Read native plugins strings, package objects without their options, removal selectors and legacy plugin lists. Present scoped toggles under canonical names.
-//   DEPENDS: [citty, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts, src/lib/opencode/shared-utils.ts]
-//   LINKS: M-CLI-PLUGIN-LIST, M-CLI-CONFIG
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - PluginList command definition for vvoc.
-//   listPlugins - Returns the list of plugins from OpenCode config.
-//   renderPluginTable - Renders a table of plugins with name, source, and enabled status.
-//   PluginEntry - Parsed plugin entry information.
-//   parsePluginSpecifier - Parse plugin specifier string.
-//   loadVvocPluginToggles - Read plugin toggle state from the selected vvoc source.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-EDIT-ROUTING T-002 - Display one canonical editor toggle.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import {
   loadVvocConfigForRead,
@@ -60,7 +36,6 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    // START_BLOCK_RUN_PLUGIN_LIST
     const scope = resolveReadScope(args.scope);
     const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
     const verbose = args.verbose === true;
@@ -76,7 +51,6 @@ export default defineCommand({
 
     const vvocToggles = await loadVvocPluginToggles(scope, cwd, configDir);
     renderPluginTable(plugins, vvocToggles);
-    // END_BLOCK_RUN_PLUGIN_LIST
   },
 });
 

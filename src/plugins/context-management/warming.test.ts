@@ -1,19 +1,3 @@
-// FILE: src/plugins/context-management/warming.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Exercise location-level warming transforms and per-family ping guards without a real provider.
-//   SCOPE: Script native editor, recorded and fallback settings, failure, refresh, control precedence, isolation and teardown.
-//   DEPENDS: [bun:test, ./warming.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   harness - Disposable native hook, config and catalog fixtures.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTOMATIC-CACHE-POLICY T-003 - Exercise native defaults and manual precedence.]
-// END_CHANGE_SUMMARY
 import { expect, test } from "bun:test";
 import { registerWarming, DEFAULT_WARM_PROMPT } from "./warming.js";
 

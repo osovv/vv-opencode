@@ -1,20 +1,3 @@
-// FILE: src/runtime/request-observation.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Compare the last two primary context preparations within one runtime and session.
-//   SCOPE: Bounded in-memory identifiers, sizes and private keyed fingerprints. Never retain prompts, schemas or message history; do not mutate a request or assert delivery.
-//   DEPENDS: [node:crypto, ./context-inspection-contract.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME, DF-CONTEXT-INSPECTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   RequestObservations - Runtime-local observation cache with explicit invalidation.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Compare ordered system text and direct tool definitions without keeping their bodies.]
-// END_CHANGE_SUMMARY
-
 import { createHmac, randomBytes } from "node:crypto";
 import {
   CONTEXT_INSPECTION_MAX_TOOLS,
@@ -22,7 +5,6 @@ import {
   type ContextRequestObservation,
 } from "./context-inspection-contract.js";
 
-// START_BLOCK_OBSERVATION
 interface Draft {
   sessionID: string;
   model: { providerID: string; id: string; variant?: string | undefined };
@@ -127,4 +109,3 @@ export class RequestObservations {
     }
   }
 }
-// END_BLOCK_OBSERVATION

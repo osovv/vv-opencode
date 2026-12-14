@@ -1,34 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/full-cases.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Map the parity inventory to installed-artifact outcomes including bounded TUI startup diagnostics.
-//   SCOPE: Pure row/tier mapping and evidence assembly over injectable inputs: which parity rows the packed core and real-PTY TUI tiers verify, which rows remain unverified against the installed artifact, and the bounded evidence record (binary/source/package/dependency hashes, per-row outcomes, and honest limits). No host is spawned here.
-//   DEPENDS: [node:crypto]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PARITY_EVIDENCE_VERSION - Version of the parity-evidence document schema.
-//   ParityRow - One parity.json inventory row.
-//   RowOutcome - Installed-artifact outcome for one row.
-//   RowResult - Row outcome with the tier that produced it.
-//   FULL_TIERS - The installed-artifact tiers that can verify a row.
-//   tierForCommand - Which installed tier a row command belongs to, if any.
-//   evaluateParityRows - Resolve every inventory row to an installed-artifact outcome.
-//   mandatoryRowFailures - Mandatory rows that are not verified.
-//   sha256Hex - Hex SHA-256 of a string.
-//   ParityEvidenceInput - Inputs for the bounded parity-evidence document.
-//   buildParityEvidence - Assemble the bounded parity-evidence document.
-//   writeParityEvidence - Serialize and write the evidence document.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-009-FULL - Added the installed and installed-aggregate tiers with per-row observed outcomes, installed paths, and per-check evidence so `--full` fails whenever any mandatory row is unverified or observed failing.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009 - Added installed-artifact parity mapping and evidence assembly.]
-// END_CHANGE_SUMMARY
 
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -314,7 +284,7 @@ export function buildParityEvidence(input: ParityEvidenceInput): Record<string, 
   return {
     version: PARITY_EVIDENCE_VERSION,
     generatedAt: input.generatedAt,
-    change: "C-OPENCODE-V2-NATIVE",
+    change: "native-host",
     host: {
       binary: input.hostBinary,
       binarySha256: input.hostBinarySha256,

@@ -1,27 +1,3 @@
-// FILE: src/plugins/web-tools/fetch-service.ts
-// VERSION: 2.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Build web_fetch with strict validation and defaults, family policy, resource permission for the initial URL and each direct redirect, provider dispatch and native content results.
-//   SCOPE: Native Tool.Info factory plus provider result mapping. Validates raw host-forwarded arguments through the shared web_fetch contract before any permission request, credential lookup, or provider dispatch; awaits a resource-specific permission; delegates retrieval and conversion to the native, Spider, direct Z.AI, and direct DeepSeek adapters. Media attachments map to native Tool file content covering data-URI binary payloads. No V1 ToolDefinition/context.ask, no startup-global toggle.
-//   DEPENDS: [@opencode/plugin/promise/tool, zod, src/lib/agent-tool-contract.ts, src/plugins/web-tools/config.ts, src/plugins/web-tools/schemas.ts, src/plugins/web-tools/search-service.ts (WebPermissionGuard/WebToolsRuntime), src/plugins/web-tools/providers/native-fetch.ts, src/plugins/web-tools/providers/spider.ts, src/plugins/web-tools/providers/zai.ts, src/plugins/web-tools/providers/deepseek.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-FETCH-SERVICE, M-WEB-NATIVE-FETCH, M-WEB-SPIDER, M-WEB-ZAI, M-WEB-DEEPSEEK, M-WEB-MEDIA-LOADER, M-WEB-EXA, M-PLUGIN-WEB-TOOLS, M-AGENT-TOOL-CONTRACT, V-M-WEB-FETCH-SERVICE, DF-WEB-FETCH]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   WEB_FETCH_DEFAULT_TIMEOUT_SECONDS - Default per-call timeout in seconds (re-exported from schemas).
-//   WEB_FETCH_MAX_TIMEOUT_SECONDS - Maximum model-configurable timeout in seconds (re-exported from schemas).
-//   executeWebFetch - Execute one validated fetch against a resolved config and permission guard.
-//   createWebFetchToolForConfig - Create a web_fetch tool pre-bound to one resolved config (tests/direct).
-//   createWebFetchTool - Create the native web_fetch tool bound to a per-session policy resolver.
-//   MappedResult - Native Tool.Result shape emitted by web_fetch.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-NATIVE-REDIRECTS T-001 - Apply the session guard to every direct fetch destination.]
-// END_CHANGE_SUMMARY
-
 import { z } from "zod";
 import type { ToolContext as NativeToolContext } from "@opencode/plugin/promise/tool";
 import { ContractInputError, type OwnedToolAttachment } from "../../lib/agent-tool-contract.js";
@@ -49,7 +25,6 @@ type NativeToolContent =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string };
 
-// START_BLOCK_RESULT_MAPPING
 function mediaSummary(attachment: OwnedToolAttachment): string {
   const name = attachment.filename ? `\`${attachment.filename}\`` : "the requested resource";
   return `Fetched ${name} as a ${attachment.mime} attachment.`;
@@ -153,7 +128,6 @@ function deepseekResult(
     },
   };
 }
-// END_BLOCK_RESULT_MAPPING
 
 /**
  * Execute one web_fetch against an already-resolved config. Validates raw

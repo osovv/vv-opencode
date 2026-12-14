@@ -1,22 +1,3 @@
-// FILE: src/plugins/hashline-edit/routing.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify edit-mode routing config parsing and model-only resolution.
-//   SCOPE: Fresh defaults, strict parsing failures, aliases, plugin entries, case-insensitive exact exceptions before ordered substrings, provider exclusion and unknown-model fallback.
-//   DEPENDS: [bun:test, src/plugins/hashline-edit/routing.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   [test scenarios] - Routing coverage is expressed through module-level tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v0.1.0 - Initial routing coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_ROUTING_CONFIG,

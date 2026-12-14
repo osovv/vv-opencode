@@ -1,28 +1,3 @@
-// FILE: src/plugins/secrets-redaction/deep.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for deep copy-on-write redaction/restoration traversal.
-//   SCOPE: media-leaf guard byte integrity, plain vs media-aware redaction contrast, strict restore traversal.
-//   DEPENDS: bun:test, deep, session, engine, patterns, restore
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SECRET - HMAC secret fixture.
-//   EMAIL - Email credential fixture.
-//   PNG_BASE64 - Deterministic bare base64 blob fixture.
-//   PNG_DATA_URL - Deterministic image data-URL fixture.
-//   PDF_DATA_URL - Deterministic PDF data-URL fixture.
-//   AUDIO_DATA_URL - Deterministic audio data-URL fixture.
-//   createSession - Creates a placeholder session for deep traversal tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - New suite proving the media-leaf guard: image/PDF/audio data URLs and long pure-base64 payloads stay byte-identical while adjacent textual credentials still redact, and restoreDeepStrict fails closed on unresolved references.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { isOpaqueMediaText, redactDeep, redactDeepMediaAware, restoreDeepStrict } from "./deep.js";
 import { buildPatternSet } from "./patterns.js";
@@ -138,7 +113,7 @@ describe("restoreDeepStrict", () => {
 
   test("throws the unresolved-reference error for a nested invented marker", () => {
     const session = createSession();
-    const input = { file_path: ".vvoc/specs/__VVOC_SECRET_EMAIL_0123456789ab__/spec.xml" };
+    const input = { file_path: ".vv/specs/__VVOC_SECRET_EMAIL_0123456789ab__/spec.md" };
 
     expect(() =>
       restoreDeepStrict(input, session, { tool: "str_replace_editor", sessionID: "ses_deep" }),

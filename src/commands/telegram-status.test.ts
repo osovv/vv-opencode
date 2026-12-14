@@ -1,22 +1,3 @@
-// FILE: src/commands/telegram-status.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the vvoc telegram status report: enabled and disabled causes, token probe, durable state, restart heuristic, and token-safe rendering.
-//   SCOPE: Injected config, probe, state, and mtime seams driving collectTelegramStatus and renderTelegramStatus; no network, database, or real token.
-//   DEPENDS: [src/commands/telegram-status.ts]
-//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   durableState - Minimal durable state fixture per test.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-008 - Covered enabled, disabled, restart, and token-safe status rendering.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { collectTelegramStatus, renderTelegramStatus } from "./telegram-status.js";
 import type { TelegramDurableState } from "./telegram-status.js";

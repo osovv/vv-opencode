@@ -1,30 +1,3 @@
-// FILE: src/plugins/secrets-redaction/session.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Manages placeholder lifecycle for secret redaction — generates stable HMAC-based placeholders,
-//            maintains forward/reverse mappings, handles TTL eviction and max-mappings limits.
-//   SCOPE: placeholder creation, lookup, cleanup, and the public placeholder-grammar helpers other
-//          modules use to detect placeholder-shaped text (prefix accessor + non-global matcher)
-//   DEPENDS: node:crypto
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PlaceholderSession - manages secret → placeholder mappings with HMAC hashing
-//   getPlaceholderRegex - returns global RegExp to find all placeholders in text
-//   getPlaceholderMatcher - returns non-global RegExp to test whether one string is a placeholder
-//   placeholderCategoryToken - deterministic bounded token-safe category representation
-//   PlaceholderSessionOptions - Session configuration options.
-//   PlaceholderEntry - Individual placeholder mapping entry.
-//   generateFallbackSecret - Generate fallback secret string.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Exposed the placeholder grammar: a public prefix accessor on PlaceholderSession and a non-global getPlaceholderMatcher so the engine can skip already-redacted text (idempotency) and the strict tool-input restore can fail closed on unresolved references.]
-// END_CHANGE_SUMMARY
-
 import { createHmac, randomBytes } from "node:crypto";
 
 export interface PlaceholderSessionOptions {

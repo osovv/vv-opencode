@@ -1,22 +1,3 @@
-// FILE: src/lib/context-history.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Count hosted results in the assistant role only at the native adjacent result wire position.
-//   PURPOSE: Rank estimated active tool history for a single session.
-//   SCOPE: Join native metadata by message and part, rank tool, call and heuristic shell-family estimates, expose only fixed labels, ordinals and counts. No prompt, provider dispatch, writes or raw failures.
-//   DEPENDS: [@opencode/client]
-//   LINKS: [M-CLI-COMMANDS, DF-CONTEXT-INSPECTION, V-M-CLI-COMMANDS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   readContextHistory - Read and project matching active tool metadata.
-//   formatContextHistory - Render standalone estimates and coverage.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-001 - Profile active tool calls and results.]
-// END_CHANGE_SUMMARY
-
 import type { OpenCodeClient, SessionContextUsageRawPart } from "@opencode/client";
 
 const tools = new Set([
@@ -84,7 +65,6 @@ function present(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-// START_BLOCK_ACTIVE_HISTORY
 function profile(parts: SessionContextUsageRawPart[], top: number) {
   const totals = counts();
   const groups = new Map<string, Counts>();
@@ -206,7 +186,6 @@ function profile(parts: SessionContextUsageRawPart[], top: number) {
       "Whole shell calls grouped by leading command (heuristic). Code Mode counts as execute, not nested calls.",
   };
 }
-// END_BLOCK_ACTIVE_HISTORY
 
 export async function readContextHistory(client: OpenCodeClient, sessionID: string, top: number) {
   try {

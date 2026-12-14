@@ -1,28 +1,3 @@
-// FILE: src/tui/context/collect.test.ts
-// VERSION: 2.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native-tagged collection and normalization: timestamps, attachments, structured errors, partial token usage, selected-session location scoping, reply-location verification, explicit empty/unavailable states, and per-session isolation.
-//   SCOPE: Injected collection and native usage adapter; independent failures, partial counters and redaction; no host or renderer.
-//   DEPENDS: [bun:test, src/tui/context/collect.ts, src/tui/context/types.ts]
-//   LINKS: [V-M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   LOCATION - Context location fixture used by the collector.
-//   REQUEST - Location-bound observation fixture.
-//   nativeUser - Build a native user message fixture.
-//   nativeAssistant - Build a native assistant message fixture.
-//   nativeCompaction - Build a native compaction message fixture.
-//   inspection - Build a ContextInspectionResult fixture.
-//   deps - Build collector dependencies from a fixture inspection.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-002 - Cover metadata-only native usage and independent location-verified observations.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin/tui";
 import {

@@ -1,27 +1,3 @@
-// FILE: src/commands/completion.ts
-// VERSION: 0.5.15
-// START_MODULE_CONTRACT
-//   INVARIANT: Offer inspect and explain in each generated shell completion.
-//   PURPOSE: Auto-detect shell and install vvoc completions idempotently.
-//   SCOPE: Shell detection, completion file writing, nested config/plugin/patch-provider/preset and role flow generation, and rc file patching.
-//   DEPENDS: [citty, node:fs/promises, node:path, node:os, src/lib/model-roles.ts, src/lib/vvoc-preset-registry.ts]
-//   LINKS: M-CLI-COMPLETION, M-CLI-COMMANDS, M-ORCHESTRATION-PROFILES
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Completion install command definition for vvoc.
-//   detectShell - Detect current shell from SHELL env or process.
-//   generateBashCompletion - Build the bash completion script.
-//   generateZshCompletion - Build the zsh completion script.
-//   generateFishCompletion - Build the fish completion script.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-DIAGNOSTICS T-004 - Offer session explanation.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";

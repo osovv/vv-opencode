@@ -1,29 +1,3 @@
-// FILE: src/plugins/peak-hours/index.ts
-// VERSION: 2.0.1
-// START_MODULE_CONTRACT
-//   PURPOSE: Hard-block native primary model requests whose provider is in configured peak hours before any provider call, with dynamic off-peak provider suggestions and session-age plus subagent grace; soft mode never mutates the request.
-//   SCOPE: Check current family policy on every primary request, including after a toggle or move. Native Plugin.define entry, native session model.request hook after prompt admission, per-bound-family policy resolution from the immutable captured config (never a startup-global toggle), internal-kind and subagent-like agent exemptions read fresh from the native registry, persisted-session grace through the native client, authenticated native provider registry enumeration, hard blocking by throwing before dispatch, soft pass-through with no prompt mutation, and fail-open degradation. No raw unauthenticated provider HTTP fallback, no V1 chat.params facade, and no cross-request agent-mode cache.
-//   DEPENDS: [@opencode/plugin, src/lib/managed-agents.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/runtime/types.ts, src/lib/peak-hours.ts]
-//   LINKS: [M-PLUGIN-PEAK-HOURS, M-PEAK-HOURS-SCHEDULES, M-NATIVE-RUNTIME, V-M-PLUGIN-PEAK-HOURS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-//   INVARIANT: Release the runtime even if hook setup or disposal fails.
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SessionGraceInfo - Persisted session fields used for grace decisions.
-//   PeakHoursPluginDependencies - Injectable clock, policy, session, agent-mode, provider, and logging dependencies for focused tests.
-//   buildHardBlockMessage - Composes the blocking error text with window end, wait, and suggestions.
-//   PeakHoursPluginOptions - Injectable runtime acquisition plus dependency overrides.
-//   createPeakHoursPlugin - Builds the native peak-hours plugin with injectable dependencies.
-//   PeakHoursPlugin - Default production native peak-hours plugin.
-//   default - Default export alias of PeakHoursPlugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Unwind peak-hours hook registration.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import { MANAGED_SUBAGENT_NAMES } from "../../lib/managed-agents.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
@@ -81,7 +55,6 @@ export interface PeakHoursPluginOptions extends Partial<PeakHoursPluginDependenc
   acquireRuntime?: (ctx: NativeSnapshotContext) => Promise<NativeSnapshotRuntime>;
 }
 
-// START_BLOCK_AGENT_EXEMPTIONS
 function createKnownSubagentSet(): Set<string> {
   return new Set<string>([
     ...BUILT_IN_SUBAGENTS,
@@ -108,15 +81,7 @@ async function isSubagentLike(
     return false;
   }
 }
-// END_BLOCK_AGENT_EXEMPTIONS
 
-// START_CONTRACT: buildHardBlockMessage
-//   PURPOSE: Compose the hard-mode blocking error text with window end, wait time, and suggestions.
-//   INPUTS: { providerID: string - peak provider id; peak: ActivePeak - active window hit; suggestions: readonly string[] - connected off-peak provider ids }
-//   OUTPUTS: { string - complete blocking error message }
-//   SIDE_EFFECTS: none
-//   LINKS: formatPeakEndTime, formatWaitMinutes
-// END_CONTRACT: buildHardBlockMessage
 export function buildHardBlockMessage(
   providerID: string,
   peak: ActivePeak,
@@ -140,7 +105,6 @@ export function buildHardBlockMessage(
   return lines.join(" ");
 }
 
-// START_BLOCK_DEFAULT_DEPENDENCIES
 function truncateLogText(value: string): string {
   return value.length > MAX_LOG_TEXT_CHARS ? `${value.slice(0, MAX_LOG_TEXT_CHARS)}...` : value;
 }
@@ -190,9 +154,7 @@ async function listConnectedProviders(ctx: Plugin.Context): Promise<string[]> {
     return [];
   }
 }
-// END_BLOCK_DEFAULT_DEPENDENCIES
 
-// START_BLOCK_POLICY
 async function resolveEntry(
   runtime: NativeSnapshotRuntime,
   sessionID: string,
@@ -207,9 +169,7 @@ async function resolveEntry(
   if (!isVvocPluginEnabled(view.vvoc, "peak-hours")) return undefined;
   return parsePeakHoursEntry(view.vvoc.plugins?.["peak-hours"]);
 }
-// END_BLOCK_POLICY
 
-// START_BLOCK_PLUGIN_ENTRY
 type PeakDecision = {
   peak: ActivePeak;
   mode: PeakHoursMode;
@@ -370,4 +330,3 @@ export function createPeakHoursPlugin(options: PeakHoursPluginOptions = {}): Plu
 
 export const PeakHoursPlugin: Plugin.Plugin = createPeakHoursPlugin();
 export default PeakHoursPlugin;
-// END_BLOCK_PLUGIN_ENTRY

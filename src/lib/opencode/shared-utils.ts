@@ -1,56 +1,3 @@
-// FILE: src/lib/opencode/shared-utils.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Private shared native OpenCode JSONC document, value, text, and filesystem helpers, version-neutral schema diagnostics and cross-zone constants used by every src/lib/opencode zone module.
-//   SCOPE: JSONC parse/edit primitives with strict object validation, native field readers (`plugins`, `agents`, `skills`, `providers`), V1-shape refusal before mutation, shared agent value readers, managed-file markers, canonical JSON rendering, strict vvoc render-and-write, atomic-ish text IO, write-result shape, and the native OpenCode schema URL constant.
-//   DEPENDS: [jsonc-parser, node:fs/promises, node:path, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-CONFIG, M-CONFIG-LAYERS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CLI_NAME - Canonical vvoc CLI binary name.
-//   OPENCODE_SCHEMA_URL - Native OpenCode config schema URL.
-//   JsonObject - Internal mutable JSON object shape.
-//   WriteResult - Result shape returned by managed config write operations.
-//   OpenCodeAgentOverride - Agent override config for OpenCode.
-//   OpenCodePluginEntry - Native plugins entry: a target string or a {package, options} object.
-//   NativeValidationContext - Optional config source directory for {file:} token validation.
-//   normalizeNativeModelSelection - Normalizes a native model selection string or struct to provider/model#variant.
-//   MODEL_INTENT_OPTION_KEY - Option key on the vvoc plugins entry carrying role intent.
-//   isManagedPluginTarget - True when a plugins target is the vvoc base package.
-//   ModelIntentPatch - Patch shape for the vvoc plugins modelIntent envelope.
-//   applyModelIntent - Applies a modelIntent patch, upgrading string entries in place and preserving other options/order.
-//   readModelIntentEnvelope - Reads the vvoc plugins modelIntent envelope from a parsed document.
-//   parseObjectDocument - Strict JSONC parse returning a top-level object or throwing a labeled error.
-//   readStringArray - Reads a required string array with a labeled error.
-//   assertNativeOpenCodeDocument - Refuses V1-shaped or unsupported documents before any mutation.
-//   readPluginEntries - Reads the native `plugins` array preserving string and {package, options} entries.
-//   readSkillsArray - Reads the native `skills` string array.
-//   readNativeAgents - Reads the native `agents` record with labeled object validation.
-//   updateAgentEntryText - Rewrites one `agents.<name>` object with formatting.
-//   ensureOpenCodeConfigText - Ensures an OpenCode config document with $schema exists.
-//   readNonEmptyString - Reads a required non-empty trimmed string with a labeled error.
-//   isJsonObject - Narrows an unknown value to JsonObject.
-//   mergeJsonObjects - Deep-merges a patch object into a current object.
-//   readOptionalObject - Reads an optional object field with a labeled error.
-//   readAgentOverride - Reads the model override from one native agent entry.
-//   isManagedFile - True when text carries the vvoc managed marker.
-//   hasYamlFrontmatter - True when text starts with a YAML frontmatter block.
-//   renderJson - Renders a value as canonical two-space JSON with trailing newline.
-//   stripMarkdownFrontmatter - Removes a leading YAML frontmatter block.
-//   ensureTrailingNewline - Appends a trailing newline when missing.
-//   writeResolvedVvocConfig - Renders and writes a vvoc config only when text changed.
-//   readOptionalText - Reads a file as text, returning undefined on ENOENT.
-//   writeText - Writes text, creating parent directories.
-//   removeTextFile - Removes a file when present, ignoring ENOENT.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-001 - Describe native schema failures without naming a retired host.]
-// END_CHANGE_SUMMARY
-
 import { Config as NativeConfig } from "@opencode/schema/config";
 import { applyEdits, format, modify, parse, type ParseError } from "jsonc-parser";
 import { readFileSync } from "node:fs";
@@ -102,7 +49,6 @@ const LEGACY_TOP_LEVEL_FIELDS: readonly { key: string; replacement: string }[] =
 /** V1 agent fields that native `agents.<id>` rejects. */
 const LEGACY_AGENT_FIELDS = ["prompt", "permission", "tools"] as const;
 
-// START_BLOCK_SHARED_DOCUMENT_UTILS
 export function parseObjectDocument(text: string, label: string): JsonObject {
   const errors: ParseError[] = [];
   const value = parse(text, errors, {
@@ -524,9 +470,7 @@ export function ensureOpenCodeConfigText(
 
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
 }
-// END_BLOCK_SHARED_DOCUMENT_UTILS
 
-// START_BLOCK_JSON_VALUE_HELPERS
 export function readNonEmptyString(value: unknown, label: string): string {
   if (typeof value !== "string" || !value.trim()) {
     throw new Error(`${label}: expected a non-empty string`);
@@ -579,9 +523,7 @@ export function readAgentOverride(
     model: normalizeNativeModelSelection(entry.model, `${label}.model`),
   };
 }
-// END_BLOCK_JSON_VALUE_HELPERS
 
-// START_BLOCK_FILESYSTEM_HELPERS
 export function isManagedFile(text: string): boolean {
   return text.includes(MANAGED_MARKER);
 }
@@ -648,4 +590,3 @@ export async function removeTextFile(path: string): Promise<boolean> {
     throw error;
   }
 }
-// END_BLOCK_FILESYSTEM_HELPERS

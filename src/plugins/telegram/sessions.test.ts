@@ -1,29 +1,3 @@
-// FILE: src/plugins/telegram/sessions.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the session bridge: structural decoding, event routing with per-event containment, resync after stream breaks, prompt, abort, and model-switch admission, streamed turns, statuses, and bounded subagent cards.
-//   SCOPE: Fake transport, store, clock, native reads, actions, and scripted event streams driving pure decoders, pump containment, stream-end resync, and action passthrough; no network or real native dependency.
-//   DEPENDS: [src/plugins/telegram/sessions.ts, src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts, src/plugins/telegram/config.ts]
-//   LINKS: [M-TELEGRAM-GATEWAY, V-M-TELEGRAM-GATEWAY]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FakeStore - In-memory durable store.
-//   FakeTransport - Recording transport with drafts enabled.
-//   FakeReads - Scriptable native session reads.
-//   FakeActions - Recording native actions.
-//   QueueStream - Scriptable async-iterable event stream.
-//   makeBridge - Assemble a bridge with topology and delivery over injectable fakes.
-//   Clock - Mutable injected clock.
-//   summary - Build a native session summary.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-005 - Covered decoding, routing, containment, stream-end resync, prompt, abort, model switch, streamed turns, statuses, and subagent cards.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   compactToolArg,

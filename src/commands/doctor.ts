@@ -1,23 +1,3 @@
-// FILE: src/commands/doctor.ts
-// VERSION: 0.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Diagnose vv-opencode installation problems and surface actionable failures.
-//   SCOPE: Read-scope parsing, layered source-aware installation inspection, OpenCode host compatibility, warning/problem reporting, and non-zero exit signaling for OpenCode runtime/TUI plus vvoc config.
-//   DEPENDS: [citty, src/lib/config-layers.ts, src/lib/opencode.ts]
-//   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Doctor command definition for vvoc installation diagnostics.
-//   runDoctor - Testable doctor flow with injectable native host verification.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-WORKFLOW-PROMPT-SYNC-DOCTOR-ARCHIVE T-003 - Extracted an injectable runDoctor flow so host-warning coverage does not depend on a globally installed opencode binary.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import type { ConfigReadScope } from "../lib/config-layers.js";
 import { inspectInstallationForScope, type OpenCodeRuntimeInspection } from "../lib/opencode.js";
@@ -48,7 +28,6 @@ export async function runDoctor(
   args: Record<string, unknown>,
   options: { inspectRuntime?: () => Promise<OpenCodeRuntimeInspection> } = {},
 ): Promise<void> {
-  // START_BLOCK_PRINT_DIAGNOSTIC_REPORT
   const scope = resolveReadScope(args.scope);
   const configDir = typeof args["config-dir"] === "string" ? args["config-dir"] : undefined;
   const inspection = await inspectInstallationForScope({
@@ -125,7 +104,6 @@ export async function runDoctor(
   }
 
   console.log("Doctor: ok");
-  // END_BLOCK_PRINT_DIAGNOSTIC_REPORT
 }
 
 function resolveReadScope(value: unknown): ConfigReadScope {

@@ -1,51 +1,3 @@
-// FILE: src/plugins/secrets-redaction/index.test.ts
-// VERSION: 2.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Native-boundary behavioral tests for the SecretsRedactionPlugin handlers: context redaction including configured and placeholder-resolved web apiKey values, credential-first default policy with legacy-config preservation, media integrity across repeated provider requests, tool-part payload redaction, http.response stream restoration, strict tool-input restoration that fails closed on unresolved secret references before any side effect, keyword case sensitivity, deep-frozen host inputs, strict per-family disabled/unbound policy behavior, and per-native-session WebSocket framing lifecycle (handshake discard, abandoned-stream isolation, same-family session independence, production hook registration). An optional pinned host smoke proves the built plugin end to end: the same-context composite and the secrets-first distinct-context subpath registration (the T009 aggregate mode) both complete a turn with redact -> restore evidence and no admission failure.
-//   SCOPE: On root deletion retire child frame restorers and the expiry timer together; isolate surviving families. Exercise native hooks with injected family policy, including warm key rotation, replay, outstanding mappings and unresolved tool references during policy loss; distinguish host registration from readiness in isolated smoke tests.
-//   INVARIANT: Native decisions reuse family patterns but never borrow or evict tool mappings. Share the pinned plugin smoke owner; keep scenario-specific behavior and assertions local.
-//   DEPENDS: bun:test, src/lib/vvoc-config.ts, src/plugins/secrets-redaction/config.ts, src/plugins/secrets-redaction/index.ts, scripts/e2e-v2/plugin-smoke.ts
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EMAIL - Stable email secret fixture.
-//   PLACEHOLDER_PATTERN - Expected redacted email placeholder shape.
-//   PNG_DATA_URL - Deterministic image data-URL media fixture.
-//   AUDIO_DATA_URL - Deterministic audio data-URL media fixture.
-//   JWT - Compact JWS credential fixture.
-//   BEARER_TOKEN - Bearer credential fixture.
-//   OPENAI_KEY - OpenAI-format credential fixture.
-//   UUID - UUID non-secret identifier fixture.
-//   SecretsPolicyUnboundErrorLike - Unbound failure shape before a restored family can safely dispatch again.
-//   makeRegistration - Build native handlers with an injected family policy resolution.
-//   registrationWithPolicy - Build native handlers with an arbitrary injected policy decision.
-//   registrationFromConfig - Build enabled handlers bound to one concrete config.
-//   REAL_HOST - Pinned host binary from VVOC_E2E_V2_HOST; the gated smoke is skipped when unset.
-//   realHostDescribe - describe when a real host is configured, describe.skip otherwise.
-//   ContextPart - Context message content part fixture.
-//   ContextMessage - Context message fixture.
-//   PolicyMode - Enabled/disabled/unknown policy mode for the fixture.
-//   SMOKE_SECRET - Real-host smoke sentinel secret.
-//   SMOKE_HMAC - Real-host smoke placeholder HMAC secret.
-//   startScenario - Boot an isolated real-host scenario with a scripted provider.
-//   smokePlaceholder - Deterministic smoke placeholder for the sentinel.
-//   assistantText - Extract the persisted assistant text from context entries.
-//   distPlugin - Resolve a built plugin subpath.
-//   firstPlaceholder - Produce one redacted placeholder through the handlers.
-//   deepFreeze - Recursively freeze a JSON-like fixture like the native host freezes tool input.
-//   secretsVvoc - Build a vvoc config with the smoke secrets settings.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-001 - Exercise registered family rotation and decision masking.]
-//   PREVIOUS: [C-PLUGIN-SMOKE T-001 - Share pinned service ownership and check fresh native turns.]
-//   PREVIOUS: [C-SMOKE-STARTUP T-001 - Retry only explicit pre-handler startup responses for a bounded interval.]
-//   PREVIOUS: [C-LIFECYCLE-POLICY - Cover rotation, replay, restoration and policy loss across native hooks.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { pluginSmoke, smokeTurn } from "../../../scripts/e2e-v2/plugin-smoke.js";
 import { createHmac } from "node:crypto";
@@ -491,7 +443,7 @@ describe("SecretsRedactionPlugin credential-first defaults", () => {
             text: [
               `uuid=${UUID}`,
               `mail=${EMAIL}`,
-              "dir=M-PLUGIN-SYSTEM-CONTEXT-INJECTION",
+              "dir=PROJECT-SYSTEM-CONTEXT-INJECTION",
               "env=APPLICATIONINSIGHTS_CONNECTION_STRING",
               "slug=2026-11-09-meeting-notes-and-agenda",
               `auth=Bearer ${BEARER_TOKEN}`,
@@ -508,7 +460,7 @@ describe("SecretsRedactionPlugin credential-first defaults", () => {
     // Non-secret identifiers stay usable unchanged (false-positive regressions).
     expect(text).toContain(UUID);
     expect(text).toContain(EMAIL);
-    expect(text).toContain("M-PLUGIN-SYSTEM-CONTEXT-INJECTION");
+    expect(text).toContain("PROJECT-SYSTEM-CONTEXT-INJECTION");
     expect(text).toContain("APPLICATIONINSIGHTS_CONNECTION_STRING");
     expect(text).toContain("2026-11-09-meeting-notes-and-agenda");
     // Credentials redact; the Bearer context prefix survives, the token does not.
@@ -670,7 +622,7 @@ describe("SecretsRedactionPlugin strict tool-input restoration", () => {
     const event = {
       sessionID: "s1",
       tool: "bash",
-      input: { command: `cat .vvoc/specs/${placeholder}/spec.xml` },
+      input: { command: `cat .vv/specs/${placeholder}/spec.md` },
     };
 
     // The downstream executor runs only when the hook resolves; a hook failure
@@ -697,7 +649,7 @@ describe("SecretsRedactionPlugin strict tool-input restoration", () => {
     const event = {
       sessionID: "s1",
       tool: "read",
-      input: { file_path: `.vvoc/specs/${invented}/spec.xml` },
+      input: { file_path: `.vv/specs/${invented}/spec.md` },
     };
 
     const error = await registration.handlers.toolBefore(event).then(
@@ -708,7 +660,7 @@ describe("SecretsRedactionPlugin strict tool-input restoration", () => {
     expect(error).not.toBeNull();
     expect((error as Error & { code?: string }).code).toBe("SECRETS_REFERENCE_UNRESOLVED");
     expect((error as Error).message).toContain(invented);
-    expect((error as Error).message).not.toContain("spec.xml");
+    expect((error as Error).message).not.toContain("spec.md");
     expect((error as Error).message).toContain("s1");
   });
 
@@ -1111,7 +1063,6 @@ describe("SecretsRedactionPlugin registration", () => {
   });
 });
 
-// START_BLOCK_REAL_HOST_SMOKE
 /**
  * Optional isolated real-host smoke. Runs only when `VVOC_E2E_V2_HOST` points
  * at the pinned OpenCode binary; otherwise it is skipped. The aggregate
@@ -1328,4 +1279,3 @@ realHostDescribe("real OpenCode host smoke (built secrets-redaction)", () => {
     expect(assistantText(entries)).toContain(SMOKE_SECRET);
   }, 120_000);
 });
-// END_BLOCK_REAL_HOST_SMOKE

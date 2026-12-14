@@ -1,21 +1,3 @@
-// FILE: src/plugins/context-management/skill-discovery.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Shorten only the recognized initial native skill listing on a request copy.
-//   SCOPE: Exact keyed source match, complete single-line records, no metadata writes, registry access or update handling. Ambiguity keeps the native text.
-//   DEPENDS: [none]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   compactSkillDiscovery - Replace a unique, intact native skill source in system text only.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-002 - Retain the native wrapper and every visible skill.]
-// END_CHANGE_SUMMARY
-
-// START_BLOCK_FORMAT
 const opening = "<available_skills>";
 const closing = "</available_skills>";
 
@@ -42,9 +24,7 @@ function compactSource(source: string): string | undefined {
   if (!ids.size) return;
   return [...lines, closing].join("\n");
 }
-// END_BLOCK_FORMAT
 
-// START_BLOCK_SOURCE
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -96,4 +76,3 @@ export function compactSkillDiscovery(system: unknown): void {
     part.text = text.slice(0, at) + compact + text.slice(at + source.length);
   }
 }
-// END_BLOCK_SOURCE

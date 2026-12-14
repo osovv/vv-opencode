@@ -1,22 +1,3 @@
-// FILE: src/lib/env-substitution.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify ${VAR} placeholder substitution and missing-reference reporting.
-//   SCOPE: Literal passthrough, full and partial substitution, unset and empty variables, duplicate references, and the string-only wrapper.
-//   DEPENDS: [bun:test, src/lib/env-substitution.ts]
-//   LINKS: [M-ENV-SUBSTITUTION, V-M-ENV-SUBSTITUTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   ENV - Stable environment fixture for substitution tests.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct fix - Covered shared env placeholder substitution used by web apiKey and secrets-redaction secret resolution.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { resolveEnvPlaceholders, substituteEnvVars } from "./env-substitution.js";
 

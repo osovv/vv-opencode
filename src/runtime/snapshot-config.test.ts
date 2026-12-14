@@ -1,24 +1,3 @@
-// FILE: src/runtime/snapshot-config.test.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify effective-config extraction, optional worker fallback, role/agent binding parsing, canonical selection normalization, and native event decoding.
-//   SCOPE: vvoc snapshot policy derivation, invalid-binding failure, canonical variant handling, and session-creation location/config-update decoding; no native host.
-//   DEPENDS: [bun:test, src/lib/config-layers.js, src/lib/vvoc-config.js, src/runtime/snapshot-config.js, src/runtime/types.js]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   makeSnapshot - Build a vvoc config snapshot fixture.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Retain only active runtime contracts and drain owned resources.]
-//   PREVIOUS: [Direct fix - Session-creation decoding coverage now asserts the envelope/data location directory used for ownership checks.]
-//   PREVIOUS: [C-SESSION-OWNED-SETTINGS T-002 - Coverage narrowed to the surviving extraction, parsing, and event-decoding helpers.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import type { VvocConfigSnapshot } from "../lib/config-layers.js";
 import { createDefaultVvocConfig } from "../lib/vvoc-config.js";

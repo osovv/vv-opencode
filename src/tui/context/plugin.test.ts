@@ -1,25 +1,3 @@
-// FILE: src/tui/context/plugin.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify /context native command registration, policy gating, active-session gating, execution, and bounded failures.
-//   SCOPE: Native keymap layer wiring with injected dependencies; rendering is verified through invocation boundaries.
-//   DEPENDS: [bun:test, @opencode/plugin/tui, src/tui/context/plugin.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CommandShape - Minimal captured command shape.
-//   createHarness - Build the TUI plugin harness with a scripted initial route.
-//   createDependencies - Build plugin dependencies for the harness.
-//   emptyAnalysis - Build an empty ContextAnalysis for a session.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Rewrote /context coverage for the native keymap layer and policy gate.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { createRoot } from "solid-js";
 import type { Plugin } from "@opencode/plugin/tui";

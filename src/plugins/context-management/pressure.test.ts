@@ -1,36 +1,3 @@
-// FILE: src/plugins/context-management/pressure.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Inspection through redaction and tool execution uses read-only family policy. Only active primary hooks update session observations.
-//   PURPOSE: Verify pressure projection and the registered context_management runtime: measured/estimated/unknown separation, destination-window recalculation, one-shot tail notices, control-only suppression, enabled/permission gates, host-admitted checkpoints and duplicate/active compaction protection.
-//   SCOPE: Prefer an explicit session or available agent model to the reported window, never an unrelated server default. Invalidate owned session state on native deletion. Native-boundary fixtures covering multi-location fan-out, optional skill formatting, fresh request copies, replay from stored metadata, tool registration, permissions and steered compaction lifecycle.
-//   DEPENDS: [bun:test, @opencode/plugin, @opencode/plugin/promise/tool, ./pressure.ts, ./pressure-contract.ts, src/runtime/permissions.ts, ../secrets-redaction/index.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   HarnessOptions - Script usage and permissions.
-//   PressureEvent - Simulated checkpoint events.
-//   SESSION_ID - Fixture session identifier.
-//   defaultPolicy - Enabled family without skill formatting.
-//   ToolInfo - Registered tool fixture.
-//   createEventQueue - Controllable event stream.
-//   measuredUsage - Host usage fixture.
-//   toolContext - Tool invocation context.
-//   Harness - Recording fake plugin context, runtime client and event stream.
-//   createHarness - Build the fake native boundary with controllable usage/model/permission outcomes.
-//   executeTool - Invoke the registered tool through its real validate/execute path.
-//   userMessages - Build a two-turn provider copy used by notice assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
-//   PREVIOUS: [C-INSPECT T-001 - Verify ownership and primary-only observation.]
-//   PREVIOUS: [C-STEER T-001 - Require step-boundary delivery.]
-// END_CHANGE_SUMMARY
-
 import { createSecretsRedactionPlugin } from "../secrets-redaction/index.js";
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";

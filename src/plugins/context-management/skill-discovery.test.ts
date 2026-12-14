@@ -1,22 +1,3 @@
-// FILE: src/plugins/context-management/skill-discovery.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Exercise exact native skill listing conversion and conservative fallback.
-//   SCOPE: Request-local text, malformed and ambiguous inputs, redaction and replay.
-//   DEPENDS: [bun:test, ./skill-discovery.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   entry - Render the host record layout.
-//   catalog - Wrap a list as initial skill guidance.
-//   part - Construct a joined system part with keyed metadata.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-COMPACT-SKILLS T-002 - Verify complete conversion or no change.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import { compactSkillDiscovery } from "./skill-discovery.js";
 

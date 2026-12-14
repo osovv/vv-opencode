@@ -1,42 +1,3 @@
-// FILE: src/plugins/telegram/sessions.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Bridge native OpenCode sessions to Telegram topics over the real V2 event vocabulary: route session, step, text-delta, inbox, tool, execution, permission, and form events to owning topics, rebuild the active set from native reads on startup and after any stream break, admit prompts and aborts, apply model switches, stream assistant turns from text deltas, echo admitted user prompts as quoted messages, and render subagent cards.
-//   SCOPE: Injectable native read, action, and event-stream boundaries; structural decoding without casting for session lifecycle, step, part-text, permission, question, and child-session events; per-event failure containment; status transitions through the throttled topology titles; a resubscribing pump with a periodic resync that reconciles only top-level sessions and purges evicted-thread delivery state; immediate adoption of new top-level sessions; bounded child-session cards in the parent topic.
-//   DEPENDS: [src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts]
-//   LINKS: [M-TELEGRAM-GATEWAY, M-TELEGRAM-TOPICS, M-TELEGRAM-DELIVERY, V-M-TELEGRAM-GATEWAY]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NativeSessionSummary - Structural native session facts the bridge reads.
-//   NativeEventEnvelope - Structural native event envelope the pump consumes.
-//   NativeSessionReads - Injectable native session read boundary.
-//   NativeSessionActions - Injectable native prompt, interrupt, and model-switch boundary.
-//   NativeEventStream - Injectable live event subscription boundary.
-//   BridgeInteractions - Sink the interactions layer registers for permission and question events.
-//   decodeSessionEvent - Pure decoder for session lifecycle facts.
-//   decodeStepEvent - Pure decoder for step start, end, and failure facts.
-//   decodeTextStreamEvent - Pure decoder for streamed assistant text deltas and completed text parts.
-//   decodeInboxEvent - Pure decoder for inbox admission of user prompts including the bridge origin marker.
-//   TELEGRAM_PROMPT_SOURCE - Metadata marker stamped on prompts submitted by the bridge itself.
-//   decodeToolCallEvent - Pure decoder for tool lifecycle facts including call ids and errors.
-//   compactToolArg - Collapse whitespace and cap one tool argument.
-//   formatToolLine - Pure one-line tool rendering with per-tool emoji and the most telling argument.
-//   decodePermissionEvent - Pure decoder for permission lifecycle facts.
-//   DecodedFormFieldOption - One decoded form field option.
-//   DecodedFormField - One decoded form field of the kinds the bridge can answer.
-//   decodeFormEvent - Pure decoder for form lifecycle facts.
-//   SessionBridge - Event pump, resync, prompt and abort admission, and status routing.
-//   NativePromptFile - File attachment admitted into a native prompt.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-TOPIC-HYGIENE T-005 - Top-level sessions only, immediate adoption on session.created, a resubscribing event pump, and a periodic resync with evicted-thread delivery purge.]
-//   PREVIOUS: [DIRECT-FIX - Tool calls render as Hermes-style keyed status lines: one editable Telegram message per call, progressing ⏳ start to args to ✅ or ❌ outcome.]
-// END_CHANGE_SUMMARY
-
 import type { TelegramDelivery } from "./delivery.js";
 import { formatUserQuote } from "./delivery.js";
 import type { SessionActivityView, TelegramTopology, TopicPassReport } from "./topology.js";
@@ -129,7 +90,6 @@ export interface BridgeInteractions {
   }): void | Promise<void>;
 }
 
-// START_BLOCK_DECODERS
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -379,7 +339,6 @@ export function decodeFormEvent(data: unknown): {
     fields,
   };
 }
-// END_BLOCK_DECODERS
 
 interface TurnState {
   readonly draftId: number;

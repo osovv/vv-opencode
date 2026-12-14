@@ -1,29 +1,3 @@
-// FILE: src/runtime/client.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native same-instance full-client authentication: predicate-based discovery, native registration headers, random RPC challenge, fail-closed mismatch handling, and credential-safe diagnostics.
-//   SCOPE: Deterministic fixture-host assertions for client.ts; no real host, network, or V1 client.
-//   DEPENDS: [bun:test, src/runtime/client.js, src/runtime/types.js]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   TEST_HOST_VERSION - Host version the fake discovery records in these tests.
-//   AUTH_PASSWORD - Fixture runtime password the client must encode.
-//   AUTH_HEADER - Expected Basic authorization header for the fixture password.
-//   makeLocation - Builds a runtime location fixture.
-//   NativeHandler - Native RPC handler signature.
-//   FakeNativeClientHost - Configurable discovery/registration/client double used by the authentication assertions.
-//   createFakeClient - Builds a runtime client over the fake host.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-COMPAT-WINDOW T-002 - Discovery now records the string-or-predicate service version; the fake host accepts both.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-001 - Covered per-instance challenge channels, mismatch fail-closed behavior, and credential-safe diagnostics.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { acquireNativeClient, nativeRuntimeChallengeID } from "./client.js";
 import {
@@ -50,7 +24,6 @@ function makeLocation(directory: string): RuntimeLocation {
 
 type NativeHandler = (input: unknown, context: unknown) => Promise<unknown>;
 
-// START_BLOCK_FIXTURE_HOST
 class FakeNativeClientHost {
   readonly handlers = new Map<string, Record<string, NativeHandler>>();
   registerCalls = 0;
@@ -145,7 +118,6 @@ function createFakeClient(host: FakeNativeClientHost): RuntimeClient {
     },
   };
 }
-// END_BLOCK_FIXTURE_HOST
 
 describe("acquireNativeClient", () => {
   test("authenticates the same instance and location through the registered challenge", async () => {

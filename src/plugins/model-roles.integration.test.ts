@@ -1,40 +1,3 @@
-// FILE: src/plugins/model-roles.integration.test.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Exercise registered read-only diagnostics, fresh shared reads, native failures and repeated acquisition and teardown.
-//   PURPOSE: Verify the native ModelRolesPlugin delegation and the shared runtime's session-owned family settings: lazy root birth, lineage child resolution, restart parity, explicit metadata changes, location-owned one-shot creation reconciliation that leaves family roots native and never overwrites an explicitly chosen creation-time model, config watching, auxiliary title children, and the one-shot legacy migration.
-//   SCOPE: Invalidate owned session state on native deletion. Deterministic fake-native-host assertions with isolated data, worker routing, warm location moves, root loss, auxiliary ownership and guarded migration; no real host, network, or V1 client.
-//   DEPENDS: [bun:test, node:fs/promises, node:crypto, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/lib/vvoc-config.js, src/plugins/model-roles/index.js, src/runtime/context.js, src/runtime/session-settings.js, src/runtime/types.js]
-//   LINKS: [M-PLUGIN-MODEL-ROLES, M-NATIVE-RUNTIME, V-M-PLUGIN-MODEL-ROLES]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EventQueue - Deterministic native event queue double.
-//   FakeNativeContext - In-memory native Plugin.Context double with persistent session metadata.
-//   FakeRuntimeHost - Discovery/auth/client double bound to one fake context.
-//   AgentInfo - Native agent info type alias used by the fakes.
-//   ModelInfo - Native model info type alias used by the fakes.
-//   acquireRuntime - Acquire a settings-based runtime over the fake host with role overriding enabled unless stated.
-//   createProject - Create an isolated fixture project with the given role map.
-//   isolateDataHome - Point XDG_DATA_HOME at a fresh temporary directory.
-//   makeSession - Register one session view in the fake context.
-//   previousDataHome - Saved XDG_DATA_HOME restored after the suite.
-//   previousVvocConfig - Saved VVOC_CONFIG restored after the suite.
-//   tempDirs - Temporary directories removed after the suite.
-//   waitFor - Poll a predicate until it holds or the bounded deadline elapses.
-//   writeVvoc - Write the fixture project's vvoc.json with the given roles.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Exercise registered read-only diagnostics, fresh shared reads, native failures and teardown.]
-//   PREVIOUS: [C-SESSION-MOVE T-001 - Check both owners before and after moves without relying on event timing.]
-//   PREVIOUS: [C-AGENT-SIMPLIFICATION T-002 - Check inherited, native and explicit worker and reviewer model choices.]
-//   PREVIOUS: [Direct fix - Added the explicit-creation-model regression: a child created with an explicitly chosen model (the subagent tool's model parameter) is never switched to the family role model, while the config-flip family-adoption and all other reconciliation coverage stay intact.]
-//   PREVIOUS: [Direct fix - Added foreign-location and family-root coverage: roots keep their native model, foreign creation events and hooks never switch, birth, or generate aux work, and a fresh session model suppresses duplicate reconciliation.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test, afterEach } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -402,7 +365,6 @@ class FakeNativeContext implements NativeSnapshotContext {
   }
 }
 
-// START_BLOCK_RUNTIME_HOST
 class FakeRuntimeHost {
   private readonly endpoints: RuntimeEndpoint = {
     url: "http://127.0.0.1:45678",
@@ -453,7 +415,6 @@ class FakeRuntimeHost {
     };
   }
 }
-// END_BLOCK_RUNTIME_HOST
 
 function makeSession(
   context: FakeNativeContext,

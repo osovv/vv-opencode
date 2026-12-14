@@ -1,23 +1,3 @@
-// FILE: src/lib/decisions.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Resolve the global automatic, disabled or pinned decision route.
-//   PURPOSE: Request typed decisions from one enabled native route, preferring the current provider in auto mode.
-//   SCOPE: Abortable catalog and inference deadline, exact routing and all-or-nothing numeric validation. No fallback provider or payload logging.
-//   DEPENDS: [@opencode/plugin]
-//   LINKS: [M-NATIVE-DECISIONS, V-M-NATIVE-DECISIONS]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   DecisionRequest - Global selector and provider preference, bounded input and typed questions.
-//   decide - Return only validated numeric answers, or no assessment.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Delegate provider selection and transport to OpenCode.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin";
 
 export interface DecisionRequest {

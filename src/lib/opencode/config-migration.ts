@@ -1,29 +1,3 @@
-// FILE: src/lib/opencode/config-migration.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Materialize a legacy V1 OpenCode configuration into the native V2 shape described by the official V1-to-V2 migration guide, with a timestamped backup and a validate-before-write guarantee.
-//   SCOPE: Read-only migration preparation before VVOC writes, V1 classification, refusal of competing settings, canonical provider IDs and agent definitions, nested conversion, report-only detection, role-reference removal, validation, backup and staged replacement with recovery diagnostics.
-//   DEPENDS: [jsonc-parser, node:path, src/lib/opencode/shared-utils.ts, src/lib/opencode/paths.ts, src/lib/opencode/migration-backup.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   MigrationShape - Classification result tag for an OpenCode document.
-//   MigrationClassification - Shape plus the V1 signals that produced it.
-//   OpenCodeConfigMigrationPlan - Planned native document, change flag, and report-only/unmappable field lists.
-//   OpenCodeConfigMigrationResult - Outcome of a migration attempt against a resolved path bundle.
-//   classifyOpenCodeConfig - Classifies a document as native-clean or V1-shaped.
-//   planOpenCodeConfigMigration - Builds the native target document and the report-only/unmappable lists.
-//   prepareOpenCodeConfigMigration - Validate a sync input and defer backup and replacement until application.
-//   migrateOpenCodeConfig - Reads, plans, validates, backs up, and writes the migrated OpenCode config.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Separate native preflight from guarded application.]
-// END_CHANGE_SUMMARY
-
 import { applyEdits, modify } from "jsonc-parser";
 import { dirname, join } from "node:path";
 import {
@@ -142,13 +116,6 @@ function asObject(value: unknown): JsonObject {
   return isJsonObject(value) ? value : {};
 }
 
-// START_CONTRACT: classifyOpenCodeConfig
-//   PURPOSE: Determine whether a parsed OpenCode document still carries V1 shapes that need materialization.
-//   INPUTS: { document: JsonObject - parsed OpenCode config document. }
-//   OUTPUTS: { MigrationClassification - shape plus the V1 signals observed. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-planOpenCodeConfigMigration]
-// END_CONTRACT: classifyOpenCodeConfig
 export function classifyOpenCodeConfig(document: JsonObject): MigrationClassification {
   const reasons: string[] = [];
 
@@ -582,13 +549,6 @@ function migrationConflicts(document: JsonObject): string[] {
   return conflicts;
 }
 
-// START_CONTRACT: planOpenCodeConfigMigration
-//   PURPOSE: Refuse competing settings with path-only diagnostics and an unchanged document; otherwise plan conversion and report unmappable fields.
-//   INPUTS: { document: JsonObject - parsed OpenCode config document. }
-//   OUTPUTS: { OpenCodeConfigMigrationPlan - native target, change flag, and report-only/unmappable lists. }
-//   SIDE_EFFECTS: none
-//   LINKS: [fn-classifyOpenCodeConfig, fn-migrateOpenCodeConfig]
-// END_CONTRACT: planOpenCodeConfigMigration
 export function planOpenCodeConfigMigration(document: JsonObject): OpenCodeConfigMigrationPlan {
   const conflicts = migrationConflicts(document);
   if (conflicts.length > 0) {
@@ -789,13 +749,6 @@ async function detectLegacyTuiPaths(opencodeConfigPath: string): Promise<string[
   return found;
 }
 
-// START_CONTRACT: migrateOpenCodeConfig
-//   PURPOSE: Read an OpenCode config, materialize the native V2 document when V1-shaped, back it up, and write it only when valid.
-//   INPUTS: { paths: ResolvedPaths - resolved OpenCode config path bundle. }
-//   OUTPUTS: { OpenCodeConfigMigrationResult - action, backup path, and field lists. }
-//   SIDE_EFFECTS: Save an exclusive backup before staging a private replacement; refuse unwritable or changed originals and report recovery paths. Never touch legacy tui.json(c).
-//   LINKS: [fn-classifyOpenCodeConfig, fn-planOpenCodeConfigMigration]
-// END_CONTRACT: migrateOpenCodeConfig
 export async function migrateOpenCodeConfig(
   paths: ResolvedPaths,
 ): Promise<OpenCodeConfigMigrationResult> {

@@ -1,27 +1,3 @@
-// FILE: src/plugins/web-tools/media-loader.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Load supported images and PDFs as base64 file attachments for the web tools fetch path.
-//   SCOPE: MIME and magic-byte identification, base64 data-URL attachment construction, filename derivation, and rejection of unsupported or oversized payloads.
-//   DEPENDS: [src/plugins/web-tools/http.ts]
-//   LINKS: [M-WEB-MEDIA-LOADER, M-WEB-HTTP, M-WEB-NATIVE-FETCH, M-WEB-SPIDER]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SUPPORTED_MEDIA_MIME_TYPES - Tuple of supported media MIME types.
-//   SupportedMediaMimeType - Supported media MIME type union.
-//   WebMediaError - Unsupported-media error carrying the detected or declared MIME type.
-//   sniffMediaMimeType - Detect a supported MIME type from leading bytes.
-//   mediaAttachmentFromBytes - Build a base64 data-URL attachment from already-fetched bytes.
-//   loadMediaAttachment - Fetch a URL and return it as an attachment when supported.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [v1.0.0 - Initial direct media attachment loader for the unified web tools.]
-// END_CHANGE_SUMMARY
-
 import type { OwnedToolAttachment } from "../../lib/agent-tool-contract.js";
 import {
   DEFAULT_MEDIA_MAX_BYTES,
@@ -62,7 +38,6 @@ const EXTENSION_BY_MIME: Record<SupportedMediaMimeType, string> = {
   "application/pdf": ".pdf",
 };
 
-// START_BLOCK_SNIFF
 /**
  * Sniff the media MIME type from leading bytes.
  * Returns undefined when the signature matches no supported format.
@@ -113,9 +88,7 @@ export function sniffMediaMimeType(bytes: Uint8Array): SupportedMediaMimeType | 
   }
   return undefined;
 }
-// END_BLOCK_SNIFF
 
-// START_BLOCK_HELPERS
 function normalizeDeclaredContentType(declared?: string): string | undefined {
   if (!declared) {
     return undefined;
@@ -154,15 +127,7 @@ function resolveMimeType(
   }
   return undefined;
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: mediaAttachmentFromBytes
-//   PURPOSE: Build a base64 data-URL file attachment from already-fetched bytes.
-//   INPUTS: { bytes: payload; source: url, declaredContentType, optional maxBytes }
-//   OUTPUTS: { OwnedToolAttachment - type file, mime, data URL, filename }
-//   SIDE_EFFECTS: none; performs no network I/O
-//   LINKS: M-WEB-NATIVE-FETCH, M-WEB-SPIDER
-// END_CONTRACT: mediaAttachmentFromBytes
 export function mediaAttachmentFromBytes(
   bytes: Uint8Array,
   source: { url: string; declaredContentType?: string; maxBytes?: number },
@@ -191,13 +156,6 @@ export function mediaAttachmentFromBytes(
   };
 }
 
-// START_CONTRACT: loadMediaAttachment
-//   PURPOSE: Fetch a URL through the bounded transport and return it as an attachment when supported.
-//   INPUTS: { input: url, optional abort, timeoutMs, maxBytes; fetchImpl: injectable fetch }
-//   OUTPUTS: { OwnedToolAttachment }
-//   SIDE_EFFECTS: performs network I/O through fetchImpl
-//   LINKS: M-WEB-HTTP
-// END_CONTRACT: loadMediaAttachment
 export async function loadMediaAttachment(
   input: { url: string; abort?: AbortSignal; timeoutMs?: number; maxBytes?: number },
   fetchImpl?: FetchLike,

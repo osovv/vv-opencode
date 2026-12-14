@@ -1,24 +1,3 @@
-// FILE: src/tui/settings/plugin.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Register the native OpenCode /vv-settings slash command that changes or shows the current session family's session-owned settings through the running host.
-//   SCOPE: Keymap command registration through the native app slot, active-session gating, shared text action syntax, one bounded toast per outcome, and lifecycle disposal. All host access goes through the injected session client; no configuration file is read here.
-//   DEPENDS: [@opencode/plugin/tui, src/runtime/session-actions.ts, src/runtime/session-settings.ts, src/tui/context/plugin.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-TUI, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SETTINGS_COMMAND_ID - Stable native keymap command id behind /vv-settings.
-//   SettingsTuiDependencies - Injectable apply/read seams for focused tests.
-//   registerSettingsTuiCommand - Register /vv-settings on the native keymap layer.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-002 - Use runtime settings actions without loading CLI commands.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin/tui";
 import {
   applySessionSettingsAction,

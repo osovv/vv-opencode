@@ -1,22 +1,3 @@
-// FILE: src/plugins/telegram/config.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the telegram config resolver: disabled-cause discrimination, ${VAR} token resolution, defaults, and the credential-safe fingerprint.
-//   SCOPE: Section-absent, disabled, empty, and unresolved causes with value-free missing-variable reporting, defaults for the activity window and delivery settings, connectivity passthrough, and fingerprint stability, all with an injected environment and no network or real tokens.
-//   DEPENDS: [src/plugins/telegram/config.ts]
-//   LINKS: [M-TELEGRAM-CONFIG, V-M-TELEGRAM-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   section - Minimal valid telegram section per test.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered resolver causes, defaults, connectivity passthrough, and the fingerprint helper.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES,

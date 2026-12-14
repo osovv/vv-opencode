@@ -1,24 +1,3 @@
-// FILE: src/plugins/web-tools/providers/deepseek.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Call the documented DeepSeek Search and Fetch Tool APIs directly and normalize ranked results and Markdown page content for the provider-neutral web tools.
-//   SCOPE: Bearer-authenticated search and fetch requests on the shared DeepSeek API base URL, query-operator pass-through with freshness mapped to the documented after: operator, need_content kept false so full pages go through the Fetch API, bounded 429 backoff-and-retry, response normalization, and provider error mapping without MCP behavior.
-//   DEPENDS: [src/plugins/web-tools/config.ts, src/plugins/web-tools/http.ts, src/plugins/web-tools/providers/exa.ts]
-//   LINKS: [M-WEB-DEEPSEEK, M-WEB-HTTP, M-WEB-SEARCH-SERVICE, M-WEB-FETCH-SERVICE]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   DeepseekFetchOutcome - Markdown text result returned by the DeepSeek fetch adapter.
-//   searchDeepseek - Execute one direct DeepSeek web search request.
-//   fetchDeepseek - Read one page through the direct DeepSeek fetch endpoint.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [direct change - Added the direct DeepSeek Search and Fetch Tool API integration with operator pass-through, freshness mapping, bounded 429 retry, and credential-safe errors.]
-// END_CHANGE_SUMMARY
-
 import type { WebProviderCredential } from "../config.js";
 import {
   DEFAULT_TEXT_MAX_BYTES,
@@ -54,7 +33,6 @@ export type DeepseekFetchOutcome = {
   };
 };
 
-// START_BLOCK_HELPERS
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -152,15 +130,7 @@ async function requestWithRateLimitRetry(
     }
   }
 }
-// END_BLOCK_HELPERS
 
-// START_CONTRACT: searchDeepseek
-//   PURPOSE: Search through the documented direct DeepSeek Search Tool API with query operators passed through and need_content kept false.
-//   INPUTS: { input: provider-neutral search input; fetchImpl: injectable fetch; options.retryBackoffMs: test-injectable 429 backoff }
-//   OUTPUTS: { WebSearchResult[] - normalized provider-ranked results, empty array when none }
-//   SIDE_EFFECTS: performs bounded authenticated HTTP requests with up to two 429 backoff retries; never logs the credential
-//   LINKS: M-WEB-SEARCH-SERVICE
-// END_CONTRACT: searchDeepseek
 export async function searchDeepseek(
   input: WebSearchInput,
   fetchImpl?: FetchLike,
@@ -193,13 +163,6 @@ export async function searchDeepseek(
   return parseSearchResponse(response.bytes);
 }
 
-// START_CONTRACT: fetchDeepseek
-//   PURPOSE: Read one page through the documented direct DeepSeek Fetch endpoint and return its Markdown content.
-//   INPUTS: { input: url, credential, abort, timeoutMs; fetchImpl: injectable fetch; options.retryBackoffMs: test-injectable 429 backoff }
-//   OUTPUTS: { DeepseekFetchOutcome - Markdown content plus status and optional page title }
-//   SIDE_EFFECTS: performs bounded authenticated HTTP requests with up to two 429 backoff retries; never logs the credential
-//   LINKS: M-WEB-FETCH-SERVICE
-// END_CONTRACT: fetchDeepseek
 export async function fetchDeepseek(
   input: {
     url: string;

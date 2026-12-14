@@ -1,42 +1,3 @@
-// FILE: src/plugins/context-management/idle.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Keep deferred-return checkpoints independent of ping callbacks. Share one early nonblocking idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping. Use the same family config operation at both admission checks.
-//   PURPOSE: Evaluate one profitable checkpoint by default per eligible root idle period, near the last confirmed cache expiry, respecting opt-outs, current family, route and activity.
-//   SCOPE: Protect native decision text under family policy before truncation and encoding; fail closed when unavailable. One cancellation path per idle period and one activity veto. Require measured evidence for idle even when pressure can use an estimate. One optional native `experimental.idle` hook, resume/context/generate cancellation hooks, a cheap fail-soft event observer for model, inbox, execution, compaction and deletion transitions, an injected clock and timer, an injected uncached effective-config read at scheduling and immediately before admission, native model/session/context/config reads, conservative summary-plus-cold-read economics with expected resume probability and a retained tail, and idempotent reverse disposal. Bounded native idle decisions via ./disposition.ts. No provider probes, warming generation, native summary mode, note or file access, permission grants, transcript edits, model switching, user content in diagnostics, or claim that admission is completion.
-//   DEPENDS: [../secrets-redaction/index.ts, ./host-context.ts, src/runtime/types.ts, src/runtime/dispose.ts, @opencode/plugin, src/lib/config-layers.ts, src/lib/vvoc-config.ts, src/lib/host-compat.ts, src/runtime/context.ts, src/runtime/session-settings.ts, ./cache-policy.ts, ./warming.ts, ./disposition.ts]
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, M-PLUGIN-TOGGLE-CONFIG, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   IDLE_DEFAULT_RESUME_PROBABILITY - Conservative expected-reuse probability when the config omits one.
-//   IDLE_MIN_CACHE_TTL_MS - Shortest cache TTL that still leaves a safe pre-expiry dispatch window.
-//   IDLE_WARMING_DEFAULT_DURATION_MS - Host default keep-alive duration used to validate the warming horizon.
-//   IdleReason - Bounded, user-content-free reason and lifecycle code.
-//   IdleOutcome - Bounded admission, completion, failure or skip observation.
-//   IdlePolicy - Live automatic eligibility and sparse scheduling overrides.
-//   IdlePolicyRead - Readable policy or a bounded skip reason.
-//   IdleEconomicsInput - Explicit pricing, usage, reuse, expiry, retained-tail and warming inputs.
-//   IdleEconomics - Estimated component costs, savings and the admission decision.
-//   IdleOptions - Injectable clock, timer, config reader and bounded outcome sink for tests and the aggregate.
-//   parseDurationMs - Parse host duration strings such as `5m`, `1 second` or `1000 millis`.
-//   readIdlePolicy - Read automatic idle eligibility and explicit opt-outs from the effective config.
-//   idleDispatchDelayMs - Choose a delay that keeps dispatch before the expected cache expiry.
-//   evaluateIdleCompaction - Decide admission from explicit economics with no host or clock access.
-//   registerIdle - Register the optional idle lifecycle and return an idempotent reverse disposer.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-002 - Automatic decisions and independent deferred-return deadlines.]
-//   PREVIOUS: [C-DECISION-GUARDS T-001 - Mask native decision inputs before rendering.]
-//   PREVIOUS: [C-AUTO-DECISIONS T-002 - Run one early, non-blocking forecast with a global selector.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
-//   PREVIOUS: [C-CONTEXT-READINGS T-001 - Share fresh model and usage reads, not admission policy.]
-//   PREVIOUS: [C-RUNTIME-OWNERSHIP T-003 - Use the same family config operation at both admission checks.]
-// END_CHANGE_SUMMARY
-
 import type { ModelSelection } from "../../runtime/types.js";
 import {
   type NativeClient,
@@ -65,7 +26,6 @@ import { DEFAULT_WARM_PROMPT } from "./warming.js";
 import { assessDisposition, conversationTail, type Disposition } from "./disposition.js";
 import { decisionMask } from "../secrets-redaction/index.js";
 
-// START_BLOCK_CONSTANTS
 /** Conservative expected-reuse probability when the config omits one. */
 export const IDLE_DEFAULT_RESUME_PROBABILITY = 0.5;
 /** Shortest cache TTL that still leaves a safe pre-expiry dispatch window. */
@@ -105,9 +65,7 @@ const MILLISECONDS_PER_UNIT: Readonly<Record<string, number>> = {
   d: 86_400_000,
 };
 const DURATION_PATTERN = /^\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*$/iu;
-// END_BLOCK_CONSTANTS
 
-// START_BLOCK_TYPES
 /** Bounded, user-content-free reason and lifecycle code. */
 export type IdleReason =
   | "idle_disabled"
@@ -223,9 +181,7 @@ export interface IdleOptions {
   readonly loadConfig?: ((cwd: string) => Promise<VvocConfig>) | undefined;
   readonly report?: ((outcome: IdleOutcome) => void | Promise<void>) | undefined;
 }
-// END_BLOCK_TYPES
 
-// START_BLOCK_POLICY
 /**
  * Parse a host duration string such as `5m`, `1 second` or `1000 millis`.
  * Returns undefined for `auto`, malformed text and non-positive durations; the
@@ -282,9 +238,7 @@ export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
     },
   };
 }
-// END_BLOCK_POLICY
 
-// START_BLOCK_ECONOMICS
 /**
  * Decide admission from explicit economics with no host, clock or config
  * access. Compare a certain summary and a cold checkpoint read on resume
@@ -379,9 +333,6 @@ function estimateSummaryOutputTokens(contextTokens: number): number {
   return Math.min(IDLE_SUMMARY_MAX_OUTPUT_TOKENS, Math.max(IDLE_SUMMARY_MIN_OUTPUT_TOKENS, scaled));
 }
 
-// END_BLOCK_ECONOMICS
-
-// START_BLOCK_HOST_READERS
 interface CostRates {
   readonly cacheWriteUsdPerMillion: number;
   readonly inputUsdPerMillion: number;
@@ -566,9 +517,7 @@ function readWarmingTiming(raw: unknown, nativeLifetime: unknown): WarmingTiming
   }
   return { enabled: true, intervalMs, horizonMs: durationMs };
 }
-// END_BLOCK_HOST_READERS
 
-// START_BLOCK_PLUGIN_ENTRY
 /**
  * Register the optional idle lifecycle. The caller keeps ownership of the
  * shared runtime lease; this registration only observes, schedules and asks the
@@ -1350,9 +1299,7 @@ export async function registerIdle(
     await disposeAll(registrations.map((r) => () => r.dispose())).catch(() => undefined);
   };
 }
-// END_BLOCK_PLUGIN_ENTRY
 
-// START_BLOCK_HELPERS
 interface HostConfigRead {
   readonly readable: boolean;
   readonly entries: readonly unknown[];
@@ -1522,9 +1469,7 @@ function observeEvent(
       return;
   }
 }
-// END_BLOCK_HELPERS
 
-// START_BLOCK_UTILITIES
 function defaultSetTimer(callback: () => void | Promise<void>, delayMs: number): unknown {
   const handle = setTimeout(() => {
     void (async () => {
@@ -1556,4 +1501,3 @@ function isFiniteNonNegative(value: unknown): value is number {
 function isFinitePositive(value: unknown): value is number {
   return finitePositive(value) !== undefined;
 }
-// END_BLOCK_UTILITIES

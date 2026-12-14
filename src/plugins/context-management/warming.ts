@@ -1,24 +1,3 @@
-// FILE: src/plugins/context-management/warming.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Share one automatic idle decision per period; only VVOC-owned schedules may suppress a confirmed idle ping.
-//   PURPOSE: Supply location-owned interval defaults to OpenCode's existing warming scheduler.
-//   SCOPE: Resolve effective config before prompt dispatch, avoid overriding explicit native choices, guard automatic pings for disabled families, release transforms on teardown. No additional timers, credentials, config writes or provider retention fields.
-//   DEPENDS: [@opencode/plugin, ../../runtime/context.ts, ../../lib/config-layers.ts, ../../lib/host-compat.ts, ./cache-policy.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   DEFAULT_WARM_PROMPT - OpenCode 2.5.1 built-in keep-alive text.
-//   registerWarming - Install the model overlay and admission hooks for one location.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-DECISION-GUARDS T-002 - Automatic decisions and independent deferred-return deadlines.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-003 - Coordinate session-local decisions and warming.]
-//   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-003 - Keep scheduling estimates out of retention settings.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin";
 import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
@@ -30,7 +9,6 @@ import {
   type CacheOverrides,
 } from "./cache-policy.js";
 
-// START_BLOCK_WARMING
 export const DEFAULT_WARM_PROMPT =
   "This is a keep-alive request. Do not perform any work or use tools. Reply with exactly: OK";
 
@@ -152,4 +130,3 @@ export async function registerWarming(
     return async () => {};
   }
 }
-// END_BLOCK_WARMING

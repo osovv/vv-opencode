@@ -1,22 +1,3 @@
-// FILE: src/commands/status.test.ts
-// VERSION: 0.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify status command source-aware TUI registration, the OpenCode 2.5.1 floor, role inventory, and invalid config diagnostics.
-//   SCOPE: Profile-absence reporting, OpenCode version compatibility, TUI source/parse state, role ordering, source precedence, and diagnostic-only invalid config handling. Report formerly bundled skills without rewriting their contents.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/status.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-COMMANDS, M-ORCHESTRATION-PROFILES, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   captureStdout - Captures status output for source and diagnostic assertions.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Report formerly bundled skills without rewriting their contents.]
-// END_CHANGE_SUMMARY
-
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

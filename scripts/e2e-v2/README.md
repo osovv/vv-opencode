@@ -187,7 +187,7 @@ actual installed gate, follow [Modes](#modes) and [keep runs separate](../../doc
 - The harness uses only `Service.discover`-style reads of the native registration
   password; it never calls service ensure/stop.
 - No paid or public model requests are made.
-- The packed package is the only source under test. Since the T-009-FULL work it
+- The packed package is the only source under test. It
   is installed into an isolated project **with its declared dependency graph**
   (`bun install --ignore-scripts`); see the
   Installed artifact section. Dependency resolution never falls back to

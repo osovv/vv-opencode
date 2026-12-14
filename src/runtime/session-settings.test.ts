@@ -1,23 +1,3 @@
-// FILE: src/runtime/session-settings.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Check returned root evidence and fail closed on invalid ancestry.
-//   PURPOSE: Verify the session-owned settings record codec, config birth values, live-config projection, RMW metadata merging with foreign-key preservation, lineage resolution guards, and the one-shot legacy-binding migration.
-//   SCOPE: Family projections across editor aliases, migration retries including disposable unreadable file fixtures and context toggles; no real host or network.
-//   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/runtime/session-settings.js, src/lib/vvoc-config.js]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   baseConfig - Default vvoc config fixture with deterministic roles and toggles.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Check returned root evidence and fail closed on invalid ancestry.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

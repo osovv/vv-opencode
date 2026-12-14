@@ -1,34 +1,3 @@
-// FILE: src/plugins/context-management/host-context.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Read a session's selected model, catalog row and text-free context evidence from OpenCode.
-//   SCOPE: Resolve explicit, named-agent and default-agent selections. Only idle uses the optional location default. Never cache observations or decide whether to compact. Keep estimates, measurements and cache reads distinct.
-//   DEPENDS: [@opencode/plugin, src/runtime/context.ts, src/runtime/types.ts]
-//   LINKS: [M-PLUGIN-CONTEXT-MANAGEMENT, V-M-PLUGIN-CONTEXT-MANAGEMENT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   acquireClient - Acquire lazily without failing the host hook.
-//   NativeClient - Authenticated runtime client.
-//   ContextUsage - Selected fields of a host usage response, never transcript text.
-//   readSession - Resolve the current model and root and idle signals.
-//   readModels - Read the location catalog without caching it.
-//   findModel - Match provider and model ID, independently of request variants.
-//   readUsage - Read measured and estimated tokens separately, without content.
-//   readModel - Normalize native and compatibility model references.
-//   sameModel - Compare explicit selections including variant.
-//   sameModelIdentity - Compare provider and model only.
-//   isControlAgent - Recognize internal work rather than a primary turn.
-//   isRecord - Narrow a host object.
-//   readString - Require a nonempty string.
-//   finitePositive - Require a finite positive value.
-//   finiteNonNegative - Preserve measured zero.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-READINGS T-001 - Share observations, never policy or persistent state.]
-// END_CHANGE_SUMMARY
-
 import type { Plugin } from "@opencode/plugin";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import type { ModelSelection } from "../../runtime/types.js";

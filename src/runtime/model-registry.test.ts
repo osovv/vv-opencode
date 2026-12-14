@@ -1,24 +1,3 @@
-// FILE: src/runtime/model-registry.test.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify creation-level agent policy application onto real native agents, preserving explicit literal choices.
-//   SCOPE: Missing-agent skip, literal-model preservation, and plain selection application using real native schema fixtures; no host.
-//   DEPENDS: [bun:test, @opencode/schema/agent, @opencode/schema/model, @opencode/schema/provider, src/runtime/model-registry.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   AgentInfo - Native agent info type alias used by the editor double.
-//   AgentEditorFixture - In-memory native-shaped agent editor fixture type.
-//   createAgentEditor - Build an in-memory native-shaped agent editor double.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-002 - Coverage narrowed to the surviving creation-level agent-policy application.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { Agent } from "@opencode/schema/agent";
 import { Model } from "@opencode/schema/model";

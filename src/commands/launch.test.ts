@@ -1,23 +1,3 @@
-// FILE: src/commands/launch.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify deterministic vvoc launch planning on the verified OpenCode host, managed TUI selection, and subprocess exit behavior.
-//   SCOPE: Effective/project/global runtime/TUI source selection, env construction, passthrough argument forwarding, and exit-code preservation.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/launch.ts]
-//   LINKS: [M-CLI-COMMANDS, V-M-CLI-COMMANDS]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SUPPORTED_RUNTIME - Runtime inspector fixture reporting the supported OpenCode host window.
-//   writeProjectLayer - Writes project-scoped launch fixtures.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-CONTEXT-TUI-PLUGIN - Added conditional OPENCODE_TUI_CONFIG launch coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

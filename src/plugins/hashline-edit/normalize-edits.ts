@@ -1,23 +1,3 @@
-// FILE: src/plugins/hashline-edit/normalize-edits.ts
-// VERSION: 0.6.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Validate and normalize raw hashline tool arguments into strongly-typed edit operations.
-//   SCOPE: Closed raw edit input shape (single-sourced from schemas.ts), anchor trimming, three-part anchor enforcement, blank/malformed provided-anchor rejection, required-field validation, physical single-line payload enforcement, blank-payload rejection for replacements, unified replace (optional end) with replace_range alias, append/prepend normalization with end-anchor fallback, and rejection of truly conflicting pos/end insert references.
-//   DEPENDS: [src/lib/agent-tool-contract.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/types.ts, src/plugins/hashline-edit/validation.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   RawHashlineEdit - Tool-facing edit input before validation and normalization (re-exported from schemas.ts).
-//   normalizeHashlineEdits - Convert raw tool args into validated HashlineEdit operations.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-TOOL-CONTRACTS T-005 - Correction cycle: the direct normalizer now runs the schema-owned closed single-edit shape (unknown keys and malformed provided types are rejected instead of stripped) and rejects a provided-but-blank pos/end rather than treating it as absent.]
-// END_CHANGE_SUMMARY
-
 import { formatContractIssues } from "../../lib/agent-tool-contract.js";
 import type { AppendEdit, HashlineEdit, PrependEdit, ReplaceRangeEdit } from "./types.js";
 import { requireThreePartRef } from "./validation.js";

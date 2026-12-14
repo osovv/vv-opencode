@@ -1,30 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/e2e-v2/full.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Orchestrate full parity acceptance against the installed packed artifact: run the packed core and real-PTY TUI tiers, resolve every parity row, write machine-readable evidence, and fail whenever any mandatory row is unverified.
-//   SCOPE: Inventory loading, pinned host/package/dependency hashing, tier orchestration through injectable runners, parity-row resolution, and parity-evidence writing. It never marks a row verified without an installed-artifact tier outcome and never substitutes a workspace-plugin run for the packed artifact.
-//   DEPENDS: [node:fs, node:path, scripts/e2e-v2/full-cases.ts, scripts/e2e-v2/host.ts, scripts/e2e-v2/core.ts, scripts/e2e-v2/tui.ts]
-//   LINKS: [M-E2E-V2-HARNESS, V-M-E2E-V2-HARNESS]
-//   ROLE: SCRIPT
-//   INVARIANT: Cancellation evidence requires the active child's cancelled notification.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   FullRunOptions - Inputs controlling one full installed-artifact run.
-//   FullRunSummary - Machine-readable outcome of one full run.
-//   FullRunDeps - Injectable tier runners and evidence writer.
-//   readParityInventory - Read the versioned parity inventory from the workspace.
-//   RUNTIME_DEPENDENCIES - Runtime dependencies whose exact installed hashes the full run records.
-//   dependencyHashes - Exact content hashes of the installed runtime dependencies under test.
-//   runFull - Run every installed tier, resolve rows, write evidence, and fail on unverified mandatory rows.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-HOST-FLOOR T-002 - Report the background cancellation requirement.]
-//   PREVIOUS: [C-OPENCODE-V2-NATIVE T-009-FULL - Resolves rows per case/check across the core, real-PTY TUI, installed-surface, and installed-aggregate tiers so one flaky scenario no longer cascades; records installed paths, per-check observations, and native limits, and never promotes an unobserved row.]
-// END_CHANGE_SUMMARY
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

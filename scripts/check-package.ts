@@ -1,41 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/check-package.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Manifest-driven package-surface gate: verify every declared export loads a native entry and that the actual packed tarball contains every required public artifact.
-//   SCOPE: Pure manifest/entry/tarball/asset assertions over injectable import, pack, list, and directory-walk functions, plus a disk-backed CLI that builds nothing, packs with script suppression, imports each dist export, and requires every non-TS src asset to exist in dist at the mirrored path. It asserts native {id, setup|effect} shape for the root aggregate, the TUI default, and every standalone plugin subpath, requires the V1 SDK to be absent, and includes ToolHistoryCompaction in the required plugin set. Prove installed native resources and independent skill discovery without artifact enforcement. Allow only native agent and skill assets under templates.
-//   DEPENDS: [node:fs, node:path, node:child_process, node:os, scripts/copy-dist-assets]
-//   LINKS: [M-AGENT-TOOL-CONTRACT, V-M-AGENT-TOOL-CONTRACT]
-//   ROLE: SCRIPT
-//   INVARIANT: Only the five current native agent templates may ship.
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   execFileAsync - Promisified child_process.execFile used for the pack and list commands.
-//   PackageManifest - Minimal package.json view needed by the pack gate.
-//   PackDependencies - Injectable import/pack/list/asset dependencies used by tests and the real entry.
-//   PLUGIN_EXPORT_NAME_ALIASES - Subpaths whose canonical plugin export name differs from the derived form.
-//   nativeEntryIssue - Assert one module value is a native {id, setup|effect} entry.
-//   pluginExportName - Derive the named plugin export from a plugin subpath.
-//   ExportRequirement - Required export subpath with its expected native entry kind.
-//   packageExportRequirements - Required export subpaths and their expected native entry kinds.
-//   exportTarget - Human-readable target string of one exported value.
-//   verifyPackageExports - Import every declared export and report shape failures.
-//   manifestIssues - Package manifest identity/dependency failures.
-//   nativeTemplates - Exact package-relative allowlist of native agent and skill assets.
-//   expectedTarballEntries - Required packed entries derived from the manifest exports.
-//   verifyTarballEntries - Report missing required entries, unexpected templates and retired runtime modules.
-//   distMirrorPath - Map one repo-root-relative src asset path to its mirrored dist path.
-//   verifyAssetMirror - Report src non-TS assets missing from the mirrored dist tree.
-//   readManifest - Read and parse the repository package.json manifest.
-//   runPackageCheck - Full read-only package check over injectable dependencies.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AGENT-SIMPLIFICATION T-004 - Require the consolidated native agent inventory.]
-//   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-009 - Added the telegram subpath export-name alias so the pack gate verifies the TelegramBridgePlugin entry.]
-// END_CHANGE_SUMMARY
 
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -66,7 +29,6 @@ export interface PackDependencies {
   readonly listDistAssets: () => Promise<string[]>;
 }
 
-// START_BLOCK_ASSERTIONS
 /** Assert one module value is a native `{ id, setup | effect }` entry. */
 export function nativeEntryIssue(label: string, value: unknown): string | undefined {
   if (typeof value !== "object" || value === null) {
@@ -118,9 +80,7 @@ export function packageExportRequirements(manifest: PackageManifest): ExportRequ
   }
   return requirements;
 }
-// END_BLOCK_ASSERTIONS
 
-// START_BLOCK_EXPORT_VERIFY
 function exportTarget(value: unknown): string | undefined {
   if (typeof value === "string") return value;
   if (typeof value !== "object" || value === null) return undefined;
@@ -171,9 +131,7 @@ export async function verifyPackageExports(
   }
   return failures;
 }
-// END_BLOCK_EXPORT_VERIFY
 
-// START_BLOCK_MANIFEST
 /** Package manifest identity/dependency failures. */
 export function manifestIssues(manifest: PackageManifest): string[] {
   const failures: string[] = [];
@@ -242,9 +200,7 @@ export function verifyTarballEntries(
   }
   return issues;
 }
-// END_BLOCK_MANIFEST
 
-// START_BLOCK_ASSET_MIRROR
 /** Map one repo-root-relative src asset path to its mirrored dist path. */
 export function distMirrorPath(asset: string): string {
   return asset.replace(/^src\//, "dist/");
@@ -263,9 +219,7 @@ export function verifyAssetMirror(
         `src asset ${asset} is not mirrored to dist at ${distMirrorPath(asset)}`,
     );
 }
-// END_BLOCK_ASSET_MIRROR
 
-// START_BLOCK_CLI
 function readManifest(repoRoot: string): PackageManifest {
   return JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as PackageManifest;
 }
@@ -326,4 +280,3 @@ export async function runPackageCheck(
 if (import.meta.main) {
   process.exitCode = await runPackageCheck(process.cwd());
 }
-// END_BLOCK_CLI

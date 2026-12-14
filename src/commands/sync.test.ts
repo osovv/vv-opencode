@@ -1,29 +1,3 @@
-// FILE: src/commands/sync.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Reject linked native files and nonwritable migration inputs before either profile changes.
-//   PURPOSE: Verify host and native migration refusal before VVOC writes, scoped setup, global-only native server defaults and migration, preserving linked dotfiles and protecting backups outside project and dotfiles trees.
-//   SCOPE: Command-level invalid existing config rejection without rewrite, legacy orchestration migration with backup, preservation of valid current plugin toggles, and conservative dedicated tui.json(c) sync. Exercise migration through setup, repeated sync and upgrade, including failure without writes.
-//   DEPENDS: [bun:test, node:fs/promises, node:os, node:path, src/commands/sync.ts, src/commands/install.ts, src/commands/init.ts, src/commands/launch.ts, src/commands/upgrade.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
-//   LINKS: [M-CLI-COMMANDS, M-CLI-CONFIG, V-M-CLI-COMMANDS, V-M-CLI-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SUPPORTED_RUNTIME - Supported runtime inspection fixture stub.
-//   dataHome - Isolated XDG recovery directory for the current case.
-//   originalDataHome - Previous XDG value restored after each case.
-//   backupsIn - Enumerate recovery copies under a fixture root.
-//   V1_OPENCODE_CONFIG - vvoc 1.7.0 OpenCode config fixture used by migration coverage.
-//   captureConsoleLog - Captures sync command diagnostics.
-//   runSyncCommand - Runs the sync command against isolated fixtures.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-003 - Check mixed migration refusal without backups or edits.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   link,

@@ -1,20 +1,3 @@
-// FILE: src/runtime/coordination.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify cross-process exclusion and cleanup, including failed writes and process termination.
-//   SCOPE: Isolated local child process and synthetic family IDs, no live host.
-//   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/runtime/coordination.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   isolate - Run writer tests under a private data home.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Assert behavior instead of bookkeeping objects.]
-// END_CHANGE_SUMMARY
-
 import { test, expect } from "bun:test";
 import { mkdtemp, rm, readdir } from "node:fs/promises";
 import { join } from "node:path";

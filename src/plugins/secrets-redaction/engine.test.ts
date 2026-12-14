@@ -1,24 +1,3 @@
-// FILE: src/plugins/secrets-redaction/engine.test.ts
-// VERSION: 1.1.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Tests for the secrets redaction engine.
-//   SCOPE: direct text redaction, overlap resolution, exclude handling, placeholder round-trips, idempotent re-redaction, and capture-group (context-anchored) spans.
-//   DEPENDS: bun:test, engine, patterns, restore, session
-//   LINKS: [M-PLUGIN-SECRETS-REDACTION, V-M-PLUGIN-SECRETS-REDACTION]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   EMAIL - Reusable email secret fixture.
-//   SECRET - Reusable token secret fixture.
-//   createSession - Creates a placeholder session for redaction round-trips.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [secrets reliability overhaul - Added idempotency regressions (re-redacting redacted text is a no-op and re-redaction no longer breaks restoration), context-anchored group spans that preserve the Bearer prefix, case-insensitive exclusion, and keyword case-sensitivity coverage.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { redactText } from "./engine.js";
 import { buildPatternSet } from "./patterns.js";

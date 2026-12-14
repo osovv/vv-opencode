@@ -1,37 +1,3 @@
-// FILE: src/plugins/telegram/index.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Assemble the TelegramBridgePlugin native server plugin: resolve the telegram section and toggle, run exactly one Telegram gateway per process behind an app-identity singleton, wire topology, delivery, session bridge, interactions, commands, and the polling gateway over the plugin context and the shared native runtime, and tear everything down in reverse on cleanup.
-//   SCOPE: Injectable config loader, environment, transport factory, and runtime acquisition for deterministic tests; structural native context and client seams with unknown-typed inputs decoded at checked boundaries; value-free disabled diagnostics; owner-scoped callback routing; a supervised background bootstrap (client acquisition, resync, General creation, pending-permission resurfacing, command registration, polling) with bounded backoff retries that never blocks plugin setup, because awaiting the native client during setup deadlocks server boot; partial-setup rollback through the returned cleanup.
-//   INVARIANT: Each holder releases once. Drain all acquired resources on retry and final stop, including leases delivered after cancellation.
-//   DEPENDS: [@opencode/plugin, src/lib/config-layers.ts, src/lib/plugin-toggle-config.ts, src/runtime/coordination.ts, src/runtime/context.ts, src/runtime/dispose.ts, src/plugins/telegram/config.ts, src/plugins/telegram/bot-api.ts, src/plugins/telegram/topology.ts, src/plugins/telegram/delivery.ts, src/plugins/telegram/sessions.ts, src/plugins/telegram/commands.ts, src/plugins/telegram/gateway.ts, src/plugins/telegram/log.ts]
-//   LINKS: [M-PLUGIN-TELEGRAM-BRIDGE, M-TELEGRAM-GATEWAY, M-TELEGRAM-TOPICS, M-TELEGRAM-DELIVERY, M-TELEGRAM-BOT-API, M-TELEGRAM-CONFIG, V-M-PLUGIN-TELEGRAM-BRIDGE]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   NativeClientLike - Structural full-client seam with unknown-typed inputs.
-//   TelegramBridgeDependencies - Injectable config, environment, transport, and runtime seams.
-//   toTelegramStore - Adapt the plugin storage domain to the durable store boundary.
-//   nativeReadsAdapter - Adapt the full client to session reads.
-//   nativeActionsAdapter - Adapt the plugin context session domain to prompt, interrupt, and model switch.
-//   nativeEventsAdapter - Adapt the plugin context event domain to the bridge stream.
-//   nativeProjectsAdapter - Adapt the context and client to project listing and session creation.
-//   nativeModelsAdapter - Adapt the plugin context model domain to model listing.
-//   nativeHistoryAdapter - Adapt the full client to message history, revert, and fork.
-//   nativePermissionsAdapter - Adapt the full client to permission list and reply.
-//   nativeQuestionsAdapter - Adapt the full client session forms to question replies.
-//   createTelegramBridgePlugin - Build the native plugin with injectable dependencies.
-//   TelegramBridgePlugin - Default production plugin.
-//   default - Default export alias.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Drain partial and successful gateway owners even on cleanup failure.]
-//   PREVIOUS: [DIRECT-FIX - The form adapter forwards the native answer record unchanged and the event routing follows the real V2 vocabulary.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
@@ -124,7 +90,6 @@ export type TelegramBridgeDependencies = {
   readonly log?: (level: "info" | "warn", message: string) => void;
 };
 
-// START_BLOCK_ADAPTERS
 /** Adapt the plugin storage domain to the durable store boundary. */
 export function toTelegramStore(storage: NativeStorageLike): TelegramStore {
   return {
@@ -336,7 +301,6 @@ export function nativeQuestionsAdapter(client: NativeClientLike): NativeQuestion
       }),
   };
 }
-// END_BLOCK_ADAPTERS
 
 interface SharedGateway {
   refs: number;
@@ -422,7 +386,6 @@ export function createTelegramBridgePlugin(
       const store = toTelegramStore(ctx.storage);
       const clock = { now: () => Date.now() };
 
-      // START_BLOCK_BACKGROUND_STARTUP
       // Startup never blocks plugin setup: acquiring the native client during
       // setup deadlocks server boot (the server waits for plugin setup while the
       // client waits for the server). The whole bootstrap — client acquisition,
@@ -558,7 +521,6 @@ export function createTelegramBridgePlugin(
         }
       })();
       void done.catch(() => undefined);
-      // END_BLOCK_BACKGROUND_STARTUP
 
       const shared: SharedGateway = {
         refs: 0,

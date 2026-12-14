@@ -1,25 +1,3 @@
-// FILE: src/commands/role.ts
-// VERSION: 0.2.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Manage canonical vvoc model role assignments in scoped vvoc.json layers.
-//   SCOPE: Effective/global/project role listing, scoped set/unset writes, built-in role protection, and normalized model parsing.
-//   DEPENDS: [citty, node:fs/promises, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/opencode.ts, src/lib/vvoc-config.ts]
-//   LINKS: M-CLI-ROLE, M-CLI-COMMANDS
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   default - Role command group.
-//   listConfiguredRoles - Returns role assignments with built-ins first.
-//   setRoleAssignment - Writes a normalized role assignment to the selected vvoc.json layer.
-//   unsetRoleAssignment - Removes a custom role assignment from the selected vvoc.json layer.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-SESSION-OWNED-SETTINGS T-004 - Removed the --force/--session rebind flags; role changes now target new sessions and explicit session-settings commands change running families.]
-// END_CHANGE_SUMMARY
-
 import { defineCommand } from "citty";
 import { writeFile } from "node:fs/promises";
 import {

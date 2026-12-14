@@ -1,29 +1,3 @@
-// FILE: src/lib/vvoc-config.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Only the root may pin or disable native decision routing. Old and new editor settings round-trip without duplicate keys, and ambiguous input is refused.
-//   PURPOSE: Verify strict web and context settings including TTL rows and optional compact skill discovery, parsing, rejection, normalization, rendering and schema-file parity.
-//   SCOPE: web section parse/render round-trips, strict provider and Z.AI region validation, rejection of unknown keys and empty apiKey, default omission, createWebConfig behavior, edit routing modes and selectors, and embedded schema versus schemas/vvoc/v3.json equivalence. Validate migration guidance while accepting unrelated plugin modes.
-//   DEPENDS: [src/lib/vvoc-config.ts, schemas/vvoc/v3.json]
-//   LINKS: [M-CLI-CONFIG, M-WEB-CONFIG, M-PLUGIN-WEB-TOOLS, V-M-CLI-CONFIG, V-M-WEB-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   SCHEMA_PATH - Published schema-v3 file used for parity checks.
-//   docWithWeb - Render a valid canonical document carrying an arbitrary web value.
-//   docWithTelegram - Render a fully valid canonical document carrying an arbitrary telegram value.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-AUTO-DECISIONS T-001 - Resolve the global automatic, disabled or pinned decision route.]
-//   PREVIOUS: [C-IDLE-DECISIONS T-001 - Exercise per-consumer selectors.]
-//   PREVIOUS: [C-EDIT-ROUTING T-001 - Check routing alias validation and round trips.]
-//   PREVIOUS: [C-AUTOMATIC-CACHE-POLICY T-002 - Verify TTL map shape and duration bounds.]
-//   PREVIOUS: [C-TELEGRAM-BRIDGE-PLUGIN T-001 - Covered the optional telegram section: acceptance, required fields, connectivity exclusivity, rejection cases, round-trip, and file schema parity.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -98,7 +72,6 @@ function docWithTelegram(telegram: unknown): string {
   return JSON.stringify({ ...createDefaultVvocConfig(), telegram }, null, 2);
 }
 
-// START_BLOCK_TELEGRAM_SECTION_TEST
 describe("optional telegram section parsing", () => {
   test("a document without a telegram section parses unchanged and renders without telegram", () => {
     const rendered = renderVvocConfig(createDefaultVvocConfig());
@@ -204,9 +177,7 @@ describe("optional telegram section parsing", () => {
     expect(reparsed.telegram).toEqual(parsed.telegram);
   });
 });
-// END_BLOCK_TELEGRAM_SECTION_TEST
 
-// START_BLOCK_TELEGRAM_PARITY_TEST
 describe("telegram schema parity", () => {
   test("embedded TELEGRAM_CONFIG_SCHEMA matches schemas/vvoc/v3.json telegram property", () => {
     const fileSchema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as {
@@ -217,7 +188,6 @@ describe("telegram schema parity", () => {
     );
   });
 });
-// END_BLOCK_TELEGRAM_PARITY_TEST
 
 describe("optional web section parsing", () => {
   test("a document without a web section parses unchanged and renders without web", () => {

@@ -1,25 +1,3 @@
-// FILE: src/runtime/auxiliary.ts
-// VERSION: 3.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Consume one verified policy view for auxiliary work; do not resolve lineage twice. Revalidate cached targets before switching models and again before sending prompts.
-//   PURPOSE: Provide family-settings-bound auxiliary generation for titles and Guardian inference through an explicitly created native child session and native session.generate.
-//   SCOPE: Invalidate owned session state on native deletion. Auxiliary child creation parented to the family root (explicit role model from the family settings, recorded workload metadata, not a fork that copies the parent agent), awaited model pinning per use, title-result short-circuit, retention of native title message content, recursion/deadlock guard, and fail-closed refusal when no family settings can be resolved. Never calls the stateless experimental generate API and never invents a model.
-//   DEPENDS: [src/runtime/session-settings.ts, src/runtime/types.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   AuxiliaryServiceDeps - Injectable native boundaries for settings-bound auxiliary generation.
-//   primarySettingsSelection - Select the family's default model for auxiliary work.
-//   createAuxiliaryService - Build the settings-bound auxiliary service consumed by title and Guardian.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-003 - Consume one verified policy view for auxiliary work; do not resolve lineage twice.]
-// END_CHANGE_SUMMARY
-
 import { SessionLineageError, type FamilySettingsView } from "./session-settings.js";
 import type {
   AuxiliaryMessageContent,

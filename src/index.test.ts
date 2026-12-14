@@ -1,22 +1,3 @@
-// FILE: src/index.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify native aggregate cleanup, overlapping disposal and partial setup rollback.
-//   SCOPE: Fake plugin setup effects while exercising the exported assembly.
-//   DEPENDS: [bun:test, @opencode/plugin, src/index.ts]
-//   LINKS: [M-NATIVE-RUNTIME, V-M-NATIVE-RUNTIME]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   assemble - Record cleanup order with injected setup and release failures.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Exercise failure and repeat cleanup paths.]
-// END_CHANGE_SUMMARY
-
 import { expect, spyOn, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
 import VvocPlugin, { VVOC_SERVER_PLUGINS } from "./index.js";

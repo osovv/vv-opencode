@@ -1,63 +1,4 @@
 #!/usr/bin/env bun
-// FILE: scripts/release-bump.ts
-// VERSION: 1.4.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Prepare and push an exact-SHA release commit, wait for CI-gated npm publication, then create the annotated tag and GitHub Release with the authenticated local user.
-//   SCOPE: Validates clean worktree, accepts npm version args (patch/minor/major/prerelease/explicit semver), generates changelog entry from git history via conventional-changelog, collects commit metadata plus full per-commit diffs, generates a mandatory AI release changelog summary with OpenCode v2 run --standalone and retry/validation, updates package.json and schema $id, runs release:check, commits, pushes the current branch, dispatches publish.yml with the release version and commit SHA, waits for CI success, retries npm metadata and verifies gitHead, then creates and pushes the annotated tag plus GitHub Release locally. Limit the release commit to package.json, the schema and the changelog.
-//   DEPENDS: [node:fs, node:child_process, gh CLI, scripts/release-summary.ts]
-//   LINKS: [M-RELEASE-AUTOMATION, VF-RELEASE-AUTOMATION]
-//   ROLE: SCRIPT
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PACKAGE_NAME - Canonical npm package name.
-//   PKG_PATH - Package manifest path.
-//   SCHEMA_PATH - Canonical vvoc schema path.
-//   CHANGELOG_PATH - Changelog path.
-//   RELEASE_TYPES - Supported npm release target keywords.
-//   SEMVER_PATTERN - Explicit semantic-version validation pattern.
-//   SCHEMA_ID_PATTERN - Hosted schema identifier replacement pattern.
-//   ALLOWED_RELEASE_FILES - Files permitted to change during release preparation.
-//   CAPTURE_MAX_BUFFER - Maximum captured subprocess output size.
-//   PUBLISH_RUN_RESOLUTION_ATTEMPTS - Bounded attempts to resolve the dispatched publish run.
-//   PUBLISH_RUN_RESOLUTION_DELAY_MS - Delay between publish-run resolution attempts.
-//   PUBLISHED_METADATA_RETRY_DELAYS_MS - Bounded npm metadata retry delays.
-//   PackageJson - Package manifest fields consumed by release preparation.
-//   SchemaJson - Schema fields consumed by release preparation.
-//   ReleaseCommandRunner - Injected command runner contract.
-//   ReleaseSleeper - Injected retry sleep contract.
-//   ReleaseWorkflowDispatchInput - Inputs required to dispatch verified publication.
-//   PublishedReleaseFinalizationInput - Inputs required for authenticated release finalization.
-//   parseNpmVersionArgs - Validates supported npm version target arguments without shell interpolation.
-//   parseReleaseBumpArgs - Parses release:bump arguments into npm version args plus an optional explicit channel.
-//   deriveReleaseChannel - Deterministically derives the latest or rc publication channel from a version.
-//   resolveReleaseChannel - Accept only stable and rc.N versions and reject contradictory explicit channels.
-//   readPackageVersion - Reads the package version from package.json.
-//   run - Runs a command via execFileSync with inherited stdio and exits on failure.
-//   runCapture - Runs a command and captures stdout as a string.
-//   runCaptureRetryable - Captures stdout while surfacing command failures to bounded retry logic.
-//   runOpencodeSummary - Invokes opencode run --standalone with stdin prompt for one summary attempt.
-//   sleepMs - Blocks synchronously for the given milliseconds between retry attempts.
-//   generateChangelog - Runs conventional-changelog as subprocess to generate entry from git history.
-//   prependToChangelog - Prepends a changelog entry to CHANGELOG.md, creating the file if missing.
-//   updateSchemaId - Patches only the hosted schema $id text for the new package version.
-//   assertOnlyReleaseFilesChanged - Ensures the bump leaves only package.json, schema and CHANGELOG changes before commit.
-//   assertTagDoesNotExist - Verifies the release tag does not already exist.
-//   getCurrentBranchName - Returns the current branch name and rejects detached HEAD release bumps.
-//   dispatchVerifiedPublishWorkflow - Pushes only the release commit branch and returns the exact-SHA publish workflow run URL.
-//   parseWorkflowRunId - Extracts a GitHub Actions run ID from gh workflow run output.
-//   resolveWorkflowRunId - Resolves the dispatched publish run from the dispatch output or the commit run list.
-//   waitForPublishWorkflow - Waits for the exact workflow run and fails closed unless it succeeds.
-//   extractReleaseChangelogEntry - Extracts one version block for GitHub Release notes.
-//   finalizePublishedRelease - Retries npm gitHead propagation, then creates and pushes the local annotated tag and GitHub Release.
-//   gitStatus - Captures the current porcelain worktree status.
-//   main - Runs the guarded release bump through CI publication and authenticated local release finalization.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-RC-CLEANUP - Limit the release commit to package.json, the schema and the changelog.]
-// END_CHANGE_SUMMARY
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -617,7 +558,6 @@ function main(): void {
     process.argv.slice(2),
   );
 
-  // START_BLOCK_CHECK_CLEAN_WORKTREE
   const status = gitStatus();
   if (status.trim()) {
     console.error(
@@ -627,20 +567,17 @@ function main(): void {
     process.stderr.write(status);
     process.exit(1);
   }
-  // END_BLOCK_CHECK_CLEAN_WORKTREE
 
   // Read current version
   const currentVersion = readPackageVersion();
   console.log(`Current version: ${currentVersion}`);
 
-  // START_BLOCK_RUN_NPM_VERSION
   console.log(`\nRunning: npm version --no-git-tag-version ${npmVersionArgs.join(" ")}`);
   run(
     "npm",
     ["version", "--no-git-tag-version", ...npmVersionArgs],
     "npm version failed. Aborting release bump.",
   );
-  // END_BLOCK_RUN_NPM_VERSION
 
   // Read new version
   const newVersion = readPackageVersion();
@@ -652,16 +589,13 @@ function main(): void {
   console.log(`New version: ${newVersion}`);
   console.log(`Release channel: ${channel}`);
 
-  // START_BLOCK_GENERATE_CHANGELOG
   console.log("\nGenerating changelog entry...\n");
   let changelogEntry = generateChangelog();
   if (!changelogEntry) {
     const today = new Date().toISOString().slice(0, 10);
     changelogEntry = `## [${newVersion}] - ${today}\n\n_No user-facing changes._`;
   }
-  // END_BLOCK_GENERATE_CHANGELOG
 
-  // START_BLOCK_GENERATE_SUMMARY
   console.log("\nGenerating release summary with OpenCode...\n");
   const summaryOptions = resolveReleaseSummaryOptions(process.env);
   const commits = collectReleaseCommitMetadata(runCapture);
@@ -673,22 +607,14 @@ function main(): void {
   );
   changelogEntry = injectSummaryIntoChangelogEntry(changelogEntry, summary);
   console.log("Release summary generated and injected into changelog entry.");
-  // END_BLOCK_GENERATE_SUMMARY
 
-  // START_BLOCK_PREPEND_CHANGELOG
   prependToChangelog(changelogEntry);
   console.log("Changelog entry prepended to CHANGELOG.md");
-  // END_BLOCK_PREPEND_CHANGELOG
-  // START_BLOCK_UPDATE_SCHEMA_ID
   updateSchemaId(newVersion);
-  // END_BLOCK_UPDATE_SCHEMA_ID
 
-  // START_BLOCK_RUN_RELEASE_CHECK
   console.log("\nRunning release:check...\n");
   run("bun", ["run", "release:check"], "release:check failed after bump. Release aborted.");
-  // END_BLOCK_RUN_RELEASE_CHECK
 
-  // START_BLOCK_GIT_COMMIT
   assertOnlyReleaseFilesChanged();
 
   const branchName = getCurrentBranchName();
@@ -707,9 +633,7 @@ function main(): void {
     "git commit failed. package.json and schema have been updated but may not be committed.",
   );
   const releaseCommitSha = runCapture("git", ["rev-parse", "HEAD"], "git rev-parse failed.").trim();
-  // END_BLOCK_GIT_COMMIT
 
-  // START_BLOCK_PUSH_AND_DISPATCH
   console.log("\nPushing release commit and dispatching verified publish workflow...\n");
   const workflowOutput = dispatchVerifiedPublishWorkflow({
     branchName,
@@ -728,9 +652,7 @@ function main(): void {
 
   console.log(`\nWaiting for publish workflow run ${workflowRunId}...\n`);
   waitForPublishWorkflow(workflowRunId);
-  // END_BLOCK_PUSH_AND_DISPATCH
 
-  // START_BLOCK_FINALIZE_RELEASE
   console.log("\nCI publication succeeded. Creating tag and GitHub Release locally...\n");
   try {
     finalizePublishedRelease({
@@ -744,7 +666,6 @@ function main(): void {
     console.error(`\n✗ Release finalization failed: ${String(error)}`);
     process.exit(1);
   }
-  // END_BLOCK_FINALIZE_RELEASE
 
   console.log(`\n✓ Release ${tagName} published, tagged, and released.\n`);
   console.log(`  Git SHA: ${releaseCommitSha}`);

@@ -1,29 +1,3 @@
-// FILE: src/lib/opencode/inspection.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Inspect host and installation health using inventory-owned required-reader policy and blocked-repair diagnostics.
-//   SCOPE: opencode --version execution and native supported-window comparison, installation-state inspection across native OpenCode `plugins`/`agents`/`skills` and vvoc config files with modelIntent role-reference resolution, read-only managed prompt/skill/script drift, duplicate skills-root, and deprecated permission-action warnings, strict/effective layered-scope inspection with config-source attribution, and write-result formatting for CLI output. Inspect only native skills for drift and report potential shadowing without following foreign links.
-//   DEPENDS: [node:path, src/lib/managed-skills.ts, src/lib/config-layers.ts, src/lib/model-roles.ts, src/lib/vvoc-config.ts, src/lib/vvoc-paths.ts, src/lib/package.ts, src/lib/opencode/shared-utils.ts, src/lib/opencode/native-assets.ts, src/lib/opencode/paths.ts, src/lib/opencode/plugin-registration.ts]
-//   LINKS: [M-CLI-CONFIG, M-ORCHESTRATION-PROFILES]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   OpenCodeRuntimeInspection - Installed OpenCode version and supported-window snapshot.
-//   InstallationInspection - Current native OpenCode package and vvoc installation status snapshot.
-//   inspectOpenCodeRuntime - Reads the installed OpenCode version and evaluates the exact supported window.
-//   assertSupportedOpenCodeRuntime - Fails closed on an unverifiable or out-of-window host before any write.
-//   extractOpenCodeVersion - Extracts the first semantic version found in `opencode --version` output.
-//   inspectInstallation - Report native state, linked paths and changed assets for manual resolution without suggesting force overwrites.
-//   inspectInstallationForScope - Reads installation state using strict/effective layered source resolution.
-//   describeWriteResult - Formats config write outcomes for CLI output.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-VVOC-3-INDEPENDENT-SKILLS - Inspect only native skills for drift and report potential shadowing without following foreign links.]
-// END_CHANGE_SUMMARY
-
 import { comparePluginPins } from "./cli-plugin-registration.js";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -144,7 +118,6 @@ export type InstallationInspection = {
 const TUI_REGISTRATION_NOTE =
   "TUI capability is advertised by the live native host plugin inventory; config inspection alone cannot confirm loadability.";
 
-// START_BLOCK_INSPECT_OPENCODE_RUNTIME
 export async function inspectOpenCodeRuntime(
   run: () => Promise<{
     exitCode: number;
@@ -188,15 +161,6 @@ export async function inspectOpenCodeRuntime(
   }
 }
 
-// END_BLOCK_INSPECT_OPENCODE_RUNTIME
-
-// START_CONTRACT: assertSupportedOpenCodeRuntime
-//   PURPOSE: Fail closed on an unverifiable or out-of-window OpenCode host before any runtime/TUI/vvoc/agent/skill write, and disclose a tolerated in-window host that lacks live-host evidence.
-//   INPUTS: { inspect: () => Promise<OpenCodeRuntimeInspection> - Injectable runtime inspector for tests. }
-//   OUTPUTS: { OpenCodeRuntimeInspection - The verified runtime snapshot when the host is in the supported window. }
-//   SIDE_EFFECTS: Runs `opencode --version` through the default inspector; throws on failure or unsupported version.
-//   LINKS: [fn-inspectOpenCodeRuntime, const-SUPPORTED_OPENCODE_VERSION_RANGE]
-// END_CONTRACT: assertSupportedOpenCodeRuntime
 export async function assertSupportedOpenCodeRuntime(
   inspect: () => Promise<OpenCodeRuntimeInspection> = inspectOpenCodeRuntime,
 ): Promise<OpenCodeRuntimeInspection> {
@@ -246,7 +210,6 @@ export function extractOpenCodeVersion(output: string): string | undefined {
   return match?.[1];
 }
 
-// START_BLOCK_INSPECT_INSTALLATION_STATE
 const MANAGED_PROMPT_MARKER = "<!-- Managed by vvoc.";
 const INLINE_FILE_TOKEN = /^\s*\{file:([^}]+)\}\s*$/;
 const DEPRECATED_PERMISSION_ACTIONS = new Map([
@@ -576,7 +539,6 @@ export async function inspectInstallationForScope(options: {
     vvocSource,
   };
 }
-// END_BLOCK_INSPECT_INSTALLATION_STATE
 
 export function describeWriteResult(result: WriteResult): string {
   let message = "";
@@ -602,7 +564,6 @@ export function describeWriteResult(result: WriteResult): string {
   return result.reason ? `${message} (${result.reason})` : message;
 }
 
-// START_BLOCK_ROLE_REFERENCE_DIAGNOSTICS
 function listRoleAssignments(roles: Record<string, string>): Array<{
   roleId: string;
   model: string;
@@ -661,4 +622,3 @@ function collectUnresolvedRoleReferences(
 
   return unresolved;
 }
-// END_BLOCK_ROLE_REFERENCE_DIAGNOSTICS

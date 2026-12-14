@@ -1,24 +1,3 @@
-// FILE: src/lib/opencode/agent-retirement.test.ts
-// VERSION: 1.0.0
-// START_MODULE_CONTRACT
-//   INVARIANT: Ambiguous sources return a skipped result with a reason for the shared CLI reporter.
-//   PURPOSE: Exercise scope-local agent upgrades against historical and ambiguous sources.
-//   SCOPE: Repeat sync, linked aliases and ancestors, layered config references, indirect defaults, overrides, private inline literals, conflicts and forced setup with unknown prompt bodies.
-//   DEPENDS: [bun:test, node:fs/promises, node:path, node:os, src/lib/opencode.ts]
-//   LINKS: [M-CLI-CONFIG, V-M-CLI-CONFIG]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-// START_MODULE_MAP
-//   investigator - Frozen rendered profile from 22a9932.
-//   root - Disposable project for the current test.
-//   paths - Selected project installation locations.
-//   old - Previous discovered investigator path.
-// END_MODULE_MAP
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OWNERSHIP-CACHE T-001 - Verify forced setup preserves user prompts and links.]
-// END_CHANGE_SUMMARY
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   link,

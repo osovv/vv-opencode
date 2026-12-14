@@ -1,50 +1,3 @@
-// FILE: src/runtime/context-inspection-contract.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Define the portable, versioned context-inspection RPC contract (strict input/output JSON Schemas, allowlisted DTOs, pure projections, and a strict client decoder) shared by the native server helper and the TUI collector without importing runtime initialization or CLI code.
-//   SCOPE: RPC identity/version and schemas, bounded tool/location/provenance DTOs, explicit complete/partial/unavailable status, allowlisted policy projection (context/analytics/peak-hours with per-provider mode and bounded-but-complete schedules), value-free stable error codes, safe tool-row projection with bounded strings/schema size and server-injectable vendor schema conversion, and a strict result decoder. It never exposes raw family captures, model settings, headers, bodies, credentials, or raw error messages.
-//   INVARIANT: Optional primary observations expose only bounded identifiers, counters and comparison flags.
-//   DEPENDS: [@opencode/schema/rpc, src/lib/peak-hours.ts, zod]
-//   LINKS: [M-NATIVE-RUNTIME, M-PLUGIN-CONTEXT-TUI, DF-CONTEXT-INSPECTION, V-M-NATIVE-RUNTIME, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TYPES
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   CONTEXT_INSPECTION_RPC_ID - Stable versioned RPC id.
-//   CONTEXT_INSPECTION_VERSION - DTO schema version required in every reply.
-//   CONTEXT_INSPECTION_METHOD - Registered method name.
-//   CONTEXT_INSPECTION_MAX_TOOLS - Maximum tool rows included in one catalog projection.
-//   ContextInspectionStatus - Explicit complete/partial/unavailable observation status.
-//   ContextInspectionErrorCode - Stable value-free error codes surfaced through the policy/RPC contract.
-//   ContextInspectionLocation - Serving location/project identity exposed to the client.
-//   ContextInspectionTool - One registered tool row with effective id, safe namespace, code-mode flag, optional input JSON Schema, and availability status.
-//   ContextInspectionCatalog - Tool catalog plus its own verdict and warnings.
-//   ContextInspectionPeakWindow - Allowlisted peak window.
-//   ContextInspectionPeakSchedule - Allowlisted per-provider peak schedule including its mode.
-//   ContextInspectionPeakHours - Allowlisted peak-hours policy projection.
-//   ContextInspectionProvenance - Capture provenance ids/times for the family-scoped policy.
-//   ContextInspectionPolicy - Allowlisted policy projection (family capture or current-runtime preview) or a value-free unavailable verdict.
-//   ContextInspectionInput - RPC input.
-//   ContextInspectionResult - Versioned bounded RPC output.
-//   requestObservationSchema - Shared strict observation producer and decoder.
-//   ContextRequestObservation - Last observed primary hook and comparison flags.
-//   ContextInspectionPolicySource - Structural vvoc toggle source accepted by the pure policy projection.
-//   ContextInspectionSchemaConverter - Server-injectable vendor schema-to-JSON-Schema converter.
-//   contextInspectionRpc - Portable RPC definition registered server-side and called client-side.
-//   ProjectedContextInspectionPolicy - Allowlisted, bounded policy projection returned to the client.
-//   projectContextInspectionPolicy - Allowlisted policy projection from plugin toggles.
-//   ProjectedContextInspectionTool - Safe projected tool row plus projection warnings.
-//   projectContextInspectionTool - Safe projection of one native tool row with bounded strings/schema size.
-//   isContextInspectionResult - Strict versioned output decoder used by the client.
-//   boundedWarnings - Bound and sanitize a warning list.
-//   inspectionErrorCode - Stable value-free error code for a failed inspection step.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-INSPECT T-001 - Add an optional bounded observation to the session report.]
-// END_CHANGE_SUMMARY
-
 import type { Rpc } from "@opencode/schema/rpc";
 import { z } from "zod";
 import { parsePeakHoursEntry, type PeakHoursMode } from "../lib/peak-hours.js";
@@ -77,7 +30,6 @@ export type ContextInspectionErrorCode =
   | "schedule_projection_exceeded"
   | "inspection_internal_error";
 
-// START_BLOCK_CONTRACT_TYPES
 /** Explicit complete/partial/unavailable observation status. */
 export type ContextInspectionStatus = "complete" | "partial" | "unavailable";
 
@@ -205,9 +157,7 @@ export interface ContextInspectionResult {
   readonly policy?: ContextInspectionPolicy;
   readonly warnings: readonly string[];
 }
-// END_BLOCK_CONTRACT_TYPES
 
-// START_BLOCK_RPC_DEFINITION
 const INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -352,9 +302,7 @@ export const contextInspectionRpc = {
   },
   events: {},
 } satisfies Rpc.PortableDefinition;
-// END_BLOCK_RPC_DEFINITION
 
-// START_BLOCK_POLICY_PROJECTION
 /** Structural vvoc toggle source accepted by the pure policy projection. */
 export interface ContextInspectionPolicySource {
   readonly plugins?: Readonly<Record<string, unknown>> | undefined;
@@ -477,9 +425,7 @@ function projectProviderSchedule(value: unknown): {
   const mode = value.mode === "soft" || value.mode === "hard" ? value.mode : undefined;
   return { schedule: { ...(mode === undefined ? {} : { mode }), windows }, complete: true };
 }
-// END_BLOCK_POLICY_PROJECTION
 
-// START_BLOCK_TOOL_PROJECTION
 /** Server-injectable vendor schema-to-JSON-Schema converter (e.g. Effect codecs). */
 export type ContextInspectionSchemaConverter = (schema: unknown) => unknown;
 
@@ -643,9 +589,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-// END_BLOCK_TOOL_PROJECTION
 
-// START_BLOCK_VALIDATION
 /**
  * Strict versioned output decoder. Malformed or spoofed replies cannot become
  * UI policy: every required field, type, enum, and scope/provenance combination
@@ -782,7 +726,6 @@ function isPeakSchedule(value: unknown): boolean {
         (Array.isArray(window.days) && window.days.every((day) => typeof day === "number"))),
   );
 }
-// END_BLOCK_VALIDATION
 
 /** Bound a string by length, returning undefined for empty/non-string values. */
 function boundedString(value: unknown, maxChars: number): string | undefined {

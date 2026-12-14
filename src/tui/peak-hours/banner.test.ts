@@ -1,24 +1,3 @@
-// FILE: src/tui/peak-hours/banner.test.ts
-// VERSION: 2.0.0
-// START_MODULE_CONTRACT
-//   PURPOSE: Verify the native composer-top peak-hours banner: text composition, model resolution, policy-gated registration, placement, and fail-soft behavior.
-//   SCOPE: Pure text helpers plus a structural native context double; no host process.
-//   DEPENDS: [bun:test, @opentui/core, @opencode/plugin/tui, src/tui/peak-hours/banner.tsx, src/tui/policy.ts]
-//   LINKS: [V-M-TUI-PEAK-HOURS-BANNER, V-M-PLUGIN-CONTEXT-TUI]
-//   ROLE: TEST
-//   MAP_MODE: LOCALS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   PEAK - Active peak window fixture.
-//   peakPolicy - Build a context policy with peak-hours enabled.
-//   fakeContext - Minimal native context double that records banner claims.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-OPENCODE-V2-NATIVE T-008 - Rewrote banner coverage for the native composer-top claim and policy-driven schedule.]
-// END_CHANGE_SUMMARY
-
 import { describe, expect, test } from "bun:test";
 import { RGBA } from "@opentui/core";
 import type { Plugin } from "@opencode/plugin/tui";

@@ -1,35 +1,3 @@
-// FILE: src/plugins/hashline-edit/index.ts
-// VERSION: 2.1.1
-// START_MODULE_CONTRACT
-//   INVARIANT: Both editor plugin exports refer to a single native identity. Config spelling does not change editor selection, permissions or tool names. Drain hooks, tools and editor state before releasing the runtime, including on setup failure.
-//   PURPOSE: Select a file profile from family settings and session model, filtering only the current tool inventory. Register hashline_edit and str_replace_editor and adapt direct dsh fields only for compatible native executors.
-//   SCOPE: Invalidate owned session state on native deletion. Native session and tool hooks, primary model tracking, request-local schemas, input guards, trusted session location, native permissions before mutation, cancellation, read anchors and freshness, process-wide target serialization, staged UTF-8 str_replace_editor writes, bounded metadata and editMode telemetry. Exported schema helpers remain available independently of routing.
-//   DEPENDS: [@opencode/plugin, @opencode/plugin/promise/tool, effect, zod, zod/v4/core, node:fs/promises, node:path, src/lib/agent-tool-contract.ts, src/lib/plugin-toggle-config.ts, src/plugins/hashline-edit/atomic-write.ts, src/plugins/hashline-edit/diff-summary.ts, src/plugins/hashline-edit/dsh.ts, src/plugins/hashline-edit/edit-operations.ts, src/plugins/hashline-edit/file-text-canonicalization.ts, src/plugins/hashline-edit/hash-computation.ts, src/plugins/hashline-edit/normalize-edits.ts, src/plugins/hashline-edit/routing.ts, src/plugins/hashline-edit/schemas.ts, src/plugins/hashline-edit/session-state.ts, src/plugins/hashline-edit/str-replace-editor.ts, src/plugins/hashline-edit/validation.ts, src/runtime/context.ts, src/runtime/dispose.ts]
-//   LINKS: [M-PLUGIN-HASHLINE-EDIT, M-AGENT-TOOL-CONTRACT, M-NATIVE-RUNTIME, V-M-PLUGIN-HASHLINE-EDIT]
-//   ROLE: RUNTIME
-//   MAP_MODE: EXPORTS
-// END_MODULE_CONTRACT
-//
-// START_MODULE_MAP
-//   nativeToolJsonSchema - Serialize a genuine native tool input ValueSchema to JSON Schema via public SDK APIs.
-//   captureNativeToolDefinitions - Capture genuine activated native tool definitions into a map.
-//   HashlinePermissionGuard - Narrow native resource-permission guard awaited before writes.
-//   HashlineEditDependencies - Injectable per-family routing settings, permission guard and diagnostics.
-//   HashlineEditHandlers - Native session/tool hook handlers plus the two native tool infos.
-//   HashlineEditRegistration - Handlers plus cleanup-owning dispose.
-//   createHashlineEditHandlers - Build routing state, native hook handlers and the two tool infos.
-//   HashlineEditPluginOptions - Optional injectable runtime acquisition for tests.
-//   createHashlineEditPlugin - Native plugin factory; the default export acquires the real shared runtime.
-//   EditRoutingPlugin - Model-aware editor selection with stable native registration ID.
-//   HashlineEditPlugin - Compatibility alias of EditRoutingPlugin.
-//   default - Default export alias of EditRoutingPlugin.
-// END_MODULE_MAP
-//
-// START_CHANGE_SUMMARY
-//   LAST_CHANGE: [C-RUNTIME-OWNERSHIP T-001 - Roll back partial editor registration.]
-//   PREVIOUS: [Direct fix - Serialize str_replace_editor target cycles, share canonical freshness across live handlers and aliases, and publish staged UTF-8 writes atomically with pre-commit cancellation.]
-// END_CHANGE_SUMMARY
-
 import { Plugin } from "@opencode/plugin";
 import { Schema } from "effect";
 import { z } from "zod";
@@ -86,7 +54,6 @@ const OPENCODE_LINE_TRUNCATION_SUFFIX = "... (line truncated to 2000 chars)";
 const COLON_READ_LINE_PATTERN = /^\s*(\d+): ?(.*)$/;
 const PIPE_READ_LINE_PATTERN = /^\s*(\d+)\| ?(.*)$/;
 
-// START_BLOCK_ROUTING_CONSTANTS
 const EDIT_TYPE_TOOLS = ["hashline_edit", "str_replace_editor"] as const;
 // Never add or remove native write. OpenCode decides when it is available.
 const EDITORS = [...EDIT_TYPE_TOOLS, "edit", "patch"] as const;
@@ -165,9 +132,7 @@ export function captureNativeToolDefinitions(
       target.set(info.name, { description: info.description, input: schema });
   }
 }
-// END_BLOCK_ROUTING_CONSTANTS
 
-// START_BLOCK_PATH_BOUNDARY
 /** Reject empty/whitespace-only caller paths before any location resolution. */
 function requireNonEmptyPath(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -277,7 +242,6 @@ function locateResource(
     },
   };
 }
-// END_BLOCK_PATH_BOUNDARY
 
 type ReadToolArgs = { filePath?: unknown; path?: unknown; file?: unknown };
 
@@ -391,7 +355,6 @@ export interface HashlineEditRegistration {
   dispose(): void;
 }
 
-// START_BLOCK_FS_HELPERS
 // Like the target lock, freshness must have one process-wide owner. Canonical
 // keys keep native reads and editor views authoritative through path aliases;
 // session keys still isolate observations made by different agents.
@@ -738,9 +701,7 @@ function transformReadOutput(output: string, sourceLines?: string[]): string {
   );
   return [...lines.slice(0, Math.max(numberedStart, 0)), ...result].join("\n");
 }
-// END_BLOCK_FS_HELPERS
 
-// START_BLOCK_EXECUTE
 type PublishMetadata = (metadata: Record<string, unknown>) => Promise<void> | void;
 
 async function executeHashlineEdit(
@@ -923,9 +884,7 @@ async function executeStrReplaceEditor(
   }
   return result.output;
 }
-// END_BLOCK_EXECUTE
 
-// START_BLOCK_HANDLERS
 function modelOf(
   model: { providerID?: unknown; id?: unknown } | undefined,
 ): { providerID: string; modelID: string } | undefined {
@@ -1286,9 +1245,7 @@ export function createHashlineEditHandlers(
     },
   };
 }
-// END_BLOCK_HANDLERS
 
-// START_BLOCK_PLUGIN_ENTRY
 /** Resolve the editor policy from the projected family config; unresolved fails closed. */
 async function resolveSettings(
   runtime: NativeSnapshotRuntime,
@@ -1380,4 +1337,3 @@ export function createHashlineEditPlugin(options: HashlineEditPluginOptions = {}
 export const EditRoutingPlugin: Plugin.Plugin = createHashlineEditPlugin();
 export const HashlineEditPlugin = EditRoutingPlugin;
 export default EditRoutingPlugin;
-// END_BLOCK_PLUGIN_ENTRY
