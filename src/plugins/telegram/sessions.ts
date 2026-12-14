@@ -146,7 +146,7 @@ export class SessionBridge {
     log?: (level: "warn", message: string) => void;
     /** Periodic reconcile interval; 0 disables the safety-net timer. Default 60000. */
     resyncIntervalMs?: number;
-    /** Delay before resubscribing after a stream end. Default 5000. */
+    /** Minimum interval between reconnect attempts. Default 5000 ms. */
     resubscribeDelayMs?: number;
   }) {
     this.#topology = deps.topology;
@@ -156,7 +156,7 @@ export class SessionBridge {
     this.#events = deps.events;
     this.#log = deps.log ?? (() => undefined);
     this.#resyncIntervalMs = deps.resyncIntervalMs ?? 60_000;
-    this.#resubscribeDelayMs = deps.resubscribeDelayMs ?? 5_000;
+    this.#resubscribeDelayMs = Math.max(1, deps.resubscribeDelayMs ?? 5_000);
   }
 
   /** Register the permission and question sink; optional because the interactions layer is wired later. */
@@ -194,11 +194,11 @@ export class SessionBridge {
   }
 
   /**
-   * Resync-then-subscribe loop. The native stream is live-only and never
-   * replays, so every stream end reconciles the active set and resubscribes
-   * after a bounded delay instead of leaving the bridge permanently deaf.
+   * The stream never replays. Reconnect after resync without adding a blind
+   * delay on an isolated close, but throttle repeated failures.
    */
   async #runPump(signal: AbortSignal): Promise<void> {
+    let retryAt = 0;
     while (!signal.aborted) {
       try {
         for await (const event of this.#events.subscribe(signal)) {
@@ -216,15 +216,13 @@ export class SessionBridge {
         // Fall through to reconcile and resubscribe below.
       }
       if (signal.aborted) return;
-      // The stream is live-only and never replays: reconcile immediately on
-      // every break, then resubscribe after a bounded delay.
       await this.resync().catch(() => undefined);
       if (signal.aborted) return;
-      try {
-        await delay(this.#resubscribeDelayMs, undefined, { signal, ref: false });
-      } catch {
-        return;
+      const wait = retryAt - performance.now();
+      if (wait > 0) {
+        await delay(wait, undefined, { signal, ref: false }).catch(() => undefined);
       }
+      retryAt = performance.now() + this.#resubscribeDelayMs;
     }
   }
 

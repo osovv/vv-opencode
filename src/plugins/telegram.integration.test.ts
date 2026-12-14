@@ -286,6 +286,31 @@ function cbk(updateId: number, threadId: number, data: string): TelegramUpdate {
 }
 
 describe("telegram bridge integration", () => {
+  test("a failed offset read retries startup before polling from the saved position", async () => {
+    const world = makeWorld();
+    const get = world.storage.get.bind(world.storage);
+    let attempts = 0;
+    world.storage.get = async (key) => {
+      if (key !== OFFSET_KEY) return get(key);
+      if (++attempts === 1) throw new Error("storage not ready");
+      return 41;
+    };
+    const offsets: Array<number | null> = [];
+    const poll = world.transport.getUpdates.bind(world.transport);
+    world.transport.getUpdates = (input, signal) => {
+      offsets.push(input.offset);
+      return poll(input, signal);
+    };
+    const { cleanup } = await start(world);
+    try {
+      await waitFor(() => offsets.length > 0, 3000);
+      expect(offsets).toEqual([42]);
+      expect(attempts).toBe(2);
+    } finally {
+      await cleanup();
+    }
+  });
+
   test("create-through-picker, prompt, permission round trip, and restart persistence", async () => {
     const world = makeWorld();
     const { cleanup } = await start(world);
