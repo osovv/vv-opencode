@@ -216,12 +216,12 @@ describe("singleton and lifecycle", () => {
         },
       });
       const stop = TelegramGateway.prototype.stop;
-      const gateway = spyOn(TelegramGateway.prototype, "stop").mockImplementation(
-        async function (this: TelegramGateway) {
-          await stop.call(this);
-          throw new Error("stop failed");
-        },
-      );
+      const gateway = spyOn(TelegramGateway.prototype, "stop").mockImplementation(async function (
+        this: TelegramGateway,
+      ) {
+        await stop.call(this);
+        throw new Error("stop failed");
+      });
       const bridge = spyOn(SessionBridge.prototype, "stop");
       try {
         const cleanup = await setupPlugin(plugin, makeCtx({}));
