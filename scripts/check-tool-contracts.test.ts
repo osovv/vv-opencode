@@ -19,16 +19,14 @@ import {
   checkNegativeCoverage,
   checkOperationCoverage,
   checkVocabularyDeclarations,
-  collectMemberLiterals,
   compareCatalogVocabularies,
   compareRegistrationCensus,
-  extractToolRegistrations,
   loadPluginSources,
   resolvePluginEntryPoints,
   runToolContractCheck,
   validateCatalogResults,
-  type SourceFile,
 } from "./check-tool-contracts.ts";
+import { collectMemberLiterals, extractToolRegistrations, type SourceFile } from "./tool-source.ts";
 
 const repoRoot = process.cwd();
 const realSources = loadPluginSources(repoRoot);
@@ -66,6 +64,29 @@ test("artifact checks fail for a missing schema and use the selected validator, 
 });
 
 describe("registration census", () => {
+  test("resolves native registrations across files without attributing nested returns", () => {
+    const calls = source("entry.ts", "editor.add(make()); editor.add(tools.other);");
+    const helper = source("helper.ts", `
+      function make() {
+        function nested() { return { name: "unrelated" }; }
+        return { ["name"]: TOOL_ID };
+      }
+      const TOOL_ID = \`owned\`;
+    `);
+    const valid = extractToolRegistrations([calls, helper]);
+    expect(valid.byFile).toEqual({ "entry.ts": ["owned", "other"] });
+    expect(valid.dynamic).toEqual([]);
+    const conflict = extractToolRegistrations([
+      calls, helper, source("conflict.ts", 'const TOOL_ID = "different";'),
+    ]);
+    expect(conflict.toolIds).toEqual(["other"]);
+    expect(conflict.dynamic).toEqual(["entry.ts: unresolved native editor.add registration target: make()"]);
+  });
+
+  test("rejects malformed source rather than reporting an empty tool inventory", () => {
+    expect(() => extractToolRegistrations([source("broken.ts", "editor.add({")])).toThrow("broken.ts");
+  });
+
   test("finds tool maps and fails on a fake tool in a new plugin", () => {
     const census = extractToolRegistrations([
       source(

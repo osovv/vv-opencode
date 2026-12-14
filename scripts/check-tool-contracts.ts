@@ -2,7 +2,13 @@
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import ts from "typescript";
+import {
+  ParsedSource,
+  collectMemberLiterals,
+  extractToolRegistrations,
+  type RegistrationCensus,
+  type SourceFile,
+} from "./tool-source.ts";
 import {
   agentToolCatalog,
   loadBuiltToolCatalog,
@@ -30,19 +36,6 @@ import {
   CONTEXT_MANAGEMENT_ACTIONS,
   contextManagementContract,
 } from "../src/plugins/context-management/pressure-contract.ts";
-
-/** Repo-relative source path plus its text. */
-export interface SourceFile {
-  readonly path: string;
-  readonly content: string;
-}
-
-/** Owned-tool registration census with dynamic-registration diagnostics. */
-export interface RegistrationCensus {
-  readonly toolIds: readonly string[];
-  readonly byFile: Readonly<Record<string, readonly string[]>>;
-  readonly dynamic: readonly string[];
-}
 
 /** Declared dispatcher branch source for one discriminated field. */
 export interface DispatchBranchProbe {
@@ -83,362 +76,6 @@ export const DISPATCH_BRANCH_PROBES: readonly DispatchBranchProbe[] = [
     member: "command",
   },
 ];
-
-/** Static property name of an AST property name node, if any. */
-export function staticPropertyName(name: ts.PropertyName): string | undefined {
-  if (
-    ts.isIdentifier(name) ||
-    ts.isStringLiteral(name) ||
-    ts.isNoSubstitutionTemplateLiteral(name)
-  ) {
-    return name.text;
-  }
-  if (ts.isComputedPropertyName(name)) {
-    const expression = name.expression;
-    if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
-      return expression.text;
-    }
-  }
-  return undefined;
-}
-
-/** A property that statically names the `tool` registration member. */
-function isToolProperty(node: ts.Node): node is ts.PropertyAssignment {
-  return ts.isPropertyAssignment(node) && staticPropertyName(node.name) === "tool";
-}
-
-function collectToolMapKeys(
-  map: ts.ObjectLiteralExpression,
-  file: SourceFile,
-  ids: string[],
-  dynamic: string[],
-): void {
-  for (const property of map.properties) {
-    if (ts.isSpreadAssignment(property)) {
-      dynamic.push(`${file.path}: spread registration entry in the tool map`);
-      continue;
-    }
-    if (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) {
-      const name = ts.isShorthandPropertyAssignment(property)
-        ? property.name.text
-        : staticPropertyName(property.name);
-      if (name === undefined) {
-        dynamic.push(`${file.path}: computed dynamic tool registration key`);
-      } else {
-        ids.push(name);
-      }
-      continue;
-    }
-    dynamic.push(`${file.path}: unsupported entry in the tool registration map`);
-  }
-}
-
-function isFactoryCandidate(node: ts.Node): boolean {
-  return (
-    ts.isArrowFunction(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isFunctionDeclaration(node) ||
-    ts.isMethodDeclaration(node)
-  );
-}
-
-/** Returned object literals of one factory, excluding nested functions. */
-function skipParentheses(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? skipParentheses(node.expression) : node;
-}
-
-function collectReturnedObjects(factory: ts.Node): ts.ObjectLiteralExpression[] {
-  const returned: ts.ObjectLiteralExpression[] = [];
-  if (ts.isArrowFunction(factory) && !ts.isBlock(factory.body)) {
-    const body = skipParentheses(factory.body);
-    if (ts.isObjectLiteralExpression(body)) returned.push(body);
-  }
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.expression) {
-      const expression = skipParentheses(node.expression);
-      if (ts.isObjectLiteralExpression(expression)) returned.push(expression);
-    }
-    if (node !== factory && ts.isFunctionLike(node)) return;
-    ts.forEachChild(node, visit);
-  };
-  visit(factory);
-  return returned;
-}
-
-/**
- * A declaration is a real plugin factory when its name ends in `Plugin`
- * (including `createXPlugin` helpers) or its declared type names the host
- * `Plugin` contract. Plain result/envelope builders are not factories.
- */
-function isPluginFactoryDeclaration(
-  name: string | undefined,
-  type: ts.TypeNode | undefined,
-  source: ts.SourceFile,
-): boolean {
-  if (name && /plugin$/i.test(name)) return true;
-  return type?.getText(source).includes("Plugin") === true;
-}
-
-/** Resolve a local factory declaration referenced by a default export alias. */
-function findLocalFactory(source: ts.SourceFile, name: string): ts.Node | undefined {
-  let found: ts.Node | undefined;
-  const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (ts.isFunctionDeclaration(node) && node.name?.text === name) {
-      found = node;
-      return;
-    }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
-      if (node.initializer && isFactoryCandidate(node.initializer)) found = node.initializer;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return found;
-}
-
-/** A string-literal initializer (regular or no-substitution template). */
-function isStringLiteralExpression(node: ts.Expression): node is ts.StringLiteral {
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
-}
-
-/** Static string values of local `const NAME = "..."` declarations across the sources. */
-function buildStringConstMap(files: readonly SourceFile[]): Map<string, string> {
-  const map = new Map<string, string>();
-  const conflicted = new Set<string>();
-  for (const file of files) {
-    const source = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node): void => {
-      if (
-        ts.isVariableDeclaration(node) &&
-        ts.isIdentifier(node.name) &&
-        node.initializer &&
-        isStringLiteralExpression(node.initializer)
-      ) {
-        const name = node.name.text;
-        const previous = map.get(name);
-        if (previous !== undefined && previous !== node.initializer.text) conflicted.add(name);
-        map.set(name, node.initializer.text);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  for (const name of conflicted) map.delete(name);
-  return map;
-}
-
-/** Local function and const-arrow declarations across the sources, keyed by name. */
-function buildFunctionMap(files: readonly SourceFile[]): Map<string, ts.Node> {
-  const map = new Map<string, ts.Node>();
-  const conflicted = new Set<string>();
-  const register = (name: string, node: ts.Node): void => {
-    const previous = map.get(name);
-    if (previous !== undefined && previous !== node) conflicted.add(name);
-    map.set(name, node);
-  };
-  for (const file of files) {
-    const source = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node): void => {
-      if (ts.isFunctionDeclaration(node) && node.name) {
-        register(node.name.text, node);
-      } else if (
-        ts.isVariableDeclaration(node) &&
-        ts.isIdentifier(node.name) &&
-        node.initializer &&
-        isFactoryCandidate(node.initializer)
-      ) {
-        register(node.name.text, node.initializer);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  for (const name of conflicted) map.delete(name);
-  return map;
-}
-
-/** Bounded, whitespace-normalized source text of one expression for diagnostics. */
-function boundedTargetText(expression: ts.Expression, source: ts.SourceFile): string {
-  return expression.getText(source).replace(/\s+/g, " ").slice(0, 80);
-}
-
-/** Resolve the owned tool id declared by a `name`/`id` member of a tool definition object. */
-function toolIdFromDefinitionObject(
-  object: ts.ObjectLiteralExpression,
-  stringConsts: ReadonlyMap<string, string>,
-): string | undefined {
-  for (const property of object.properties) {
-    if (!ts.isPropertyAssignment(property)) continue;
-    const key = staticPropertyName(property.name);
-    if (key !== "name" && key !== "id") continue;
-    const value = skipParentheses(property.initializer);
-    if (isStringLiteralExpression(value)) return value.text;
-    if (ts.isIdentifier(value)) return stringConsts.get(value.text);
-    return undefined;
-  }
-  return undefined;
-}
-
-/** Owned tool ids declared by the object literals a helper function returns. */
-function definitionObjectIds(
-  returned: readonly ts.ObjectLiteralExpression[],
-  stringConsts: ReadonlyMap<string, string>,
-): string[] {
-  const ids = new Set<string>();
-  for (const object of returned) {
-    const id = toolIdFromDefinitionObject(object, stringConsts);
-    if (id !== undefined) ids.add(id);
-  }
-  return [...ids];
-}
-
-/**
- * Resolve one `editor.add(...)` argument to its owned tool ids, or an unresolved
- * diagnostic. Static property access uses its key; object definitions use their
- * `name`/`id`; a call or identifier is followed to the helper's returned
- * definition objects. Anything else is unresolved and fails closed.
- */
-function resolveRegistrationTarget(
-  target: ts.Expression,
-  source: ts.SourceFile,
-  stringConsts: ReadonlyMap<string, string>,
-  functions: ReadonlyMap<string, ts.Node>,
-  depth = 0,
-): { readonly ids: readonly string[]; readonly unresolved?: string } {
-  const expression = skipParentheses(target);
-  if (ts.isObjectLiteralExpression(expression)) {
-    const id = toolIdFromDefinitionObject(expression, stringConsts);
-    return id === undefined
-      ? { ids: [], unresolved: boundedTargetText(expression, source) }
-      : { ids: [id] };
-  }
-  if (ts.isPropertyAccessExpression(expression)) {
-    const name = staticPropertyName(expression.name);
-    return name === undefined
-      ? { ids: [], unresolved: boundedTargetText(expression, source) }
-      : { ids: [name] };
-  }
-  if (depth >= 4) return { ids: [], unresolved: boundedTargetText(expression, source) };
-  if (ts.isCallExpression(expression) && ts.isIdentifier(expression.expression)) {
-    const factory = functions.get(expression.expression.text);
-    if (factory !== undefined) {
-      const ids = definitionObjectIds(collectReturnedObjects(factory), stringConsts);
-      if (ids.length > 0) return { ids };
-    }
-    return { ids: [], unresolved: boundedTargetText(expression, source) };
-  }
-  if (ts.isIdentifier(expression)) {
-    const factory = functions.get(expression.text);
-    if (factory !== undefined) {
-      const ids = definitionObjectIds(collectReturnedObjects(factory), stringConsts);
-      if (ids.length > 0) return { ids };
-    }
-    const literal = stringConsts.get(expression.text);
-    if (literal !== undefined) return { ids: [literal] };
-    return { ids: [], unresolved: boundedTargetText(expression, source) };
-  }
-  return { ids: [], unresolved: boundedTargetText(expression, source) };
-}
-
-/**
- * Independent census of native tool registration in source.
- * Native registration is `editor.add(<definition>)` inside a tool transform: the
- * argument is resolved to its owned tool id from a static `name`/`id` member
- * (following helper-returned definitions and local string constants) or from the
- * added property key. An argument that cannot be resolved statically is an
- * unclassified dynamic registration and fails closed. The legacy `tool: {...}`
- * registration map returned by a plugin factory is also recognized (its keys are
- * the owned tool ids), but a bare `tool: {...}` object literal that is not a
- * plugin factory return (for example an inspection DTO projection) is not a
- * registration.
- */
-export function extractToolRegistrations(files: readonly SourceFile[]): RegistrationCensus {
-  const byFile: Record<string, string[]> = {};
-  const dynamic: string[] = [];
-  const all = new Set<string>();
-  const stringConsts = buildStringConstMap(files);
-  const functions = buildFunctionMap(files);
-
-  for (const file of files) {
-    const source = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, true);
-    const ids: string[] = [];
-
-    const nativeVisit = (node: ts.Node): void => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        staticPropertyName(node.expression.name) === "add" &&
-        ts.isIdentifier(node.expression.expression) &&
-        node.expression.expression.text === "editor"
-      ) {
-        const target = node.arguments[0];
-        if (target === undefined) {
-          dynamic.push(`${file.path}: native editor.add without a definition argument`);
-        } else {
-          const resolution = resolveRegistrationTarget(target, source, stringConsts, functions);
-          if (resolution.unresolved !== undefined) {
-            dynamic.push(
-              `${file.path}: unresolved native editor.add registration target: ${resolution.unresolved}`,
-            );
-          } else {
-            for (const id of resolution.ids) ids.push(id);
-          }
-        }
-      }
-      ts.forEachChild(node, nativeVisit);
-    };
-    nativeVisit(source);
-
-    const factories: ts.Node[] = [];
-    const factoryVisit = (node: ts.Node): void => {
-      if (ts.isExportAssignment(node) && !node.isExportEquals) {
-        const expression = skipParentheses(node.expression);
-        if (isFactoryCandidate(expression)) factories.push(expression);
-        else if (ts.isIdentifier(expression)) {
-          const local = findLocalFactory(source, expression.text);
-          if (local) factories.push(local);
-        }
-      } else if (ts.isFunctionDeclaration(node)) {
-        if (isPluginFactoryDeclaration(node.name?.text, node.type, source)) factories.push(node);
-      } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
-        if (
-          node.initializer &&
-          isFactoryCandidate(node.initializer) &&
-          isPluginFactoryDeclaration(node.name.text, node.type, source)
-        ) {
-          factories.push(node.initializer);
-        }
-      }
-      ts.forEachChild(node, factoryVisit);
-    };
-    factoryVisit(source);
-
-    for (const factory of factories) {
-      for (const returned of collectReturnedObjects(factory)) {
-        for (const property of returned.properties) {
-          if (!isToolProperty(property)) continue;
-          const initializer = skipParentheses(property.initializer);
-          if (ts.isObjectLiteralExpression(initializer)) {
-            collectToolMapKeys(initializer, file, ids, dynamic);
-          } else {
-            dynamic.push(
-              `${file.path}: dynamic tool registration in a factory return object: ${initializer.getText()}`,
-            );
-          }
-        }
-      }
-    }
-
-    if (ids.length > 0) {
-      for (const id of ids) all.add(id);
-      byFile[file.path] = [...new Set(ids)];
-    }
-  }
-
-  return { toolIds: [...all].sort(), byFile, dynamic };
-}
 
 /** Census/dynamic/catalog agreement failures. */
 export function compareRegistrationCensus(
@@ -519,37 +156,6 @@ export function compareCatalogVocabularies(
     }
   }
   return failures;
-}
-
-/** String literals dispatched on one member name. */
-export function collectMemberLiterals(source: SourceFile, member: string): string[] {
-  const ast = ts.createSourceFile(source.path, source.content, ts.ScriptTarget.Latest, true);
-  const found = new Set<string>();
-  const matches = (node: ts.Expression): boolean => {
-    if (ts.isPropertyAccessExpression(node)) return node.name.text === member;
-    if (ts.isIdentifier(node)) return node.text === member;
-    return false;
-  };
-  const visit = (node: ts.Node): void => {
-    if (ts.isSwitchStatement(node) && matches(node.expression)) {
-      for (const clause of node.caseBlock.clauses) {
-        if (ts.isCaseClause(clause) && ts.isStringLiteral(clause.expression)) {
-          found.add(clause.expression.text);
-        }
-      }
-    }
-    if (
-      ts.isBinaryExpression(node) &&
-      (node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-        node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)
-    ) {
-      if (ts.isStringLiteral(node.right) && matches(node.left)) found.add(node.right.text);
-      else if (ts.isStringLiteral(node.left) && matches(node.right)) found.add(node.left.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(ast);
-  return [...found].sort();
 }
 
 /** Undeclared dispatch-branch failures. */
@@ -862,18 +468,6 @@ export function checkOperationCoverage(entries: readonly AgentToolCatalogEntry[]
   return failures;
 }
 
-function unwrapZod(schema: unknown): Record<string, unknown> {
-  const candidate = schema as { unwrap?: () => unknown };
-  return typeof candidate?.unwrap === "function"
-    ? unwrapZod(candidate.unwrap())
-    : (schema as Record<string, unknown>);
-}
-
-function enumOptions(schema: unknown): readonly string[] {
-  const options = unwrapZod(schema).options;
-  return Array.isArray(options) ? (options as string[]) : [];
-}
-
 /**
  * Independent readers of the actual registered-schema vocabulary values.
  * Values come from the canonical enum owners and the registered argument maps,
@@ -960,13 +554,13 @@ export function resolvePluginEntryPoints(
  * outside `src/plugins` (or behind a re-export barrel) cannot escape the census.
  */
 export function loadPluginSources(repoRoot: string): SourceFile[] {
-  const files = new Map<string, SourceFile>();
-  const addFile = (absolute: string): SourceFile | undefined => {
+  const files = new Map<string, ParsedSource>();
+  const addFile = (absolute: string): ParsedSource | undefined => {
     if (!existsSync(absolute)) return undefined;
     const path = toPosix(relative(repoRoot, absolute));
     const existing = files.get(path);
     if (existing) return existing;
-    const file: SourceFile = { path, content: readFileSync(absolute, "utf8") };
+    const file = new ParsedSource(path, readFileSync(absolute, "utf8"));
     files.set(path, file);
     return file;
   };
@@ -999,27 +593,19 @@ export function loadPluginSources(repoRoot: string): SourceFile[] {
     ];
     return candidates.find((candidate) => existsSync(candidate) && candidate.endsWith(".ts"));
   };
-  const follow = (absolute: string, seen: Set<string>): void => {
+  const seen = new Set<string>();
+  const follow = (absolute: string): void => {
     const file = addFile(absolute);
     if (!file || seen.has(file.path)) return;
     seen.add(file.path);
-    const ast = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node): void => {
-      if (
-        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-        node.moduleSpecifier &&
-        ts.isStringLiteral(node.moduleSpecifier)
-      ) {
-        const target = resolveLocal(absolute, node.moduleSpecifier.text);
-        if (target) follow(target, seen);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(ast);
+    for (const specifier of file.imports()) {
+      const target = resolveLocal(absolute, specifier);
+      if (target) follow(target);
+    }
   };
   for (const entry of resolvePluginEntryPoints(repoRoot)) {
     const absolute = join(repoRoot, entry.sourcePath);
-    if (existsSync(absolute) && absolute.endsWith(".ts")) follow(absolute, new Set());
+    if (existsSync(absolute) && absolute.endsWith(".ts")) follow(absolute);
   }
 
   return [...files.values()].sort((left, right) => left.path.localeCompare(right.path));
@@ -1035,13 +621,14 @@ export async function runToolContractCheck(input?: {
 }): Promise<ToolContractCheckResult> {
   const repoRoot = input?.repoRoot ?? resolve(new URL("..", import.meta.url).pathname);
   const entries = input?.entries ?? agentToolCatalog;
-  const files = input?.files ?? loadPluginSources(repoRoot);
+  const files = input?.files?.map(ParsedSource.from) ?? loadPluginSources(repoRoot);
   const reader = input?.vocabularyReader ?? buildRuntimeVocabularyReader();
   const probes = input?.branchProbes ?? DISPATCH_BRANCH_PROBES;
   const dispatch = checkDispatchBranches(entries, files, probes);
+  const census = extractToolRegistrations(files);
   const failures = [
     ...compareRegistrationCensus(
-      extractToolRegistrations(files),
+      census,
       entries.map((entry) => entry.toolId),
     ),
     ...compareDescriptorCoverage(
@@ -1068,7 +655,7 @@ export async function runToolContractCheck(input?: {
       fixtures: entries.reduce((total, entry) => total + entry.operations.length, 0),
       resultVariants: entries.reduce((total, entry) => total + entry.results.length, 0),
       vocabularies: entries.reduce((total, entry) => total + entry.vocabularies.length, 0),
-      registeredToolIds: extractToolRegistrations(files).toolIds.length,
+      registeredToolIds: census.toolIds.length,
       dispatchLiterals: dispatch.literals.length,
     },
   };
