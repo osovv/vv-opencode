@@ -620,29 +620,37 @@ describe("event routing", () => {
 });
 
 describe("interleaving, scoping, and terminal cleanup", () => {
-  test("a recreated topic does not inherit a draft or tool arguments from the evicted topic", async () => {
-    const ctx = makeBridge();
-    await ctx.topology.initialize("fp");
-    const sessionID = "ses_evicted";
-    await ctx.bridge.adoptSession({ sessionID, title: "before" });
-    const data = { sessionID, assistantMessageID: "m_old" };
-    await ctx.bridge.handleEvent({ type: "session.step.started", data });
-    await ctx.bridge.handleEvent({
-      type: "session.text.delta",
-      data: { ...data, delta: "old answer" },
-    });
-    await ctx.bridge.handleEvent({
-      type: "session.tool.called",
-      data: { sessionID, id: "call", name: "read", input: { path: "old.ts" } },
-    });
-    await ctx.bridge.resync();
-    expect(ctx.topology.topicIdFor(sessionID)).toBeUndefined();
-    await ctx.bridge.adoptSession({ sessionID, title: "after" });
-    await ctx.bridge.handleEvent({ type: "session.step.ended", data });
-    expect(ctx.delivery.mirrorOf("m_old")).toBeUndefined();
-    await ctx.bridge.handleEvent({ type: "session.tool.success", data: { sessionID, id: "call" } });
-    expect(ctx.transport.sent.at(-1)).toBe("✅ 🔧 tool");
-  });
+  test.each(["fresh", "reused"])(
+    "a recreated topic with a %s ID does not inherit drafts or tool arguments",
+    async (identity) => {
+      const ctx = makeBridge();
+      await ctx.topology.initialize("fp");
+      const sessionID = "ses_evicted";
+      const previous = await ctx.bridge.adoptSession({ sessionID, title: "before" });
+      const data = { sessionID, assistantMessageID: "m_old" };
+      await ctx.bridge.handleEvent({ type: "session.step.started", data });
+      await ctx.bridge.handleEvent({
+        type: "session.text.delta",
+        data: { ...data, delta: "old answer" },
+      });
+      await ctx.bridge.handleEvent({
+        type: "session.tool.called",
+        data: { sessionID, id: "call", name: "read", input: { path: "old.ts" } },
+      });
+      await ctx.bridge.resync();
+      expect(ctx.topology.topicIdFor(sessionID)).toBeUndefined();
+      // Synthetic reuse distinguishes actual cleanup from just looking up a new key.
+      if (identity === "reused") ctx.transport.nextThreadId = previous;
+      await ctx.bridge.adoptSession({ sessionID, title: "after" });
+      await ctx.bridge.handleEvent({ type: "session.step.ended", data });
+      expect(ctx.delivery.mirrorOf("m_old")).toBeUndefined();
+      await ctx.bridge.handleEvent({
+        type: "session.tool.success",
+        data: { sessionID, id: "call" },
+      });
+      expect(ctx.transport.sent.at(-1)).toBe("✅ 🔧 tool");
+    },
+  );
   test("stale assistant message text and step end are ignored after a newer step starts", async () => {
     const ctx = makeBridge();
     await ctx.topology.initialize("fp");
