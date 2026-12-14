@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import type { ChildProcess } from "node:child_process";
 import {
   PINNED_HOST_SHA256,
+  PINNED_HOST_VERSION,
   PINNED_SOURCE_COMMIT,
   assertLoopbackHttpUrl,
   buildHostEnv,
@@ -213,6 +214,8 @@ interface TuiOptions {
   readonly scratchBase?: string | undefined;
   readonly keepScratch?: boolean | undefined;
   readonly onScratch?: ((path: string) => void) | undefined;
+  /** Test seam for the pinned-host lookup; defaults to discoverHostBinary(). */
+  readonly discoverHost?: (() => string | undefined) | undefined;
 }
 
 /** Run the real-PTY acceptance and return only observed results. */
@@ -227,7 +230,7 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
     scenarios.push({ id, status: "pass", detail });
   };
 
-  const hostBinary = options.hostBinary ?? discoverHostBinary();
+  const hostBinary = options.hostBinary ?? (options.discoverHost ?? discoverHostBinary)();
   if (hostBinary === undefined) {
     return {
       ok: false,
@@ -603,7 +606,6 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       env,
       builtTui,
       scenarios,
-      hostSha256,
     });
 
     // Explicit-disabled negative control: the captured policy disables context,
