@@ -306,10 +306,16 @@ export class TelegramDelivery {
   // latest queue: a new final can arrive while a drain is sending messages.
   #editOutbox(edit: (records: PendingFinal[]) => PendingFinal[] | undefined): Promise<boolean> {
     const operation = this.#outboxTail.then(async () => {
-      const next = edit(await this.#readOutbox());
-      if (!next) return false;
-      await this.#store.set(OUTBOX_KEY, next.slice(-MAX_PENDING_FINALS));
-      return true;
+      const current = await this.#readOutbox();
+      // Reclaim delivered slots before enforcing the cap, even mid-drain.
+      const pending = current.filter(
+        ({ nativeMessageId }) => !this.#mirrors.get(nativeMessageId)?.saved,
+      );
+      const next = edit(pending);
+      if (next || pending.length !== current.length) {
+        await this.#store.set(OUTBOX_KEY, (next ?? pending).slice(-MAX_PENDING_FINALS));
+      }
+      return next !== undefined;
     });
     this.#outboxTail = operation.then(
       () => {},
@@ -321,16 +327,13 @@ export class TelegramDelivery {
   async #settle(firstFailures: Set<string>): Promise<void> {
     const notices: number[] = [];
     await this.#editOutbox((records) => {
-      const kept = records.filter(
-        ({ nativeMessageId }) => !this.#mirrors.get(nativeMessageId)?.saved,
-      );
-      for (const record of kept) {
+      for (const record of records) {
         if (record.attempts === 0 && firstFailures.has(record.nativeMessageId)) {
           record.attempts = 1;
           notices.push(record.threadId);
         }
       }
-      if (notices.length || kept.length !== records.length) return kept;
+      if (notices.length) return records;
     });
     for (const thread of notices) {
       this.#onNotice(thread, "⚠️ delivery failed; the reply is queued and will retry");
