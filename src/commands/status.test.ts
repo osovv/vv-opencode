@@ -46,6 +46,11 @@ test("status prints built-in role inventory after init-style seeding", async () 
     expect(stdout).toContain("shadow");
     expect(await readFile(oldSkill, "utf8")).toBe("edited");
     expect(stdout).toContain("Roles:");
+    expect(stdout).toContain("OpenCode config exists:");
+    expect(stdout).toContain("Package configured:");
+    expect(stdout).not.toContain("Configured plugins:");
+    expect(stdout).not.toContain("Doctor: ok");
+    expect(stdout).not.toContain("Unresolved role references:");
     expect(stdout).toContain("OpenCode source: project");
     expect(stdout).toContain("OpenCode version:");
     expect(stdout).toContain("OpenCode supported range: >=2.5.1 <3.0.0");

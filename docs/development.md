@@ -17,7 +17,7 @@ never shipped; keep both configs in sync when adding a new source root.
 
 ```bash
 bun install --frozen-lockfile # Install dependencies
-bun run check                # Typecheck + lint + format check + tool-contract check + docs-sync check + test
+bun run check                # Types, source graph, lint, formatting, tool contracts, docs and tests
 bun run fmt                  # Auto-format source files
 bun run contracts:check      # Read-only owned-tool contract completeness gate
 bun run contracts:host       # Isolated live-host contract gate (see below)
@@ -28,6 +28,26 @@ bun run release:check        # Verify package/schema release consistency
 `bun run test` and the test step in `bun run check` run the suites under `src/` and `scripts/`, excluding generated files in `dist/`. To run a single suite, use `timeout 300 bun test path/to/file.test.ts`.
 
 `bun run contracts:check` is a repository-only, read-only gate. It counts owned tool registrations independently of the catalog, executes catalog fixtures through the real validators and result schemas, and fails on a fake tool, a missing fixture or result variant, an opaque known object, or a changed default. It runs as part of `bun run check` without a network or host process.
+
+## Source graph and duplication
+
+`bun run graph:check` runs Knip on the repository and then on production
+sources alone. Both passes reject unreachable files, unresolved imports and
+static import cycles. A test import alone must not keep a production file alive.
+Keep the Bun test globs, standalone scripts and shipped entry points in
+`knip.json` current. Knip maps the root `tui.js` forwarder's `./dist/tui.js`
+back to itself; only that exact self-edge is allowed. `pack:check` checks the
+built package separately.
+
+Two reports are for investigation, not CI:
+
+- `bun run graph:report` includes unused exports and dependencies and exits
+  nonzero on findings. Compare with `bun run knip-bun --production --exports`
+  to find test-only consumers. Check public exports, scripts and dynamic host
+  loading before removing anything.
+- `bun run clones:report` groups nontrivial TypeScript function bodies by AST
+  shape, ignoring local names and literal values. It cannot detect partial
+  matches or prove equal behavior. Share a rule only if it has the same owner.
 
 ## Native checks
 

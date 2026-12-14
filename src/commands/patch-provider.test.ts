@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Config as NativeConfig } from "@opencode/schema/config";
+import { parse } from "jsonc-parser";
 import {
   applyAllPatchProviderPresets,
   applyPatchProviderPreset,
@@ -44,7 +45,7 @@ function variantIds(model: NativeModel): string[] {
 
 describe("resolvePatchProviderPreset", () => {
   test("returns the built-in stepfun provider patch with native step-3.7-flash model", () => {
-    const preset = resolvePatchProviderPreset("stepfun-ai") as unknown as { value: PresetValue };
+    const preset = resolvePatchProviderPreset("stepfun-ai");
     expect(resolvePatchProviderPreset("stepfun-ai")).toMatchObject({
       kind: "provider-object",
       providerID: "stepfun",
@@ -59,7 +60,7 @@ describe("resolvePatchProviderPreset", () => {
   });
 
   test("returns the built-in codex patch over real OpenAI models", () => {
-    const preset = resolvePatchProviderPreset("codex") as unknown as { value: PresetValue };
+    const preset = resolvePatchProviderPreset("codex");
     expect(resolvePatchProviderPreset("codex")).toMatchObject({
       kind: "provider-object",
       providerID: "openai",
@@ -80,14 +81,14 @@ describe("resolvePatchProviderPreset", () => {
   });
 
   test("returns the built-in alibaba patch with qwen3.8-max#xhigh", () => {
-    const preset = resolvePatchProviderPreset("alibaba") as unknown as { value: PresetValue };
+    const preset = resolvePatchProviderPreset("alibaba");
     const model = presetModels(valueOf(preset))["qwen3.8-max"];
     expect(model.limit).toEqual({ context: 1000000, output: 131072 });
     expect(model.variants).toEqual([{ id: "xhigh", settings: { reasoningEffort: "xhigh" } }]);
   });
 
   test("returns the built-in deepseek patch with native effort variants", () => {
-    const preset = resolvePatchProviderPreset("deepseek") as unknown as { value: PresetValue };
+    const preset = resolvePatchProviderPreset("deepseek");
     expect(resolvePatchProviderPreset("deepseek")).toMatchObject({
       kind: "provider-object",
       providerID: "deepseek",
@@ -105,7 +106,7 @@ describe("resolvePatchProviderPreset", () => {
   });
 
   test("returns the built-in zai patch with GLM-5.3 effort variants", () => {
-    const preset = resolvePatchProviderPreset("zai") as unknown as { value: PresetValue };
+    const preset = resolvePatchProviderPreset("zai");
     const models = presetModels(valueOf(preset));
     expect(variantIds(models["glm-5.3"])).toEqual(["high", "max"]);
     expect(models["glm-5.3"].limit).toEqual({ context: 1000000, output: 131072 });
@@ -114,7 +115,7 @@ describe("resolvePatchProviderPreset", () => {
   });
 
   test("returns the built-in xiaomi MiMo thinking variant without PDF or reasoningEffort", () => {
-    const preset = resolvePatchProviderPreset("xiaomi") as unknown as { value: PresetValue };
+    const preset = resolvePatchProviderPreset("xiaomi");
     expect(resolvePatchProviderPreset("xiaomi")).toMatchObject({
       kind: "provider-object",
       providerID: "xiaomi",
@@ -131,9 +132,7 @@ describe("resolvePatchProviderPreset", () => {
   });
 
   test("codex patch keeps distinct GPT-5.6 and GPT-6 limits and Spark medium", () => {
-    const models = presetModels(
-      valueOf(resolvePatchProviderPreset("codex") as unknown as { value: PresetValue }),
-    );
+    const models = presetModels(valueOf(resolvePatchProviderPreset("codex")));
     expect(models["gpt-5.6-terra"].limit).toEqual({
       context: 400000,
       input: 272000,
@@ -172,6 +171,47 @@ describe("resolvePatchProviderPreset", () => {
 });
 
 describe("applyPatchProviderPreset", () => {
+  test("StepFun changes the endpoint without replacing annotated settings or model intent", async () => {
+    const configDir = await mkdtemp(join(tmpdir(), "vvoc-stepfun-jsonc-"));
+    try {
+      const path = join(configDir, "opencode", "opencode.jsonc");
+      await mkdir(join(configDir, "opencode"));
+      const plugins = [
+        "-other",
+        {
+          package: "@osovv/vv-opencode@1.7.0",
+          options: { modelIntent: { model: "vv-role:default" } },
+        },
+      ];
+      await writeFile(
+        path,
+        `{
+        "plugins": ${JSON.stringify(plugins)},
+        "providers": { "stepfun": { "settings": {
+          // keep timeout
+          "timeout": 1000,
+          "baseURL": "https://example.org"
+        } } }
+      }`,
+      );
+      await applyPatchProviderPreset("stepfun-ai", { configDir });
+      const output = await readFile(path, "utf8");
+      expect(parse(output)).toMatchObject({
+        plugins,
+        providers: {
+          stepfun: { settings: { timeout: 1000, baseURL: "https://api.stepfun.ai/v1" } },
+        },
+      });
+      expect(output).toContain("// keep timeout");
+      expect((await applyPatchProviderPreset("stepfun-ai", { configDir })).result.action).toBe(
+        "kept",
+      );
+      expect(await readFile(path, "utf8")).toBe(output);
+    } finally {
+      await rm(configDir, { recursive: true, force: true });
+    }
+  });
+
   test("writes the global native stepfun provider patch with model config", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-patch-provider-"));
 

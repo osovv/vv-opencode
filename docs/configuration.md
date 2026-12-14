@@ -84,7 +84,15 @@ Example for the first 3.0 release candidate. Keep the exact package pin written 
 
 `plugins` is an array of package strings or `{package, options}` objects (plus `-target` removal directives); `agents` holds per-agent overrides while agent prompts live as discovered markdown; `skills` is a string array of discovery paths; `providers` carries patched provider/model objects; `permissions` carries host permission rules. There is no `plugin`/`agent`/`provider`/`command` singular key, no `small_model`, and no `tools` key.
 
-Role intent has a native home as well: the pinned package entry's `options.modelIntent` envelope (`model`, `smallModel`, `agents`, `commands`) carries root, small-model, agent, and command model intent inside the native document — native hosts in the supported window have no `small_model` field and reject role references in `model` and `agents.<id>.model`, so vv-opencode never writes a `vv-role:*` reference as a native model literal (the model-overrides APIs route role intent into the envelope instead). Role assignments themselves live in `vvoc.json`: `vvoc role set` and preset application edit only that file, and the model-roles runtime combines the effective role map with the raw envelope intent to resolve concrete `provider/model#variant` selections (for example `xiaomi/mimo-v2.6-flash#thinking`) for newly created sessions.
+Put `vv-role:*` references in the pinned package entry's `options.modelIntent`
+(`model`, `smallModel`, `agents`, `commands`). The verified host has no
+`small_model` field and rejects role references as native model literals.
+An explicit native model in the same document takes precedence over that intent.
+
+Role assignments live in `vvoc.json`. `vvoc role set` and preset application
+edit only that file. For new sessions the runtime combines these assignments
+with OpenCode intent to resolve a concrete `provider/model#variant` selection
+such as `xiaomi/mimo-v2.6-flash#thinking`.
 
 ### Session families
 

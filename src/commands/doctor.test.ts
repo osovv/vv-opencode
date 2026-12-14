@@ -177,6 +177,8 @@ test("doctor reports prompt, skill, duplicate-root, and permission drift as warn
     });
 
     expect(stdout).toContain("Warnings:");
+    expect(stdout).toContain("Doctor: ok");
+    expect(stdout).not.toContain("OpenCode config exists:");
     expect(stdout).toContain(controllerPath);
     expect(stdout).toContain(skillPath);
     expect(stdout).toContain(oldDir);

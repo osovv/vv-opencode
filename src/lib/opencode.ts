@@ -5,13 +5,8 @@ export {
   type GuardianConfigOverrides,
 } from "./vvoc-config.js";
 
-export { CLI_NAME, OPENCODE_SCHEMA_URL } from "./opencode/shared-utils.js";
-export type {
-  WriteResult,
-  OpenCodeAgentOverride,
-  OpenCodePluginEntry,
-  JsonObject,
-} from "./opencode/shared-utils.js";
+export { OPENCODE_SCHEMA_URL } from "./opencode/shared-utils.js";
+export type { WriteResult, OpenCodePluginEntry, JsonObject } from "./opencode/shared-utils.js";
 
 export { resolvePaths } from "./opencode/paths.js";
 export type { Scope, ResolvedPaths } from "./opencode/paths.js";
@@ -48,26 +43,8 @@ export {
   installManagedSkillFiles,
   syncManagedSkillFiles,
   ensureManagedSkillSymlink,
-  readManagedAgentModels,
-  readManagedAgentOverrides,
-  writeManagedAgentModel,
 } from "./opencode/agent-registrations.js";
-export type {
-  ManagedAgentModelMap,
-  ManagedAgentOverrideMap,
-} from "./opencode/agent-registrations.js";
-
-export {
-  readOpenCodeAgentModel,
-  readOpenCodeAgentOverride,
-  readOpenCodeDefaultModel,
-  writeOpenCodeAgentModel,
-  writeOpenCodeDefaultModel,
-  writeOpenCodeProviderObject,
-  ensureProviderBaseUrlConfigText,
-  writeProviderBaseUrl,
-} from "./opencode/model-overrides.js";
-export type { OpenCodeDefaultModelKey } from "./opencode/model-overrides.js";
+export { writeOpenCodeProviderObject } from "./opencode/provider-patch.js";
 
 export {
   readVvocConfig,

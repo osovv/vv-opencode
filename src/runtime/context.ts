@@ -460,26 +460,46 @@ function resolveRawIntent(
   }
 }
 
+/** Build one binding, omitting absent role and selection so key presence stays exact. */
+function toBinding(
+  agentID: string,
+  role: string | undefined,
+  selection: ModelSelection | undefined,
+): AgentPolicyBinding {
+  return {
+    agentID,
+    ...(role === undefined ? {} : { role }),
+    ...(selection === undefined ? {} : { selection }),
+  };
+}
+
+/**
+ * Raw OpenCode intent survives host normalization and overrides the native view.
+ * An agent already known keeps its position; an agent known only from raw intent
+ * is appended.
+ */
+function overlayRawIntent(
+  bindings: Map<string, AgentPolicyBinding>,
+  rawAgents: Readonly<Record<string, string>>,
+  roleModels: Readonly<Record<string, ModelSelection>>,
+): void {
+  for (const [agentID, raw] of Object.entries(rawAgents)) {
+    const resolved = resolveRawIntent(raw, roleModels);
+    const current = bindings.get(agentID);
+    bindings.set(
+      agentID,
+      toBinding(agentID, resolved.role ?? current?.role, resolved.selection ?? current?.selection),
+    );
+  }
+}
+
 function captureAgentBindings(
   editor: AgentEditorLike,
   config: EffectiveRuntimeConfig,
   previous: readonly AgentPolicyBinding[],
 ): AgentPolicyBinding[] {
   const roleModels = parseRoleSelections(config.roles);
-  const rawAgents = config.rawIntent?.agents ?? {};
   const bindings = new Map<string, AgentPolicyBinding>();
-
-  const record = (
-    agentID: string,
-    role: string | undefined,
-    selection: ModelSelection | undefined,
-  ): void => {
-    bindings.set(agentID, {
-      agentID,
-      ...(role === undefined ? {} : { role }),
-      ...(selection === undefined ? {} : { selection }),
-    });
-  };
 
   for (const agent of editor.list()) {
     const agentID = String(agent.id);
@@ -490,19 +510,14 @@ function captureAgentBindings(
       // literal not supplied by that policy is not an inherited role.
       const prior = previous.find((binding) => binding.agentID === agentID);
       if (!prior?.role || !sameModelSelection(literal, prior.selection)) {
-        record(agentID, undefined, literal);
+        bindings.set(agentID, toBinding(agentID, undefined, literal));
         continue;
       }
     }
     const selection = literal ?? (role === undefined ? undefined : roleModels[role]);
-    record(agentID, role, selection);
+    bindings.set(agentID, toBinding(agentID, role, selection));
   }
-  // Raw OpenCode intent survives host normalization and overrides the native view.
-  for (const [agentID, raw] of Object.entries(rawAgents)) {
-    const resolved = resolveRawIntent(raw, roleModels);
-    const native = bindings.get(agentID);
-    record(agentID, resolved.role ?? native?.role, resolved.selection ?? native?.selection);
-  }
+  overlayRawIntent(bindings, config.rawIntent?.agents ?? {}, roleModels);
   return [...bindings.values()];
 }
 
@@ -519,37 +534,19 @@ export function rebuildAgentBindings(
   config: EffectiveRuntimeConfig,
 ): AgentPolicyBinding[] {
   const roleModels = parseRoleSelections(config.roles);
-  const rawAgents = config.rawIntent?.agents ?? {};
-  const byAgent = new Map<string, AgentPolicyBinding>();
-  for (const binding of cached) byAgent.set(binding.agentID, binding);
+  const bindings = new Map(cached.map((binding) => [binding.agentID, binding]));
   for (const agentID of Object.keys(config.agentRoles)) {
-    if (!byAgent.has(agentID)) byAgent.set(agentID, { agentID });
+    if (!bindings.has(agentID)) bindings.set(agentID, { agentID });
   }
-  const result = new Map<string, AgentPolicyBinding>();
-  for (const [agentID, binding] of byAgent) {
+  for (const [agentID, binding] of bindings) {
     const role = config.agentRoles[agentID] ?? binding.role;
     const roleSelection = role === undefined ? undefined : roleModels[role];
     // A role-managed agent's authority is the current role model; the cached
     // selection may already carry a vvoc-applied model from an older role set.
-    const selection = roleSelection ?? binding.selection;
-    result.set(agentID, {
-      agentID,
-      ...(role === undefined ? {} : { role }),
-      ...(selection === undefined ? {} : { selection }),
-    });
+    bindings.set(agentID, toBinding(agentID, role, roleSelection ?? binding.selection));
   }
-  for (const [agentID, raw] of Object.entries(rawAgents)) {
-    const resolved = resolveRawIntent(raw, roleModels);
-    const native = result.get(agentID) ?? byAgent.get(agentID);
-    const role = resolved.role ?? native?.role;
-    const selection = resolved.selection ?? native?.selection;
-    result.set(agentID, {
-      agentID,
-      ...(role === undefined ? {} : { role }),
-      ...(selection === undefined ? {} : { selection }),
-    });
-  }
-  return [...result.values()];
+  overlayRawIntent(bindings, config.rawIntent?.agents ?? {}, roleModels);
+  return [...bindings.values()];
 }
 
 function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
@@ -593,28 +590,24 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         directory === undefined || directory === ctx.location.directory;
 
       const readConfig = async (
-        directory: string,
         previous: AgentPolicyBinding[],
       ): Promise<EffectiveRuntimeConfig> => {
-        const vvoc = effectiveRuntimeConfig(await loadEffectiveVvocConfig({ cwd: directory }));
-        const rawIntent = await readRawOpenCodeModelIntent(directory);
+        const cwd = ctx.location.directory;
+        const vvoc = effectiveRuntimeConfig(await loadEffectiveVvocConfig({ cwd }));
+        const rawIntent = await readRawOpenCodeModelIntent(cwd);
+        const config: EffectiveRuntimeConfig = {
+          ...vvoc,
+          ...(rawIntent === undefined ? {} : { rawIntent }),
+        };
         // Bindings are recomputed from THIS read's roles + raw intent + the cached
         // genuine native literals, so a fresh vvoc role is reflected without trusting
         // a selection vvoc previously applied to the native agent entry.
-        const agentBindings = rebuildAgentBindings(previous, {
-          ...vvoc,
-          ...(rawIntent === undefined ? {} : { rawIntent }),
-        });
-        return {
-          ...vvoc,
-          ...(rawIntent === undefined ? {} : { rawIntent }),
-          agentBindings,
-        };
+        return { ...config, agentBindings: rebuildAgentBindings(previous, config) };
       };
 
       // Initialize the live config with raw OpenCode intent before any transform runs.
       const state = {
-        config: await readConfig(ctx.location.directory, []),
+        config: await readConfig([]),
         agentBindings: [] as AgentPolicyBinding[],
         roleOverride: false,
         configError: undefined as string | undefined,
@@ -695,7 +688,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
         readSession,
         ownsDirectory,
         config: () => state.config,
-        freshConfig: () => readConfig(ctx.location.directory, state.agentBindings),
+        freshConfig: () => readConfig(state.agentBindings),
         update: (sessionID, metadata) => ctx.session.update({ sessionID, metadata }),
         diagnostic: (message) => {
           state.configError = message;
@@ -893,7 +886,7 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
                 // invalid config never becomes the mutable current config that
                 // consumers consult; a successful read also clears the last
                 // contained failure.
-                state.config = await readConfig(ctx.location.directory, state.agentBindings);
+                state.config = await readConfig(state.agentBindings);
                 state.configError = undefined;
               }
               if (

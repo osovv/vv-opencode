@@ -1,0 +1,12 @@
+{
+  "entry": [
+    "src/{cli,index}.ts!",
+    "src/tui.tsx!",
+    "src/**/*.test.{ts,tsx}",
+    "scripts/**/*.test.ts",
+    "scripts/e2e-v2/native-review-smoke.ts",
+    "scripts/prune-merged-branches.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}!", "scripts/**/*.ts", "!src/**/*.test.{ts,tsx}!", "!src/**/*.test-helpers.ts!"],
+  "cycles": { "allow": [["tui.js"]] }
+}

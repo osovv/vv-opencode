@@ -337,6 +337,28 @@ describe("coherent admission bindings", () => {
     expect(binding?.selection).toEqual({ providerID: "prov", modelID: "m9" });
   });
 
+  test("resolves raw role overrides alongside uncached roles and native literals", () => {
+    const cached = [
+      { agentID: "build", role: "smart", selection: { providerID: "prov", modelID: "m1" } },
+    ];
+    const fresh: EffectiveRuntimeConfig = {
+      roles: { smart: "prov/m2", review: "prov/r" },
+      agentRoles: { build: "smart", "vv-reviewer": "review" },
+      vvoc,
+      rawIntent: {
+        agents: { plan: "prov/m9", build: "vv-role:review" },
+        commands: {},
+      },
+    };
+    expect(rebuildAgentBindings(cached, fresh)).toEqual(
+      expect.arrayContaining([
+        { agentID: "build", role: "review", selection: { providerID: "prov", modelID: "r" } },
+        { agentID: "vv-reviewer", role: "review", selection: { providerID: "prov", modelID: "r" } },
+        { agentID: "plan", selection: { providerID: "prov", modelID: "m9" } },
+      ]),
+    );
+  });
+
   test("keeps a genuine native literal for an agent vvoc does not role-manage", () => {
     const cached = [{ agentID: "custom", selection: { providerID: "prov", modelID: "m3" } }];
     const fresh: EffectiveRuntimeConfig = { roles: { smart: "prov/m2" }, agentRoles: {}, vvoc };
