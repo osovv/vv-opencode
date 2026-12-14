@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   formatUserQuote,
+  MAX_PENDING_FINALS,
   nextStreamDelayMs,
   OUTBOX_KEY,
   splitFinal,
@@ -13,10 +14,12 @@ import { DEFAULT_TELEGRAM_SETTINGS } from "./config.js";
 
 class FakeStore implements TelegramStore {
   readonly map = new Map<string, unknown>();
+  outboxWrites = 0;
   async get(key: string): Promise<unknown> {
     return this.map.get(key);
   }
   async set(key: string, value: unknown): Promise<void> {
+    if (key === OUTBOX_KEY) this.outboxWrites++;
     this.map.set(key, structuredClone(value));
   }
   async remove(key: string): Promise<void> {
@@ -262,6 +265,112 @@ describe("finals", () => {
     expect(((await store.get(OUTBOX_KEY)) as unknown[]).length ?? 0).toBe(0);
   });
 
+  test("a failed batch writes once, then retries without rewriting unchanged pending text", async () => {
+    const transport = new FakeTransport();
+    const store = new FakeStore();
+    const notices: string[] = [];
+    const rows = Array.from({ length: 20 }, (_, i) => ({
+      id: `row-${i}`,
+      threadId: 5,
+      nativeMessageId: `msg-${i}`,
+      text: `reply ${i}`,
+      attempts: i === 0 ? 9 : 0,
+    }));
+    store.map.set(OUTBOX_KEY, rows);
+    transport.failSends = true;
+    const first = makeDelivery(transport, store, new Clock(), notices);
+    await first.initialize();
+    expect(await first.drainPendingFinals()).toEqual({ delivered: 0, skipped: 20 });
+    expect(store.outboxWrites).toBe(1);
+    expect(notices).toHaveLength(19);
+    const restarted = makeDelivery(transport, store, new Clock(), notices);
+    await restarted.initialize();
+    await restarted.drainPendingFinals();
+    expect(store.outboxWrites).toBe(1);
+    expect(notices).toHaveLength(19);
+    transport.failSends = false;
+    expect(await restarted.drainPendingFinals()).toEqual({ delivered: 20, skipped: 0 });
+    expect(transport.sent.map((m) => m.text)).toEqual(rows.map((r) => r.text));
+    expect(store.outboxWrites).toBe(2);
+    expect(await store.get(OUTBOX_KEY)).toEqual([]);
+  });
+
+  test("a drain preserves a concurrent enqueue and does not send twice on overlapping sync", async () => {
+    const transport = new FakeTransport();
+    const store = new FakeStore();
+    const delivery = makeDelivery(transport, store, new Clock());
+    await delivery.initialize();
+    transport.failSends = true;
+    await delivery.deliverFinal({ threadId: 1, nativeMessageId: "old", text: "old" });
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let attempts = 0;
+    transport.sendRich = async ({ markdown }) => {
+      if (markdown !== "old") throw new Error("offline");
+      attempts++;
+      started.resolve();
+      await resume.promise;
+      return { messageId: 10 };
+    };
+    const drain = delivery.drainPendingFinals();
+    await started.promise;
+    const overlap = delivery.drainPendingFinals();
+    await delivery.deliverFinal({ threadId: 2, nativeMessageId: "new", text: "new" });
+    resume.resolve();
+    await Promise.all([drain, overlap]);
+    expect(attempts).toBe(1);
+    expect(await store.get(OUTBOX_KEY)).toMatchObject([{ nativeMessageId: "new", attempts: 1 }]);
+  });
+
+  test("a concurrent enqueue at capacity reuses a delivered slot before dropping pending work", async () => {
+    const transport = new FakeTransport();
+    const store = new FakeStore();
+    const delivery = makeDelivery(transport, store, new Clock());
+    await delivery.initialize();
+    const rows = Array.from({ length: MAX_PENDING_FINALS }, (_, i) => ({
+      id: `row-${i}`,
+      threadId: 1,
+      nativeMessageId: `m${i}`,
+      text: `reply ${i}`,
+      attempts: 1,
+    }));
+    store.map.set(OUTBOX_KEY, rows);
+    transport.sendRich = async ({ markdown }) => {
+      if (markdown === "reply 1") return { messageId: 10 };
+      if (markdown === "reply 2") {
+        await delivery.deliverFinal({ threadId: 2, nativeMessageId: "new", text: "new" });
+      }
+      throw new Error("offline");
+    };
+    await delivery.drainPendingFinals();
+    const kept = (await store.get(OUTBOX_KEY)) as typeof rows;
+    expect(kept.map((r) => r.nativeMessageId)).toEqual([
+      ...rows.filter((r) => r.nativeMessageId !== "m1").map((r) => r.nativeMessageId),
+      "new",
+    ]);
+  });
+
+  test("a failed mirror write retries persistence without sending the message again", async () => {
+    const transport = new FakeTransport();
+    const store = new FakeStore();
+    const delivery = makeDelivery(transport, store, new Clock());
+    await delivery.initialize();
+    const save = store.set.bind(store);
+    store.set = async (key, value) => {
+      if (key !== OUTBOX_KEY) throw new Error("mirror unavailable");
+      await save(key, value);
+    };
+    await delivery.deliverFinal({ threadId: 1, nativeMessageId: "sent", text: "sent" });
+    expect(await store.get(OUTBOX_KEY)).toHaveLength(1);
+    store.set = save;
+    await delivery.drainPendingFinals();
+    expect(transport.sent).toHaveLength(1);
+    expect(await store.get(OUTBOX_KEY)).toEqual([]);
+    const restarted = makeDelivery(transport, store, new Clock());
+    await restarted.initialize();
+    expect(restarted.mirrorOf("sent")?.tgMessageId).toBe(10);
+  });
+
   test("boot drain skips records whose mirrors already exist", async () => {
     const transport = new FakeTransport();
     const store = new FakeStore();
@@ -280,6 +389,7 @@ describe("finals", () => {
     const drained = await second.drainPendingFinals();
     expect(drained.skipped).toBe(1);
     expect(drained.delivered).toBe(0);
+    expect(await store.get(OUTBOX_KEY)).toEqual([]);
     expect(transport.sent).toHaveLength(1);
   });
 

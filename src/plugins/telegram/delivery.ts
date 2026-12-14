@@ -33,7 +33,7 @@ export const STREAM_DELAY_STEPS = [
 /** Persisted runtime settings shape. */
 export type DeliverySettings = TelegramRuntimeSettings;
 
-/** Durable final record with attempt counting for bounded notices. */
+/** Legacy positive attempt counts and 1 both mean the failure notice was issued. */
 export interface PendingFinal {
   readonly id: string;
   readonly threadId: number;
@@ -217,9 +217,12 @@ export class TelegramDelivery {
   readonly #clock: { now(): number };
   readonly #onNotice: (threadId: number, text: string) => void;
   readonly #defaults: DeliverySettings;
-  readonly #mirrors = new Map<string, MirrorRow>();
+  readonly #mirrors = new Map<string, { row: MirrorRow; saved: boolean }>();
   readonly #statusLines = new Map<string, number>();
   readonly #streams = new Map<number, StreamState>();
+  readonly #sending = new Set<string>();
+  #outboxTail = Promise.resolve();
+  #drain: Promise<{ delivered: number; skipped: number }> | undefined;
   #settings: DeliverySettings;
   #seq = 0;
 
@@ -247,7 +250,7 @@ export class TelegramDelivery {
       const row = decodeMirror(entry.value);
       const nativeMessageId = entry.key.slice(MIRROR_PREFIX.length);
       if (row !== undefined && nativeMessageId.length > 0) {
-        this.#mirrors.set(nativeMessageId, row);
+        this.#mirrors.set(nativeMessageId, { row, saved: true });
       }
     }
   }
@@ -265,7 +268,7 @@ export class TelegramDelivery {
 
   /** Mirror row for a native message id, if delivered before. */
   mirrorOf(nativeMessageId: string): MirrorRow | undefined {
-    return this.#mirrors.get(nativeMessageId);
+    return this.#mirrors.get(nativeMessageId)?.row;
   }
 
   /**
@@ -275,7 +278,7 @@ export class TelegramDelivery {
    */
   async forgetThread(threadId: number): Promise<void> {
     const removed: string[] = [];
-    for (const [nativeMessageId, row] of this.#mirrors) {
+    for (const [nativeMessageId, { row }] of this.#mirrors) {
       if (row.threadId !== threadId) continue;
       this.#mirrors.delete(nativeMessageId);
       removed.push(nativeMessageId);
@@ -283,9 +286,10 @@ export class TelegramDelivery {
     for (const nativeMessageId of removed) {
       await this.#store.remove(MIRROR_PREFIX + nativeMessageId);
     }
-    const records = await this.#readOutbox();
-    const kept = records.filter((record) => record.threadId !== threadId);
-    if (kept.length !== records.length) await this.#writeOutbox(kept);
+    await this.#editOutbox((records) => {
+      const kept = records.filter((record) => record.threadId !== threadId);
+      if (kept.length !== records.length) return kept;
+    });
     for (const key of this.#statusLines.keys()) {
       if (key.startsWith(`${threadId}:`)) this.#statusLines.delete(key);
     }
@@ -298,12 +302,42 @@ export class TelegramDelivery {
     return stored.map(decodePending).filter((entry): entry is PendingFinal => entry !== undefined);
   }
 
-  async #writeOutbox(records: readonly PendingFinal[]): Promise<void> {
-    const bounded =
-      records.length > MAX_PENDING_FINALS
-        ? records.slice(records.length - MAX_PENDING_FINALS)
-        : records;
-    await this.#store.set(OUTBOX_KEY, bounded);
+  // Serialize only storage edits, never a network wait. Always merge into the
+  // latest queue: a new final can arrive while a drain is sending messages.
+  #editOutbox(edit: (records: PendingFinal[]) => PendingFinal[] | undefined): Promise<boolean> {
+    const operation = this.#outboxTail.then(async () => {
+      const current = await this.#readOutbox();
+      // Reclaim delivered slots before enforcing the cap, even mid-drain.
+      const pending = current.filter(
+        ({ nativeMessageId }) => !this.#mirrors.get(nativeMessageId)?.saved,
+      );
+      const next = edit(pending);
+      if (next || pending.length !== current.length) {
+        await this.#store.set(OUTBOX_KEY, (next ?? pending).slice(-MAX_PENDING_FINALS));
+      }
+      return next !== undefined;
+    });
+    this.#outboxTail = operation.then(
+      () => {},
+      () => {},
+    );
+    return operation;
+  }
+
+  async #settle(firstFailures: Set<string>): Promise<void> {
+    const notices: number[] = [];
+    await this.#editOutbox((records) => {
+      for (const record of records) {
+        if (record.attempts === 0 && firstFailures.has(record.nativeMessageId)) {
+          record.attempts = 1;
+          notices.push(record.threadId);
+        }
+      }
+      if (notices.length) return records;
+    });
+    for (const thread of notices) {
+      this.#onNotice(thread, "⚠️ delivery failed; the reply is queued and will retry");
+    }
   }
 
   /** Deliver a final message exactly once per native message id. */
@@ -313,10 +347,9 @@ export class TelegramDelivery {
     readonly text: string;
     readonly role?: "assistant" | "user";
   }): Promise<{ readonly delivered: boolean; readonly tgMessageId: number | undefined }> {
-    const existing = this.#mirrors.get(input.nativeMessageId);
+    const existing = this.mirrorOf(input.nativeMessageId);
     if (existing !== undefined) return { delivered: false, tgMessageId: existing.tgMessageId };
-    const records = await this.#readOutbox();
-    if (records.some((record) => record.nativeMessageId === input.nativeMessageId)) {
+    if (this.#sending.has(input.nativeMessageId)) {
       return { delivered: false, tgMessageId: undefined };
     }
     this.#seq += 1;
@@ -328,50 +361,63 @@ export class TelegramDelivery {
       role: input.role ?? "assistant",
       attempts: 0,
     };
-    await this.#writeOutbox([...records, record]);
-    return this.#sendPending(record);
+    this.#sending.add(input.nativeMessageId);
+    try {
+      const added = await this.#editOutbox((records) => {
+        if (
+          this.#mirrors.has(input.nativeMessageId) ||
+          records.some((item) => item.nativeMessageId === input.nativeMessageId)
+        )
+          return;
+        return [...records, record];
+      });
+      if (!added) return { delivered: false, tgMessageId: undefined };
+      const result = await this.#sendPending(record);
+      await this.#settle(new Set(result.delivered ? [] : [record.nativeMessageId]));
+      return result;
+    } finally {
+      this.#sending.delete(input.nativeMessageId);
+    }
   }
 
   async #sendPending(
     record: PendingFinal,
   ): Promise<{ readonly delivered: boolean; readonly tgMessageId: number | undefined }> {
+    const id = record.nativeMessageId;
     try {
-      const rendered = splitFinal(record.text, this.#settings.codeFileMaxKb);
-      let lastTgMessageId: number | undefined;
-      if (rendered.text.length > 0) {
-        lastTgMessageId = await this.#deliverText(record.threadId, rendered.text);
-      }
-      for (const file of rendered.files) {
-        const sent = await this.#transport.sendDocument({
-          threadId: record.threadId,
-          filename: file.filename,
-          content: new TextEncoder().encode(file.content),
-        });
-        lastTgMessageId ??= sent.messageId;
-      }
-      if (lastTgMessageId === undefined) {
-        throw new Error("final carried no renderable content");
-      }
-      const row: MirrorRow = {
-        threadId: record.threadId,
-        tgMessageId: lastTgMessageId,
-        role: record.role,
-      };
-      this.#mirrors.set(record.nativeMessageId, row);
-      await this.#store.set(MIRROR_PREFIX + record.nativeMessageId, row);
-      const remaining = (await this.#readOutbox()).filter((entry) => entry.id !== record.id);
-      await this.#writeOutbox(remaining);
-      return { delivered: true, tgMessageId: lastTgMessageId };
+      // If storage failed after Telegram accepted the message, retry only the mirror.
+      const mirror = this.#mirrors.get(id) ?? { row: await this.#sendFinal(record), saved: false };
+      this.#mirrors.set(id, mirror);
+      await this.#store.set(MIRROR_PREFIX + id, mirror.row);
+      mirror.saved = true;
+      return { delivered: true, tgMessageId: mirror.row.tgMessageId };
     } catch {
-      record.attempts += 1;
-      if (record.attempts === 1) {
-        this.#onNotice(record.threadId, "⚠️ delivery failed; the reply is queued and will retry");
-      }
-      const records = await this.#readOutbox();
-      const patched = records.map((entry) => (entry.id === record.id ? record : entry));
-      await this.#writeOutbox(patched);
       return { delivered: false, tgMessageId: undefined };
     }
+  }
+
+  async #sendFinal(record: PendingFinal): Promise<MirrorRow> {
+    const rendered = splitFinal(record.text, this.#settings.codeFileMaxKb);
+    let lastTgMessageId: number | undefined;
+    if (rendered.text.length > 0) {
+      lastTgMessageId = await this.#deliverText(record.threadId, rendered.text);
+    }
+    for (const file of rendered.files) {
+      const sent = await this.#transport.sendDocument({
+        threadId: record.threadId,
+        filename: file.filename,
+        content: new TextEncoder().encode(file.content),
+      });
+      lastTgMessageId ??= sent.messageId;
+    }
+    if (lastTgMessageId === undefined) {
+      throw new Error("final carried no renderable content");
+    }
+    return {
+      threadId: record.threadId,
+      tgMessageId: lastTgMessageId,
+      role: record.role,
+    };
   }
 
   /** Deliver text honoring the format mode: native rich markdown with a plain fallback. */
@@ -400,20 +446,30 @@ export class TelegramDelivery {
   }
 
   /** Boot drain: per-record FIFO delivery of finals still missing mirrors. */
-  async drainPendingFinals(): Promise<{ readonly delivered: number; readonly skipped: number }> {
+  drainPendingFinals(): Promise<{ readonly delivered: number; readonly skipped: number }> {
+    return (this.#drain ??= this.#drainQueue().finally(() => {
+      this.#drain = undefined;
+    }));
+  }
+
+  async #drainQueue() {
     const records = await this.#readOutbox();
     let delivered = 0;
-    let skipped = 0;
+    let mirrored = false;
+    const firstFailures = new Set<string>();
     for (const record of records) {
-      if (this.#mirrors.has(record.nativeMessageId)) {
-        skipped += 1;
+      const id = record.nativeMessageId;
+      if (this.#mirrors.get(id)?.saved) {
+        mirrored = true;
         continue;
       }
+      if (this.#sending.has(id)) continue;
       const result = await this.#sendPending(record);
       if (result.delivered) delivered += 1;
-      else skipped += 1;
+      else if (record.attempts === 0) firstFailures.add(record.nativeMessageId);
     }
-    return { delivered, skipped };
+    if (delivered || mirrored || firstFailures.size) await this.#settle(firstFailures);
+    return { delivered, skipped: records.length - delivered };
   }
 
   /** Open a streaming turn with a stable draft id. */
