@@ -452,12 +452,12 @@ export function evaluateProbeObservations(obs: ProbeObservations): ProbeEvaluati
 
   const execFor = (callID: string) =>
     obs.journal.find(
-      (entry): entry is { kind: "exec"; callID: string; rawArgs?: unknown; parsed?: unknown } =>
+      (entry): entry is Extract<JournalEntry, { kind: "exec" }> & { callID: string } =>
         entry.kind === "exec" && entry.callID === callID,
     );
   const rejectFor = (callID: string) =>
     obs.journal.find(
-      (entry): entry is { kind: "reject"; callID: string; error?: string } =>
+      (entry): entry is Extract<JournalEntry, { kind: "reject" }> & { callID: string } =>
         entry.kind === "reject" && entry.callID === callID,
     );
 
@@ -1769,7 +1769,7 @@ function anthropicToolCallResponse(callID: string, tool: string, args: unknown):
 
 export type HostPlan = {
   steps: readonly HostToolStep[];
-  childReport: (workItemId: string) => string;
+  childReport: () => string;
   doneText: string;
 };
 
@@ -2925,7 +2925,7 @@ async function runHostSession(
 
     const plan: HostPlan = {
       steps: spec.steps,
-      childReport: (workItemId) => CHILD_REPORT(workItemId),
+      childReport: () => CHILD_REPORT(),
       doneText: spec.doneText,
     };
     responder = await startHostResponder(cohort, plan, context);
@@ -3051,7 +3051,6 @@ async function runHostSession(
           )
           .map((entry) => entry.error),
       },
-      state,
       workspaceFiles: filesAfter,
       fileHashes,
       fileContents,
@@ -3202,7 +3201,7 @@ async function runNativeMatrix(
 
     const plan: HostPlan = {
       steps: NATIVE_MATRIX_STEPS,
-      childReport: (workItemId) => CHILD_REPORT(workItemId),
+      childReport: () => CHILD_REPORT(),
       doneText: "MATRIX_DONE",
     };
     responder = await startHostResponder(cohort, plan, context);

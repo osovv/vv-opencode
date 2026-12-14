@@ -238,10 +238,15 @@ export async function createLoopbackProvider(input: {
       },
     },
   });
+  const boundPort = server.port;
+  if (boundPort === undefined) {
+    server.stop(true);
+    throw new Error("loopback provider did not bind a TCP port");
+  }
   traceAppend(input.tracePath, { at: Date.now(), event: "provider.listen" });
   return {
-    baseUrl: `http://127.0.0.1:${server.port}`,
-    port: server.port,
+    baseUrl: `http://127.0.0.1:${boundPort}`,
+    port: boundPort,
     tracePath: input.tracePath,
     catalog: input.catalog,
     stop: () => server.stop(true),

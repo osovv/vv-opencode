@@ -15,6 +15,7 @@ import {
   type ParityRow,
 } from "./e2e-v2/full-cases.js";
 import { readParityInventory, runFull } from "./e2e-v2/full.js";
+import { runTuiAcceptance } from "./e2e-v2/tui.js";
 import {
   OwnedProcesses,
   assertLoopbackHttpUrl,
@@ -24,6 +25,7 @@ import {
   createOwnedScratch,
   isLoopbackHostname,
   packedArtifactIssues,
+  PINNED_HOST_VERSION,
   redactEnv,
   removeOwnedScratch,
   runCommand,
@@ -727,6 +729,18 @@ describe("full installed-artifact parity runner", () => {
     expect(evidence.totals.verified).toBeGreaterThan(0);
     expect(evidence.totals.unverified).toBeGreaterThan(0);
     expect(evidence.host.binarySha256).toBe("host-hash");
+  });
+
+  test("the host-unavailable TUI diagnostic names the pinned host version", async () => {
+    const summary = await runTuiAcceptance({
+      workspaceRoot: process.cwd(),
+      discoverHost: () => undefined,
+    });
+    expect(summary.ok).toBe(false);
+    expect(summary.startupCause).toBe("host-unavailable");
+    expect(summary.scenarios).toEqual([]);
+    expect(summary.error).toContain(PINNED_HOST_VERSION);
+    expect(summary.error).toContain("VVOC_E2E_V2_HOST");
   });
 
   test("records the TUI startup error code without leaking the exception payload", async () => {
