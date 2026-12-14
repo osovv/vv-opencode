@@ -592,7 +592,22 @@ describe("native layered model intent", () => {
         JSON.stringify(
           {
             model: { providerID: "openai", model: "gpt-5.6-sol", variant: "xhigh" },
-            agents: { build: { model: "zai-coding-plan/glm-5.3#max" } },
+            agents: {
+              build: { model: "zai-coding-plan/glm-5.3#max" },
+              "vv-controller": {
+                model: { providerID: "openai", model: "gpt-6-astra", variant: "max" },
+              },
+            },
+            plugins: [
+              {
+                package: "@osovv/vv-opencode@1.7.0",
+                options: {
+                  modelIntent: {
+                    agents: { "vv-controller": "vv-role:default", "vv-reviewer": "vv-role:smart" },
+                  },
+                },
+              },
+            ],
           },
           null,
           2,
@@ -602,7 +617,18 @@ describe("native layered model intent", () => {
 
       const intent = await readRawOpenCodeModelIntent(projectDir);
       expect(intent?.model).toBe("openai/gpt-5.6-sol#xhigh");
-      expect(intent?.agents).toEqual({ build: "zai-coding-plan/glm-5.3#max" });
+      expect(intent?.agents).toEqual({
+        build: "zai-coding-plan/glm-5.3#max",
+        "vv-controller": "openai/gpt-6-astra#max",
+        "vv-reviewer": "vv-role:smart",
+      });
+      await writeFile(
+        join(projectDir, ".opencode", "opencode.json"),
+        JSON.stringify({ model: { providerID: "openai" } }),
+      );
+      await expect(readRawOpenCodeModelIntent(projectDir)).rejects.toThrow(
+        "expected model selection model id",
+      );
     } finally {
       restoreEnv("XDG_CONFIG_HOME", prevXdg);
       restoreEnv("OPENCODE_CONFIG_DIR", prevDir);

@@ -17,32 +17,23 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   MANAGED_NATIVE_AGENT_NAMES,
-  MANAGED_OPENCODE_AGENTS,
   type ManagedAgentPromptName,
   getManagedAgentPromptPath,
   getManagedNativeAgentFrontmatter,
   loadManagedAgentPromptTemplate,
   type ManagedNativeAgentFrontmatter,
-  type ManagedOpenCodeAgentName,
 } from "../managed-agents.js";
 import { linkedSkillPath } from "../managed-skills.js";
-import { isRoleReference } from "../model-roles.js";
-import { getPinnedPackageSpecifier } from "../package.js";
 import {
-  applyModelIntent,
   assertNativeOpenCodeDocument,
-  ensureOpenCodeConfigText,
   ensureTrailingNewline,
   OPENCODE_SCHEMA_URL,
   parseObjectDocument,
-  readAgentOverride,
-  readModelIntentEnvelope,
   readNativeAgents,
   readOptionalText,
   readSkillsArray,
   renderJson,
   stripMarkdownFrontmatter,
-  updateAgentEntryText,
   writeText,
   type JsonObject,
   type NativeValidationContext,
@@ -59,8 +50,6 @@ const JSON_FORMAT = {
   eol: "\n",
 } as const;
 
-export type ManagedAgentModelMap = Record<ManagedOpenCodeAgentName, string | undefined>;
-export type ManagedAgentOverrideMap = Record<ManagedOpenCodeAgentName, { model?: string }>;
 export function ensureManagedAgentRegistrationsConfigText(
   text: string | undefined,
   paths: Pick<
@@ -624,194 +613,6 @@ export async function ensureManagedSkillSymlink(configDir?: string): Promise<Wri
   // Create symlink: opencode/skills/vvoc -> vvoc/skills
   await symlink(globalSkillsDir, symlinkPath);
   return { action: "created", path: symlinkPath };
-}
-
-export async function readManagedAgentModels(
-  paths: Pick<ResolvedPaths, "opencodeConfigPath">,
-): Promise<ManagedAgentModelMap> {
-  const overrides = await readManagedAgentOverrides(paths);
-  return Object.fromEntries(
-    Object.entries(overrides).map(([name, entry]) => [name, entry.model]),
-  ) as ManagedAgentModelMap;
-}
-
-export async function readManagedAgentOverrides(
-  paths: Pick<ResolvedPaths, "opencodeConfigPath">,
-): Promise<ManagedAgentOverrideMap> {
-  const overrides = Object.fromEntries(
-    MANAGED_OPENCODE_AGENTS.map((definition) => [definition.name, {}]),
-  ) as ManagedAgentOverrideMap;
-  const currentText = await readOptionalText(paths.opencodeConfigPath);
-
-  if (!currentText) {
-    return overrides;
-  }
-
-  const document = parseObjectDocument(currentText, paths.opencodeConfigPath);
-  const agentMap = readAgentMap(document, paths.opencodeConfigPath);
-  const envelope = readModelIntentEnvelope(document);
-  const envelopeAgents = envelope?.agents;
-
-  for (const definition of MANAGED_OPENCODE_AGENTS) {
-    const literal = readAgentOverride(agentMap[definition.name], definition.name);
-    if (literal.model !== undefined) {
-      overrides[definition.name] = literal;
-      continue;
-    }
-    const envelopeModel =
-      envelopeAgents && typeof envelopeAgents === "object" && !Array.isArray(envelopeAgents)
-        ? (envelopeAgents as Record<string, unknown>)[definition.name]
-        : undefined;
-    overrides[definition.name] =
-      typeof envelopeModel === "string" && envelopeModel.trim()
-        ? { model: envelopeModel.trim() }
-        : {};
-  }
-
-  return overrides;
-}
-
-export async function writeManagedAgentModel(
-  paths: Pick<
-    ResolvedPaths,
-    | "managedAgentsDirPath"
-    | "managedSkillsDirPath"
-    | "opencodeConfigPath"
-    | "opencodeBaseDir"
-    | "scope"
-    | "projectRoot"
-  >,
-  agentName: ManagedOpenCodeAgentName,
-  options: { model?: string; ensureEntry: boolean },
-): Promise<WriteResult> {
-  const currentText = await readOptionalText(paths.opencodeConfigPath);
-  if (!currentText && !options.ensureEntry) {
-    return { action: "kept", path: paths.opencodeConfigPath };
-  }
-
-  const baseText = options.ensureEntry
-    ? ensureManagedAgentRegistrationsConfigText(currentText, paths)
-    : currentText;
-  if (!baseText) {
-    return { action: "kept", path: paths.opencodeConfigPath };
-  }
-
-  const specifier = await getPinnedPackageSpecifier();
-  const model = options.model?.trim() || undefined;
-  let nextText: string;
-
-  if (model !== undefined && isRoleReference(model)) {
-    // Role intent never becomes a native model literal; keep it in the envelope.
-    nextText = applyModelIntent(
-      baseText,
-      specifier,
-      paths.opencodeConfigPath,
-      {
-        agents: { [agentName]: model },
-      },
-      assetValidationContext(paths),
-    );
-    nextText = clearManagedAgentLiteralModel(nextText, paths.opencodeConfigPath, agentName);
-  } else {
-    nextText = applyModelIntent(
-      baseText,
-      specifier,
-      paths.opencodeConfigPath,
-      {
-        agents: { [agentName]: null },
-      },
-      assetValidationContext(paths),
-    );
-    nextText = updateManagedAgentLiteralModel(nextText, paths.opencodeConfigPath, agentName, model);
-  }
-
-  assertNativeOpenCodeDocument(
-    parseObjectDocument(nextText, paths.opencodeConfigPath),
-    paths.opencodeConfigPath,
-    assetValidationContext(paths),
-  );
-
-  if ((currentText ?? "") === nextText) {
-    return { action: "kept", path: paths.opencodeConfigPath };
-  }
-
-  await writeText(paths.opencodeConfigPath, nextText);
-  return {
-    action: currentText ? "updated" : "created",
-    path: paths.opencodeConfigPath,
-  };
-}
-
-function updateManagedAgentLiteralModel(
-  text: string,
-  label: string,
-  agentName: string,
-  model: string | undefined,
-): string {
-  const document = parseObjectDocument(text, label);
-  const agentMap = readAgentMap(document, label);
-  const nextEntry = { ...agentMap[agentName] };
-  if (model === undefined) delete nextEntry.model;
-  else nextEntry.model = model;
-  return Object.keys(nextEntry).length === 0
-    ? removeAgentEntryText(text, agentName)
-    : updateAgentEntryText(text, agentName, nextEntry);
-}
-
-function clearManagedAgentLiteralModel(text: string, label: string, agentName: string): string {
-  const document = parseObjectDocument(text, label);
-  const agentMap = readAgentMap(document, label);
-  const current = agentMap[agentName];
-  if (current === undefined || current.model === undefined) return text;
-  const nextEntry = { ...current };
-  delete nextEntry.model;
-  return Object.keys(nextEntry).length === 0
-    ? removeAgentEntryText(text, agentName)
-    : updateAgentEntryText(text, agentName, nextEntry);
-}
-
-export function readAgentMap(document: JsonObject, label: string): Record<string, JsonObject> {
-  return readNativeAgents(document, label);
-}
-
-export function ensureAgentConfigText(
-  text: string | undefined,
-  context: NativeValidationContext = {},
-): string {
-  return ensureAgentConfigTextInternal(text, context);
-}
-
-function ensureAgentConfigTextInternal(
-  text: string | undefined,
-  context: NativeValidationContext,
-): string {
-  const nextText = ensureOpenCodeConfigText(text, context);
-  const document = parseObjectDocument(nextText, "OpenCode config");
-  const currentAgents = readAgentMap(document, "OpenCode config");
-  let nextAgentText = nextText;
-
-  if (!Object.hasOwn(document, "agents")) {
-    nextAgentText = applyEdits(
-      nextAgentText,
-      modify(nextAgentText, ["agents"], currentAgents, {
-        formattingOptions: JSON_FORMAT,
-      }),
-    );
-  }
-
-  return ensureTrailingNewline(
-    applyEdits(nextAgentText, format(nextAgentText, undefined, JSON_FORMAT)),
-  );
-}
-
-function removeAgentEntryText(text: string, agentName: string): string {
-  const nextText = applyEdits(
-    text,
-    modify(text, ["agents", agentName], undefined, {
-      formattingOptions: JSON_FORMAT,
-    }),
-  );
-  return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
 }
 
 function getManagedSkillsPathReference(

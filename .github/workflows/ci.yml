@@ -31,6 +31,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Source graph
+        run: bun run graph:check
+
       - name: Lint
         run: bun run lint
 

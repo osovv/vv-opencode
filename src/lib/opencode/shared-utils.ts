@@ -1,24 +1,15 @@
 import { Config as NativeConfig } from "@opencode/schema/config";
-import { applyEdits, format, modify, parse, type ParseError } from "jsonc-parser";
+import { parse, type ParseError } from "jsonc-parser";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { PACKAGE_NAME } from "../package.js";
 
-export const CLI_NAME = "vvoc";
 export const OPENCODE_SCHEMA_URL = "https://opencode.ai/config.json";
 /** Option key on the vvoc `plugins` entry that carries root/agent/command role intent. */
 export const MODEL_INTENT_OPTION_KEY = "modelIntent";
-const MANAGED_MARKER = "Managed by vvoc";
-
-const JSON_FORMAT = {
-  insertSpaces: true,
-  tabSize: 2,
-  eol: "\n",
-} as const;
-
 export type JsonObject = Record<string, unknown>;
 
 export type WriteResult = {
@@ -26,8 +17,6 @@ export type WriteResult = {
   path: string;
   reason?: string;
 };
-
-export type OpenCodeAgentOverride = { model?: string };
 
 /** Native `plugins` entry: a package target string, a `-target` removal directive, or a package object with options. */
 export type OpenCodePluginEntry =
@@ -300,109 +289,6 @@ export function readPluginEntries(document: JsonObject, label: string): OpenCode
   });
 }
 
-export type ModelIntentPatch = {
-  model?: string | null;
-  smallModel?: string | null;
-  agents?: Record<string, string | null>;
-  commands?: Record<string, string | null>;
-};
-
-function setOrDeleteIntentValue(
-  target: JsonObject,
-  key: string,
-  value: string | null | undefined,
-): void {
-  if (value === undefined) return;
-  if (value === null || value === "") {
-    delete target[key];
-    return;
-  }
-  target[key] = value;
-}
-
-function pruneIntent(intent: JsonObject): void {
-  for (const nestedKey of ["agents", "commands"]) {
-    const nested = intent[nestedKey];
-    if (isJsonObject(nested) && Object.keys(nested).length === 0) delete intent[nestedKey];
-  }
-}
-
-/**
- * Applies a modelIntent patch to the vvoc-owned `plugins` entry, preserving its
- * options, string-or-object entry form, ordered removal directives, and every
- * unrelated entry. A string managed entry is upgraded in place to an object so
- * a role write cannot append a conflicting duplicate.
- */
-export function applyModelIntent(
-  text: string,
-  specifier: string,
-  label: string,
-  patch: ModelIntentPatch,
-  context: NativeValidationContext = {},
-): string {
-  const document = parseObjectDocument(text, label);
-  assertNativeOpenCodeDocument(document, label, context);
-  const entries = readPluginEntries(document, label);
-  const index = entries.findIndex((entry) =>
-    typeof entry === "string" ? isManagedPluginTarget(entry) : isManagedPluginTarget(entry.package),
-  );
-  const managed = index === -1 ? undefined : entries[index];
-  const options: JsonObject =
-    managed && typeof managed === "object" && isJsonObject(managed.options)
-      ? { ...managed.options }
-      : {};
-  const intent: JsonObject = isJsonObject(options[MODEL_INTENT_OPTION_KEY])
-    ? { ...(options[MODEL_INTENT_OPTION_KEY] as JsonObject) }
-    : {};
-
-  setOrDeleteIntentValue(intent, "model", patch.model);
-  setOrDeleteIntentValue(intent, "smallModel", patch.smallModel);
-  for (const [groupKey, group] of [
-    ["agents", patch.agents],
-    ["commands", patch.commands],
-  ] as const) {
-    if (group === undefined) continue;
-    const current = isJsonObject(intent[groupKey]) ? { ...intent[groupKey] } : {};
-    for (const [name, value] of Object.entries(group)) setOrDeleteIntentValue(current, name, value);
-    if (Object.keys(current).length === 0) delete intent[groupKey];
-    else intent[groupKey] = current;
-  }
-  pruneIntent(intent);
-  if (Object.keys(intent).length === 0) delete options[MODEL_INTENT_OPTION_KEY];
-  else options[MODEL_INTENT_OPTION_KEY] = intent;
-
-  let nextEntries: OpenCodePluginEntry[];
-  if (index === -1) {
-    if (options[MODEL_INTENT_OPTION_KEY] === undefined) return text;
-    nextEntries = [...entries, { package: specifier, options }];
-  } else {
-    const nextEntry: { package: string; options?: JsonObject } = { package: specifier };
-    if (Object.keys(options).length > 0) nextEntry.options = options;
-    nextEntries = entries.map((entry, entryIndex) => (entryIndex === index ? nextEntry : entry));
-  }
-
-  const nextText = applyEdits(
-    text,
-    modify(text, ["plugins"], nextEntries, { formattingOptions: JSON_FORMAT }),
-  );
-  return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
-}
-
-/** Reads the vvoc-owned modelIntent envelope, accepting string and object entries. */
-export function readModelIntentEnvelope(document: JsonObject): JsonObject | undefined {
-  const plugins = document.plugins;
-  if (!Array.isArray(plugins)) return undefined;
-  for (const entry of plugins) {
-    if (!isJsonObject(entry)) continue;
-    if (typeof entry.package !== "string" || !isManagedPluginTarget(entry.package)) continue;
-    const options = entry.options;
-    if (!isJsonObject(options)) continue;
-    const intent = options[MODEL_INTENT_OPTION_KEY];
-    if (isJsonObject(intent)) return intent;
-  }
-  return undefined;
-}
-
 export function readSkillsArray(document: JsonObject, label: string): string[] {
   const raw = document.skills;
   if (raw === undefined) return [];
@@ -426,55 +312,11 @@ export function readNativeAgents(document: JsonObject, label: string): Record<st
   return entries;
 }
 
-export function readStringArray(value: unknown, label: string): string[] {
+function readStringArray(value: unknown, label: string): string[] {
   if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) {
     throw new Error(`${label}: expected an array of strings`);
   }
   return value.slice();
-}
-
-export function updateAgentEntryText(text: string, agentName: string, entry: JsonObject): string {
-  const nextText = applyEdits(
-    text,
-    modify(text, ["agents", agentName], entry, {
-      formattingOptions: JSON_FORMAT,
-    }),
-  );
-  return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
-}
-
-export function ensureOpenCodeConfigText(
-  text: string | undefined,
-  context: NativeValidationContext = {},
-): string {
-  if (!text?.trim()) {
-    return renderJson({
-      $schema: OPENCODE_SCHEMA_URL,
-    });
-  }
-
-  const document = parseObjectDocument(text, "OpenCode config");
-  assertNativeOpenCodeDocument(document, "OpenCode config", context);
-  let nextText = text;
-
-  if (!Object.hasOwn(document, "$schema")) {
-    nextText = applyEdits(
-      nextText,
-      modify(nextText, ["$schema"], OPENCODE_SCHEMA_URL, {
-        formattingOptions: JSON_FORMAT,
-        getInsertionIndex: () => 0,
-      }),
-    );
-  }
-
-  return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
-}
-
-export function readNonEmptyString(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`${label}: expected a non-empty string`);
-  }
-  return value.trim();
 }
 
 export function isJsonObject(value: unknown): value is JsonObject {
@@ -493,42 +335,6 @@ export function mergeJsonObjects(current: JsonObject, patch: JsonObject): JsonOb
   }
 
   return merged;
-}
-
-export function readOptionalObject(
-  document: JsonObject,
-  key: string,
-  label: string,
-): JsonObject | undefined {
-  const value = document[key];
-  if (value === undefined) {
-    return undefined;
-  }
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${label}: expected "${key}" to be an object`);
-  }
-  return value as JsonObject;
-}
-
-export function readAgentOverride(
-  entry: JsonObject | undefined,
-  label: string,
-): OpenCodeAgentOverride {
-  if (!entry) {
-    return {};
-  }
-
-  return {
-    model: normalizeNativeModelSelection(entry.model, `${label}.model`),
-  };
-}
-
-export function isManagedFile(text: string): boolean {
-  return text.includes(MANAGED_MARKER);
-}
-
-export function hasYamlFrontmatter(text: string): boolean {
-  return text.startsWith("---\n");
 }
 
 export function renderJson(value: unknown): string {
@@ -558,16 +364,4 @@ export async function readOptionalText(path: string): Promise<string | undefined
 export async function writeText(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, text, "utf8");
-}
-
-export async function removeTextFile(path: string): Promise<boolean> {
-  try {
-    await rm(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
 }

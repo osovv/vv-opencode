@@ -1,27 +1,13 @@
 import { defineCommand } from "citty";
-import {
-  describeWriteResult,
-  resolvePaths,
-  writeOpenCodeProviderObject,
-  writeProviderBaseUrl,
-} from "../lib/opencode.js";
+import { describeWriteResult, resolvePaths, writeOpenCodeProviderObject } from "../lib/opencode.js";
 import type { Scope } from "../lib/opencode.js";
 
-type ProviderBaseUrlPatchPreset = {
-  kind: "provider-base-url";
-  providerID: string;
-  baseURL: string;
-  summary: string;
-};
-
-type ProviderObjectPatchPreset = {
+type PatchPreset = {
   kind: "provider-object";
   providerID: string;
   value: Record<string, unknown>;
   summary: string;
 };
-
-type PatchPreset = ProviderBaseUrlPatchPreset | ProviderObjectPatchPreset;
 
 /** Codex/model reasoning overlay settings shared by generated effort variants. */
 function codexVariantSettings(effort: string): Record<string, unknown> {
@@ -284,10 +270,7 @@ export async function applyPatchProviderPreset(
     configDir: options.configDir,
   });
 
-  const result =
-    preset.kind === "provider-base-url"
-      ? await writeProviderBaseUrl(paths, preset.providerID, preset.baseURL)
-      : await writeOpenCodeProviderObject(paths, preset.providerID, preset.value);
+  const result = await writeOpenCodeProviderObject(paths, preset.providerID, preset.value);
 
   return { preset, result };
 }
