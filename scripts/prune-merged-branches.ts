@@ -94,7 +94,7 @@ function requireObject(value: unknown, field: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`manifest ${field} entry must be an object`);
   }
-  return value;
+  return value as Record<string, unknown>;
 }
 
 function readString(record: Record<string, unknown>, field: string, where: string): string {
