@@ -4,8 +4,9 @@
 
 `model-registry.ts` decides whether a child inherited its agent model and which
 model the family selected. `context.ts` owns host reads and `switchModel`.
-The creation event is a hint: the runtime reads the child, resolves the family,
-then verifies the child's identity, location, lineage, agent, model and current
+The creation event is a hint: the runtime reads the child. An explicit choice
+ends reconciliation without recording family defaults. For an inherited model
+it resolves the family, then verifies the child's identity, location, lineage, agent, model and current
 role override before switching. A move, a manual selection or disabling role
 overrides during lookup must win. Exercise these races with
 `timeout 300 bun test src/plugins/model-roles.integration.test.ts -t "while resolving its root"`.

@@ -1177,6 +1177,34 @@ describe("creation reconciliation", () => {
     await runtime.release();
   });
 
+  test("an explicit child model does not freeze family settings before first work", async () => {
+    await isolateDataHome();
+    const project = await createProject({ smart: "prov/initial" });
+    const context = new FakeNativeContext(project);
+    context.addAgent("vv-controller");
+    for (const id of ["initial", "manual", "updated"]) context.addModel("prov", id);
+    makeSession(context, "root");
+    makeSession(context, "child", { parentID: "root", agent: "vv-controller" });
+    context.sessionModels.set("child", { providerID: "prov", modelID: "manual" });
+    const runtime = await acquireRuntime(context, { enabled: true });
+    try {
+      await writeVvoc(project, { smart: "prov/updated" });
+      context.events.push({
+        type: "session.created",
+        data: { sessionID: "child", location: { directory: project } },
+      });
+      // The same event pump processes the config change after creation.
+      context.events.push({ type: "config.updated" });
+      await waitFor(() => runtime.effectiveConfig().roles.smart === "prov/updated");
+      expect(context.updateCalls).toEqual([]);
+      await context.invoke("context", { sessionID: "child" });
+      expect((await runtime.settings.readOnly("root"))?.settings.roles.smart).toBe("prov/updated");
+      expect(context.switchCalls).toEqual([]);
+    } finally {
+      await runtime.release();
+    }
+  });
+
   test("an explicitly chosen child model at creation is never overwritten by the family role model", async () => {
     await isolateDataHome();
     const project = await createProject({ smart: "prov/m-x" });
