@@ -39,11 +39,14 @@ export async function assessDisposition(
   timeoutMs: number,
 ): Promise<Disposition> {
   const instructions = {
-    closure: "The latest exchange explicitly ends this conversation, not just a task.",
-    handoff: "The latest exchange explicitly moves further work to a different conversation.",
-    later: "The user explicitly plans to resume this same conversation hours or days later.",
+    closure:
+      "The latest exchange explicitly ends this conversation. Completing a task, approving a result or saying thanks alone does not end the conversation.",
+    handoff:
+      "The latest exchange explicitly moves further work to a different conversation. Merely suggesting a new thread, preparing handoff notes or delegating to a subagent does not count.",
+    later:
+      "In the latest exchange the user explicitly plans to resume this same conversation hours or days later. A brief pause, an unspecified delay or the assistant offering to resume later does not count.",
     pending:
-      "The assistant is waiting for a user decision or clarification in this conversation now.",
+      "The assistant is waiting for a user decision or clarification in this conversation now. An already answered question or an optional offer of further help does not count.",
   };
   const result = await decide(ctx, {
     sessionID,
