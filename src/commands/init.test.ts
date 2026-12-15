@@ -93,9 +93,11 @@ test("configured global batch init adds only missing defaults without repinning 
       await writeFile(path, before);
       await runInit(options);
       const after = await readFile(path, "utf8");
-      expect(parse(after)).toEqual({ plugins: [...entries, ...missing] });
+      expect(parse(after)).toEqual({
+        plugins: [...entries, ...missing],
+        experimental: { codemode_agents: true },
+      });
       expect(after).toContain("// keep the pin");
-      if (!missing.length) expect(after).toBe(before);
       await runInit(options);
       expect(await readFile(path, "utf8")).toBe(after);
       expect(await readFile(prompt, "utf8")).toBe("custom instructions");
@@ -103,7 +105,11 @@ test("configured global batch init adds only missing defaults without repinning 
       expect(await readFile(settings, "utf8")).toBe(settingsText);
       expect((await readdir(server)).sort()).toEqual(["agents", "cli.json", "opencode.jsonc"]);
     }
-    const unchanged = await readFile(path, "utf8");
+    const unchanged = JSON.stringify({
+      plugins: [registration, "*"],
+      experimental: { codemode_agents: false },
+    });
+    await writeFile(path, unchanged);
     await chmod(path, 0o400);
     try {
       await runInit(options);

@@ -6,11 +6,11 @@ import {
   isManagedPluginTarget as isManagedPackageTarget,
   assertNativeOpenCodeDocument,
   ensureTrailingNewline,
+  isJsonObject,
   OPENCODE_SCHEMA_URL,
   parseObjectDocument,
   readOptionalText,
   readPluginEntries,
-  renderJson,
   type NativeValidationContext,
   writeText,
   type OpenCodePluginEntry,
@@ -61,6 +61,19 @@ function appendRemovals(text: string, removals: string[]): string {
   return text;
 }
 
+function defaultCodeModeAgents(text: string, experimental: unknown): string {
+  // Never replace an explicit choice or a substituted settings block.
+  if (
+    experimental !== undefined &&
+    (!isJsonObject(experimental) || Object.hasOwn(experimental, "codemode_agents"))
+  )
+    return text;
+  return applyEdits(
+    text,
+    modify(text, ["experimental", "codemode_agents"], true, { formattingOptions: JSON_FORMAT }),
+  );
+}
+
 /** A configured batch rerun is not permission to normalize or repin the installation. */
 export function planGlobalPluginDefaults(
   paths: ResolvedPaths,
@@ -74,8 +87,8 @@ export function planGlobalPluginDefaults(
   const entries = readPluginEntries(document, path);
   if (!entries.some((e) => isManagedPackageTarget(typeof e === "string" ? e : e.package))) return;
   const removals = missingGlobalRemovals(entries);
-  if (!removals.length) return;
-  const next = appendRemovals(text, removals);
+  const next = defaultCodeModeAgents(appendRemovals(text, removals), document.experimental);
+  if (next === text) return;
   const updated = readPluginEntries(parseObjectDocument(next, path), path);
   if (JSON.stringify(updated) !== JSON.stringify([...entries, ...removals])) {
     throw new Error(`${path}: cannot safely append built-in defaults; inspect the plugins array`);
@@ -108,20 +121,12 @@ export function ensurePackageConfigText(
   packageSpecifier = PACKAGE_NAME,
   context: NativeValidationContext & { scope?: ResolvedPaths["scope"] } = {},
 ): string {
-  if (!text?.trim()) {
-    const removals = context.scope === "global" ? missingGlobalRemovals([]) : [];
-    return renderJson({
-      $schema: OPENCODE_SCHEMA_URL,
-      plugins: [{ package: packageSpecifier }, ...removals],
-    });
-  }
-
-  const document = parseObjectDocument(text, "OpenCode config");
+  let nextText = text?.trim() ? text : "{}";
+  const document = parseObjectDocument(nextText, "OpenCode config");
   assertNativeOpenCodeDocument(document, "OpenCode config", context);
   const currentPlugins = readPluginEntries(document, "OpenCode config");
   const nextPlugins = normalizePluginEntries(currentPlugins, packageSpecifier);
   const removals = context.scope === "global" ? missingGlobalRemovals(currentPlugins) : [];
-  let nextText = text;
 
   if (!Object.hasOwn(document, "$schema")) {
     nextText = applyEdits(
@@ -145,6 +150,7 @@ export function ensurePackageConfigText(
     nextText = appendRemovals(nextText, removals);
   }
 
+  if (context.scope === "global") nextText = defaultCodeModeAgents(nextText, document.experimental);
   return ensureTrailingNewline(applyEdits(nextText, format(nextText, undefined, JSON_FORMAT)));
 }
 

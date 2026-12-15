@@ -55,8 +55,9 @@ one or changing preferences. `doctor` and `status` warn about pin drift.
 
 When the server plugin is registered and `vvoc.json` exists, `vvoc init --non-interactive`
 validates the selected profile without migrating old VVOC settings. In global scope
-it then appends only the [built-in removals](../README.md#opencode-built-ins) not covered
-by an exact or wildcard selector in `opencode.json(c)`. This defaults-only write
+it then adds the [Code Mode agents default](../README.md#opencode-built-ins) if unset
+and appends built-in removals not covered by an exact or wildcard selector in
+`opencode.json(c)`. This defaults-only write
 refuses linked server files and aliases of `cli.json`. Project reruns skip this step.
 Neither rerun updates server or client pins, agents, routing or managed files.
 Use `vvoc sync` for those updates. Interactive init asks before repeating setup.
