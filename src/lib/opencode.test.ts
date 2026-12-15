@@ -80,6 +80,24 @@ describe("ensurePackageConfigText", () => {
 });
 
 describe("ensurePackageConfigText native plugins", () => {
+  test("Code Mode agents default only on the global server and respect explicit settings", () => {
+    for (const scope of ["global", "project"] as const) {
+      const setup = (text?: string) => ensurePackageConfigText(text, PACKAGE_NAME, { scope });
+      const expected = scope === "global" ? true : undefined;
+      expect(parse(setup()).experimental?.codemode_agents).toBe(expected);
+      const updated = setup('{"experimental": {\n // keep this\n "full_codemode": false\n}}');
+      expect(updated).toContain("// keep this");
+      expect(parse(updated).experimental.full_codemode).toBe(false);
+      expect(parse(updated).experimental.codemode_agents).toBe(expected);
+      expect(setup(updated)).toBe(updated);
+      for (const value of [false, true]) {
+        const explicit = setup(JSON.stringify({ experimental: { codemode_agents: value } }));
+        expect(parse(explicit).experimental.codemode_agents).toBe(value);
+        expect(setup(explicit)).toBe(explicit);
+      }
+    }
+  });
+
   test("global defaults respect exact selectors, object entries, re-enabling and namespace boundaries", () => {
     const entries = [
       "-opencode.prompt.identity",

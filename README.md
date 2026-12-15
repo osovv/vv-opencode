@@ -155,6 +155,7 @@ Global `vvoc install`, `vvoc init` and `vvoc sync` add these defaults to the ser
 
 ```json
 {
+  "experimental": { "codemode_agents": true },
   "plugins": [
     "-opencode.prompt.identity",
     "-opencode.tool.image-generate",
@@ -165,10 +166,18 @@ Global `vvoc install`, `vvoc init` and `vvoc sync` add these defaults to the ser
 }
 ```
 
-These entries hide model identity from the prompt and disable image generation,
+The experimental flag enables OpenCode's `agent()`, `agent.start()` and `llm()` in
+Code Mode. For parallel work that needs one combined result, a script can await
+multiple `agent()` calls with `Promise.allSettled`. Each call can select an agent
+and a `provider/model#variant` and incurs its own model usage. The native
+`codemode-agents` skill explains the API. Use regular `subagent` for background
+reports and follow-ups after the script ends. Set `experimental.codemode_agents`
+to `false` to opt out; setup preserves either explicit value. This does not enable
+`full_codemode`. Apply changes between sessions: the host's skill list can change.
+
+The plugin entries hide model identity from the prompt and disable image generation,
 video generation, automation and classification for all agents using that profile.
-They leave model selection and Code Mode intact. Project setup and `cli.json` mirroring
-do not add these entries.
+Project setup and `cli.json` mirroring do not add these defaults.
 
 To turn a feature back on, **remove the leading minus**, e.g. change
 `"-opencode.tool.automation"` to `"opencode.tool.automation"`. Deleting the entry
@@ -176,7 +185,7 @@ instead lets the next global install, init or sync restore the default. VVOC res
 selectors in that file, including `*` and namespace wildcards such as `opencode.tool.*`.
 
 On an already configured global profile, `vvoc init --non-interactive` validates
-the profile and adds only missing built-in removals. Use `vvoc sync` to refresh
+the profile and adds only missing server defaults above. Use `vvoc sync` to refresh
 package pins, managed presets, agents and skills. Existing routing rules stay yours.
 
 ## Documentation
