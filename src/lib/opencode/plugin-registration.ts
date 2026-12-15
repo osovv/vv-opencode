@@ -11,7 +11,6 @@ import {
   parseObjectDocument,
   readOptionalText,
   readPluginEntries,
-  renderJson,
   type NativeValidationContext,
   writeText,
   type OpenCodePluginEntry,
@@ -122,21 +121,12 @@ export function ensurePackageConfigText(
   packageSpecifier = PACKAGE_NAME,
   context: NativeValidationContext & { scope?: ResolvedPaths["scope"] } = {},
 ): string {
-  if (!text?.trim()) {
-    const removals = context.scope === "global" ? missingGlobalRemovals([]) : [];
-    return renderJson({
-      $schema: OPENCODE_SCHEMA_URL,
-      plugins: [{ package: packageSpecifier }, ...removals],
-      ...(context.scope === "global" && { experimental: { codemode_agents: true } }),
-    });
-  }
-
-  const document = parseObjectDocument(text, "OpenCode config");
+  let nextText = text?.trim() ? text : "{}";
+  const document = parseObjectDocument(nextText, "OpenCode config");
   assertNativeOpenCodeDocument(document, "OpenCode config", context);
   const currentPlugins = readPluginEntries(document, "OpenCode config");
   const nextPlugins = normalizePluginEntries(currentPlugins, packageSpecifier);
   const removals = context.scope === "global" ? missingGlobalRemovals(currentPlugins) : [];
-  let nextText = text;
 
   if (!Object.hasOwn(document, "$schema")) {
     nextText = applyEdits(
