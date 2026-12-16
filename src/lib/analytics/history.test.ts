@@ -6,6 +6,61 @@ import { join } from "node:path";
 import { readHistory } from "./history.js";
 import { DEFAULT_WARM_PROMPT } from "../../plugins/context-management/warming.js";
 
+test("split events use their own UTC window, not the containing message's date", () => {
+  const root = mkdtempSync(join(tmpdir(), "vv-history-midnight-"));
+  const old = process.env.OPENCODE_DB;
+  process.env.OPENCODE_DB = join(root, "db");
+  const start = Date.UTC(2026, 11, 16);
+  const beforeMs = start + 10;
+  try {
+    const db = new Database(process.env.OPENCODE_DB);
+    db.exec(`CREATE TABLE session_v2(id,parent_id,project_id,directory,time_created,fork_session_id);
+      CREATE TABLE session_message(id,session_id,type,seq,time_created,data);
+      CREATE TABLE session_part(message_id,session_id,type,ordinal,time_created,time_updated,data)`);
+    db.run("INSERT INTO session_v2 VALUES('s',NULL,'p',?,1,NULL)", [root]);
+    for (const [seq, id] of ["old", "new"].entries()) {
+      db.run("INSERT INTO session_message VALUES(?,'s','assistant',?,?,?)", [
+        id,
+        seq,
+        start - 1 + seq,
+        seq ? "{}" : '{"text":"old inline"}',
+      ]);
+      db.run("INSERT INTO session_part VALUES(?,'s','tool',1,?,?,?)", [
+        id,
+        start,
+        start,
+        JSON.stringify({ name: "question", callID: `call_${id}`, state: { status: "running" } }),
+      ]);
+    }
+    for (const [i, at] of [start - 1, start + 1, beforeMs].entries()) {
+      db.run("INSERT INTO session_part VALUES('old','s','text',?,?,?,?)", [
+        i + 2,
+        at,
+        at,
+        JSON.stringify({ text: ["old split", "visible", "late"][i] }),
+      ]);
+    }
+    db.run("INSERT INTO session_part VALUES('old','s','tool',5,?,?,?)", [
+      start + 2,
+      beforeMs,
+      '{"name":"question","callID":"edited"}',
+    ]);
+    db.close();
+    const { items, candidates, report } = readHistory(root, { since: "2026-12-16", beforeMs });
+    expect(items.map((e) => [e.messageID, e.kind, e.callID, e.atMs])).toEqual([
+      ["old", "question", "call_old", start],
+      ["new", "question", "call_new", start],
+      ["old", "assistant", undefined, start + 1],
+    ]);
+    expect(candidates.map((c) => c.assistant)).toEqual(["visible"]);
+    expect(report.coverage).toMatchObject({ gaps: 0, candidates: 1 });
+  } finally {
+    if (old === undefined) delete process.env.OPENCODE_DB;
+    else process.env.OPENCODE_DB = old;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("V2 manifest: scope, cutoff, visible roles and structural questions", () => {
   const root = mkdtempSync(join(tmpdir(), "vv-history-"));
   const file = join(root, "db"),

@@ -88,19 +88,21 @@ function question(part: Part, anchor: Episode): Episode {
   };
 }
 
-function partsOf(msg: Message, split: Split[], end: number) {
+function partsOf(msg: Message, split: Split[], start: number, end: number) {
   const data: unknown = JSON.parse(msg.data);
   if (!record(data) || (data.content != null && !Array.isArray(data.content))) throw new Error();
-  const inline = data.content ?? [];
+  // An older message supplies identity and provenance, not its inline transcript.
   const parts = new Map<number, { part: Part; at: number }>();
-  if (typeof data.text === "string")
-    parts.set(0, { part: { type: "text", text: data.text }, at: msg.time_created });
-  for (const [i, part] of inline.entries()) {
-    if (!record(part)) throw new Error();
-    parts.set(i, { part, at: msg.time_created });
+  if (msg.time_created >= start) {
+    if (typeof data.text === "string")
+      parts.set(0, { part: { type: "text", text: data.text }, at: msg.time_created });
+    for (const [i, part] of (data.content ?? []).entries()) {
+      if (!record(part)) throw new Error();
+      parts.set(i, { part, at: msg.time_created });
+    }
   }
   for (const row of split) {
-    if (row.time_created >= end || row.updated >= end) {
+    if (row.time_created < start || row.time_created >= end || row.updated >= end) {
       parts.delete(row.ordinal);
       continue;
     }
@@ -115,6 +117,7 @@ function reconstruct(
   session: Session,
   messages: Iterable<Message>,
   split: Map<string, Split[]>,
+  start: number,
   window: Window,
   items: Episode[],
   candidates: Candidate[],
@@ -124,10 +127,11 @@ function reconstruct(
   let hidden = false;
   let previous: number | undefined;
   for (const msg of messages) {
+    const rows = split.get(msg.id) ?? [];
     const anchor: Episode = {
       sessionID,
       messageID: msg.id,
-      atMs: msg.time_created,
+      atMs: msg.time_created >= start ? msg.time_created : rows[0].time_created,
       seq: msg.seq,
       ordinal: -1,
       provenance: session.parent_id === null ? "root" : "child",
@@ -150,7 +154,7 @@ function reconstruct(
       hidden = false;
     }
     try {
-      const { synthetic, parts } = partsOf(msg, split.get(msg.id) ?? [], window.beforeMs);
+      const { synthetic, parts } = partsOf(msg, rows, start, window.beforeMs);
       let text = "";
       const questions: Episode[] = [];
       for (const [ordinal, { part, at }] of parts) {
@@ -215,20 +219,30 @@ function inspect(db: Database, root: string, window: Window) {
   const start = Date.parse(window.since);
   const columns = db.query<{ name: string }, []>("PRAGMA table_info(session_part)").all();
   const updated = columns.some((c) => c.name === "time_updated") ? "time_updated" : "time_created";
+  // Keep even late ordinals for in-window messages: they suppress inline
+  // copies. Older parents contribute only parts created in the window.
   const parts = columns.length
     ? db.query<
         Split,
         [string, number, number]
       >(`SELECT p.message_id,p.ordinal,p.type,p.time_created,p.data,p.${updated} AS updated
  FROM session_part p JOIN session_message m ON m.id=p.message_id AND m.session_id=p.session_id
- WHERE p.session_id=? AND m.time_created>=? AND m.time_created<?
- ORDER BY ordinal`)
+ WHERE p.session_id=?1 AND m.time_created<?3
+   AND (m.time_created>=?2 OR (p.time_created>=?2 AND p.time_created<?3))
+ ORDER BY p.time_created,p.ordinal`)
     : null;
+  const olderParents = parts
+    ? `OR (type IN ('user','assistant') AND id IN (
+         SELECT message_id FROM session_part
+         WHERE session_id=?1 AND time_created>=?2 AND time_created<?3
+       ))`
+    : "";
   const messages = db.query<
     Message,
     [string, number, number]
   >(`SELECT id,seq,type,time_created,data FROM session_message
- WHERE session_id=? AND time_created>=? AND time_created<? ORDER BY seq,id`);
+ WHERE session_id=?1 AND time_created<?3 AND (time_created>=?2 ${olderParents})
+ ORDER BY seq,id`);
   const tree = lineage(db, root, window.beforeMs);
   const active = new Set<string>();
   for (const session of tree) {
@@ -243,6 +257,7 @@ function inspect(db: Database, root: string, window: Window) {
       session,
       messages.iterate(session.id, start, window.beforeMs),
       split,
+      start,
       window,
       items,
       candidates,
