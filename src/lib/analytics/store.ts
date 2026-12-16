@@ -146,64 +146,71 @@ function query(db: Database, options: ReadOptions) {
 
 export async function readAnalyticsRecords(options: ReadOptions = {}): Promise<AnalyticsRecord[]> {
   if (options.sessionIDs?.length === 0) return [];
-  let db: Database | undefined;
   try {
-    const path = databasePath(options.dataHomeOverride);
-    if (!path) throw new Error();
-    const reader = openReader(realpathSync(path));
-    if (!reader) throw new Error();
-    db = reader.db;
-    db.run("PRAGMA query_only = ON");
-    const records: AnalyticsRecord[] = [];
-    const titled = new Set<string>();
-    for (const row of query(db, options)) {
-      const {
-        created,
-        sessionID,
-        projectID,
-        messageID,
-        title,
-        version,
-        cost,
-        input,
-        output,
-        reasoning,
-        cacheRead,
-        cacheWrite,
-        ...identity
-      } = row;
-      if (
-        !sessionID ||
-        !messageID ||
-        !Number.isSafeInteger(created) ||
-        created < 0 ||
-        created > 8_640_000_000_000_000
-      )
-        continue;
-      const tokens = { input, output, reasoning, cacheRead, cacheWrite };
-      if (!Object.values(tokens).every((n) => Number.isSafeInteger(n) && n >= 0)) continue;
-      const ts = new Date(created).toISOString();
-      if (title && !titled.has(sessionID)) {
-        records.push({ kind: "session", ts, sessionID, projectID, title });
-        titled.add(sessionID);
+    return withHistoryDatabase((db) => {
+      const records: AnalyticsRecord[] = [];
+      const titled = new Set<string>();
+      for (const row of query(db, options)) {
+        const {
+          created,
+          sessionID,
+          projectID,
+          messageID,
+          title,
+          version,
+          cost,
+          input,
+          output,
+          reasoning,
+          cacheRead,
+          cacheWrite,
+          ...identity
+        } = row;
+        if (
+          !sessionID ||
+          !messageID ||
+          !Number.isSafeInteger(created) ||
+          created < 0 ||
+          created > 8_640_000_000_000_000
+        )
+          continue;
+        const tokens = { input, output, reasoning, cacheRead, cacheWrite };
+        if (!Object.values(tokens).every((n) => Number.isSafeInteger(n) && n >= 0)) continue;
+        const ts = new Date(created).toISOString();
+        if (title && !titled.has(sessionID)) {
+          records.push({ kind: "session", ts, sessionID, projectID, title });
+          titled.add(sessionID);
+        }
+        records.push({
+          kind: "usage",
+          ts,
+          sessionID,
+          projectID,
+          messageID,
+          ...identity,
+          tokens,
+          vvocVersion: promptVersion(version),
+          cost: cost !== null && Number.isFinite(cost) && cost >= 0 ? cost : NaN,
+        });
       }
-      records.push({
-        kind: "usage",
-        ts,
-        sessionID,
-        projectID,
-        messageID,
-        ...identity,
-        tokens,
-        vvocVersion: promptVersion(version),
-        cost: cost !== null && Number.isFinite(cost) && cost >= 0 ? cost : NaN,
-      });
-    }
-    reader.verify?.();
-    return records;
+      return records;
+    }, options.dataHomeOverride);
   } catch {
     throw new Error("OpenCode usage database unavailable.");
+  }
+}
+
+export function withHistoryDatabase<T>(read: (db: Database) => T, root?: string): T {
+  const reader = openReader(realpathSync(databasePath(root)));
+  if (!reader) throw new Error();
+  const { db } = reader;
+  try {
+    db.run("PRAGMA query_only = ON");
+    db.run("BEGIN");
+    const result = read(db);
+    reader.verify?.();
+    return result;
   } finally {
-    db?.close();
+    db.close();
   }
 }

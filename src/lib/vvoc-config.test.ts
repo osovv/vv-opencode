@@ -321,6 +321,20 @@ describe("createWebConfig normalization", () => {
 });
 
 describe("guardian decisions", () => {
+  test("optional retrospective switch preserves absence and rejects non-booleans", () => {
+    const config = createDefaultVvocConfig();
+    for (const decisionAnalytics of [undefined, true, false]) {
+      const text = renderVvocConfig({ ...config, decisionAnalytics });
+      expect(Object.hasOwn(JSON.parse(text), "decisionAnalytics")).toBe(
+        decisionAnalytics !== undefined,
+      );
+      expect(parseVvocConfigText(text, "test").decisionAnalytics).toBe(decisionAnalytics);
+    }
+    for (const decisionAnalytics of [null, "false", 1])
+      expect(validateVvocConfigDocument({ ...config, decisionAnalytics }).length).toBeGreaterThan(
+        0,
+      );
+  });
   test("only the top-level decision selector round-trips, including false", () => {
     const config = createDefaultVvocConfig();
     config.guardian.decisionBackend = "native";

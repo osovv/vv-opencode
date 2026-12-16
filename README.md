@@ -225,7 +225,20 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc telegram status\|log` | Diagnose the Telegram bridge (config, token, topics) and print the tail of its plugin log |
 | `vvoc upgrade` | Upgrade the global package and run follow-up sync; sync failure or an out-of-window host exits non-zero with best-effort method-aware host guidance |
 | `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
+| `vvoc analytics sessions --json` | Local checkout tree, chronological episodes and candidate count. Page with `--offset N --page-size N` (1–500). |
+| `vvoc analytics path` | Print the project research directory without creating it. Worktrees can share artifacts, not report scope. |
 | `vvoc version` | Print installed version |
+
+History defaults to seven UTC dates through report start. Pass `--since YYYY-MM-DD`
+and `--before-ms MS` (exclusive review start), reusing both with `nextOffset`
+until null. Restart after backdated imports or edits; the cutoff is not a snapshot.
+Without a review boundary the invoking session's candidates are uncertain.
+
+**Retrospective inference is enabled by default, only on a decisions report request.**
+Masked excerpts may go to another provider and incur charges. Auto prefers the caller's
+provider, then the first enabled decision model. Pin `decisionModel` for an exclusive
+route. Set `decisionAnalytics` to `false` in `vvoc.json` to disable retrospective
+inference only, or `decisionModel` to `false` for all native decisions.
 
 **Idle decisions are automatic.** If the session provider has no enabled decision model, VVOC can send [recent dialogue](docs/plugins.md#idle-decisions) to another enabled provider and incur charges. In `vvoc.json`, set top-level `decisionModel` to `false` to disable native decisions, or pin an exact route such as `"typesafe/jev-latest"`. [Guardian](docs/plugins.md#native-decision-backend) shares this selector only when `guardian.decisionBackend` is `"native"`; its default stays `fast`. See [migration instructions](docs/migrate-to-v3.md) for old decision backends.
 

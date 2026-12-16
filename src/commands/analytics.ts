@@ -1,4 +1,5 @@
 import { defineCommand } from "citty";
+import { sessions, path } from "./history.js";
 import { readAnalyticsRecords } from "../lib/analytics/store.js";
 import {
   computeGroupedMetrics,
@@ -233,6 +234,8 @@ export default defineCommand({
     description: "Read native OpenCode usage without writing telemetry.",
   },
   subCommands: {
+    sessions,
+    path,
     "cache-hit-rate": cacheHitRateCommand,
   },
 });

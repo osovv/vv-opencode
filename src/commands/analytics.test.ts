@@ -10,6 +10,89 @@ import {
   sessionDisplayLabel,
 } from "./analytics.js";
 import { Database } from "bun:sqlite";
+import { existsSync, symlinkSync, readFileSync, writeFileSync } from "node:fs";
+
+test("local CLI: anchored pagination, cutoff, backfill and workspace identity", async () => {
+  const home = await mkdtemp(join(tmpdir(), "report-"));
+  const root = join(home, "a/repo"),
+    other = join(home, "b/repo"),
+    sub = join(root, "sub");
+  const file = join(home, "fixture.db");
+  const db = new Database(file);
+  const run = (cwd: string, ...args: string[]) =>
+    Bun.spawnSync([process.execPath, join(import.meta.dir, "../cli.ts"), "analytics", ...args], {
+      cwd,
+      env: { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: home, OPENCODE_DB: file },
+    });
+  try {
+    for (const cwd of [root, other]) Bun.spawnSync(["git", "init", "-q", cwd]);
+    await mkdir(sub);
+    symlinkSync(sub, join(home, "link"));
+    const path = (cwd: string) => run(cwd, "path").stdout.toString().trim();
+    const fallback = path(root);
+    expect(fallback).toContain("/analytics/root.");
+    expect(path(other)).not.toBe(fallback);
+    db.exec(`CREATE TABLE session_v2(id,parent_id,project_id,directory,time_created,fork_session_id);
+ CREATE TABLE session_message(id,session_id,type,seq,time_created,data);`);
+    for (const [id, dir] of [
+      ["a", root],
+      ["b", other],
+    ])
+      db.run("INSERT INTO session_v2 VALUES(?,NULL,'project',?,1,NULL)", [id, dir]);
+    expect(path(join(home, "link"))).toBe(join(home, "vvoc/analytics/project"));
+    expect(path(other)).toBe(path(root));
+    expect(existsSync(join(home, "vvoc"))).toBe(false);
+    const add = (id: string, sid: string, seq: number, time: number) =>
+      db.run(`INSERT INTO session_message VALUES(?,?,'user',?,?, '{"text":"private"}')`, [
+        id,
+        sid,
+        seq,
+        time,
+      ]);
+    add("one", "a", 1, 10);
+    add("two", "a", 2, 10);
+    add("other", "b", 1, 10);
+    const page = (n: number) => {
+      const r = run(
+        root,
+        "sessions",
+        "--json",
+        "--before-ms",
+        "20",
+        "--page-size",
+        "1",
+        "--offset",
+        String(n),
+      );
+      expect(r.stderr.toString()).toBe("");
+      expect(r.exitCode).toBe(0);
+      expect(r.stdout.toString()).not.toContain("private");
+      return JSON.parse(r.stdout.toString());
+    };
+    const first = page(0);
+    expect(first.total).toBe(2);
+    add("late", "a", 3, 20);
+    const second = page(first.nextOffset);
+    expect([first.items[0].messageID, second.items[0].messageID, second.nextOffset]).toEqual([
+      "one",
+      "two",
+      null,
+    ]);
+    add("backfill", "a", 0, 9);
+    expect(page(0).items[0].messageID).toBe("backfill");
+    expect(run(root, "sessions", "--since", "2026-02-30").exitCode).toBe(1);
+    expect(run(root, "sessions", "--page-size", "0").exitCode).toBe(1);
+    expect(run(home, "path").exitCode).toBe(1);
+    await mkdir(path(root), { recursive: true });
+    writeFileSync(join(path(root), "saved.json"), JSON.stringify(first));
+    expect(JSON.parse(readFileSync(join(path(other), "saved.json"), "utf8"))).toEqual(first);
+    db.run("UPDATE session_v2 SET project_id='../unsafe'");
+    expect(path(root)).toBe(fallback);
+  } finally {
+    db.close();
+    await rm(home, { recursive: true, force: true });
+  }
+}, 30000);
 import type { AnalyticsRecord, GroupedMetrics, UsageRecord } from "../lib/analytics/types.js";
 
 function usage(overrides: Partial<UsageRecord> = {}): UsageRecord {
