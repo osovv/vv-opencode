@@ -11,6 +11,65 @@ const READER = new URL(
 ).pathname;
 
 test.skipIf(!Bun.which("python3"))(
+  "installed history examples recover scoped evidence without private parts",
+  async () => {
+    const text = await Bun.file(
+      new URL("../../templates/skills/vvoc-project-session-history/SKILL.md", import.meta.url),
+    ).text();
+    const examples = [...text.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]);
+    const dir = mkdtempSync(join(tmpdir(), "history-sql-"));
+    try {
+      const file = join(dir, "history.db");
+      const db = new Database(file);
+      db.exec(`CREATE TABLE session_v2(id,parent_id,project_id,fork_session_id,time_created);
+ INSERT INTO session_v2 VALUES ('s',NULL,'p',NULL,1),('child','s','p',NULL,2),
+ ('other','s','foreign',NULL,2),('fork','s','p','s',2);
+ CREATE TABLE session_message(id,session_id,seq,time_created,type,data);
+ INSERT INTO session_message VALUES ('u','s',1,1,'user','{"text":"before"}'),
+ ('a','s',2,2,'assistant','{"content":[]}'),('u2','s',3,3,'user','{"text":"after"}'),
+ ('fake','s',4,4,'user','{"synthetic":true,"text":"private"}'),
+ ('late','s',5,10,'user','{"text":"private"}');
+ CREATE TABLE session_part(message_id,session_id,ordinal,time_created,type,data);
+ INSERT INTO session_part VALUES ('a','s',0,2,'reasoning','{"text":"private"}'),
+ ('a','s',2,3,'text','{"text":"second"}'),('a','s',1,2,'text','{"text":"first"}'),
+ ('a','s',3,4,'tool','{"name":"question","callID":"c","state":{"status":"completed","metadata":{"answers":[["A","B"]]},"output":"private"}}'),
+ ('a','s',4,5,'text','{"ignored":true,"text":"private"}'),
+ ('a','s',5,10,'text','{"text":"private"}');`);
+      db.close();
+      const output = execFileSync(
+        "python3",
+        [
+          "-c",
+          `
+import sqlite3,sys,json,pathlib
+with sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+"?mode=ro",uri=True) as db:
+    db.execute("PRAGMA query_only=ON")
+    args=dict(sid="s",mid="a",lo=1,hi=5,cutoff=10)
+    print(json.dumps([db.execute(sql,args).fetchall() for sql in json.load(sys.stdin)]))
+`,
+          file,
+        ],
+        { input: JSON.stringify(examples), encoding: "utf8" },
+      );
+      expect(JSON.parse(output)).toEqual([
+        [
+          ["u", 1, "user", "before"],
+          ["u2", 3, "user", "after"],
+        ],
+        [
+          [1, "first"],
+          [2, "second"],
+        ],
+        [["child", "s"]],
+        [["c", "completed", '[["A","B"]]']],
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(!Bun.which("python3"))(
   "reader pages every matched event, preserves rereads and isolates project and payload",
   () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "context-history-")));

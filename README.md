@@ -61,6 +61,7 @@ Use `vvoc sync --scope project` in each project with its own installation.
 - VVOC no longer provides `vvoc lint`, Spec Guard or eleven portable skills.
   Existing files stay in place. Check for old skill copies that could shadow new ones.
 - VVOC manages `vvoc-usage-analytics` and `vvoc-project-session-history`.
+  The history skill includes read-only SQL examples for retrospectives. Ordinary recaps do not invoke decision models.
   You install and update other skills separately.
 
 [Migration and rollback](docs/migration.md) · [Release notes](https://github.com/osovv/vv-opencode/releases)
