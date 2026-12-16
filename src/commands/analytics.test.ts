@@ -10,6 +10,8 @@ import {
   sessionDisplayLabel,
 } from "./analytics.js";
 import { Database } from "bun:sqlite";
+import { decisionsCommand } from "./history.js";
+import { createDefaultVvocConfig } from "../lib/vvoc-config.js";
 import { existsSync, symlinkSync, readFileSync, writeFileSync } from "node:fs";
 
 test("local CLI: anchored pagination, cutoff, backfill and workspace identity", async () => {
@@ -42,6 +44,11 @@ test("local CLI: anchored pagination, cutoff, backfill and workspace identity", 
     expect(path(join(home, "link"))).toBe(join(home, "vvoc/analytics/project"));
     expect(path(other)).toBe(path(root));
     expect(existsSync(join(home, "vvoc"))).toBe(false);
+    expect(JSON.parse(run(root, "sessions", "--json").stdout.toString())).toMatchObject({
+      status: "ok",
+      total: 0,
+      items: [],
+    });
     const add = (id: string, sid: string, seq: number, time: number) =>
       db.run(`INSERT INTO session_message VALUES(?,?,'user',?,?, '{"text":"private"}')`, [
         id,
@@ -215,6 +222,7 @@ describe("renderCacheHitRateTable", () => {
 
 async function runCommand(
   args: Record<string, unknown>,
+  command: typeof cacheHitRateCommand | ReturnType<typeof decisionsCommand> = cacheHitRateCommand,
 ): Promise<{ stdout: string[]; stderr: string[]; exitCode: number }> {
   const stdout: string[] = [];
   const stderr: string[] = [];
@@ -229,10 +237,10 @@ async function runCommand(
     stderr.push(line);
   };
   try {
-    await cacheHitRateCommand.run!({
+    await command.run!({
       args: args as never,
       ctx: {} as never,
-      cmd: cacheHitRateCommand,
+      cmd: command,
       rawArgs: [] as never,
       options: {} as never,
       subCommand: undefined as never,
@@ -245,6 +253,81 @@ async function runCommand(
   }
   return { stdout, stderr, exitCode };
 }
+
+test("decisions CLI masks split text even with live plugin off; no tool answers", async () => {
+  const home = await mkdtemp(join(tmpdir(), "cli-decisions-"));
+  const old = {
+    OPENCODE_DB: process.env.OPENCODE_DB,
+    VVOC_CONFIG: process.env.VVOC_CONFIG,
+    OPENCODE_SESSION_ID: process.env.OPENCODE_SESSION_ID,
+  };
+  const cwd = process.cwd();
+  try {
+    Bun.spawnSync(["git", "init", "-q", home]);
+    process.chdir(home);
+    process.env.OPENCODE_DB = join(home, "fixture.db");
+    process.env.VVOC_CONFIG = join(home, "config.json");
+    delete process.env.OPENCODE_SESSION_ID;
+    const config = createDefaultVvocConfig();
+    config.plugins["secrets-redaction"] = false;
+    config.secretsRedaction.patterns.keywords.push({
+      value: "SPLIT_SECRET",
+      category: "PRIVATE",
+      caseSensitive: true,
+    });
+    writeFileSync(process.env.VVOC_CONFIG, JSON.stringify(config));
+    const db = new Database(process.env.OPENCODE_DB);
+    db.exec(`CREATE TABLE session_v2(id,parent_id,project_id,directory,time_created,fork_session_id);
+ CREATE TABLE session_message(id,session_id,type,seq,time_created,data);
+ CREATE TABLE session_part(message_id,session_id,type,ordinal,time_created,data);
+ INSERT INTO session_message VALUES('msg_a','ses_source','assistant',1,1,'{"content":[]}');
+ INSERT INTO session_part VALUES('msg_a','ses_source','text',0,1,'{"text":"SPLIT_"}'),
+ ('msg_a','ses_source','text',1,1,'{"text":"SECRET 🎯"}'),
+ ('msg_a','ses_source','tool',2,1,'{"name":"question","state":{"metadata":{"answers":[["PRIVATE_ANSWER"]]}}}');`);
+    db.run("INSERT INTO session_v2 VALUES('ses_source',NULL,'p',?,1,NULL)", [home]);
+    db.close();
+    let sent = "";
+    const command = decisionsCommand(
+      async () =>
+        ({
+          model: { list: async () => ({ data: [{ providerID: "p", id: "m", enabled: true }] }) },
+          experimental: {
+            generate: {
+              decisions: async (input: unknown) => {
+                sent = JSON.stringify(input);
+                return { answers: [{ name: "user-decision", type: "predicate", probability: 0 }] };
+              },
+            },
+          },
+        }) as never,
+    );
+    const { stdout } = await runCommand({ json: true, "before-ms": "12" }, command);
+    expect(sent).toContain("🎯");
+    expect(sent).not.toMatch(/SPLIT_SECRET|PRIVATE_ANSWER|msg_a|ses_source/);
+    expect(stdout[0]).not.toMatch(/SECRET|PRIVATE_ANSWER|🎯/);
+    const saved = join(home, "report.json");
+    writeFileSync(saved, stdout[0]);
+    process.env.OPENCODE_SESSION_ID = "ses_later";
+    expect(JSON.parse(readFileSync(saved, "utf8"))).toMatchObject({
+      schemaVersion: 1,
+      source: "OpenCode V2",
+      since: "1970-01-01",
+      beforeMs: 12,
+      classifierVersion: 1,
+      questionVersion: 1,
+      inputPolicyVersion: 1,
+      requestedModel: { providerID: "p", id: "m" },
+      items: [{ sessionID: "ses_source", messageID: "msg_a", score: 0 }],
+      unknownCharges: 1,
+    });
+  } finally {
+    process.chdir(cwd);
+    for (const [k, v] of Object.entries(old))
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    await rm(home, { recursive: true, force: true });
+  }
+});
 
 async function withStore(
   records: AnalyticsRecord[] | undefined,

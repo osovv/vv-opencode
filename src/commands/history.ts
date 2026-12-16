@@ -1,4 +1,11 @@
 import { defineCommand } from "citty";
+import { decisions } from "../lib/analytics/decisions.js";
+import type { VvocConfigSnapshot } from "../lib/config-layers.js";
+import { resolveSecretsRedactionRuntimeConfig } from "../plugins/secrets-redaction/config.js";
+import { redactText } from "../plugins/secrets-redaction/engine.js";
+import { buildPatternSet } from "../plugins/secrets-redaction/patterns.js";
+import { PlaceholderSession } from "../plugins/secrets-redaction/session.js";
+import { acquireSessionClient } from "./session.js";
 import { readHistory } from "../lib/analytics/history.js";
 import { analyticsPath, checkoutRoot } from "../lib/analytics/project.js";
 
@@ -70,6 +77,40 @@ export const sessions = defineCommand({
     }
   },
 });
+
+export function protection(loaded: VvocConfigSnapshot) {
+  const { config } = resolveSecretsRedactionRuntimeConfig(loaded);
+  const patterns = buildPatternSet(config.patterns);
+  const { builtin, regex, keywords } = config.patterns;
+  if (
+    !patterns.rules.length ||
+    patterns.rules.length !== builtin.length + regex.length + keywords.length
+  )
+    throw new Error();
+  const session = new PlaceholderSession({ ...config, prefix: "__VVOC_SECRET_" });
+  return (text: string) => redactText(text, patterns, session).text;
+}
+
+export function decisionsCommand(acquire = acquireSessionClient) {
+  return defineCommand({
+    meta: {
+      name: "decisions",
+      description:
+        "Rank decision requests. May send masked history to another provider and incur charges.",
+    },
+    args: common,
+    async run({ args }) {
+      try {
+        const result = await decisions(history(args), { acquire, protection });
+        console.log(JSON.stringify(result));
+        if (result.status === "unavailable" || result.reason === "invalid-config")
+          process.exitCode = 1;
+      } catch {
+        invalid();
+      }
+    },
+  });
+}
 
 export const path = defineCommand({
   meta: { name: "path", description: "Print the project research directory without creating it." },

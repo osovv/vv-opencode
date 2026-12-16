@@ -227,6 +227,7 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 | `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
 | `vvoc analytics sessions --json` | Local checkout tree, chronological episodes and candidate count. Page with `--offset N --page-size N` (1–500). |
 | `vvoc analytics path` | Print the project research directory without creating it. Worktrees can share artifacts, not report scope. |
+| `vvoc analytics decisions --json` | Rank possible requests for a user decision, not findings or approvals. One potentially billable request per eligible exchange. |
 | `vvoc version` | Print installed version |
 
 History defaults to seven UTC dates through report start. Pass `--since YYYY-MM-DD`
@@ -239,6 +240,10 @@ Masked excerpts may go to another provider and incur charges. Auto prefers the c
 provider, then the first enabled decision model. Pin `decisionModel` for an exclusive
 route. Set `decisionAnalytics` to `false` in `vvoc.json` to disable retrospective
 inference only, or `decisionModel` to `false` for all native decisions.
+One report can send many exchanges. Estimate with `sessions` and narrow the
+interval as needed. Check coverage, `knownCost` and `unknownCharges`; missing
+charges are not zero. Scores rank within reported model groups. A null identity
+means the provider did not supply a recognized model identifier.
 
 **Idle decisions are automatic.** If the session provider has no enabled decision model, VVOC can send [recent dialogue](docs/plugins.md#idle-decisions) to another enabled provider and incur charges. In `vvoc.json`, set top-level `decisionModel` to `false` to disable native decisions, or pin an exact route such as `"typesafe/jev-latest"`. [Guardian](docs/plugins.md#native-decision-backend) shares this selector only when `guardian.decisionBackend` is `"native"`; its default stays `fast`. See [migration instructions](docs/migrate-to-v3.md) for old decision backends.
 
