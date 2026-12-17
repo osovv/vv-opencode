@@ -32,7 +32,11 @@ XML in scratch and checks tool completion, returned content, persisted bytes
 and absence of a guard verdict. The other loads one independently registered
 synthetic `vv-spec`. The first checks native catalog markup; the second opts
 into compact discovery and verifies all three entries on the wire. The context
-probe checks compact prefix stability through warming and compaction.
+probe checks compact prefix stability through warming and compaction. It checks
+workspace and tool advice on the first ordinary request, resume, fork, move and
+restart, and their absence on a fresh disabled host. For `--core`, inspect
+`aggregateChecks` in `core-evidence.json`: require exactly one
+`plugin.context-management` row with `ok: true`, not just exit code zero.
 The installed Python session reader must resolve the
 actual synthetic review parent and child. Python 3 is needed for this proof,
 not for VVOC setup. Agent-only model selection is observed on the native

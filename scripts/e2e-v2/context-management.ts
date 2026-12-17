@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bootAggregateHost, pollFor, type AggregateCheck } from "./core.ts";
 import { OwnedProcesses, runCommand } from "./host.ts";
@@ -97,6 +97,35 @@ export async function runContextParity(
       .map((r) => r.body as Frame)
       .filter((b) => b?.tools?.length);
   const has = (b: Frame, needle: string) => JSON.stringify(b.messages).includes(needle);
+  const probe = async (session: string, marker: string, enabled = true) => {
+    const start = (await readProviderTrace(host!.tracePath)).length;
+    await turn(session, marker);
+    const frame = (await readProviderTrace(host!.tracePath)).slice(start)
+      .map((r) => r.body as Frame)
+      .find((b) => {
+        const last = b?.messages?.at(-1);
+        return last?.role === "user" && String(last.content).startsWith(marker);
+      });
+    if (!frame) throw Error("missing ordinary request");
+    // Forks replay the original system prefix. The host supersedes its keyed
+    // instruction with an escaped update rather than rewriting that prefix.
+    const instructions = frame.messages.filter(({role, content}) =>
+      role === "system" ? String(content).includes('<context key="vvoc-workspace">') :
+      role === "user" && String(content).startsWith('<system-update>\nThe context under "vvoc-workspace" changed and supersedes the previous value:'));
+    const tools = (frame.tools ?? []).map((t) => (t as { function?: {name: string; description: string} }).function)
+      .filter((t) => t?.name === "context_management");
+    if (!enabled) {
+      if (instructions.length || tools.length || has(frame, "Replace stale entries")) throw Error("disabled guidance");
+      return;
+    }
+    const current = String(instructions.at(-1)?.content);
+    if (!current.includes(join(base, session)) ||
+      !current.includes("Replace stale entries") || !current.includes("reorganize your own notes"))
+      throw Error("workspace guidance");
+    if (tools.length !== 1 || !tools[0]?.description.includes("substantial work remains") ||
+      !tools[0].description.includes("reconstruct evidence")) throw Error("checkpoint guidance");
+    if (has(frame, "OUT_OF_BAND_EDIT")) throw Error("unexpected note injection");
+  };
   const compactCatalog = (frame: Frame) =>
     frame.messages.some((m) =>
       m.role === "system" && String(m.content).includes("<available_skills>\n- ")
@@ -110,10 +139,10 @@ export async function runContextParity(
     )
       throw Error("prefix changed");
   };
+  const base = join(input.scratchDir, "context-test-data", "vvoc", "workspaces");
   try {
     host = await boot();
-    const s = await open();
-    const base = join(input.scratchDir, "context-test-data", "vvoc", "workspaces");
+    const s = await open("Workspace probe");
     note = join(base, s, "state.md");
     await writeFile(
       join(host.projectDir, "large.txt"),
@@ -121,7 +150,7 @@ export async function runContextParity(
     );
     await writeFile(join(host.projectDir, "denied.md"), "DENIED_PRIVATE_DATA");
     stage = "workspace";
-    await turn(s, "CONTEXT_TOOLS");
+    await probe(s, "CONTEXT_TOOLS");
     if ((await readFile(note, "utf8")).trim() !== "REAL_NOTE") throw Error("file write");
     const first = (await frames()).at(-1)!;
     if (!compactCatalog(first)) throw Error("missing compact skill prefix");
@@ -192,17 +221,24 @@ export async function runContextParity(
         .find((frame) => frame?.messages && has(frame, "Context checkpoint guidance"));
       if (!summary || !compactCatalog(summary)) throw Error("missing compact summary request");
       if (!n) requirePrefix(resumed, summary);
-      await turn(s, `RESUME_${n}`);
+      await probe(s, `RESUME_${n}`);
     }
     stage = "fork";
     const fork = (await call(`/${s}/fork`, {})) as { id: string };
-    await turn(fork.id, "FORK_PROBE");
+    await probe(fork.id, "FORK_PROBE");
     if (!has((await frames()).at(-1)!, join(base, fork.id))) throw Error("fork path");
+    stage = "move";
+    const directory = join(host.projectDir, "destination");
+    await mkdir(directory);
+    await call(`/${fork.id}/move`, { directory });
+    await probe(fork.id, "MOVED_PROBE");
+    if ((await readFile(note, "utf8")) !== "OUT_OF_BAND_EDIT") throw Error("note mutated");
     stage = "restart";
     host.stop();
     await owned.stopAll();
     host = await boot(true);
     await open();
+    await probe(s, "RESTART_PROBE");
     await call(`/${s}/model`, { model: { providerID: "loopback", id: "seam-fast" } });
     await turn(s, "MODEL_PROBE");
     const next = (await frames()).at(-1)!;
@@ -235,6 +271,14 @@ export async function runContextParity(
         detail: `idle checkpoint absent: ${outcomes?.slice(-4).join(", ") ?? "no outcome"}`,
       };
     }
+    stage = "disabled";
+    host.stop();
+    await owned.stopAll();
+    host = await bootAggregateHost({
+      ...input, owned, label: "disabled-context",
+      vvocOverrides(config) { config.plugins["context-management"] = false; },
+    });
+    await probe(await open("Disabled probe"), "DISABLED_PROBE", false);
     for (const effect of ["deny", "allow"] as const) {
       stage = `checkpoint ${effect}`;
       host.stop();
@@ -380,7 +424,7 @@ export async function runContextParity(
       id,
       ok: true,
       detail:
-        "stable prefix, warm, denied read, failed/repeated summary, fork, restart, model switch, idle and allowed/denied agent checkpoint",
+        "workspace and checkpoint guidance before tools and on resume, fork, move, restart, absent when disabled; stable prefix, warm, denied read, failed/repeated summary, model switch, idle and allowed/denied agent checkpoint",
     };
   } catch (error) {
     const code =

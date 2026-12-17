@@ -545,6 +545,9 @@ describe("registered context_management tool", () => {
       expect(tool).toBeDefined();
       expect(tool?.name).toBe(CONTEXT_MANAGEMENT_TOOL_ID);
       expect(tool?.description).toBe(contextManagementContract.description);
+      expect(tool?.description).toContain("substantial work remains");
+      expect(tool?.description).toContain("reconstruct evidence");
+      expect(tool?.description).toContain("not the number of checklist items");
       expect(harness.hooks.has("context")).toBe(true);
     } finally {
       await dispose();
