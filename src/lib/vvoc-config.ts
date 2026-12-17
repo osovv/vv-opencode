@@ -1,5 +1,6 @@
 import { visit } from "jsonc-parser";
 import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
+import { noDefault, type SchemaFor, type Setting } from "./config-schema.js";
 import {
   BUILTIN_ROLE_NAMES,
   parseModelSelection,
@@ -8,10 +9,25 @@ import {
   type BuiltInRoleName,
 } from "./model-roles.js";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package.js";
+import { ALL_WEEKDAYS, DEFAULT_PEAK_TIMEZONE } from "./peak-hours.js";
+import {
+  DEFAULT_COMPACT_SKILL_DISCOVERY,
+  DEFAULT_DECISION_ANALYTICS,
+  DEFAULT_DECISION_MODEL,
+  DEFAULT_FETCH_PROVIDER,
+  DEFAULT_GUARDIAN_BACKEND,
+  DEFAULT_LOW_RISK_THRESHOLD,
+  DEFAULT_SEARCH_PROVIDER,
+  DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES,
+  DEFAULT_TELEGRAM_MAX_TOPICS,
+  DEFAULT_TELEGRAM_SETTINGS,
+  IDLE_DEFAULT_RESUME_PROBABILITY,
+} from "./plugin-defaults.js";
 import { BUILTIN_VVOC_PRESET_REGISTRY, isBuiltinVvocPresetName } from "./vvoc-preset-registry.js";
 import {
   createDefaultPluginToggleConfig,
-  PLUGIN_TOGGLE_NAMES,
+  DEFAULT_HASHLINE_EDIT_ROUTING,
+  DEFAULT_PEAK_HOURS_ENTRY,
   EDIT_MODES,
   type VvocPluginToggleConfig,
 } from "./plugin-toggle-config.js";
@@ -93,31 +109,20 @@ export type SecretsRedactionConfig = {
   debug: boolean;
 };
 
-export type VvocWebRegion = "international" | "china";
+const WEB_SEARCH_PROVIDERS = ["exa", "brave", "zai", "deepseek"] as const;
+const WEB_FETCH_PROVIDERS = ["native", "spider", "zai", "deepseek"] as const;
+const WEB_REGIONS = ["international", "china"] as const;
 
-export type VvocWebSearchConfig =
-  | {
-      provider?: "exa" | "brave" | "deepseek";
-      region?: never;
-      apiKey?: string;
-    }
-  | {
-      provider: "zai";
-      region: VvocWebRegion;
-      apiKey?: string;
-    };
+export type VvocWebRegion = (typeof WEB_REGIONS)[number];
 
-export type VvocWebFetchConfig =
-  | {
-      provider?: "native" | "spider" | "deepseek";
-      region?: never;
-      apiKey?: string;
-    }
-  | {
-      provider: "zai";
-      region: VvocWebRegion;
-      apiKey?: string;
-    };
+// v4 preserves a region for any provider but requires it only for zai.
+type WebProviderConfig<P extends string> = { apiKey?: string } & (
+  | { provider?: Exclude<P, "zai">; region?: VvocWebRegion }
+  | { provider: Extract<P, "zai">; region: VvocWebRegion }
+);
+
+export type VvocWebSearchConfig = WebProviderConfig<(typeof WEB_SEARCH_PROVIDERS)[number]>;
+export type VvocWebFetchConfig = WebProviderConfig<(typeof WEB_FETCH_PROVIDERS)[number]>;
 
 export type VvocWebConfig = {
   search?: VvocWebSearchConfig;
@@ -167,29 +172,92 @@ export type ParsedVvocConfig = {
 
 const GUARDIAN_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
+  description: "Review permission requests. If Guardian cannot confirm low risk, you decide.",
   additionalProperties: false,
   required: ["timeoutMs", "approvalRiskThreshold", "reviewToastDurationMs"],
   properties: {
-    model: { type: "string", minLength: 1 },
-    timeoutMs: { type: "integer", minimum: 1 },
-    approvalRiskThreshold: { type: "integer", minimum: 0, maximum: 100 },
-    reviewToastDurationMs: { type: "integer", minimum: 1 },
-    decisionBackend: { type: "string", enum: ["fast", "native"] },
-    lowRiskThreshold: { type: "number", minimum: 0, maximum: 1 },
+    model: {
+      type: "string",
+      $comment: noDefault.inherited,
+      minLength: 1,
+      description:
+        "Legacy field. The fast backend uses the fast role unless OPENCODE_GUARDIAN_MODEL overrides it.",
+    },
+    timeoutMs: {
+      type: "integer",
+      minimum: 1,
+      default: DEFAULT_GUARDIAN_TIMEOUT_MS,
+      description: "Milliseconds to wait for a review before leaving the request to you.",
+    },
+    approvalRiskThreshold: {
+      type: "integer",
+      minimum: 0,
+      maximum: 100,
+      default: DEFAULT_GUARDIAN_APPROVAL_RISK_THRESHOLD,
+      description: "Only approve low-risk actions with a risk score strictly below this value.",
+    },
+    reviewToastDurationMs: {
+      type: "integer",
+      minimum: 1,
+      default: DEFAULT_GUARDIAN_TIMEOUT_MS,
+      description: "How long to show the review notification, in milliseconds.",
+    },
+    decisionBackend: {
+      type: "string",
+      enum: ["fast", "native"],
+      default: DEFAULT_GUARDIAN_BACKEND,
+      description:
+        "Use the fast role or send action and history excerpts to the native decision model. Both may incur charges.",
+    },
+    lowRiskThreshold: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      default: DEFAULT_LOW_RISK_THRESHOLD,
+      description:
+        "Minimum low-risk score required by the native backend, in addition to the approval threshold.",
+    },
   },
-};
+} satisfies Setting<GuardianConfig>;
 
 const TELEGRAM_SETTINGS_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
+  description: "Initial delivery preferences. Saved bot settings take precedence.",
   additionalProperties: false,
   properties: {
-    showReasoning: { type: "boolean" },
-    showToolCalls: { type: "boolean" },
-    formatMode: { type: "string", enum: ["markdown", "raw"] },
-    codeFileMaxKb: { type: "integer", minimum: 1 },
-    mergeWindowMs: { type: "integer", minimum: 0 },
+    showReasoning: {
+      type: "boolean",
+      default: DEFAULT_TELEGRAM_SETTINGS.showReasoning,
+      description: "Show available reasoning in Telegram.",
+    },
+    showToolCalls: {
+      type: "boolean",
+      default: DEFAULT_TELEGRAM_SETTINGS.showToolCalls,
+      description: "Show tool calls in the session topic.",
+    },
+    formatMode: {
+      type: "string",
+      enum: ["markdown", "raw"],
+      default: DEFAULT_TELEGRAM_SETTINGS.formatMode,
+      description: "Render Markdown or send the original text.",
+    },
+    codeFileMaxKb: {
+      type: "integer",
+      minimum: 1,
+      default: DEFAULT_TELEGRAM_SETTINGS.codeFileMaxKb,
+      description:
+        "Send fenced code as a file when its length exceeds this value times 1,024 characters.",
+    },
+    mergeWindowMs: {
+      type: "integer",
+      minimum: 0,
+      default: DEFAULT_TELEGRAM_SETTINGS.mergeWindowMs,
+      description: "Combine consecutive messages into one prompt within this many milliseconds.",
+    },
   },
-};
+} satisfies Setting<VvocTelegramSettings>;
 
 /**
  * Optional top-level telegram bridge section. Present means configured: botToken
@@ -199,19 +267,27 @@ const TELEGRAM_SETTINGS_SCHEMA = {
  */
 const TELEGRAM_CONFIG_SCHEMA = {
   type: "object",
-  description: "Optional Telegram bridge section enabling the vvoc.telegram server plugin gateway.",
+  $comment: noDefault.optional,
+  description:
+    "Forward session activity to a private bot chat and accept prompts and approvals there. Omit this section to leave the bridge off.",
   additionalProperties: false,
   required: ["botToken", "allowedUserIds"],
   properties: {
-    enabled: { type: "boolean" },
+    enabled: {
+      type: "boolean",
+      default: true,
+      description: "Start the configured bot when the Telegram plugin is enabled.",
+    },
     botToken: {
       type: "string",
+      $comment: noDefault.credential,
       minLength: 1,
       description:
         "Telegram bot token. Either a literal value or ${VAR} placeholders resolved from the OpenCode process environment at startup; never committed to project config.",
     },
     allowedUserIds: {
       type: "array",
+      $comment: noDefault.required,
       minItems: 1,
       items: { type: "integer" },
       description: "Numeric Telegram user ids allowed to interact with the bot.",
@@ -219,24 +295,30 @@ const TELEGRAM_CONFIG_SCHEMA = {
     activityWindowMinutes: {
       type: "integer",
       minimum: 1,
-      description: "Minutes a session stays active after its last update. Default 240.",
+      default: DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES,
+      description: "Minutes a session stays active after its last update.",
     },
     maxTopics: {
       type: "integer",
       minimum: 1,
       maximum: 100,
+      default: DEFAULT_TELEGRAM_MAX_TOPICS,
       description:
-        "Maximum number of session topics kept live beside General; older topics are deleted. Default 20.",
+        "Maximum topics besides General. Exceeding this limit deletes older topics and their Telegram history.",
     },
     apiRoot: {
       type: "string",
+      $comment: noDefault.optional,
       minLength: 1,
-      description: "Custom Telegram Bot API root URL for restricted networks.",
+      description:
+        "Override https://api.telegram.org. Use only a trusted server: it receives the bot token. Cannot be combined with proxyUrl.",
     },
     proxyUrl: {
       type: "string",
+      $comment: noDefault.optional,
       minLength: 1,
-      description: "Outbound proxy URL for Telegram Bot API traffic.",
+      description:
+        "Outbound proxy URL for Telegram Bot API traffic. Cannot be combined with apiRoot.",
     },
     settings: TELEGRAM_SETTINGS_SCHEMA,
   },
@@ -247,80 +329,151 @@ const TELEGRAM_CONFIG_SCHEMA = {
       then: false,
     },
   ],
-};
+} satisfies Setting<VvocTelegramConfig>;
 
+const redactionDefaults = createDefaultSecretsRedactionConfig();
 const SECRETS_REDACTION_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
+  description:
+    "Mask recognized credentials in model requests. Unmatched values and secrets inside media can still be sent.",
   additionalProperties: false,
   required: ["secret", "ttlMs", "maxMappings", "patterns", "debug"],
   properties: {
-    secret: { type: "string", minLength: 1 },
-    ttlMs: { type: "integer", minimum: 0 },
-    maxMappings: { type: "integer", minimum: 1 },
-    debug: { type: "boolean" },
+    secret: {
+      type: "string",
+      minLength: 1,
+      default: redactionDefaults.secret,
+      description:
+        "Key for generating placeholders. Use an environment variable, not a committed secret. An empty expansion uses a random key.",
+    },
+    ttlMs: {
+      type: "integer",
+      minimum: 0,
+      default: redactionDefaults.ttlMs,
+      description:
+        "Age in milliseconds after which cleanup can remove a mapping. Zero disables periodic cleanup.",
+    },
+    maxMappings: {
+      type: "integer",
+      minimum: 1,
+      default: redactionDefaults.maxMappings,
+      description: "Maximum number of placeholders kept in memory per session family.",
+    },
+    debug: {
+      type: "boolean",
+      default: redactionDefaults.debug,
+      description: "Reserved diagnostic flag. Leave disabled.",
+    },
     patterns: {
       type: "object",
+      $comment: noDefault.section,
+      description: "Combine built-in detectors, literal matches and regular expressions.",
       additionalProperties: false,
       required: ["keywords", "regex", "builtin", "exclude"],
       properties: {
         keywords: {
           type: "array",
+          description: "Literal substrings to mask.",
+          default: redactionDefaults.patterns.keywords,
           items: {
             type: "object",
             additionalProperties: false,
             required: ["value"],
             properties: {
-              value: { type: "string", minLength: 1 },
-              category: { type: "string", minLength: 1 },
-              caseSensitive: { type: "boolean" },
+              value: {
+                type: "string",
+                $comment: noDefault.required,
+                minLength: 1,
+                description: "Text to match literally, even inside longer strings.",
+              },
+              category: {
+                type: "string",
+                minLength: 1,
+                default: "KEYWORD",
+                description: "Label for the placeholder.",
+              },
+              caseSensitive: {
+                type: "boolean",
+                default: false,
+                description: "Require an exact match for upper and lower case.",
+              },
             },
           },
         },
         regex: {
           type: "array",
+          description: "Additional patterns for credentials specific to your organization.",
+          default: redactionDefaults.patterns.regex,
           items: {
             type: "object",
             additionalProperties: false,
             required: ["pattern", "category"],
             properties: {
-              pattern: { type: "string", minLength: 1 },
-              category: { type: "string", minLength: 1 },
+              pattern: {
+                type: "string",
+                $comment: noDefault.required,
+                minLength: 1,
+                description:
+                  "Regular expression source without delimiters. Matching is global and case-insensitive.",
+              },
+              category: {
+                type: "string",
+                $comment: noDefault.required,
+                minLength: 1,
+                description: "Label for the placeholder.",
+              },
             },
           },
         },
         builtin: {
           type: "array",
+          description:
+            "Detector names. This list replaces the defaults. Broad detectors can also mask ordinary identifiers.",
+          default: redactionDefaults.patterns.builtin,
           items: { type: "string", minLength: 1 },
         },
         exclude: {
           type: "array",
+          description: "Matched values to leave visible to the model. Comparison ignores case.",
+          default: redactionDefaults.patterns.exclude,
           items: { type: "string", minLength: 1 },
         },
       },
     },
   },
-};
+} satisfies Setting<SecretsRedactionConfig>;
+
+const ROLE_MODEL_SCHEMA = {
+  type: "string",
+  minLength: 1,
+  description: "Model for this role, as provider/model or provider/model#variant.",
+} as const;
 
 const ROLE_ASSIGNMENTS_SCHEMA = {
   type: "object",
+  $comment: noDefault.required,
+  description:
+    "Role assignments to change when applying this preset. Other roles keep their current models.",
   propertyNames: { minLength: 1, pattern: ROLE_ID_PATTERN.source },
   minProperties: 1,
-  additionalProperties: { type: "string", minLength: 1 },
-};
+  additionalProperties: ROLE_MODEL_SCHEMA,
+} satisfies Setting<VvocPresetAgents>;
 
 const VVOC_PRESET_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["agents"],
   properties: {
-    description: { type: "string", minLength: 1 },
+    description: {
+      type: "string",
+      $comment: noDefault.optional,
+      minLength: 1,
+      description: "Summary shown by vvoc preset list.",
+    },
     agents: ROLE_ASSIGNMENTS_SCHEMA,
   },
-};
-
-const WEB_SEARCH_PROVIDERS = ["exa", "brave", "zai", "deepseek"] as const;
-const WEB_FETCH_PROVIDERS = ["native", "spider", "zai", "deepseek"] as const;
-const WEB_REGIONS = ["international", "china"] as const;
+} satisfies SchemaFor<VvocPreset>;
 
 const ZAI_REGION_REQUIREMENT = Object.fromEntries([
   [
@@ -336,62 +489,111 @@ const ZAI_REGION_REQUIREMENT = Object.fromEntries([
 
 const WEB_API_KEY_SCHEMA = {
   type: "string",
+  $comment: noDefault.credential,
   minLength: 1,
   description:
-    "Provider API key. Either a literal value or ${VAR} placeholders resolved from the OpenCode process environment at startup.",
-};
+    "Use a ${VAR} placeholder rather than committing a key. The provider's environment variable takes precedence.",
+} satisfies Setting<string>;
+
+const WEB_REGION_SCHEMA = {
+  type: "string",
+  $comment: noDefault.required,
+  enum: [...WEB_REGIONS],
+  description: "Required for zai. Choose the region where your API key is valid.",
+} satisfies Setting<VvocWebRegion>;
 
 const WEB_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
+  description:
+    "Search and retrieval services independent of the chat model. External services may charge for requests.",
   additionalProperties: false,
   properties: {
     search: {
       type: "object",
+      $comment: noDefault.section,
+      description: "Settings for web_search.",
       additionalProperties: false,
       properties: {
-        provider: { type: "string", enum: [...WEB_SEARCH_PROVIDERS] },
-        region: { type: "string", enum: [...WEB_REGIONS] },
+        provider: {
+          type: "string",
+          enum: [...WEB_SEARCH_PROVIDERS],
+          default: DEFAULT_SEARCH_PROVIDER,
+          description: "Service that receives search queries.",
+        },
+        region: WEB_REGION_SCHEMA,
         apiKey: WEB_API_KEY_SCHEMA,
       },
       allOf: [ZAI_REGION_REQUIREMENT],
     },
     fetch: {
       type: "object",
+      $comment: noDefault.section,
+      description: "Settings for web_fetch.",
       additionalProperties: false,
       properties: {
-        provider: { type: "string", enum: [...WEB_FETCH_PROVIDERS] },
-        region: { type: "string", enum: [...WEB_REGIONS] },
+        provider: {
+          type: "string",
+          enum: [...WEB_FETCH_PROVIDERS],
+          default: DEFAULT_FETCH_PROVIDER,
+          description: "Fetch URLs directly with native or use an external reader.",
+        },
+        region: WEB_REGION_SCHEMA,
         apiKey: WEB_API_KEY_SCHEMA,
       },
       allOf: [ZAI_REGION_REQUIREMENT],
     },
   },
-};
+} satisfies Setting<VvocWebConfig>;
+
+const pluginEnabled = {
+  type: "boolean",
+  default: true,
+  description: "Enable this plugin.",
+} as const;
+
+function toggle(description: string) {
+  return {
+    description,
+    default: true,
+    anyOf: [
+      { type: "boolean" },
+      { type: "object", properties: { enabled: pluginEnabled }, additionalProperties: false },
+    ],
+  } as const;
+}
 
 export const VVOC_CONFIG_SCHEMA = {
   $schema: JSON_SCHEMA_DRAFT_2020_12,
   $id: VVOC_CONFIG_SCHEMA_URL,
-  title: "vvoc config",
-  description: "Canonical vvoc configuration document.",
+  title: "VVOC configuration",
+  description: "Model assignments, presets and plugin settings for OpenCode.",
   type: "object",
   additionalProperties: false,
   required: ["$schema", "version", "roles", "guardian", "secretsRedaction", "presets", "plugins"],
   properties: {
     $schema: {
       type: "string",
+      $comment: noDefault.computed,
       minLength: 1,
       description: "Hosted JSON Schema URL for vvoc.json.",
     },
     version: {
       type: "integer",
+      $comment: noDefault.required,
       const: VVOC_CONFIG_VERSION,
+      description: "Configuration format version, independent of the VVOC package version.",
     },
     decisionAnalytics: {
       type: "boolean",
+      default: DEFAULT_DECISION_ANALYTICS,
       description:
-        "Enabled by default only on analytics decisions requests. Masked history may incur charges and go to another provider (caller preference then first enabled, or pinned decisionModel). Set this or decisionModel to false to disable.",
+        "Allow vvoc analytics decisions to classify past exchanges on request. Masked excerpts may go to another provider and incur charges. Local reports remain available when disabled.",
     },
     decisionModel: {
+      default: DEFAULT_DECISION_MODEL,
+      description:
+        "Native decisions for idle sessions, retrospective reports and native Guardian. Auto prefers the session provider but may send excerpts elsewhere at a cost. Pin provider/model to prevent fallback or use false to disable native decisions.",
       anyOf: [
         { enum: [false, "auto"] },
         { type: "string", pattern: "^[^\\s/]+/[^\\s/]+(?:/[^\\s/]+)*$" },
@@ -399,83 +601,62 @@ export const VVOC_CONFIG_SCHEMA = {
     },
     roles: {
       type: "object",
+      description:
+        "Map roles to models. The controller uses smart, Guardian uses fast, reviews use reviewer and retrospectives use reflector. Implementation uses implementer when set, otherwise default.",
+      default: createDefaultRoleAssignments(),
       propertyNames: { minLength: 1, pattern: ROLE_ID_PATTERN.source },
       required: [...BUILTIN_ROLE_NAMES],
-      additionalProperties: { type: "string", minLength: 1 },
+      additionalProperties: ROLE_MODEL_SCHEMA,
     },
     guardian: GUARDIAN_CONFIG_SCHEMA,
     secretsRedaction: SECRETS_REDACTION_CONFIG_SCHEMA,
     presets: {
       type: "object",
+      $comment: noDefault.required,
+      description:
+        "Named sets of role assignments. Use distinct names for custom presets; sync refreshes built-in presets.",
       propertyNames: { minLength: 1 },
       additionalProperties: VVOC_PRESET_SCHEMA,
     },
     plugins: {
       type: "object",
+      $comment: noDefault.section,
+      description:
+        "Use true or false to toggle a plugin or an object for its settings. Existing session families keep their recorded switches.",
       additionalProperties: false,
       properties: {
-        ...Object.fromEntries(
-          PLUGIN_TOGGLE_NAMES.map((name) => [
-            name,
-            {
-              anyOf: [
-                { type: "boolean" },
-                {
-                  type: "object",
-                  properties: { enabled: { type: "boolean" } },
-                  additionalProperties: false,
-                },
-              ],
-            },
-          ]),
+        guardian: toggle(
+          "Let Guardian approve routine low-risk permission requests. Disable to keep reviews manual.",
         ),
-        "context-management": {
-          anyOf: [
-            { type: "boolean" },
-            {
-              type: "object",
-              properties: {
-                enabled: { type: "boolean" },
-                idleCompaction: { type: "boolean" },
-                compactSkillDiscovery: { type: "boolean" },
-                cacheTtl: {
-                  type: "object",
-                  propertyNames: {
-                    pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._:-]*)?$",
-                    maxLength: 256,
-                  },
-                  additionalProperties: {
-                    anyOf: [
-                      { const: false },
-                      {
-                        type: "string",
-                        pattern: "^([5-9]s|[1-5][0-9]s|[1-9]m|[1-5][0-9]m|[1-9]h|1[0-9]h|2[0-4]h)$",
-                      },
-                    ],
-                  },
-                },
-                resumeProbability: { type: "number", minimum: 0, maximum: 1 },
-              },
-              additionalProperties: false,
-            },
-          ],
-        },
-
         "edit-routing": {
+          description: "Select editing tools by model ID, independently of the provider.",
+          default: true,
           anyOf: [
             { type: "boolean" },
             {
               type: "object",
               additionalProperties: false,
               properties: {
-                enabled: { type: "boolean" },
+                enabled: pluginEnabled,
                 routing: {
                   type: "object",
+                  description:
+                    "Omit to use the built-in table. A custom table replaces it rather than merging individual rules.",
+                  default: DEFAULT_HASHLINE_EDIT_ROUTING,
                   additionalProperties: false,
                   properties: {
-                    default: { type: "string", enum: EDIT_MODES },
+                    default: {
+                      type: "string",
+                      enum: EDIT_MODES,
+                      default: DEFAULT_HASHLINE_EDIT_ROUTING.default,
+                      description:
+                        "Editor for unmatched models. Choose native to let OpenCode select it.",
+                    },
                     rules: {
                       type: "object",
+                      description:
+                        "Match model IDs ignoring case. An exact =model-id match wins, then the first matching substring.",
+                      default: {},
                       propertyNames: { not: { pattern: "^=?\\s*$" } },
                       additionalProperties: { type: "string", enum: EDIT_MODES },
                     },
@@ -485,35 +666,142 @@ export const VVOC_CONFIG_SCHEMA = {
             },
           ],
         },
-        "peak-hours": {
+        "model-roles": toggle("Resolve agent roles to the models assigned in this profile."),
+        "secrets-redaction": toggle(
+          "Mask configured secrets before sending requests to the model.",
+        ),
+        context: toggle("Show the /context inspector in the terminal UI."),
+        "web-tools": toggle(
+          "Offer web_search and web_fetch in place of OpenCode's built-in web tools.",
+        ),
+        "context-management": {
+          description:
+            "Manage session notes, checkpoints and cache warming. Background calls can incur charges.",
+          default: true,
           anyOf: [
             { type: "boolean" },
             {
               type: "object",
-              description:
-                "peak-hours plugin entry: enabled, mode, graceActiveSessions, and provider peak-window schedules.",
               properties: {
-                enabled: { type: "boolean" },
-                mode: { type: "string", enum: ["soft", "hard"] },
-                graceActiveSessions: { type: "boolean" },
+                enabled: pluginEnabled,
+                idleCompaction: {
+                  type: "boolean",
+                  default: true,
+                  description:
+                    "Allow idle summaries and their decision requests. Disabling this does not stop warming or OpenCode's own compaction.",
+                },
+                compactSkillDiscovery: {
+                  type: "boolean",
+                  default: DEFAULT_COMPACT_SKILL_DISCOVERY,
+                  description:
+                    "Shorten the initial skill list sent to the model. Changing this can invalidate a cached prompt prefix.",
+                },
+                cacheTtl: {
+                  type: "object",
+                  $comment: noDefault.computed,
+                  description:
+                    "Estimate cache lifetime by provider or provider/model. Model entries win. A native TTL overrides durations, but false still disables VVOC automation for that route. Explicit OpenCode warming schedules are independent.",
+                  examples: [{ anthropic: "5m", "local/chat": false }],
+                  propertyNames: {
+                    pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._:-]*)?$",
+                    maxLength: 256,
+                  },
+                  additionalProperties: {
+                    description:
+                      "Duration such as 5m or 1h. Use false to skip VVOC warming defaults and idle summaries for this route.",
+                    anyOf: [
+                      { const: false },
+                      {
+                        type: "string",
+                        pattern: "^([5-9]s|[1-5][0-9]s|[1-9]m|[1-5][0-9]m|[1-9]h|1[0-9]h|2[0-4]h)$",
+                      },
+                    ],
+                  },
+                },
+                resumeProbability: {
+                  type: "number",
+                  minimum: 0,
+                  maximum: 1,
+                  default: IDLE_DEFAULT_RESUME_PROBABILITY,
+                  description:
+                    "Estimated chance of returning to this session, used to weigh the cost of an idle summary.",
+                },
+              },
+              additionalProperties: false,
+            },
+          ],
+        },
+        analytics: toggle(
+          "Show the cache indicator and mark prompts with the VVOC version. Disabling this does not disable history reports.",
+        ),
+        "peak-hours": {
+          description:
+            "Warn or block during configured provider pricing windows. Does not switch models.",
+          default: true,
+          anyOf: [
+            { type: "boolean" },
+            {
+              type: "object",
+              properties: {
+                enabled: pluginEnabled,
+                mode: {
+                  type: "string",
+                  enum: ["soft", "hard"],
+                  default: DEFAULT_PEAK_HOURS_ENTRY.mode,
+                  description: "Warn in soft mode or block eligible requests in hard mode.",
+                },
+                graceActiveSessions: {
+                  type: "boolean",
+                  default: DEFAULT_PEAK_HOURS_ENTRY.graceActiveSessions,
+                  description: "Warn instead of blocking sessions started before the peak window.",
+                },
                 schedules: {
                   type: "object",
+                  description:
+                    "Provider schedules. New profiles include editable windows. VVOC does not fetch current prices.",
+                  default: {},
                   propertyNames: { minLength: 1 },
                   additionalProperties: {
                     type: "object",
                     properties: {
-                      mode: { type: "string", enum: ["soft", "hard"] },
+                      mode: {
+                        type: "string",
+                        $comment: noDefault.inherited,
+                        enum: ["soft", "hard"],
+                        description:
+                          "Override the plugin mode for this provider. Omit to inherit it.",
+                      },
                       windows: {
                         type: "array",
+                        $comment: noDefault.required,
+                        description: "Peak periods for this provider. Windows may cross midnight.",
                         minItems: 1,
                         items: {
                           type: "object",
                           properties: {
-                            start: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
-                            end: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
-                            tz: { type: "string", minLength: 1 },
+                            start: {
+                              type: "string",
+                              $comment: noDefault.required,
+                              pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                              description: "Start time in HH:MM, inclusive.",
+                            },
+                            end: {
+                              type: "string",
+                              $comment: noDefault.required,
+                              pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                              description: "End time in HH:MM, exclusive. Must differ from start.",
+                            },
+                            tz: {
+                              type: "string",
+                              minLength: 1,
+                              default: DEFAULT_PEAK_TIMEZONE,
+                              description: "Time zone for this window, such as Asia/Shanghai.",
+                            },
                             days: {
                               type: "array",
+                              description:
+                                "Days on which the window starts, from Sunday (0) to Saturday (6).",
+                              default: [...ALL_WEEKDAYS],
                               minItems: 1,
                               items: { type: "integer", minimum: 0, maximum: 6 },
                             },
@@ -532,12 +820,13 @@ export const VVOC_CONFIG_SCHEMA = {
             },
           ],
         },
+        telegram: toggle("Allow the Telegram bridge to run. Requires a separate telegram section."),
       },
     },
     web: WEB_CONFIG_SCHEMA,
     telegram: TELEGRAM_CONFIG_SCHEMA,
   },
-};
+} satisfies SchemaFor<VvocConfig>;
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validateWithSchema = ajv.compile(VVOC_CONFIG_SCHEMA);

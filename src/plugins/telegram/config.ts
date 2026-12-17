@@ -1,21 +1,17 @@
 import { createHash } from "node:crypto";
 import { resolveEnvPlaceholders } from "../../lib/env-substitution.js";
 import type { VvocTelegramConfig } from "../../lib/vvoc-config.js";
+import {
+  DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES,
+  DEFAULT_TELEGRAM_MAX_TOPICS,
+  DEFAULT_TELEGRAM_SETTINGS,
+} from "../../lib/plugin-defaults.js";
 
-/** Default minutes a session stays active after its last update before its topic closes. */
-export const DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES = 240;
-
-/** Default number of session topics kept live beside General; older topics are deleted. */
-export const DEFAULT_TELEGRAM_MAX_TOPICS = 20;
-
-/** Default owner-tunable delivery settings: reasoning hidden, tool detail compact, markdown replies. */
-export const DEFAULT_TELEGRAM_SETTINGS = {
-  showReasoning: false,
-  showToolCalls: true,
-  formatMode: "markdown",
-  codeFileMaxKb: 100,
-  mergeWindowMs: 1_500,
-} as const;
+export {
+  DEFAULT_TELEGRAM_ACTIVITY_WINDOW_MINUTES,
+  DEFAULT_TELEGRAM_MAX_TOPICS,
+  DEFAULT_TELEGRAM_SETTINGS,
+};
 
 /** Fully defaulted delivery settings consumed by the delivery layer. */
 export type TelegramRuntimeSettings = {

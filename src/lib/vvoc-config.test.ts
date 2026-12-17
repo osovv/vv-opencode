@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseRoutingConfig } from "../plugins/hashline-edit/routing.js";
+import { parsePeakHoursEntry } from "./peak-hours.js";
 import {
   createDefaultSecretsRedactionConfig,
   createDefaultVvocConfig,
@@ -25,8 +27,8 @@ test("compact skill discovery accepts only explicit booleans and stays sparse", 
     ).toEqual(entry);
   }
   for (const compactSkillDiscovery of ["true", 1, null, [], {}]) {
-    config.plugins["context-management"] = { compactSkillDiscovery };
-    expect(validateVvocConfigDocument(config).length).toBeGreaterThan(0);
+    const plugins = { ...config.plugins, "context-management": { compactSkillDiscovery } };
+    expect(validateVvocConfigDocument({ ...config, plugins }).length).toBeGreaterThan(0);
   }
 });
 
@@ -38,7 +40,7 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
     idleCompaction: true,
     resumeProbability: 0.6,
     cacheTtl: { openai: "30m", "openai/gpt-6.3-astra-fast": "12h", deepseek: false },
-  };
+  } as const;
   config.plugins["context-management"] = entry;
   expect(
     parseVvocConfigText(renderVvocConfig(config), "test").plugins["context-management"],
@@ -55,8 +57,8 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
     { decisionModel: "provider/model" },
     { mode: "warn" },
   ]) {
-    config.plugins["context-management"] = invalid;
-    expect(validateVvocConfigDocument(config).length).toBeGreaterThan(0);
+    const plugins = { ...config.plugins, "context-management": invalid };
+    expect(validateVvocConfigDocument({ ...config, plugins }).length).toBeGreaterThan(0);
   }
 });
 
@@ -208,6 +210,15 @@ describe("optional web section parsing", () => {
     const parsed = parseVvocConfigText(docWithWeb({ fetch: { provider: "spider" } }), "test");
     expect(parsed.web?.fetch?.provider).toBe("spider");
     expect(parsed.web?.search).toBeUndefined();
+  });
+
+  test("v4 preserves an optional region when switching away from zai", () => {
+    const profile = createDefaultVvocConfig();
+    profile.web = {
+      search: { provider: "exa", region: "china" },
+      fetch: { provider: "native", region: "international" },
+    };
+    expect(parseVvocConfigText(renderVvocConfig(profile), "test").web).toEqual(profile.web);
   });
 
   test("zai search and fetch require and preserve explicit regions", () => {
@@ -381,6 +392,40 @@ test("the published schema matches the runtime contract", () => {
   expect(JSON.parse(readFileSync(SCHEMA_PATH, "utf8"))).toEqual(VVOC_CONFIG_SCHEMA);
 });
 
+test("editor and peak-hour hints match sparse settings, not just a fresh install", () => {
+  const { plugins } = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")).properties;
+  const routing = plugins.properties["edit-routing"].anyOf[1].properties.routing;
+  expect(parseRoutingConfig(routing.default)).toEqual(parseRoutingConfig(undefined));
+  expect(routing.properties.default.default).toBe(parseRoutingConfig({}).default);
+  expect(parseRoutingConfig({ rules: routing.properties.rules.default })).toEqual(
+    parseRoutingConfig({}),
+  );
+  const peak = plugins.properties["peak-hours"].anyOf[1].properties;
+  expect({
+    enabled: peak.enabled.default,
+    mode: peak.mode.default,
+    graceActiveSessions: peak.graceActiveSessions.default,
+    schedules: peak.schedules.default,
+  }).toEqual(parsePeakHoursEntry({}).entry);
+});
+
+test("schema defaults describe settings without populating a sparse profile", () => {
+  const profile = { ...createDefaultVvocConfig(), plugins: {}, web: { search: {} } };
+  const before = structuredClone(profile);
+  expect(validateVvocConfigDocument(profile)).toEqual([]);
+  expect(profile).toEqual(before);
+  const fields = VVOC_CONFIG_SCHEMA.properties;
+  expect(fields.roles.default).toEqual(profile.roles);
+  expect(fields.guardian.properties.timeoutMs.default).toBe(profile.guardian.timeoutMs);
+  expect(fields.secretsRedaction.properties.patterns.properties.builtin.default).toEqual(
+    profile.secretsRedaction.patterns.builtin,
+  );
+  expect(fields.decisionAnalytics.default).toBe(true);
+  expect(fields.decisionModel.default).toBe("auto");
+  expect(fields.telegram.properties.botToken).not.toHaveProperty("default");
+  expect(fields.web.properties.search.properties.apiKey).not.toHaveProperty("default");
+});
+
 describe("plugins union parsing and schema", () => {
   function docWithPlugins(plugins: unknown): string {
     return JSON.stringify({ ...createDefaultVvocConfig(), plugins }, null, 2);
@@ -412,8 +457,8 @@ describe("plugins union parsing and schema", () => {
   });
 
   test("native and dsh round-trip as defaults and rules, including exact exceptions", () => {
-    for (const mode of ["native", "dsh"]) {
-      const routing = { default: mode, rules: { family: "edit", "=Family-X": mode } };
+    for (const mode of ["native", "dsh"] as const) {
+      const routing = { default: mode, rules: { family: "edit", "=Family-X": mode } } as const;
       const text = docWithPlugins({ "edit-routing": { routing } });
       expect(parseVvocConfigText(text, "test").plugins["edit-routing"]).toEqual({ routing });
     }

@@ -1,4 +1,5 @@
 import { disposeAll } from "../../runtime/dispose.js";
+import { DEFAULT_COMPACT_SKILL_DISCOVERY } from "../../lib/plugin-defaults.js";
 import { Plugin } from "@opencode/plugin";
 import { acquireNativeSnapshotRuntime } from "../../runtime/context.js";
 import { registerWorkspace } from "./workspace.js";
@@ -27,9 +28,10 @@ export const ContextManagementPlugin = Plugin.define({
         inspect: family.settings.plugins.context !== false,
         compactSkillDiscovery:
           typeof entry === "object" &&
-          entry !== null &&
           !Array.isArray(entry) &&
-          entry.compactSkillDiscovery === true,
+          entry?.compactSkillDiscovery !== undefined
+            ? entry.compactSkillDiscovery === true
+            : DEFAULT_COMPACT_SKILL_DISCOVERY,
       };
     };
     const enabled = async (sessionID: string) => (await policyFor(sessionID)).enabled;
