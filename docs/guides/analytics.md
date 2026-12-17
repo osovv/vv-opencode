@@ -1,17 +1,24 @@
-# Learn from past sessions
+# Analytics
 
-| Ask your agent | Use |
-|---|---|
-| What did we finish and where did we stop? | `vvoc-project-session-history` |
-| Where did this task get stuck, including work delegated to subagents? | `vv-reflector` |
-| Which models cost the most? How did compaction affect cache hits? | `vvoc-usage-analytics` |
+Ask your agent about your work. VVOC includes two skills that use OpenCode's
+session history and usage data: `vvoc-project-session-history` and `vvoc-usage-analytics`.
 
-## Where did the agent need my input?
+## Session history
 
-`vvoc analytics sessions` lists local activity. `vvoc analytics decisions`
-uses a model to rank exchanges where the agent likely needed your answer.
-It can [send excerpts to another provider and incur charges](../configuration.md#decision-reports).
+- What did we work on last week?
+- Where did we leave off?
+- Why did we decide to implement it this way?
+- How often did agents need my input, and why?
 
-Read the original exchange before changing your workflow. If you keep
-repeating the same test command, document it. If the agent asks before
-using a shared database, you may want it to keep asking.
+## Usage and performance
+
+- Which models have I been using most?
+- How has my cache hit rate changed over the last month?
+- How much did this task cost, including subagents?
+- How effective is context compaction?
+
+## Retrospectives
+
+- Where did the agent struggle during this task?
+- Which of my interventions could have been avoided?
+- What could we improve in our development environment?
