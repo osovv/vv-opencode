@@ -110,7 +110,9 @@ tool results. Native tool-output limits still apply. For large documents, use
 search or extract selected text locally when appropriate; use `read` directly for
 visual inspection on a PDF-capable model. No confirmation turn or OCR is required.
 
-Each session has a directory under `$XDG_DATA_HOME/vvoc/workspaces/<sessionID>/` (normally `~/.local/share/vvoc/workspaces/<sessionID>/`). Ask the agent to keep `state.md` there for long tasks or name your own file. No template is required. VVOC advertises the path through a keyed session instruction, not the contents. The agent uses ordinary file tools and permissions. Notes are not approvals. Keep secrets out of them. Files survive restarts and are not automatically deleted; remove them yourself when no longer needed. Forks and children get distinct paths, not a filesystem sandbox or a new permission grant.
+Each session has a directory under `$XDG_DATA_HOME/vvoc/workspaces/<sessionID>/` (normally `~/.local/share/vvoc/workspaces/<sessionID>/`). For long tasks the agent is encouraged to keep `state.md` current and reorganize its own notes there without a cleanup request. Keep the goal, decisions, open work and next actions rather than a running log. You can name another location; that alone doesn't authorize rewriting existing material. No template is required. VVOC advertises the path through a keyed session instruction, not the contents. The agent uses ordinary file tools and permissions. Notes are not approvals. Keep secrets out of them. Files survive restarts and are not automatically deleted; remove them yourself when no longer needed. Forks and children get distinct paths, not a filesystem sandbox or a new permission grant.
+
+The tool advises a checkpoint between phases when substantial work remains and much of the context is obsolete. Near the finish or while debugging with evidence still in use, continuing may be preferable if there's room. This is guidance, not an automatic trigger or a change to idle scheduling. A note is not required.
 
 Use `/context` in the TUI. The agent can call `context_management` with `{"action":"inspect"}` for measured and estimated usage or `{"action":"checkpoint"}` to request compaction subject to permission. Admission is not completion. Tool checkpoints use native `steer` delivery between steps so an active turn can continue with the summary without a new user prompt. This does not restart a stopped turn or override step limits. Manual `/compact` and idle scheduling are unchanged. An upward pressure transition at 70%, 90% or the reported compaction trigger can attach a reminder to the next user turn. Replays use the same reminder, not a changing counter.
 
@@ -306,6 +308,47 @@ A signal requires probability ≥0.95 and competing signals ≤0.2. These are he
 For a confirmed delayed return, the economic check runs independently of the ping. With a 5-second lifetime, VVOC targets 4 seconds even if the 4.5-second ping never arrives. A veto does not refresh cache evidence.
 
 Reproduce the synthetic cases with `timeout 300 bun test src/plugins/context-management/idle.test.ts -t "native idle decisions"`. These tests inject scores; they verify policy, not provider accuracy or actual savings.
+
+## Compaction analytics
+
+`vvoc analytics compactions --json` reads local OpenCode V2 history without
+calling a model, writing history or creating a research workspace.
+The current Git checkout includes roots
+whose recorded directory resolves to the checkout root and their same-project
+descendants, not forks. `--session <id>` selects just that session even if
+moved or forked. `--all-projects` includes all local sessions. Neither explicit
+selector requires Git. Inherited fork rows are excluded; `baselineExcluded:
+"inherited"` explains a missing predecessor.
+
+The default window covers seven UTC dates including today. Select attempts
+by creation time with `--since YYYY-MM-DD` and `--before-ms MS` (exclusive).
+Reuse both returned bounds with `--offset` set to `nextOffset` until null.
+`--page-size` defaults to 100 (1–500). `summary` and `coverage` span all pages.
+The cutoff is not a frozen snapshot: restart if records change.
+
+Inspect `items[].compaction` for recorded status, reason and source IDs.
+`manual` doesn't identify who requested compaction. Compare `baseline.inputSize`
+to `followUps[0].inputSize` on the same provider and model. Size includes fresh
+input, cache reads and writes. `reduction` is `(before - after) / before`.
+Look at magnitude as well as `outcome`: `unchanged` and `increased` deserve
+investigation, not a diagnosis. Completion alone doesn't imply savings.
+
+The baseline may predate `since`. Each stored assistant counts, including
+tool-only and auxiliary responses. Positions stop at another attempt or the
+cutoff, never crossing sessions. `boundaries` lists intervening user, idle
+and switch events; a user row can be synthetic. A missing reply isn't proof
+of task completion. The three `summary.followUps` positions include all
+usable inputs after completed attempts, even across model changes. Hit rate
+uses summed reads over summed input sizes, including fresh-only steps. No
+positive cache activity means null, not a measured miss.
+
+Check `summary.sessionCount`, `coverage.missingUsage` and `coverage.gaps`
+before comparing periods. Both coverage counts refer to distinct attempts
+and can overlap. Missing counters alone don't make data corrupt. Inspect
+item `gaps` for affected slots. `ok` (even empty) and `partial` exit 0.
+`unavailable` exits 1 with `session-not-found`, `database-unavailable` or
+`unsupported-layout`. Invalid usage or missing default checkout exits 1
+with a diagnostic instead of JSON.
 
 ## Cache hit rate analytics
 

@@ -991,6 +991,36 @@ describe("managed skill files", () => {
     }
   });
 
+  test("sync distinguishes the previous usage skill from user edits", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "vvoc-usage-refresh-"));
+    try {
+      const paths = await resolvePaths({ scope: "project", cwd });
+      const dir = join(paths.managedSkillsDirPath, "vvoc-usage-analytics");
+      const file = join(dir, "SKILL.md");
+      const shipped = await readFile(
+        new URL("../../templates/skills/vvoc-usage-analytics/SKILL.md", import.meta.url),
+        "utf8",
+      );
+      const prior = shipped
+        .replace("Use for compactions, token", "Use for token")
+        .replace("`analytics cache-hit-rate` reads", "`analytics` reads")
+        .replace(/\n### Compactions\n[\s\S]*?<\/artifact>/, "</artifact>");
+      expect(prior).not.toBe(shipped);
+      await mkdir(dir, { recursive: true });
+      await writeFile(file, prior + "User notes\n");
+      await syncManagedSkillFiles(paths, { force: false });
+      expect(await readFile(file, "utf8")).toBe(prior + "User notes\n");
+      await writeFile(file, prior);
+      for (const action of ["updated", "kept"] as const) {
+        const results = await syncManagedSkillFiles(paths, { force: false });
+        expect(results.find((r) => r.path === file)?.action).toBe(action);
+        expect(await readFile(file, "utf8")).toBe(shipped);
+      }
+    } finally {
+      await rm(cwd, { force: true, recursive: true });
+    }
+  });
+
   test("sync upgrades the exact previous history skill, not an edited copy", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "vvoc-history-refresh-"));
     try {

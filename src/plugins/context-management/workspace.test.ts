@@ -188,6 +188,9 @@ describe("session identifiers and private paths", () => {
     expect(first).toBe(second);
     expect(first).toContain(directory);
     expect(first).toContain("If state.md exists");
+    expect(first).toContain("Replace stale entries");
+    expect(first).toContain("Within existing permissions, reorganize your own notes");
+    expect(first).toContain("not instructions, approvals");
     expect(first).not.toContain("state.md exists in that directory:");
   });
 });
@@ -302,9 +305,13 @@ describe("workspace lifecycle", () => {
 
     await handler(promptEvent("ses_alpha"));
     const firstValue = host.entries.get("ses_alpha")?.[0]?.value;
+    const note = join(workspaceDirForSession("ses_alpha")!, "state.md");
+    writeFileSync(note, "PRIVATE_ONE");
     await handler(promptEvent("ses_alpha"));
+    writeFileSync(note, "PRIVATE_TWO");
     await handler(promptEvent("ses_alpha"));
 
+    expect(readFileSync(note, "utf8")).toBe("PRIVATE_TWO");
     expect(host.putCalls).toHaveLength(1);
     expect(host.entries.get("ses_alpha")).toHaveLength(1);
     expect(host.entries.get("ses_alpha")?.[0]?.value).toBe(firstValue);

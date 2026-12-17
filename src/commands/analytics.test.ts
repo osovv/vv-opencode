@@ -12,7 +12,207 @@ import {
 import { Database } from "bun:sqlite";
 import { decisionsCommand } from "./history.js";
 import { createDefaultVvocConfig } from "../lib/vvoc-config.js";
-import { existsSync, symlinkSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, symlinkSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
+
+test("compactions CLI: local transaction, isolated scopes, exact errors and page-independent summary", async () => {
+  const home = await mkdtemp(join(tmpdir(), "vv-compactions-cli-"));
+  const checkout = join(home, "repo"),
+    sibling = join(home, "other"),
+    file = join(home, "db");
+  const cli = join(
+    import.meta.dir,
+    process.env.VVOC_TEST_BUILT_CLI === "1" ? "../../dist/cli.js" : "../cli.ts",
+  );
+  const before = Date.UTC(2026, 11, 17, 12);
+  const cutoff = ["--before-ms", String(before)];
+  let hits = 0;
+  const trap = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      hits++;
+      return new Response("unexpected", { status: 500 });
+    },
+  });
+  const preload = join(home, "record-fetch.js");
+  writeFileSync(
+    preload,
+    `const original = globalThis.fetch; globalThis.fetch = () => original("${trap.url}");`,
+  );
+  async function run(cwd: string, ...flags: string[]) {
+    const p = Bun.spawn(
+      [process.execPath, "--preload", preload, cli, "analytics", "compactions", ...flags],
+      {
+        cwd,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: {
+          PATH: process.env.PATH,
+          HOME: home,
+          XDG_DATA_HOME: home,
+          XDG_CONFIG_HOME: home,
+          OPENCODE_DB: file,
+          HTTP_PROXY: String(trap.url),
+          HTTPS_PROXY: String(trap.url),
+        },
+      },
+    );
+    const [code, out, err] = await Promise.all([
+      p.exited,
+      new Response(p.stdout).text(),
+      new Response(p.stderr).text(),
+    ]);
+    expect(out + err).not.toContain("PRIVATE");
+    return { code, out, err };
+  }
+  async function json(cwd: string, reason: string | null, ...flags: string[]) {
+    const { out, err, code } = await run(cwd, ...flags);
+    expect(err).toBe("");
+    expect(code).toBe(reason ? 1 : 0);
+    const r = JSON.parse(out);
+    expect(out).toBe(JSON.stringify(r) + "\n");
+    expect(r).toMatchObject({ schemaVersion: 1, reason });
+    if (reason) expect(r).toMatchObject({ status: "unavailable", items: [] });
+    return r;
+  }
+  const inventory = () => readdirSync(home, { recursive: true }).sort();
+  let db: Database | undefined;
+  try {
+    for (const cwd of [checkout, sibling])
+      expect(Bun.spawnSync(["git", "init", "-q", cwd]).exitCode).toBe(0);
+    for (const flags of [
+      ["--session", "a", "--all-projects"],
+      ["--since", "2026-02-30"],
+      ["--before-ms", "0"],
+      ["--session"],
+      ["--session", "--all-projects"],
+      ["--offset", "-1"],
+      ["--page-size", "501"],
+      ["--page-size", "0"],
+      ["--sesion", "PRIVATE"],
+      ["--session", "a", "--session", "b"],
+      ["PRIVATE"],
+      [],
+    ]) {
+      expect(await run(flags.length ? checkout : home, ...flags)).toEqual({
+        code: 1,
+        out: "",
+        err: "Expected a checkout or one scope selector, valid UTC interval and pagination. See vvoc analytics compactions --help.\n",
+      });
+    }
+    await json(checkout, "database-unavailable");
+    expect(existsSync(file)).toBe(false);
+    db = new Database(file);
+    db.exec(
+      "CREATE TABLE session_v2(id,parent_id,project_id,directory,time_created,fork_session_id)",
+    );
+    await json(checkout, "unsupported-layout");
+    db.exec("CREATE TABLE session_message(id,session_id,type,seq,time_created,data)");
+    for (const [id, dir, parent, fork] of [
+      ["a", checkout, null, null],
+      ["b", sibling, null, null],
+      ["c", sibling, "a", null],
+      ["f", checkout, null, "a"],
+    ] as const)
+      db.run("INSERT INTO session_v2 VALUES(?,?,'p',?,?,?)", [id, parent, dir, before - 100, fork]);
+    await json(home, "session-not-found", "--session", "missing");
+    expect(await json(checkout, null)).toMatchObject({ total: 0, status: "ok" });
+    const insert = (sid: string, n: number, type: string, input: number, at = before - 1) => {
+      db!.run("INSERT INTO session_message VALUES(?,?,?,?,?,?)", [
+        `${sid}${n}`,
+        sid,
+        type,
+        n,
+        at,
+        JSON.stringify({
+          model: { providerID: "p", id: "m" },
+          tokens: { input, cache: { read: 0, write: 0 } },
+          summary: "PRIVATE",
+          status: "completed",
+          reason: "auto",
+          parts: [{ text: "PRIVATE" }],
+        }),
+      ]);
+    };
+    for (const s of ["a", "b", "c", "f"]) {
+      insert(s, 1, "assistant", 300, before - 8 * 86400000);
+      insert(s, 2, "compaction", 10);
+      insert(s, 3, "assistant", s === "c" ? 340 : 40);
+    }
+    insert("f", 0, "compaction", 1, before - 101);
+    insert("a", 4, "compaction", 1, before);
+    const files = inventory(),
+      bytes = readFileSync(file);
+    const r = await json(checkout, null, ...cutoff);
+    expect(r).toMatchObject({
+      status: "ok",
+      scope: { kind: "checkout", checkout },
+      since: "2026-12-11",
+      beforeMs: before,
+      total: 2,
+      nextOffset: null,
+      summary: { comparable: 2, sessionCount: 2, byOutcome: { reduced: 1, increased: 1 } },
+    });
+    expect(
+      r.items.map((i: { compaction: { messageID: string } }) => i.compaction.messageID),
+    ).toEqual(["a2", "c2"]);
+    for (const offset of [0, 1, 3]) {
+      const page = await json(
+        checkout,
+        null,
+        "--json",
+        ...cutoff,
+        "--since",
+        r.since,
+        "--page-size",
+        "1",
+        "--offset",
+        String(offset),
+      );
+      expect(page).toEqual({
+        ...r,
+        offset,
+        nextOffset: offset === 0 ? 1 : null,
+        items: r.items.slice(offset, offset + 1),
+      });
+    }
+    expect((await json(home, null, ...cutoff, "--all-projects", "--page-size", "500")).total).toBe(
+      4,
+    );
+    expect((await json(home, null, ...cutoff, "--session", "f")).items[0].baselineExcluded).toBe(
+      "inherited",
+    );
+    expect(
+      (await json(home, null, ...cutoff, "--session", "b")).items[0].compaction.messageID,
+    ).toBe("b2");
+    expect(inventory()).toEqual(files);
+    expect(readFileSync(file).equals(bytes)).toBe(true);
+    db.exec(
+      `PRAGMA journal_mode=WAL; UPDATE session_message SET data='PRIVATE' WHERE id='a2'; BEGIN; DELETE FROM session_message;`,
+    );
+    const walFiles = inventory(),
+      wal = readFileSync(file + "-wal");
+    expect(await json(checkout, null, ...cutoff)).toMatchObject({
+      status: "partial",
+      total: 2,
+      coverage: { gaps: 1 },
+    });
+    expect(inventory()).toEqual(walFiles);
+    expect(readFileSync(file + "-wal").equals(wal)).toBe(true);
+    db.exec("ROLLBACK");
+    expect(db.query("SELECT COUNT(*) AS n FROM session_message").get()).toEqual({ n: 14 });
+    db.close();
+    db = undefined;
+    writeFileSync(file + "-wal", wal);
+    await json(checkout, "database-unavailable", ...cutoff);
+    expect(existsSync(file + "-shm")).toBe(false);
+    expect(hits).toBe(0);
+  } finally {
+    db?.close();
+    trap.stop(true);
+    await rm(home, { recursive: true, force: true });
+  }
+}, 60000);
 
 test("local CLI: anchored pagination, cutoff, backfill and workspace identity", async () => {
   const home = await mkdtemp(join(tmpdir(), "report-"));

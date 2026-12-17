@@ -74,7 +74,7 @@ const examples: readonly OperationExample[] = [
 export const contextManagementContract: OwnedToolContract<ZodRawShape> = defineOwnedToolContract({
   toolId: CONTEXT_MANAGEMENT_TOOL_ID,
   description:
-    'Inspect the current session context pressure from host-reported measured usage and the active model window, or request one host-admitted checkpoint at a safe boundary. "inspect" is read-only and never calls a model. "checkpoint" only asks the host to compact; an admitted request is not a completed compaction. This tool cannot read, write, or manage notes, memory, files, models, or limits; use ordinary file tools for state.md.',
+    'Use "inspect" when unsure of context headroom (read-only, no model call). "checkpoint" asks the host to compact; admission is not completion. Prefer a checkpoint at a natural boundary when substantial work remains and much of the context is no longer useful. If nearly done or you would immediately need to reconstruct evidence, continue while there is room. Judge the work ahead, not the number of checklist items. This tool cannot manage files, memory, models or limits; use ordinary file tools for state.md.',
   registeredArgs: contextManagementArgs,
   examples,
 });

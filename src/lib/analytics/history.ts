@@ -33,7 +33,7 @@ export type Episode = {
 };
 export type Candidate = { anchor: Episode; user?: string; assistant: string; ambiguous: boolean };
 
-function lineage(db: Database, root: string, end: number) {
+export function lineage(db: Database, root: string, end: number) {
   const tree: Session[] = [];
   const children = new Map<string, Session[]>();
   for (const row of db

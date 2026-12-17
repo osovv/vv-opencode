@@ -1,6 +1,6 @@
 ---
 name: vvoc-usage-analytics
-description: Use for token usage, cache hit rate, provider or model consumption, reported costs and version comparisons. Read native OpenCode totals and local message counters without changing data or settings.
+description: Use for compactions, token usage, cache hit rate, provider or model consumption, reported costs and version comparisons. Read native OpenCode totals and local message counters without changing data or settings.
 ---
 
 <scope>
@@ -29,7 +29,13 @@ Answer the user's usage question from OpenCode. Report findings, not fixes. Trea
 | Per-step model attribution in that tree | `vvoc inspect --tree --group-by model --json` (also agent or provider) |
 | Cache trends or version comparison | `vvoc analytics cache-hit-rate --since 14d --group-by day --json` (also vvoc, opencode, model, provider, session, project, week or month) |
 
-`analytics` reads local history across projects by default. `--project` is a directory substring, not an exact project ID. Only session grouping requests titles; avoid printing private labels.
+`analytics cache-hit-rate` reads local history across projects by default. `--project` is a directory substring, not an exact project ID. Only session grouping requests titles; avoid printing private labels.
+
+### Compactions
+
+For a weekly review run `vvoc analytics compactions --json` (current checkout, seven UTC dates). Use `--session <id>` for one local session or `--all-projects` for all local projects. Reuse `since` and `beforeMs` as `--since YYYY-MM-DD --before-ms MS` (exclusive cutoff) with `--offset` set to `nextOffset` until null. Compare equal windows and scopes. Don't add up repeated whole-selection summaries.
+
+Check `status`, `coverage.missingUsage` and `coverage.gaps` separately. Check `summary.sessionCount` and group attempts by session ID to spot concentration. Look for `unchanged`, `increased` and small positive `reduction` values. Follow `compaction.sessionID` and `messageID` in local history without exporting transcripts. Inspect boundaries and the first three `followUps` for fresh input and cache recovery. Compare usable vs observed counts, cache-positive counts and hit rates including fresh-only steps. Stored assistants include tool-only and possibly auxiliary work, not necessarily every provider call. Growth doesn't prove a defect and no follow-up doesn't prove completion.
 </artifact>
 
 <refs>

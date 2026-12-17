@@ -1720,6 +1720,9 @@ export async function runIndependentDiscovery(
         const skills = await inventory("skill");
         const agents = await inventory("agent");
         const names = ["vvoc-usage-analytics", "vvoc-project-session-history"];
+        const usagePath = "templates/skills/vvoc-usage-analytics/SKILL.md";
+        const shipped = await sha256File(join(input.packageDir, usagePath));
+        const source = await sha256File(join(input.workspaceRoot, usagePath));
         const native = names.every(
           (name) =>
             skills.filter((item) => item.name === name && String(item.content).includes("mode=ro"))
@@ -1756,6 +1759,10 @@ export async function runIndependentDiscovery(
         const system = primarySystem(trace, label);
         const delivered = system?.split("<ownership>").length === 2 && system.includes("</communication>");
         const catalog = system?.split("<available_skills>\n")[1]?.split("\n</available_skills>")[0];
+        const usageCue = discovery === "native"
+          ? catalog?.split("</skill>").some(entry => entry.includes("<id>vvoc-usage-analytics</id>") &&
+              /<description>[^<]*compactions/.test(entry))
+          : /^- vvoc-usage-analytics: .*compactions/m.test(catalog ?? "");
         const listing = discovery === "native"
           ? names.every((name) => catalog?.includes(`<id>${name}</id>`))
           : catalog?.includes("- vv-spec: Independent synthetic fixture") &&
@@ -1769,8 +1776,8 @@ export async function runIndependentDiscovery(
             : succeeded("skill", "EXTERNAL-SKILL-MARKER");
         checks.push({
           id,
-          ok: Boolean(native && registered && delivered && listing && independent && clean && successful),
-          detail: `native=${native} agents=${registered} controller=${delivered} listing=${listing} independent=${independent} noVerdict=${clean} successful=${successful} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
+          ok: Boolean(native && registered && delivered && listing && independent && clean && successful && usageCue && shipped === source),
+          detail: `native=${native} agents=${registered} controller=${delivered} listing=${listing} independent=${independent} noVerdict=${clean} successful=${successful} usageCue=${usageCue} shipped=${shipped} source=${source} tools=${parts?.map((p) => `${p.name}:${isAnyRecord(p.state) ? p.state.status : "missing"}`).join(",")}`,
         });
       } finally {
         host.stop();
