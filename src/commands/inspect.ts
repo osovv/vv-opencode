@@ -1,4 +1,5 @@
 import { defineCommand } from "citty";
+import { helpModes } from "./help.js";
 import type { OpenCodeClient } from "@opencode/client";
 import { acquireSessionClient } from "./session.js";
 import { readInspectUsage } from "../lib/context-inspect.js";
@@ -213,20 +214,36 @@ export function parseInspect(rawArgs: string[], environmentID?: string) {
   return { sessionID, section, top: top ?? 10, tree, json, diff, groupBy };
 }
 
+const sessionArgs = {
+  sessionID: {
+    type: "positional",
+    required: false,
+    description: "Defaults to OPENCODE_SESSION_ID.",
+  },
+  json: { type: "boolean", description: "Print one JSON v1 report." },
+} as const;
+
 export default defineCommand({
   meta: {
     name: "inspect",
-    description: "Inspect a running session or compare steps with inspect diff [sessionID].",
+    description: "Inspect context, compare steps or trace subagent usage.",
   },
-  args: {
-    sessionID: {
-      type: "positional",
-      required: false,
-      description: "Defaults to OPENCODE_SESSION_ID.",
+  ...helpModes({
+    diff: {
+      description: "Compare the last two steps with reported prompt usage.",
+      args: sessionArgs,
     },
-    json: { type: "boolean", description: "Print one JSON v1 report." },
-    section: { type: "string", description: `Only show ${sections.join(", ")}, history.` },
-    top: { type: "string", description: "History ranking limit (1–50, default 10)." },
+  }),
+  args: {
+    ...sessionArgs,
+    section: {
+      type: "string",
+      description: `Show ${sections.join(", ")} or history. Cannot combine with --tree.`,
+    },
+    top: {
+      type: "string",
+      description: "With --section history, limit results to 1–50 (default 10).",
+    },
     tree: {
       type: "boolean",
       description: "Show reported usage of the selected session and its descendants.",

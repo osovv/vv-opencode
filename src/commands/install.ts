@@ -2,7 +2,7 @@ import { defineSetupCommand } from "./setup.js";
 
 const install = defineSetupCommand({
   command: "install",
-  description: "Install vv-opencode into OpenCode config.",
+  description: "Set up VVOC agents, skills and plugins without prompts.",
   scopeDescription: "Write to global or project config.",
 });
 

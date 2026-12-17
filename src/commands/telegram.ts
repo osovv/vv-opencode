@@ -5,7 +5,7 @@ import logCommand from "./telegram-log.js";
 export default defineCommand({
   meta: {
     name: "telegram",
-    description: "Telegram bridge commands.",
+    description: "Check the Telegram bridge or read its log.",
   },
   subCommands: {
     status: statusCommand,

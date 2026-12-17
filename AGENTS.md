@@ -26,8 +26,8 @@ update portable `vv-*` skills here. See [the decision](docs/decisions/0001-indep
 - **Config or setup:** use [Configuration](docs/configuration.md) and
   [Installation](docs/installation.md) for the public
   contract and [the vvoc schema](schemas/vvoc/v4.json) for the `vvoc.json` format.
-- **Public CLI, setup, examples, config paths or exports:** update the
-  [relevant guide](CONTRIBUTING.md#where-documentation-belongs) in the same change.
+- **Public CLI, setup, examples, config paths or exports:** document CLI syntax in
+  Citty and update [affected guides](CONTRIBUTING.md#where-documentation-belongs).
   `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
 - **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);
   take verified versions from `src/hosts.json`, not from a copied version number.

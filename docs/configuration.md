@@ -1,11 +1,15 @@
 # Configuration and diagnostics
 
+## Decision reports
+
 `analytics decisions` alone triggers retrospective classification. It is enabled
 by default and can send many masked exchanges to another provider at a cost.
 Set top-level `"decisionAnalytics": false` to disable only this report's inference,
 or `"decisionModel": false` to disable native decisions generally. A pinned
 `decisionModel` is exclusive. Otherwise prefer the caller's provider, then the
 first enabled decision model for this checkout. Local reports and SQL are independent.
+
+## Configuration scopes
 
 Mutating commands default to global scope for backward compatibility; add `--scope project` to write a project-local layer. Read and diagnostic commands accept `--scope global|project|effective`, where `effective` resolves in this order:
 

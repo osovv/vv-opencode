@@ -68,7 +68,9 @@ Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
 | Understand how agents work together | [Agents and review](docs/agents.md) |
 | Review past sessions and measure what changed | [Analytics](docs/guides/analytics.md) |
 | Explore context management, web search and Telegram | [Plugins](docs/plugins.md) |
-| Look up a command | [CLI reference](docs/cli.md) |
+
+Run `vvoc --help` to list commands. Add `--help` at any level, for example
+`vvoc analytics decisions --help`.
 
 [Full guides on GitHub](https://github.com/osovv/vv-opencode/tree/main/docs) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)
 
