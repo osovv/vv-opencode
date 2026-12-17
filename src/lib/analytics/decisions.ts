@@ -1,6 +1,7 @@
 import type { OpenCodeClient, GenerateDecisionResult } from "@opencode/client";
 import { loadEffectiveVvocConfig, type VvocConfigSnapshot } from "../config-layers.js";
 import { decisionValues, selectDecisionModel } from "../decisions.js";
+import { DEFAULT_DECISION_ANALYTICS, DEFAULT_DECISION_MODEL } from "../plugin-defaults.js";
 import type { Candidate, readHistory } from "./history.js";
 
 const question = {
@@ -144,8 +145,9 @@ export async function decisions(
   } catch {
     return finish("invalid-config", true);
   }
-  if (loaded.config.decisionAnalytics === false) return finish("analytics-disabled", true);
-  const route = loaded.config.decisionModel ?? "auto";
+  if (!(loaded.config.decisionAnalytics ?? DEFAULT_DECISION_ANALYTICS))
+    return finish("analytics-disabled", true);
+  const route = loaded.config.decisionModel ?? DEFAULT_DECISION_MODEL;
   if (route === false) return finish("decisions-disabled", true);
   if (!items.length) return finish(null);
   let mask;

@@ -1,4 +1,7 @@
 // Shared by plugin resolvers and the editor-facing vvoc.json schema.
+export const DEFAULT_DECISION_MODEL = "auto";
+export const DEFAULT_DECISION_ANALYTICS = true;
+export const DEFAULT_COMPACT_SKILL_DISCOVERY = false;
 export const DEFAULT_GUARDIAN_BACKEND = "fast";
 export const DEFAULT_LOW_RISK_THRESHOLD = 0.95;
 export const IDLE_DEFAULT_RESUME_PROBABILITY = 0.5;

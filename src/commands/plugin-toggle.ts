@@ -1,11 +1,11 @@
 import { defineCommand } from "citty";
-import { PLUGIN_TOGGLE_NAMES } from "../lib/plugin-toggle-config.js";
+import { PLUGIN_TOGGLE_NAMES, type PluginName } from "../lib/plugin-toggle-config.js";
 import { resolvePaths } from "../lib/opencode.js";
 import { updateVvocConfigDocument } from "../lib/opencode/vvoc-config-io.js";
 import type { Scope } from "../lib/opencode.js";
 
 async function togglePlugin(
-  pluginName: string,
+  pluginName: PluginName,
   enabled: boolean,
   scope: Scope,
   cwd: string,
@@ -34,14 +34,15 @@ async function runToggle(args: Record<string, unknown>, enabled: boolean): Promi
   console.log(await togglePlugin(pluginName, enabled, scope, process.cwd(), configDir));
 }
 
-function readPluginName(value: unknown): string {
+function readPluginName(value: unknown): PluginName {
   const pluginName = typeof value === "string" ? value.trim() : "";
-  if (!PLUGIN_TOGGLE_NAMES.includes(pluginName as (typeof PLUGIN_TOGGLE_NAMES)[number])) {
+  const name = PLUGIN_TOGGLE_NAMES.find((candidate) => candidate === pluginName);
+  if (!name) {
     throw new Error(
       `Unknown plugin "${pluginName}". Available plugins: ${PLUGIN_TOGGLE_NAMES.join(", ")}`,
     );
   }
-  return pluginName;
+  return name;
 }
 
 const pluginArg = {

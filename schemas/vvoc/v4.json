@@ -17,11 +17,13 @@
   "properties": {
     "$schema": {
       "type": "string",
+      "$comment": "Determined at runtime",
       "minLength": 1,
       "description": "Hosted JSON Schema URL for vvoc.json."
     },
     "version": {
       "type": "integer",
+      "$comment": "Required input",
       "const": 4,
       "description": "Configuration format version, independent of the VVOC package version."
     },
@@ -74,6 +76,7 @@
     },
     "guardian": {
       "type": "object",
+      "$comment": "Container with per-field defaults",
       "description": "Review permission requests. If Guardian cannot confirm low risk, you decide.",
       "additionalProperties": false,
       "required": [
@@ -84,6 +87,7 @@
       "properties": {
         "model": {
           "type": "string",
+          "$comment": "Inherited from the environment or parent setting",
           "minLength": 1,
           "description": "Legacy field. The fast backend uses the fast role unless OPENCODE_GUARDIAN_MODEL overrides it."
         },
@@ -126,6 +130,7 @@
     },
     "secretsRedaction": {
       "type": "object",
+      "$comment": "Container with per-field defaults",
       "description": "Mask recognized credentials in model requests. Unmatched values and secrets inside media can still be sent.",
       "additionalProperties": false,
       "required": [
@@ -161,6 +166,7 @@
         },
         "patterns": {
           "type": "object",
+          "$comment": "Container with per-field defaults",
           "description": "Combine built-in detectors, literal matches and regular expressions.",
           "additionalProperties": false,
           "required": [
@@ -183,6 +189,7 @@
                 "properties": {
                   "value": {
                     "type": "string",
+                    "$comment": "Required input",
                     "minLength": 1,
                     "description": "Text to match literally, even inside longer strings."
                   },
@@ -214,11 +221,13 @@
                 "properties": {
                   "pattern": {
                     "type": "string",
+                    "$comment": "Required input",
                     "minLength": 1,
                     "description": "Regular expression source without delimiters. Matching is global and case-insensitive."
                   },
                   "category": {
                     "type": "string",
+                    "$comment": "Required input",
                     "minLength": 1,
                     "description": "Label for the placeholder."
                   }
@@ -258,6 +267,7 @@
     },
     "presets": {
       "type": "object",
+      "$comment": "Required input",
       "description": "Named sets of role assignments. Use distinct names for custom presets; sync refreshes built-in presets.",
       "propertyNames": {
         "minLength": 1
@@ -271,11 +281,13 @@
         "properties": {
           "description": {
             "type": "string",
+            "$comment": "Absent unless configured",
             "minLength": 1,
             "description": "Summary shown by vvoc preset list."
           },
           "agents": {
             "type": "object",
+            "$comment": "Required input",
             "description": "Role assignments to change when applying this preset. Other roles keep their current models.",
             "propertyNames": {
               "minLength": 1,
@@ -293,6 +305,7 @@
     },
     "plugins": {
       "type": "object",
+      "$comment": "Container with per-field defaults",
       "description": "Use true or false to toggle a plugin or an object for its settings. Existing session families keep their recorded switches.",
       "additionalProperties": false,
       "properties": {
@@ -495,6 +508,7 @@
                 },
                 "cacheTtl": {
                   "type": "object",
+                  "$comment": "Determined at runtime",
                   "description": "Estimate cache lifetime by provider or provider/model. Model entries win. A native TTL overrides durations, but false still disables VVOC automation for that route. Explicit OpenCode warming schedules are independent.",
                   "examples": [
                     {
@@ -592,6 +606,7 @@
                     "properties": {
                       "mode": {
                         "type": "string",
+                        "$comment": "Inherited from the environment or parent setting",
                         "enum": [
                           "soft",
                           "hard"
@@ -600,6 +615,7 @@
                       },
                       "windows": {
                         "type": "array",
+                        "$comment": "Required input",
                         "description": "Peak periods for this provider. Windows may cross midnight.",
                         "minItems": 1,
                         "items": {
@@ -607,11 +623,13 @@
                           "properties": {
                             "start": {
                               "type": "string",
+                              "$comment": "Required input",
                               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                               "description": "Start time in HH:MM, inclusive."
                             },
                             "end": {
                               "type": "string",
+                              "$comment": "Required input",
                               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                               "description": "End time in HH:MM, exclusive. Must differ from start."
                             },
@@ -684,11 +702,13 @@
     },
     "web": {
       "type": "object",
+      "$comment": "Container with per-field defaults",
       "description": "Search and retrieval services independent of the chat model. External services may charge for requests.",
       "additionalProperties": false,
       "properties": {
         "search": {
           "type": "object",
+          "$comment": "Container with per-field defaults",
           "description": "Settings for web_search.",
           "additionalProperties": false,
           "properties": {
@@ -705,6 +725,7 @@
             },
             "region": {
               "type": "string",
+              "$comment": "Required input",
               "enum": [
                 "international",
                 "china"
@@ -713,6 +734,7 @@
             },
             "apiKey": {
               "type": "string",
+              "$comment": "User-supplied credential",
               "minLength": 1,
               "description": "Use a ${VAR} placeholder rather than committing a key. The provider's environment variable takes precedence."
             }
@@ -739,6 +761,7 @@
         },
         "fetch": {
           "type": "object",
+          "$comment": "Container with per-field defaults",
           "description": "Settings for web_fetch.",
           "additionalProperties": false,
           "properties": {
@@ -755,6 +778,7 @@
             },
             "region": {
               "type": "string",
+              "$comment": "Required input",
               "enum": [
                 "international",
                 "china"
@@ -763,6 +787,7 @@
             },
             "apiKey": {
               "type": "string",
+              "$comment": "User-supplied credential",
               "minLength": 1,
               "description": "Use a ${VAR} placeholder rather than committing a key. The provider's environment variable takes precedence."
             }
@@ -791,6 +816,7 @@
     },
     "telegram": {
       "type": "object",
+      "$comment": "Absent unless configured",
       "description": "Forward session activity to a private bot chat and accept prompts and approvals there. Omit this section to leave the bridge off.",
       "additionalProperties": false,
       "required": [
@@ -805,11 +831,13 @@
         },
         "botToken": {
           "type": "string",
+          "$comment": "User-supplied credential",
           "minLength": 1,
           "description": "Telegram bot token. Either a literal value or ${VAR} placeholders resolved from the OpenCode process environment at startup; never committed to project config."
         },
         "allowedUserIds": {
           "type": "array",
+          "$comment": "Required input",
           "minItems": 1,
           "items": {
             "type": "integer"
@@ -831,16 +859,19 @@
         },
         "apiRoot": {
           "type": "string",
+          "$comment": "Absent unless configured",
           "minLength": 1,
           "description": "Override https://api.telegram.org. Use only a trusted server: it receives the bot token. Cannot be combined with proxyUrl."
         },
         "proxyUrl": {
           "type": "string",
+          "$comment": "Absent unless configured",
           "minLength": 1,
           "description": "Outbound proxy URL for Telegram Bot API traffic. Cannot be combined with apiRoot."
         },
         "settings": {
           "type": "object",
+          "$comment": "Container with per-field defaults",
           "description": "Initial delivery preferences. Saved bot settings take precedence.",
           "additionalProperties": false,
           "properties": {

@@ -1,4 +1,5 @@
 import type { ModelSelection } from "../../runtime/types.js";
+import { DEFAULT_DECISION_MODEL } from "../../lib/plugin-defaults.js";
 import {
   type NativeClient,
   acquireClient,
@@ -367,7 +368,7 @@ export async function registerIdle(
     }
     const candidate: IdleCandidate = {
       controller: new AbortController(),
-      decisionModel: policy.policy.decisionModel ?? "auto",
+      decisionModel: policy.policy.decisionModel ?? DEFAULT_DECISION_MODEL,
       policyKey: idlePolicyKey(policy.policy),
       warmInterval: timing.intervalMs,
       horizon: timing.horizonMs,

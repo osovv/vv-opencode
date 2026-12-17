@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseRoutingConfig } from "../plugins/hashline-edit/routing.js";
@@ -28,8 +27,8 @@ test("compact skill discovery accepts only explicit booleans and stays sparse", 
     ).toEqual(entry);
   }
   for (const compactSkillDiscovery of ["true", 1, null, [], {}]) {
-    config.plugins["context-management"] = { compactSkillDiscovery };
-    expect(validateVvocConfigDocument(config).length).toBeGreaterThan(0);
+    const plugins = { ...config.plugins, "context-management": { compactSkillDiscovery } };
+    expect(validateVvocConfigDocument({ ...config, plugins }).length).toBeGreaterThan(0);
   }
 });
 
@@ -41,7 +40,7 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
     idleCompaction: true,
     resumeProbability: 0.6,
     cacheTtl: { openai: "30m", "openai/gpt-6.3-astra-fast": "12h", deepseek: false },
-  };
+  } as const;
   config.plugins["context-management"] = entry;
   expect(
     parseVvocConfigText(renderVvocConfig(config), "test").plugins["context-management"],
@@ -58,8 +57,8 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
     { decisionModel: "provider/model" },
     { mode: "warn" },
   ]) {
-    config.plugins["context-management"] = invalid;
-    expect(validateVvocConfigDocument(config).length).toBeGreaterThan(0);
+    const plugins = { ...config.plugins, "context-management": invalid };
+    expect(validateVvocConfigDocument({ ...config, plugins }).length).toBeGreaterThan(0);
   }
 });
 
@@ -384,25 +383,6 @@ test("the published schema matches the runtime contract", () => {
   expect(JSON.parse(readFileSync(SCHEMA_PATH, "utf8"))).toEqual(VVOC_CONFIG_SCHEMA);
 });
 
-test("published settings explain each field and suggest valid values", () => {
-  const ajv = new Ajv2020({ strict: false });
-  function visit(node: Record<string, unknown>, path: string) {
-    for (const [key, child] of Object.entries(node.properties ?? {})) {
-      expect(child.description?.trim(), `${path}.${key}`).toBeTruthy();
-      visit(child, `${path}.${key}`);
-    }
-    if (Object.hasOwn(node, "default")) {
-      expect(ajv.validate(node, node.default), path).toBe(true);
-    }
-    for (const key of ["items", "additionalProperties"]) {
-      const child = node[key];
-      if (child && typeof child === "object") visit(child as Record<string, unknown>, `${path}.*`);
-    }
-    if (Array.isArray(node.anyOf)) node.anyOf.forEach((child) => visit(child, path));
-  }
-  visit(JSON.parse(readFileSync(SCHEMA_PATH, "utf8")), "vvoc");
-});
-
 test("editor and peak-hour hints match sparse settings, not just a fresh install", () => {
   const { plugins } = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")).properties;
   const routing = plugins.properties["edit-routing"].anyOf[1].properties.routing;
@@ -468,8 +448,8 @@ describe("plugins union parsing and schema", () => {
   });
 
   test("native and dsh round-trip as defaults and rules, including exact exceptions", () => {
-    for (const mode of ["native", "dsh"]) {
-      const routing = { default: mode, rules: { family: "edit", "=Family-X": mode } };
+    for (const mode of ["native", "dsh"] as const) {
+      const routing = { default: mode, rules: { family: "edit", "=Family-X": mode } } as const;
       const text = docWithPlugins({ "edit-routing": { routing } });
       expect(parseVvocConfigText(text, "test").plugins["edit-routing"]).toEqual({ routing });
     }

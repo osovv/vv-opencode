@@ -815,7 +815,7 @@ describe("canonical vvoc config helpers", () => {
         enabled: false,
         idleCompaction: false,
         resumeProbability: 0.3,
-        cacheTtl: { openai: "30m", "openai/gpt-6.3-astra": false },
+        cacheTtl: { openai: "30m", "openai/gpt-6.3-astra": false as const },
       };
       const custom = createDefaultVvocConfig();
       custom.plugins["context-management"] = settings;

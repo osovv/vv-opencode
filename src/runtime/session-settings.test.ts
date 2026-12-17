@@ -139,7 +139,7 @@ describe("settingsFromConfig and projection", () => {
     live.plugins = { "edit-routing": false };
     const family = settingsFromConfig(live);
     expect(family.plugins["edit-routing"]).toBe(false);
-    const routing = { default: "native", rules: { kimi: "edit" } };
+    const routing = { default: "native", rules: { kimi: "edit" } } as const;
     live.plugins = { "edit-routing": { enabled: true, routing } };
     const disabled = projectFamilyConfig(family, live);
     expect(disabled.plugins["edit-routing"]).toEqual({ enabled: false, routing });

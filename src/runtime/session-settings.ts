@@ -200,7 +200,9 @@ export function mergeSettingsIntoMetadata(
 export function projectFamilyConfig(settings: FamilySettings, live: VvocConfig): VvocConfig {
   const projected = structuredClone(live);
   projected.roles = { ...settings.roles };
-  const livePlugins = isRecord(projected.plugins) ? { ...projected.plugins } : {};
+  const livePlugins: Record<string, unknown> = isRecord(projected.plugins)
+    ? { ...projected.plugins }
+    : {};
   if (!Object.hasOwn(settings.plugins, "context-management")) {
     livePlugins["context-management"] = false;
   }

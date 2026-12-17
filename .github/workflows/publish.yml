@@ -109,8 +109,8 @@ jobs:
       - name: Release check
         run: bun run release:check
 
-      - name: Typecheck
-        run: bun run typecheck
+      - name: Typecheck and verify vvoc.json
+        run: bun run config:check
 
       - name: Lint
         run: bun run lint

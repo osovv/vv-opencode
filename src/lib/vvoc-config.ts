@@ -1,5 +1,6 @@
 import { visit } from "jsonc-parser";
 import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
+import { noDefault, type SchemaFor, type Setting } from "./config-schema.js";
 import {
   BUILTIN_ROLE_NAMES,
   parseModelSelection,
@@ -10,6 +11,9 @@ import {
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package.js";
 import { ALL_WEEKDAYS, DEFAULT_PEAK_TIMEZONE } from "./peak-hours.js";
 import {
+  DEFAULT_COMPACT_SKILL_DISCOVERY,
+  DEFAULT_DECISION_ANALYTICS,
+  DEFAULT_DECISION_MODEL,
   DEFAULT_FETCH_PROVIDER,
   DEFAULT_GUARDIAN_BACKEND,
   DEFAULT_LOW_RISK_THRESHOLD,
@@ -24,7 +28,6 @@ import {
   createDefaultPluginToggleConfig,
   DEFAULT_HASHLINE_EDIT_ROUTING,
   DEFAULT_PEAK_HOURS_ENTRY,
-  PLUGIN_TOGGLE_NAMES,
   EDIT_MODES,
   type VvocPluginToggleConfig,
 } from "./plugin-toggle-config.js";
@@ -180,12 +183,14 @@ export type ParsedVvocConfig = {
 
 const GUARDIAN_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
   description: "Review permission requests. If Guardian cannot confirm low risk, you decide.",
   additionalProperties: false,
   required: ["timeoutMs", "approvalRiskThreshold", "reviewToastDurationMs"],
   properties: {
     model: {
       type: "string",
+      $comment: noDefault.inherited,
       minLength: 1,
       description:
         "Legacy field. The fast backend uses the fast role unless OPENCODE_GUARDIAN_MODEL overrides it.",
@@ -225,10 +230,11 @@ const GUARDIAN_CONFIG_SCHEMA = {
         "Minimum low-risk score required by the native backend, in addition to the approval threshold.",
     },
   },
-};
+} satisfies Setting<GuardianConfig>;
 
 const TELEGRAM_SETTINGS_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
   description: "Initial delivery preferences. Saved bot settings take precedence.",
   additionalProperties: false,
   properties: {
@@ -262,7 +268,7 @@ const TELEGRAM_SETTINGS_SCHEMA = {
       description: "Combine consecutive messages into one prompt within this many milliseconds.",
     },
   },
-};
+} satisfies Setting<VvocTelegramSettings>;
 
 /**
  * Optional top-level telegram bridge section. Present means configured: botToken
@@ -272,6 +278,7 @@ const TELEGRAM_SETTINGS_SCHEMA = {
  */
 const TELEGRAM_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.optional,
   description:
     "Forward session activity to a private bot chat and accept prompts and approvals there. Omit this section to leave the bridge off.",
   additionalProperties: false,
@@ -284,12 +291,14 @@ const TELEGRAM_CONFIG_SCHEMA = {
     },
     botToken: {
       type: "string",
+      $comment: noDefault.credential,
       minLength: 1,
       description:
         "Telegram bot token. Either a literal value or ${VAR} placeholders resolved from the OpenCode process environment at startup; never committed to project config.",
     },
     allowedUserIds: {
       type: "array",
+      $comment: noDefault.required,
       minItems: 1,
       items: { type: "integer" },
       description: "Numeric Telegram user ids allowed to interact with the bot.",
@@ -310,12 +319,14 @@ const TELEGRAM_CONFIG_SCHEMA = {
     },
     apiRoot: {
       type: "string",
+      $comment: noDefault.optional,
       minLength: 1,
       description:
         "Override https://api.telegram.org. Use only a trusted server: it receives the bot token. Cannot be combined with proxyUrl.",
     },
     proxyUrl: {
       type: "string",
+      $comment: noDefault.optional,
       minLength: 1,
       description:
         "Outbound proxy URL for Telegram Bot API traffic. Cannot be combined with apiRoot.",
@@ -329,11 +340,12 @@ const TELEGRAM_CONFIG_SCHEMA = {
       then: false,
     },
   ],
-};
+} satisfies Setting<VvocTelegramConfig>;
 
 const redactionDefaults = createDefaultSecretsRedactionConfig();
 const SECRETS_REDACTION_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
   description:
     "Mask recognized credentials in model requests. Unmatched values and secrets inside media can still be sent.",
   additionalProperties: false,
@@ -366,6 +378,7 @@ const SECRETS_REDACTION_CONFIG_SCHEMA = {
     },
     patterns: {
       type: "object",
+      $comment: noDefault.section,
       description: "Combine built-in detectors, literal matches and regular expressions.",
       additionalProperties: false,
       required: ["keywords", "regex", "builtin", "exclude"],
@@ -381,6 +394,7 @@ const SECRETS_REDACTION_CONFIG_SCHEMA = {
             properties: {
               value: {
                 type: "string",
+                $comment: noDefault.required,
                 minLength: 1,
                 description: "Text to match literally, even inside longer strings.",
               },
@@ -409,11 +423,17 @@ const SECRETS_REDACTION_CONFIG_SCHEMA = {
             properties: {
               pattern: {
                 type: "string",
+                $comment: noDefault.required,
                 minLength: 1,
                 description:
                   "Regular expression source without delimiters. Matching is global and case-insensitive.",
               },
-              category: { type: "string", minLength: 1, description: "Label for the placeholder." },
+              category: {
+                type: "string",
+                $comment: noDefault.required,
+                minLength: 1,
+                description: "Label for the placeholder.",
+              },
             },
           },
         },
@@ -433,22 +453,23 @@ const SECRETS_REDACTION_CONFIG_SCHEMA = {
       },
     },
   },
-};
+} satisfies Setting<SecretsRedactionConfig>;
 
 const ROLE_MODEL_SCHEMA = {
   type: "string",
   minLength: 1,
   description: "Model for this role, as provider/model or provider/model#variant.",
-};
+} as const;
 
 const ROLE_ASSIGNMENTS_SCHEMA = {
   type: "object",
+  $comment: noDefault.required,
   description:
     "Role assignments to change when applying this preset. Other roles keep their current models.",
   propertyNames: { minLength: 1, pattern: ROLE_ID_PATTERN.source },
   minProperties: 1,
   additionalProperties: ROLE_MODEL_SCHEMA,
-};
+} satisfies Setting<VvocPresetAgents>;
 
 const VVOC_PRESET_SCHEMA = {
   type: "object",
@@ -457,12 +478,13 @@ const VVOC_PRESET_SCHEMA = {
   properties: {
     description: {
       type: "string",
+      $comment: noDefault.optional,
       minLength: 1,
       description: "Summary shown by vvoc preset list.",
     },
     agents: ROLE_ASSIGNMENTS_SCHEMA,
   },
-};
+} satisfies SchemaFor<VvocPreset>;
 
 const WEB_SEARCH_PROVIDERS = ["exa", "brave", "zai", "deepseek"] as const;
 const WEB_FETCH_PROVIDERS = ["native", "spider", "zai", "deepseek"] as const;
@@ -482,25 +504,29 @@ const ZAI_REGION_REQUIREMENT = Object.fromEntries([
 
 const WEB_API_KEY_SCHEMA = {
   type: "string",
+  $comment: noDefault.credential,
   minLength: 1,
   description:
     "Use a ${VAR} placeholder rather than committing a key. The provider's environment variable takes precedence.",
-};
+} satisfies Setting<string>;
 
 const WEB_REGION_SCHEMA = {
   type: "string",
+  $comment: noDefault.required,
   enum: [...WEB_REGIONS],
   description: "Required for zai. Choose the region where your API key is valid.",
-};
+} satisfies Setting<VvocWebRegion>;
 
 const WEB_CONFIG_SCHEMA = {
   type: "object",
+  $comment: noDefault.section,
   description:
     "Search and retrieval services independent of the chat model. External services may charge for requests.",
   additionalProperties: false,
   properties: {
     search: {
       type: "object",
+      $comment: noDefault.section,
       description: "Settings for web_search.",
       additionalProperties: false,
       properties: {
@@ -517,6 +543,7 @@ const WEB_CONFIG_SCHEMA = {
     },
     fetch: {
       type: "object",
+      $comment: noDefault.section,
       description: "Settings for web_fetch.",
       additionalProperties: false,
       properties: {
@@ -532,25 +559,24 @@ const WEB_CONFIG_SCHEMA = {
       allOf: [ZAI_REGION_REQUIREMENT],
     },
   },
-};
+} satisfies Setting<VvocWebConfig>;
 
-const pluginDescriptions: Record<(typeof PLUGIN_TOGGLE_NAMES)[number], string> = {
-  guardian:
-    "Let Guardian approve routine low-risk permission requests. Disable to keep reviews manual.",
-  "edit-routing": "Select editing tools by model ID, independently of the provider.",
-  "model-roles": "Resolve agent roles to the models assigned in this profile.",
-  "secrets-redaction": "Mask configured secrets before sending requests to the model.",
-  context: "Show the /context inspector in the terminal UI.",
-  "web-tools": "Offer web_search and web_fetch in place of OpenCode's built-in web tools.",
-  "context-management":
-    "Manage session notes, checkpoints and cache warming. Background calls can incur charges.",
-  analytics:
-    "Show the cache indicator and mark prompts with the VVOC version. Disabling this does not disable history reports.",
-  "peak-hours": "Warn or block during configured provider pricing windows. Does not switch models.",
-  telegram: "Allow the Telegram bridge to run. Requires a separate telegram section.",
-};
+const pluginEnabled = {
+  type: "boolean",
+  default: true,
+  description: "Enable this plugin.",
+} as const;
 
-const pluginEnabled = { type: "boolean", default: true, description: "Enable this plugin." };
+function toggle(description: string) {
+  return {
+    description,
+    default: true,
+    anyOf: [
+      { type: "boolean" },
+      { type: "object", properties: { enabled: pluginEnabled }, additionalProperties: false },
+    ],
+  } as const;
+}
 
 export const VVOC_CONFIG_SCHEMA = {
   $schema: JSON_SCHEMA_DRAFT_2020_12,
@@ -563,22 +589,24 @@ export const VVOC_CONFIG_SCHEMA = {
   properties: {
     $schema: {
       type: "string",
+      $comment: noDefault.computed,
       minLength: 1,
       description: "Hosted JSON Schema URL for vvoc.json.",
     },
     version: {
       type: "integer",
+      $comment: noDefault.required,
       const: VVOC_CONFIG_VERSION,
       description: "Configuration format version, independent of the VVOC package version.",
     },
     decisionAnalytics: {
       type: "boolean",
-      default: true,
+      default: DEFAULT_DECISION_ANALYTICS,
       description:
         "Allow vvoc analytics decisions to classify past exchanges on request. Masked excerpts may go to another provider and incur charges. Local reports remain available when disabled.",
     },
     decisionModel: {
-      default: "auto",
+      default: DEFAULT_DECISION_MODEL,
       description:
         "Native decisions for idle sessions, retrospective reports and native Guardian. Auto prefers the session provider but may send excerpts elsewhere at a cost. Pin provider/model to prevent fallback or use false to disable native decisions.",
       anyOf: [
@@ -599,6 +627,7 @@ export const VVOC_CONFIG_SCHEMA = {
     secretsRedaction: SECRETS_REDACTION_CONFIG_SCHEMA,
     presets: {
       type: "object",
+      $comment: noDefault.required,
       description:
         "Named sets of role assignments. Use distinct names for custom presets; sync refreshes built-in presets.",
       propertyNames: { minLength: 1 },
@@ -606,85 +635,16 @@ export const VVOC_CONFIG_SCHEMA = {
     },
     plugins: {
       type: "object",
+      $comment: noDefault.section,
       description:
         "Use true or false to toggle a plugin or an object for its settings. Existing session families keep their recorded switches.",
       additionalProperties: false,
       properties: {
-        ...Object.fromEntries(
-          PLUGIN_TOGGLE_NAMES.map((name) => [
-            name,
-            {
-              description: pluginDescriptions[name],
-              default: true,
-              anyOf: [
-                { type: "boolean" },
-                {
-                  type: "object",
-                  properties: { enabled: pluginEnabled },
-                  additionalProperties: false,
-                },
-              ],
-            },
-          ]),
+        guardian: toggle(
+          "Let Guardian approve routine low-risk permission requests. Disable to keep reviews manual.",
         ),
-        "context-management": {
-          description: pluginDescriptions["context-management"],
-          default: true,
-          anyOf: [
-            { type: "boolean" },
-            {
-              type: "object",
-              properties: {
-                enabled: pluginEnabled,
-                idleCompaction: {
-                  type: "boolean",
-                  default: true,
-                  description:
-                    "Allow idle summaries and their decision requests. Disabling this does not stop warming or OpenCode's own compaction.",
-                },
-                compactSkillDiscovery: {
-                  type: "boolean",
-                  default: false,
-                  description:
-                    "Shorten the initial skill list sent to the model. Changing this can invalidate a cached prompt prefix.",
-                },
-                cacheTtl: {
-                  type: "object",
-                  description:
-                    "Estimate cache lifetime by provider or provider/model. Model entries win. A native TTL overrides durations, but false still disables VVOC automation for that route. Explicit OpenCode warming schedules are independent.",
-                  examples: [{ anthropic: "5m", "local/chat": false }],
-                  propertyNames: {
-                    pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._:-]*)?$",
-                    maxLength: 256,
-                  },
-                  additionalProperties: {
-                    description:
-                      "Duration such as 5m or 1h. Use false to skip VVOC warming defaults and idle summaries for this route.",
-                    anyOf: [
-                      { const: false },
-                      {
-                        type: "string",
-                        pattern: "^([5-9]s|[1-5][0-9]s|[1-9]m|[1-5][0-9]m|[1-9]h|1[0-9]h|2[0-4]h)$",
-                      },
-                    ],
-                  },
-                },
-                resumeProbability: {
-                  type: "number",
-                  minimum: 0,
-                  maximum: 1,
-                  default: IDLE_DEFAULT_RESUME_PROBABILITY,
-                  description:
-                    "Estimated chance of returning to this session, used to weigh the cost of an idle summary.",
-                },
-              },
-              additionalProperties: false,
-            },
-          ],
-        },
-
         "edit-routing": {
-          description: pluginDescriptions["edit-routing"],
+          description: "Select editing tools by model ID, independently of the provider.",
           default: true,
           anyOf: [
             { type: "boolean" },
@@ -721,8 +681,77 @@ export const VVOC_CONFIG_SCHEMA = {
             },
           ],
         },
+        "model-roles": toggle("Resolve agent roles to the models assigned in this profile."),
+        "secrets-redaction": toggle(
+          "Mask configured secrets before sending requests to the model.",
+        ),
+        context: toggle("Show the /context inspector in the terminal UI."),
+        "web-tools": toggle(
+          "Offer web_search and web_fetch in place of OpenCode's built-in web tools.",
+        ),
+        "context-management": {
+          description:
+            "Manage session notes, checkpoints and cache warming. Background calls can incur charges.",
+          default: true,
+          anyOf: [
+            { type: "boolean" },
+            {
+              type: "object",
+              properties: {
+                enabled: pluginEnabled,
+                idleCompaction: {
+                  type: "boolean",
+                  default: true,
+                  description:
+                    "Allow idle summaries and their decision requests. Disabling this does not stop warming or OpenCode's own compaction.",
+                },
+                compactSkillDiscovery: {
+                  type: "boolean",
+                  default: DEFAULT_COMPACT_SKILL_DISCOVERY,
+                  description:
+                    "Shorten the initial skill list sent to the model. Changing this can invalidate a cached prompt prefix.",
+                },
+                cacheTtl: {
+                  type: "object",
+                  $comment: noDefault.computed,
+                  description:
+                    "Estimate cache lifetime by provider or provider/model. Model entries win. A native TTL overrides durations, but false still disables VVOC automation for that route. Explicit OpenCode warming schedules are independent.",
+                  examples: [{ anthropic: "5m", "local/chat": false }],
+                  propertyNames: {
+                    pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._:-]*)?$",
+                    maxLength: 256,
+                  },
+                  additionalProperties: {
+                    description:
+                      "Duration such as 5m or 1h. Use false to skip VVOC warming defaults and idle summaries for this route.",
+                    anyOf: [
+                      { const: false },
+                      {
+                        type: "string",
+                        pattern: "^([5-9]s|[1-5][0-9]s|[1-9]m|[1-5][0-9]m|[1-9]h|1[0-9]h|2[0-4]h)$",
+                      },
+                    ],
+                  },
+                },
+                resumeProbability: {
+                  type: "number",
+                  minimum: 0,
+                  maximum: 1,
+                  default: IDLE_DEFAULT_RESUME_PROBABILITY,
+                  description:
+                    "Estimated chance of returning to this session, used to weigh the cost of an idle summary.",
+                },
+              },
+              additionalProperties: false,
+            },
+          ],
+        },
+        analytics: toggle(
+          "Show the cache indicator and mark prompts with the VVOC version. Disabling this does not disable history reports.",
+        ),
         "peak-hours": {
-          description: pluginDescriptions["peak-hours"],
+          description:
+            "Warn or block during configured provider pricing windows. Does not switch models.",
           default: true,
           anyOf: [
             { type: "boolean" },
@@ -752,12 +781,14 @@ export const VVOC_CONFIG_SCHEMA = {
                     properties: {
                       mode: {
                         type: "string",
+                        $comment: noDefault.inherited,
                         enum: ["soft", "hard"],
                         description:
                           "Override the plugin mode for this provider. Omit to inherit it.",
                       },
                       windows: {
                         type: "array",
+                        $comment: noDefault.required,
                         description: "Peak periods for this provider. Windows may cross midnight.",
                         minItems: 1,
                         items: {
@@ -765,11 +796,13 @@ export const VVOC_CONFIG_SCHEMA = {
                           properties: {
                             start: {
                               type: "string",
+                              $comment: noDefault.required,
                               pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                               description: "Start time in HH:MM, inclusive.",
                             },
                             end: {
                               type: "string",
+                              $comment: noDefault.required,
                               pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
                               description: "End time in HH:MM, exclusive. Must differ from start.",
                             },
@@ -783,7 +816,7 @@ export const VVOC_CONFIG_SCHEMA = {
                               type: "array",
                               description:
                                 "Days on which the window starts, from Sunday (0) to Saturday (6).",
-                              default: ALL_WEEKDAYS,
+                              default: [...ALL_WEEKDAYS],
                               minItems: 1,
                               items: { type: "integer", minimum: 0, maximum: 6 },
                             },
@@ -802,12 +835,13 @@ export const VVOC_CONFIG_SCHEMA = {
             },
           ],
         },
+        telegram: toggle("Allow the Telegram bridge to run. Requires a separate telegram section."),
       },
     },
     web: WEB_CONFIG_SCHEMA,
     telegram: TELEGRAM_CONFIG_SCHEMA,
   },
-};
+} satisfies SchemaFor<VvocConfig>;
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validateWithSchema = ajv.compile(VVOC_CONFIG_SCHEMA);

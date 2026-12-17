@@ -18,7 +18,11 @@ import type { GuardianDecisionBackend } from "../../lib/vvoc-config.js";
 import { decide, type DecisionRequest } from "../../lib/decisions.js";
 import { decisionMask } from "../secrets-redaction/index.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
-import { DEFAULT_GUARDIAN_BACKEND, DEFAULT_LOW_RISK_THRESHOLD } from "../../lib/plugin-defaults.js";
+import {
+  DEFAULT_DECISION_MODEL,
+  DEFAULT_GUARDIAN_BACKEND,
+  DEFAULT_LOW_RISK_THRESHOLD,
+} from "../../lib/plugin-defaults.js";
 
 const GUARDIAN_AGENT = "guardian";
 const GUARDIAN_DISABLED_ENV = "OPENCODE_GUARDIAN_DISABLED";
@@ -467,7 +471,7 @@ async function nativeAssessment(
   const values = await deps
     .decisions?.({
       sessionID,
-      model: config.decisionModel ?? "auto",
+      model: config.decisionModel ?? DEFAULT_DECISION_MODEL,
       text,
       timeoutMs: config.timeoutMs,
       questions: GUARDIAN_NATIVE_QUESTIONS,

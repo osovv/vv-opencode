@@ -30,7 +30,7 @@ describe("plugin toggle", () => {
   test("both editor commands preserve the configured key and rules", async () => {
     const configHome = mkdtempSync(join(tmpdir(), "vvoc-editor-cli-"));
     const path = join(configHome, "vvoc", "vvoc.json");
-    const routing = { default: "native", rules: { kimi: "edit" } };
+    const routing = { default: "native", rules: { kimi: "edit" } } as const;
     try {
       mkdirSync(join(configHome, "vvoc"));
       const key = "edit-routing";

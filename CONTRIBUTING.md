@@ -65,3 +65,15 @@ for the claim you're making, in addition to the applicable rows above:
 For example, a pressure calculation change starts with `pressure.test.ts`. If the
 claim depends on how OpenCode selects an agent, also verify that selection on the
 host. A spelling fix in the contributor guide needs neither a host nor a tarball.
+
+## Adding a vvoc.json setting
+
+Update the TypeScript type and schema in `src/lib/vvoc-config.ts`. Plugin
+options live in `src/lib/plugin-toggle-config.ts`. Each named field needs a
+short `description` and either a `default` or an explicit reason such as
+`$comment: noDefault.credential`. Never invent a secret or an inherited value.
+
+Reuse the runtime default. For a new resolver, add a fixture to
+`scripts/config-schema.ts`. Run `bun run config:generate` and commit the
+generated `schemas/vvoc/v4.json` with the source. `bun run config:check`
+checks types, defaults and the file without rewriting it.
