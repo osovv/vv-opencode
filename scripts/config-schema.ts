@@ -14,6 +14,7 @@ import { isPluginEnabled, PLUGIN_TOGGLE_NAMES } from "../src/lib/plugin-toggle-c
 import {
   createDefaultVvocConfig,
   validateVvocConfigDocument,
+  type VvocConfig,
   VVOC_CONFIG_SCHEMA,
 } from "../src/lib/vvoc-config.js";
 import { readIdlePolicy } from "../src/plugins/context-management/idle-decision.js";
@@ -26,15 +27,15 @@ const artifact = new URL("../schemas/vvoc/v4.json", import.meta.url);
 
 // A plugin can default to true while its object form has separate defaults.
 // Read the sparse cases through the real resolvers, without user profiles or credentials.
-function runtimeDefaults() {
-  const profile = createDefaultVvocConfig();
-  const errors = validateVvocConfigDocument(profile);
-  if (errors.length) throw new Error(`Invalid default profile: ${errors.join("; ")}`);
+function runtimeDefaults(profile: VvocConfig) {
   const web = resolveWebRuntimeConfig(
     { config: profile, source: { kind: "default" }, warnings: [] },
     {},
   );
-  const telegram = resolveTelegramConfig({ botToken: "fixture", allowedUserIds: [1] }, {});
+  const telegram = resolveTelegramConfig(
+    { ...profile.telegram, botToken: "fixture", allowedUserIds: [1] },
+    {},
+  );
   const idle = readIdlePolicy(profile);
   const keyword = buildPatternSet({ keywords: [{ value: "fixture" }] }).rules[0];
   const window = parsePeakWindow({ start: "01:00", end: "03:00" }).window;
@@ -43,19 +44,34 @@ function runtimeDefaults() {
 
   const defaults = new Map<string, unknown>();
   function add(path: string, fields: object) {
-    for (const [key, value] of Object.entries(fields)) defaults.set(`${path}.${key}`, value);
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined) defaults.set(`${path}.${key}`, value);
+    }
   }
+  // Exclude only format metadata, starter presets and sections probed below.
+  // New factory settings must participate even when annotated as noDefault.
+  const {
+    $schema,
+    version,
+    presets,
+    guardian,
+    secretsRedaction,
+    plugins,
+    web: _web,
+    telegram: _telegram,
+    ...settings
+  } = profile;
   add("vvoc", {
-    roles: profile.roles,
-    decisionModel: DEFAULT_DECISION_MODEL,
-    decisionAnalytics: DEFAULT_DECISION_ANALYTICS,
+    ...settings,
+    decisionModel: settings.decisionModel ?? DEFAULT_DECISION_MODEL,
+    decisionAnalytics: settings.decisionAnalytics ?? DEFAULT_DECISION_ANALYTICS,
   });
   add("vvoc.guardian", {
-    ...profile.guardian,
-    decisionBackend: DEFAULT_GUARDIAN_BACKEND,
-    lowRiskThreshold: DEFAULT_LOW_RISK_THRESHOLD,
+    ...guardian,
+    decisionBackend: guardian.decisionBackend ?? DEFAULT_GUARDIAN_BACKEND,
+    lowRiskThreshold: guardian.lowRiskThreshold ?? DEFAULT_LOW_RISK_THRESHOLD,
   });
-  const { patterns, ...redaction } = profile.secretsRedaction;
+  const { patterns, ...redaction } = secretsRedaction;
   add("vvoc.secretsRedaction", redaction);
   add("vvoc.secretsRedaction.patterns", patterns);
   add("vvoc.secretsRedaction.patterns.keywords.*", {
@@ -70,7 +86,7 @@ function runtimeDefaults() {
   add("vvoc.telegram.settings", telegram.settings);
   add("vvoc.web.search", web.search);
   add("vvoc.web.fetch", web.fetch);
-  add("vvoc.plugins", profile.plugins);
+  add("vvoc.plugins", plugins);
   for (const name of PLUGIN_TOGGLE_NAMES) {
     add(`vvoc.plugins.${name}`, { enabled: isPluginEnabled({ plugins: { [name]: {} } }, name) });
   }
@@ -103,10 +119,10 @@ type Node = {
   anyOf?: Node[];
 };
 
-export function checkSettings(schema: Node): string[] {
+export function checkSettings(schema: Node, profile = createDefaultVvocConfig()): string[] {
   const issues: string[] = [];
   const ajv = new Ajv2020({ strict: false });
-  const defaults = runtimeDefaults();
+  const defaults = runtimeDefaults(profile);
   const reasons = new Set<string>(Object.values(noDefault));
   function visit(node: Node, path: string) {
     for (const [key, field] of Object.entries(node.properties ?? {})) {
@@ -137,8 +153,11 @@ export function checkSettings(schema: Node): string[] {
 }
 
 export function syncSchema(file: URL, write: boolean) {
+  const profile = createDefaultVvocConfig();
+  const errors = validateVvocConfigDocument(profile);
+  if (errors.length) throw new Error(`Invalid default profile: ${errors.join("; ")}`);
   const expected = JSON.stringify(VVOC_CONFIG_SCHEMA, null, 2) + "\n";
-  const issues = checkSettings(JSON.parse(expected));
+  const issues = checkSettings(JSON.parse(expected), profile);
   if (issues.length) throw new Error(issues.join("\n"));
   if (existsSync(file) && readFileSync(file, "utf8") === expected) return;
   if (!write) throw new Error("Stale or missing vvoc schema. Run bun run config:generate.");

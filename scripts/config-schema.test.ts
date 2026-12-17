@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { noDefault, type SchemaFor, type Setting } from "../src/lib/config-schema.js";
-import { VVOC_CONFIG_SCHEMA } from "../src/lib/vvoc-config.js";
+import { createDefaultVvocConfig, VVOC_CONFIG_SCHEMA } from "../src/lib/vvoc-config.js";
 import { checkSettings, syncSchema } from "./config-schema.ts";
 
 // These failures must be caught by the typecheck even when the JSON is up to date.
@@ -36,6 +36,33 @@ test("covers nested plugin options, dictionary entries and array items", () => {
     "vvoc.plugins.context-management.idleCompaction: missing description",
     "vvoc.plugins.context-management.resumeProbability: provide a default or explicit noDefault reason",
     "vvoc.plugins.peak-hours.schedules.*.windows.*.start: provide a default or explicit noDefault reason",
+  ]);
+});
+
+test("a new factory setting cannot hide behind noDefault", () => {
+  const schema = fixture();
+  schema.properties.extra = {
+    type: "boolean",
+    description: "Example",
+    $comment: noDefault.optional,
+  };
+  const profile = { ...createDefaultVvocConfig(), extra: false };
+  expect(checkSettings(schema, profile)).toEqual([
+    "vvoc.extra: runtime supplies a default; document it",
+  ]);
+});
+
+test("explicit factory values take precedence over decision and Guardian fallbacks", () => {
+  const profile = createDefaultVvocConfig();
+  profile.decisionModel = false;
+  profile.decisionAnalytics = false;
+  profile.guardian.decisionBackend = "native";
+  profile.guardian.lowRiskThreshold = 0;
+  expect(checkSettings(fixture(), profile)).toEqual([
+    "vvoc.decisionAnalytics: default differs from runtime",
+    "vvoc.decisionModel: default differs from runtime",
+    "vvoc.guardian.decisionBackend: default differs from runtime",
+    "vvoc.guardian.lowRiskThreshold: default differs from runtime",
   ]);
 });
 
