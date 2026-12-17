@@ -28,6 +28,10 @@ or unavailable, report the gap rather than assuming exclusive ownership.
 
 Keep the [README](README.md) focused on why someone would use VVOC, what
 installation changes and how to try it. Update it when those answers change.
+Document what works on `main`, not when each feature shipped. Keep guides
+short and focused on the user's task. Put flags and field definitions in
+the reference and upgrade steps in the migration guide.
+
 For a new flag or setting, update the relevant guide in the same PR:
 
 - [Installation](docs/installation.md) covers prerequisites, channels and setup.

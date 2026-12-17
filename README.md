@@ -33,10 +33,9 @@ save working notes, [checkpoint the conversation](docs/plugins.md#context-manage
 and continue on its own. Between checkpoints, VVOC keeps earlier tool results
 stable so the provider can reuse the cached prompt prefix.
 
-**Learn from past sessions.** [Review how your agents worked](docs/guides/analytics.md)
-and where they needed your input. Compare reported costs across models and
-track cache hit rates. The [decision report](docs/guides/analytics.md#find-where-the-agent-needed-you),
-added after RC.8, uses a model to flag exchanges worth revisiting.
+**Learn from past sessions.** Use a decision model to
+[find where agents needed your input](docs/guides/analytics.md). Compare reported costs across models,
+track cache hit rates and see how compaction affected the next few steps.
 
 ## Installation
 
