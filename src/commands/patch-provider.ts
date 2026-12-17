@@ -202,7 +202,12 @@ const PATCH_PROVIDER_PRESET_ALIASES = {
 const presetArg = {
   type: "positional" as const,
   required: true,
-  description: `Choose ${Object.keys(PATCH_PROVIDER_PRESETS).join(", ")} or all. Alias: openai for codex.`,
+  description: [
+    `Choose ${Object.keys(PATCH_PROVIDER_PRESETS).join(", ")} or all.`,
+    ...Object.entries(PATCH_PROVIDER_PRESET_ALIASES).map(
+      ([alias, preset]) => `Alias: ${alias} for ${preset}.`,
+    ),
+  ].join(" "),
 };
 
 const configDirArg = {

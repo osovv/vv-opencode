@@ -7,6 +7,10 @@ import { REGISTERED_CLI_TEST_TIMEOUT_MS, runRegisteredCli } from "./registered-c
 for (const [args, synopsis, detail] of [
   [["--help"], "vvoc <command> [options]", "vvoc <command> --help"],
   [["role", "set", "-h"], "vvoc role set [OPTIONS] <ROLE> <MODEL>", "--scope"],
+  [["preset", "constructor", "--help"], "vvoc preset [OPTIONS] [COMMAND] [PRESET]", "--scope"],
+  [["preset", "my-custom", "--help"], "vvoc preset [OPTIONS] [COMMAND] [PRESET]", "--scope"],
+  [["preset", "list", "--help"], "vvoc preset list [OPTIONS]", "--scope"],
+  [["patch-provider", "--help"], "vvoc patch-provider [OPTIONS] <PRESET>", "openai for codex"],
   [
     ["preset", "--scope", "project", "show", "--help"],
     "vvoc preset show [OPTIONS] <PRESET>",
