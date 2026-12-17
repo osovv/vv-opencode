@@ -1,6 +1,6 @@
 # @osovv/vv-opencode
 
-**VVOC lets you shape how coding agents work in OpenCode.** Customize agent prompts, inspect context and match tools to your models. OpenCode runs the agent loop, connects to providers and stores sessions.
+**VVOC gives you a ready-to-use coding agent for OpenCode and matches tools to your models.** Discuss the design with one agent, then let it implement the change or bring in other models for implementation and independent review.
 
 <p>
   <a href="https://www.npmjs.com/package/@osovv/vv-opencode"><img src="https://img.shields.io/npm/v/%40osovv%2Fvv-opencode?style=flat&label=npm&color=blue" alt="npm"></a>
