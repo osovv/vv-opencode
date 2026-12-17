@@ -18,6 +18,7 @@ import type { GuardianDecisionBackend } from "../../lib/vvoc-config.js";
 import { decide, type DecisionRequest } from "../../lib/decisions.js";
 import { decisionMask } from "../secrets-redaction/index.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
+import { DEFAULT_GUARDIAN_BACKEND, DEFAULT_LOW_RISK_THRESHOLD } from "../../lib/plugin-defaults.js";
 
 const GUARDIAN_AGENT = "guardian";
 const GUARDIAN_DISABLED_ENV = "OPENCODE_GUARDIAN_DISABLED";
@@ -34,7 +35,6 @@ const MAX_ACTION_JSON_CHARS = 12_000;
 const MAX_PROMPT_CHARS = 32_000;
 const MAX_LOG_CHARS = 2_000;
 const GUARDIAN_TRUNCATION_TAG = "guardian_truncated";
-const DEFAULT_LOW_RISK_THRESHOLD = 0.95;
 
 // Ordered risk rubric for the optional native decision backend. The score answer is a
 // probability-weighted level index; it is mapped linearly onto 0..100 so the
@@ -261,7 +261,7 @@ function resolveGuardianRuntimeConfig(loaded: VvocConfigSnapshot): GuardianRunti
   const canonicalConfig = loaded.config;
   const env = readGuardianEnvConfig(sources, warnings);
   const merged = createGuardianConfig({ ...canonicalConfig.guardian, ...env });
-  const decisionBackend = merged.decisionBackend ?? "fast";
+  const decisionBackend = merged.decisionBackend ?? DEFAULT_GUARDIAN_BACKEND;
   // Only auxiliary inference needs a fast binding. Native and manual paths
   // must not fail because a family explicitly removed that role.
   const model =

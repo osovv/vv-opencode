@@ -1,6 +1,7 @@
 import { basename, dirname } from "node:path";
 import type { ConfigSource, VvocConfigSnapshot } from "../../lib/config-layers.js";
 import { resolveEnvPlaceholders } from "../../lib/env-substitution.js";
+import { DEFAULT_FETCH_PROVIDER, DEFAULT_SEARCH_PROVIDER } from "../../lib/plugin-defaults.js";
 import type { VvocWebConfig, VvocWebRegion } from "../../lib/vvoc-config.js";
 
 /** A resolved credential. The value must never be logged or printed. */
@@ -103,8 +104,8 @@ export function resolveWebRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): ResolvedWebConfig {
   const web: VvocWebConfig | undefined = loaded.config.web;
-  const searchProvider = web?.search?.provider ?? "exa";
-  const fetchProvider = web?.fetch?.provider ?? "native";
+  const searchProvider = web?.search?.provider ?? DEFAULT_SEARCH_PROVIDER;
+  const fetchProvider = web?.fetch?.provider ?? DEFAULT_FETCH_PROVIDER;
   const warnings: string[] = [...loaded.warnings];
 
   const searchCredential = resolveCredential(

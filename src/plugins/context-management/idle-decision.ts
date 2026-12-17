@@ -1,9 +1,10 @@
 import type { VvocConfig } from "../../lib/vvoc-config.js";
+import { IDLE_DEFAULT_RESUME_PROBABILITY } from "../../lib/plugin-defaults.js";
 import { cacheOverrides, type CacheOverrides } from "./cache-policy.js";
 import { finiteNonNegative, finitePositive, isRecord } from "./host-context.js";
 
 /** Conservative expected-reuse probability when the config omits one. */
-export const IDLE_DEFAULT_RESUME_PROBABILITY = 0.5;
+export { IDLE_DEFAULT_RESUME_PROBABILITY };
 /** Shortest cache TTL that still leaves a safe pre-expiry dispatch window. */
 export const IDLE_MIN_CACHE_TTL_MS = 2_000;
 

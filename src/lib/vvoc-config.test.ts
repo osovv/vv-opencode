@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -379,6 +380,42 @@ describe("guardian decisions", () => {
 
 test("the published schema matches the runtime contract", () => {
   expect(JSON.parse(readFileSync(SCHEMA_PATH, "utf8"))).toEqual(VVOC_CONFIG_SCHEMA);
+});
+
+test("published settings explain each field and suggest valid values", () => {
+  const ajv = new Ajv2020({ strict: false });
+  function visit(node: Record<string, unknown>, path: string) {
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      expect(child.description?.trim(), `${path}.${key}`).toBeTruthy();
+      visit(child, `${path}.${key}`);
+    }
+    if (Object.hasOwn(node, "default")) {
+      expect(ajv.validate(node, node.default), path).toBe(true);
+    }
+    for (const key of ["items", "additionalProperties"]) {
+      const child = node[key];
+      if (child && typeof child === "object") visit(child as Record<string, unknown>, `${path}.*`);
+    }
+    if (Array.isArray(node.anyOf)) node.anyOf.forEach((child) => visit(child, path));
+  }
+  visit(JSON.parse(readFileSync(SCHEMA_PATH, "utf8")), "vvoc");
+});
+
+test("schema defaults describe settings without populating a sparse profile", () => {
+  const profile = { ...createDefaultVvocConfig(), plugins: {}, web: { search: {} } };
+  const before = structuredClone(profile);
+  expect(validateVvocConfigDocument(profile)).toEqual([]);
+  expect(profile).toEqual(before);
+  const fields = VVOC_CONFIG_SCHEMA.properties;
+  expect(fields.roles.default).toEqual(profile.roles);
+  expect(fields.guardian.properties.timeoutMs.default).toBe(profile.guardian.timeoutMs);
+  expect(fields.secretsRedaction.properties.patterns.properties.builtin.default).toEqual(
+    profile.secretsRedaction.patterns.builtin,
+  );
+  expect(fields.decisionAnalytics.default).toBe(true);
+  expect(fields.decisionModel.default).toBe("auto");
+  expect(fields.telegram.properties.botToken).not.toHaveProperty("default");
+  expect(fields.web.properties.search.properties.apiKey).not.toHaveProperty("default");
 });
 
 describe("plugins union parsing and schema", () => {
