@@ -1,79 +1,62 @@
 # Product principles
 
-These are preferences for designing [VVOC](positioning.md). Revise them as
-we learn from actual use. For current behavior and settings, see the
-[plugin guide](../plugins.md) and [configuration reference](../configuration.md).
+These principles guide how we design [VVOC](positioning.md). For what ships
+today, see [plugins](../plugins.md) and [settings](../configuration.md).
 
-## Start with the work, not a new feature
+## What work can we save the developer or agent?
 
-What will the developer or agent no longer have to do? Before adding a plugin,
-command or data store, try the host's existing capabilities. If OpenCode
-already records the evidence, a useful report may be all that's missing.
-If two plugins now solve the same problem, consider retiring one.
+Start with what OpenCode already does. If it records the data, we may only
+need a better report. If two plugins do the same job, can we retire one?
+Sometimes all we need to change is the prompt or the tool's interface.
 
-Reuse of the host need not mean accepting its defaults. Changing a prompt,
-tool interface or provider choice can be the whole point of a feature.
+## Give the model what it needs
 
-## Give the model the right interface
+Give brief advice where the agent makes a decision. A smaller model may
+need an example where another needs only a hint.
 
-Use guidance short enough to keep the task visible and specific enough for
-the models we support. A smaller model may need an example that a stronger
-one can infer. Put advice where the agent makes the decision, rather than
-repeating it throughout the conversation.
+Let the agent search a PDF for a number or see the original diagram.
+Silently replacing the page with a summary can cost another turn or lose
+the very detail the agent needs.
 
-Preserve access to the evidence. An agent looking up one number in a long
-PDF can search extracted text. An agent checking a diagram may need the
-original page. Silently substituting a summary or forcing an extra round trip
-for every read can make the task harder even if one response gets shorter.
+## Keep design decisions in the main conversation
 
-## Keep consequential choices in the conversation
+Let the developer challenge the design before work starts. The controller
+brings scope changes back to the developer and checks the result. Workers
+choose local details. Delegate when the benefit outweighs the coordination
+cost, especially for independent review of risky changes.
 
-The developer should be able to question a design before a worker implements
-it. Keep changes of scope and acceptance with the controller. Let a worker
-choose local details within an agreed task. Independent review helps when
-a missed defect matters; a separate agent for every step adds coordination
-even when the work cannot usefully be split.
+An agent debugging a failure knows which traces it still needs. Let it
+decide when to request a checkpoint. The host still enforces permissions
+and limits. [Idle sessions](../plugins.md#idle-decisions) need a separate policy.
 
-Likewise, an active agent can judge whether it still needs two conflicting
-debug traces. Give it context pressure and a way to request a checkpoint.
-Keep permissions and hard limits enforceable regardless of its judgment.
-[Idle decisions](../plugins.md#idle-decisions) need a different policy because
-there is no active agent to ask.
+## Make defaults useful from day one
 
-## Make useful defaults easy to live with
+Avoid making users configure each new feature. Respect their choices on
+upgrade. Explain what runs quietly in the background, what it may cost,
+what providers receive and how to inspect or disable it.
 
-Aim for a useful installation without a new setup ritual for each release.
-Make recurring work quiet, show how to inspect or disable it, and explain
-background costs and data sent to providers before users are surprised.
-Preserve explicit choices on upgrade.
-
-Test the ordinary case as carefully as the exceptional one. A credential
-filter that routinely hides filenames or checksums makes both the developer
-and the model work around it. [Redaction](../plugins.md#secrets-redaction)
-needs examples of what must remain readable as well as what must be hidden.
+Test both sides of a safeguard. [Redaction](../plugins.md#secrets-redaction)
+should hide credentials and leave ordinary filenames and checksums readable.
 
 ## Keep project knowledge with the code
 
-A clean checkout should explain the project at that revision. Put shared
-constraints in tests and documentation, and record consequential architectural
-trade-offs in decision records. Keep private experiments out of Git.
+A clean checkout should explain the project at that revision. Keep shared
+rules in tests and docs, major architectural decisions in ADRs and private
+experiments out of Git.
 
-Use [session notes](../plugins.md#context-management) for what is true now
-and what to do next. Replace stale entries and link to supporting evidence.
-OpenCode history records what happened; neither history nor notes grant
-approval. When evaluating an older revision, exclude later notes and solutions
-unless they are explicit inputs to the experiment.
+History records what happened. [Session notes](../plugins.md#context-management)
+say where things stand and what comes next. Neither grants approval.
+When testing an old revision, exclude later notes and solutions unless the
+experiment explicitly calls for them.
 
-## Measure the outcome that matters
+## Know what a measurement would change
 
-Name the decision a measurement would change. Give agents ready-made reports
-for recurring questions, stable source IDs to investigate surprising results
-and room to query the underlying records read-only. Prefer analysis on demand
-to another background collector.
+Prefer on-demand reports to background collection. Include source IDs so
+agents can investigate surprises with read-only queries.
 
-For [compaction](../plugins.md#compaction-analytics), distinguish completion,
-input reduction and cache recovery. Check how many sessions contributed.
-Cache hit rate matters when fresh input is expensive, but a high percentage
-can hide a large repeated prefix. [Reported API prices](../workflow-evidence.md#context-a-cache-hit-can-still-cost-more-than-a-shorter-prompt)
-don't establish subscription usage. To claim an improvement, compare the
-quality of the finished work, time, rework and resource use on comparable tasks.
+A [completed checkpoint](../plugins.md#compaction-analytics) can leave the
+next input larger. A high cache hit rate can hide a large repeated prompt.
+Check how many sessions contributed before generalizing.
+[API prices](../workflow-evidence.md#context-a-cache-hit-can-still-cost-more-than-a-shorter-prompt)
+don't tell us how much subscription quota we used. Before claiming a gain,
+compare quality, time, rework and resource use across similar tasks.
