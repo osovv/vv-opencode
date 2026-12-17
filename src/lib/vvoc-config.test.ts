@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseRoutingConfig } from "../plugins/hashline-edit/routing.js";
+import { parsePeakHoursEntry } from "./peak-hours.js";
 import {
   createDefaultSecretsRedactionConfig,
   createDefaultVvocConfig,
@@ -399,6 +401,23 @@ test("published settings explain each field and suggest valid values", () => {
     if (Array.isArray(node.anyOf)) node.anyOf.forEach((child) => visit(child, path));
   }
   visit(JSON.parse(readFileSync(SCHEMA_PATH, "utf8")), "vvoc");
+});
+
+test("editor and peak-hour hints match sparse settings, not just a fresh install", () => {
+  const { plugins } = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")).properties;
+  const routing = plugins.properties["edit-routing"].anyOf[1].properties.routing;
+  expect(parseRoutingConfig(routing.default)).toEqual(parseRoutingConfig(undefined));
+  expect(routing.properties.default.default).toBe(parseRoutingConfig({}).default);
+  expect(parseRoutingConfig({ rules: routing.properties.rules.default })).toEqual(
+    parseRoutingConfig({}),
+  );
+  const peak = plugins.properties["peak-hours"].anyOf[1].properties;
+  expect({
+    enabled: peak.enabled.default,
+    mode: peak.mode.default,
+    graceActiveSessions: peak.graceActiveSessions.default,
+    schedules: peak.schedules.default,
+  }).toEqual(parsePeakHoursEntry({}).entry);
 });
 
 test("schema defaults describe settings without populating a sparse profile", () => {

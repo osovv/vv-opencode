@@ -651,7 +651,7 @@ export const VVOC_CONFIG_SCHEMA = {
                 cacheTtl: {
                   type: "object",
                   description:
-                    "Override cache lifetime estimates by provider or provider/model. Model entries win. Explicit OpenCode warming schedules are independent.",
+                    "Estimate cache lifetime by provider or provider/model. Model entries win. A native TTL overrides durations, but false still disables VVOC automation for that route. Explicit OpenCode warming schedules are independent.",
                   examples: [{ anthropic: "5m", "local/chat": false }],
                   propertyNames: {
                     pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._:-]*)?$",
