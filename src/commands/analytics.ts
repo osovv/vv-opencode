@@ -1,5 +1,5 @@
 import { defineCommand } from "citty";
-import { sessions, path, decisionsCommand } from "./history.js";
+import { sessions, path, decisionsCommand, compactions } from "./history.js";
 import { readAnalyticsRecords } from "../lib/analytics/store.js";
 import {
   computeGroupedMetrics,
@@ -236,6 +236,7 @@ export default defineCommand({
   subCommands: {
     decisions: decisionsCommand(),
     sessions,
+    compactions,
     path,
     "cache-hit-rate": cacheHitRateCommand,
   },

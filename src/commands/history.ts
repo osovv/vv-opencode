@@ -1,4 +1,6 @@
 import { defineCommand } from "citty";
+import { parseArgs } from "node:util";
+import { readCompactions, type Scope } from "../lib/analytics/compactions.js";
 import { decisions } from "../lib/analytics/decisions.js";
 import type { VvocConfigSnapshot } from "../lib/config-layers.js";
 import { resolveSecretsRedactionRuntimeConfig } from "../plugins/secrets-redaction/config.js";
@@ -27,7 +29,7 @@ function integer(
   return n;
 }
 
-function history(args: { since?: string; "before-ms"?: string }) {
+function interval(args: { since?: string; "before-ms"?: string }) {
   const beforeMs = integer(args["before-ms"], Date.now(), 1, 253402300799999);
   const since =
     args.since ?? new Date(Math.max(0, beforeMs - 6 * 86400000)).toISOString().slice(0, 10);
@@ -37,12 +39,67 @@ function history(args: { since?: string; "before-ms"?: string }) {
     Date.parse(since) >= beforeMs
   )
     throw new Error();
+  return { since, beforeMs };
+}
+
+function history(args: { since?: string; "before-ms"?: string }) {
+  const window = interval(args);
   return readHistory(checkoutRoot(), {
-    since,
-    beforeMs,
+    ...window,
     uncertainCaller: args["before-ms"] ? undefined : process.env.OPENCODE_SESSION_ID,
   });
 }
+
+const compactionArgs = {
+  ...common,
+  session: { type: "string", description: "Only this local session, even if moved or forked." },
+  "all-projects": {
+    type: "boolean",
+    description: "All local projects instead of the current checkout.",
+  },
+  offset: { type: "string", description: "Skip this many attempts (default 0)." },
+  "page-size": { type: "string", description: "1–500 attempts (default 100)." },
+} as const;
+
+export const compactions = defineCommand({
+  meta: {
+    name: "compactions",
+    description:
+      "Compare recorded inputs around checkpoints. Local JSON, last seven UTC dates by default.",
+  },
+  args: compactionArgs,
+  run({ rawArgs }) {
+    try {
+      // Citty accepts unknown flags; never turn a misspelled selector into a wider query.
+      const { values: args, tokens } = parseArgs({
+        args: rawArgs,
+        options: compactionArgs,
+        strict: true,
+        tokens: true,
+      });
+      const names = tokens.flatMap((t) => (t.kind === "option" ? [t.name] : []));
+      if (new Set(names).size !== names.length) throw new Error();
+      if (args.session !== undefined && (!args.session.trim() || args["all-projects"]))
+        throw new Error();
+      const window = interval(args);
+      const offset = integer(args.offset, 0),
+        size = integer(args["page-size"], 100, 1, 500);
+      const scope: Scope = args.session
+        ? { kind: "session", sessionID: args.session }
+        : args["all-projects"]
+          ? { kind: "all-projects" }
+          : { kind: "checkout", checkout: checkoutRoot() };
+      const report = readCompactions(scope, window, offset, size);
+      console.log(JSON.stringify(report));
+      if (report.reason) process.exitCode = 1;
+    } catch {
+      console.error(
+        "Expected a checkout or one scope selector, valid UTC interval and pagination. See vvoc analytics compactions --help.",
+      );
+      process.exitCode = 1;
+    }
+  },
+});
 
 function invalid() {
   console.error("Expected a Git checkout, valid UTC interval and valid pagination.");

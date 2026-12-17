@@ -33,6 +33,10 @@ describe("vvoc-usage-analytics managed skill", () => {
     const { frontmatter, body } = splitFrontmatter(template);
     expect(frontmatter).toContain("name: vvoc-usage-analytics");
     expect(frontmatter).toContain("cache hit rate");
+    expect(frontmatter).toContain("compactions");
+    expect(body).toContain("vvoc analytics compactions --json");
+    expect(body).toContain("coverage.missingUsage");
+    expect(body).toContain("coverage.gaps");
     expect(body).toContain("mode=ro");
     expect(body).toContain("cacheRead / (cacheRead + cacheWrite + input)");
     expect(body).toContain("all steps");

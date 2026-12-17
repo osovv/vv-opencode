@@ -309,6 +309,47 @@ For a confirmed delayed return, the economic check runs independently of the pin
 
 Reproduce the synthetic cases with `timeout 300 bun test src/plugins/context-management/idle.test.ts -t "native idle decisions"`. These tests inject scores; they verify policy, not provider accuracy or actual savings.
 
+## Compaction analytics
+
+`vvoc analytics compactions --json` reads local OpenCode V2 history without
+calling a model, writing history or creating a research workspace.
+The current Git checkout includes roots
+whose recorded directory resolves to the checkout root and their same-project
+descendants, not forks. `--session <id>` selects just that session even if
+moved or forked. `--all-projects` includes all local sessions. Neither explicit
+selector requires Git. Inherited fork rows are excluded; `baselineExcluded:
+"inherited"` explains a missing predecessor.
+
+The default window covers seven UTC dates including today. Select attempts
+by creation time with `--since YYYY-MM-DD` and `--before-ms MS` (exclusive).
+Reuse both returned bounds with `--offset` set to `nextOffset` until null.
+`--page-size` defaults to 100 (1–500). `summary` and `coverage` span all pages.
+The cutoff is not a frozen snapshot: restart if records change.
+
+Inspect `items[].compaction` for recorded status, reason and source IDs.
+`manual` doesn't identify who requested compaction. Compare `baseline.inputSize`
+to `followUps[0].inputSize` on the same provider and model. Size includes fresh
+input, cache reads and writes. `reduction` is `(before - after) / before`.
+Look at magnitude as well as `outcome`: `unchanged` and `increased` deserve
+investigation, not a diagnosis. Completion alone doesn't imply savings.
+
+The baseline may predate `since`. Each stored assistant counts, including
+tool-only and auxiliary responses. Positions stop at another attempt or the
+cutoff, never crossing sessions. `boundaries` lists intervening user, idle
+and switch events; a user row can be synthetic. A missing reply isn't proof
+of task completion. The three `summary.followUps` positions include all
+usable inputs after completed attempts, even across model changes. Hit rate
+uses summed reads over summed input sizes, including fresh-only steps. No
+positive cache activity means null, not a measured miss.
+
+Check `summary.sessionCount`, `coverage.missingUsage` and `coverage.gaps`
+before comparing periods. Both coverage counts refer to distinct attempts
+and can overlap. Missing counters alone don't make data corrupt. Inspect
+item `gaps` for affected slots. `ok` (even empty) and `partial` exit 0.
+`unavailable` exits 1 with `session-not-found`, `database-unavailable` or
+`unsupported-layout`. Invalid usage or missing default checkout exits 1
+with a diagnostic instead of JSON.
+
 ## Cache hit rate analytics
 
 For project usage, start with `opencode stats --project . --full`. `vvoc inspect --tree` reads native session counters. Neither needs local VVOC history. The `/context` dialog reads native session state and combines it with VVOC's current catalog and in-memory hook evidence, not the analytics files.
