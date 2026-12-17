@@ -118,7 +118,7 @@ or normalize the state being tested? If so, inspect a different boundary first.
 | First work persisted family settings | Read native `vvoc:settings` metadata before runtime readback, as in [`cases.ts`](cases.ts) | `configFor` can initialize the missing record itself. |
 | A checkpoint completed | Match the session's terminal compaction event and outcome | An inbox ID only shows admission. |
 | Denial stopped dispatch | Check the relevant loopback request count, with an allowed neighbor that reaches the same recorder | A rejection alone doesn't prove no request left the plugin. |
-| Deletion released session state | Count entries still held by the owning component after deletion and late callbacks | Similar heap or RSS totals can hide retained IDs. See [workspace lifetime](../../docs/runtime-audit.md#follow-up-warm-calls-and-workspace-lifetime). |
+| Deletion released session state | Count entries still held by the owning component after deletion and late callbacks | Similar heap or RSS totals can hide retained IDs. See [workspace lifetime](../../.vv/lessons/runtime.md#workspace-lifetime). |
 
 For example, start with a fresh root and verify the key is absent. Dispatch native
 `generate` or synthetic work without pre-binding the family. Read metadata again,
@@ -164,7 +164,7 @@ timeout 300 bun test scripts/check-tool-contracts.test.ts -t 'artifact checks fa
 The **test passes** when the loader rejects a missing schema and the temporary
 module's rejecting validator produces the expected `web_search` mismatch without
 reducing the fixture count. This uses synthetic modules, not a tarball. For the
-actual installed gate, follow [Modes](#modes) and [keep runs separate](../../docs/development.md#keep-runs-separate).
+actual installed gate, follow [Modes](#modes) and [keep runs separate](../../.vv/runbooks/native-checks.md#keep-runs-separate).
 
 ## Core case matrix (`--core`)
 

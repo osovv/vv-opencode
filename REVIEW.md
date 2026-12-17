@@ -14,7 +14,7 @@ evidence must not include credentials. Exercise migrations in disposable profile
 
 Check the aggregate and standalone entry points affected by a registration change.
 Look for stale state after a move, deletion, partial startup or disposal. Distinguish
-live settings from [recorded family policy](docs/configuration.md#session-families).
+live settings from [recorded family policy](docs/model-roles.md#session-families).
 An inspection must not create the state it reports. A failed Guardian review must
 not turn a manual decision into approval.
 
@@ -27,4 +27,4 @@ only that the caller and mock agree.
 Check the [installed artifact](scripts/e2e-v2/README.md#check-which-artifact-ran)
 when a claim depends on packaged files, not just paths in this checkout. Keep
 portable workflows independent of installation. Normal pushes must not publish;
-check channel, version and exact commit against [the release procedure](docs/releases.md).
+check channel, version and exact commit against [the release procedure](.vv/runbooks/release.md).

@@ -9,3 +9,6 @@ Start with [the task guide](../CONTRIBUTING.md#start-here). Put durable decision
 in [docs/decisions](../docs/decisions), review risks in [REVIEW.md](../REVIEW.md)
 and verification steps in [Checks by change](../CONTRIBUTING.md#checks-by-change).
 Do not copy those rules into individual plans.
+
+Keep reproducible investigations in [lessons](lessons/) and operational
+procedures in [runbooks](runbooks/). Leave interim reports out of Git.

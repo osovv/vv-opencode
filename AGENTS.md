@@ -31,7 +31,7 @@ update portable `vv-*` skills here. See [the decision](docs/decisions/0001-indep
   `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
 - **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);
   take verified versions from `src/hosts.json`, not from a copied version number.
-- **Releases:** follow the [release procedure](docs/releases.md).
+- **Releases:** follow the [release procedure](.vv/runbooks/release.md).
   Package version, OpenCode compatibility and
   `vvoc.json` schema version are separate contracts. A test request never authorizes publishing.
 

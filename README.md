@@ -29,7 +29,7 @@ others with exact text replacements. VVOC [selects the editor](docs/plugins.md#e
 based on the model, even when you use both through the same provider.
 
 **Keep long tasks going.** As the context window fills up, the agent can
-save working notes, [checkpoint the conversation](docs/plugins.md#context-management)
+save working notes, [checkpoint the conversation](docs/guides/context.md#continue-a-long-task)
 and continue on its own. Between checkpoints, VVOC keeps earlier tool results
 stable so the provider can reuse the cached prompt prefix.
 
@@ -43,10 +43,10 @@ VVOC 3.0 is currently a release candidate. You'll need [Bun](https://bun.sh/)
 and [a supported OpenCode installation](docs/installation.md).
 
 > **Before you install:** Global setup makes `vv-controller` the default agent
-> and [disables some built-in tools](docs/configuration.md#opencode-built-ins).
+> and [disables some built-in tools](docs/installation.md#opencode-built-ins).
 > Background model calls can cost money. Idle decisions can send recent
 > conversation excerpts to another provider.
-> [Review the defaults and opt-outs](docs/configuration.md#background-usage).
+> [Review the defaults and opt-outs](docs/guides/context.md#background-usage).
 
 For a new global installation:
 
@@ -67,7 +67,9 @@ Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
 | Choose models for different jobs | [Roles and presets](docs/model-roles.md) |
 | Understand how agents work together | [Agents and review](docs/agents.md) |
 | Review past sessions and measure what changed | [Analytics](docs/guides/analytics.md) |
-| Explore context management, web search and Telegram | [Plugins](docs/plugins.md) |
+| Manage long sessions and background usage | [Context and caching](docs/guides/context.md) |
+| Adjust editing tools and permissions | [Plugins](docs/plugins.md) |
+| Connect external services | [Web tools](docs/guides/web.md) · [Telegram](docs/guides/telegram.md) |
 
 Run `vvoc --help` to list commands. Add `--help` at any level, for example
 `vvoc analytics decisions --help`.
