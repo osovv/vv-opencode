@@ -1,3 +1,34 @@
+## 3.0.0-rc.9 (2026-12-17)
+
+### Summary
+
+This release expands retrospective and context analytics: `vvoc analytics` now offers scoped history (`sessions --json`), a project research path, an on-demand masked decision-request ranking command (disabled with `decisionAnalytics: false`), and local compaction reports that compare input before and after checkpoints plus cache recovery in subsequent steps; split events from messages started before the review window and ambiguous checkpoint ordering are handled correctly. Configuration gains a documented, typed v4 schema with descriptions and defaults checked in CI, preserves optional web regions when switching providers, and validates factory defaults and resolver-backed Telegram values. The CLI now derives help and provider aliases from command declarations, fixing help-mode matching edge cases. Context management clarifies idle-disposition boundary cases, guides notes and checkpoint timing before decisions, and global profiles enable Code Mode agents by default while respecting explicit settings. Telegram delivery batches outbox writes, skips unchanged retry writes, and reclaims delivered slots before enforcing the queue limit, and the bundled skills teach retrospective investigation using native history and SQL.
+
+* fix(analytics): include split events from messages started before the review window ([fa5fa69](https://github.com/osovv/vv-opencode/commit/fa5fa69))
+* fix(analytics): preserve known neighbors across ambiguous checkpoint sequences ([a1a9971](https://github.com/osovv/vv-opencode/commit/a1a9971))
+* fix(cli): match only declared help modes and derive provider aliases ([7c64a27](https://github.com/osovv/vv-opencode/commit/7c64a27))
+* fix(config): check factory defaults before applying fallbacks ([ef0fbdf](https://github.com/osovv/vv-opencode/commit/ef0fbdf))
+* fix(config): derive web types and check Telegram defaults from the resolver ([d1879cc](https://github.com/osovv/vv-opencode/commit/d1879cc))
+* fix(context): clarify boundary cases for idle disposition ([c5888c9](https://github.com/osovv/vv-opencode/commit/c5888c9))
+* fix(telegram): batch outbox updates and skip unchanged retry writes ([61c58d9](https://github.com/osovv/vv-opencode/commit/61c58d9))
+* fix(telegram): reclaim delivered slots before enforcing the queue limit ([bec43e3](https://github.com/osovv/vv-opencode/commit/bec43e3))
+* feat(analytics): expose local compaction reports in the CLI and usage skill ([ca172bb](https://github.com/osovv/vv-opencode/commit/ca172bb))
+* feat(analytics): measure context and cache recovery around recorded compactions ([63d7933](https://github.com/osovv/vv-opencode/commit/63d7933))
+* feat(analytics): rank masked decision requests on demand ([6909e54](https://github.com/osovv/vv-opencode/commit/6909e54))
+* feat(analytics): report scoped history and resolve project research paths ([2a9d35c](https://github.com/osovv/vv-opencode/commit/2a9d35c))
+* feat(cli): use Citty help instead of a manual command reference ([6667b8e](https://github.com/osovv/vv-opencode/commit/6667b8e))
+* feat(config): enforce typed settings and generate the checked v4 schema ([f56293e](https://github.com/osovv/vv-opencode/commit/f56293e))
+* feat(config): explain vvoc.json settings and defaults in the v4 schema ([6d07eb6](https://github.com/osovv/vv-opencode/commit/6d07eb6))
+* feat(context): guide note maintenance and checkpoint timing before decisions ([7946ad0](https://github.com/osovv/vv-opencode/commit/7946ad0))
+* feat(setup): enable Code Mode agents by default in global profiles ([6048338](https://github.com/osovv/vv-opencode/commit/6048338))
+* test(config): compare schema hints with sparse profiles and clarify cache lifetime precedence ([7e22eaa](https://github.com/osovv/vv-opencode/commit/7e22eaa))
+* refactor(analytics): keep reductions with outcomes and share pagination rules ([6147b6f](https://github.com/osovv/vv-opencode/commit/6147b6f))
+* refactor(setup): apply server defaults through one path for new and existing profiles ([d53f2ad](https://github.com/osovv/vv-opencode/commit/d53f2ad))
+* refactor(telegram): track persistence with each mirror and avoid rereading unchanged retries ([1767f04](https://github.com/osovv/vv-opencode/commit/1767f04))
+* docs: archive adaptive context management specification and verification ([1f39d55](https://github.com/osovv/vv-opencode/commit/1f39d55))
+* docs: archive applied history analytics specification and verification ([5aad5ca](https://github.com/osovv/vv-opencode/commit/5aad5ca))
+* docs(skills): teach retrospective investigation with native history and SQL ([28ced57](https://github.com/osovv/vv-opencode/commit/28ced57))
+
 ## 3.0.0-rc.8 (2026-12-14)
 
 ### Summary
