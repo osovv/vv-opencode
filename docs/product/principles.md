@@ -42,6 +42,13 @@ VVOC comes configured the way I believe it should work. I prefer making
 a good decision once over asking every user to make it themselves. I expose
 configuration where I think alternative choices are worth supporting.
 
+## Make the product self-explanatory
+
+I want people and agents to discover how VVOC works by using it. If
+something can be explained by the product itself, I'd rather improve the
+product than write documentation about it. Documentation should explain
+what the product alone cannot.
+
 ## Experiment and measure
 
 VVOC is where I test my ideas about how coding agents should work.
