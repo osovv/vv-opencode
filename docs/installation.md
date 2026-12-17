@@ -1,8 +1,6 @@
-# Installing VVOC
+# Installing VVOC 3.0
 
-> This guide describes VVOC 3.0. Check the current npm tags before installing.
-> Coming from [2.14.2](https://github.com/osovv/vv-opencode/tree/v2.14.2)?
-> Read [what changes when upgrading](#upgrading-from-vvoc-2x-to-30).
+> **Upgrading from VVOC 2.x or an earlier RC?** [Check the migration steps](#upgrading-from-vvoc-2x-to-30) first.
 
 ## Before installing
 
@@ -26,26 +24,18 @@ Use Bun and a supported OpenCode 2.x host. Check the host you already have with
 bun add -g @opencode/cli@2.5.1
 ```
 
-## Choose a channel
+## Install the release candidate
 
-Check `npm view @osovv/vv-opencode dist-tags --json` first. If `latest` is still
-2.x, follow the [2.x instructions](https://github.com/osovv/vv-opencode/tree/v2.14.2)
-for stable or choose `rc` for 3.0. Install only one channel.
-
-| Channel | Install |
-|---|---|
-| Stable | `bun add -g @osovv/vv-opencode@latest` |
-| Release candidate | `bun add -g @osovv/vv-opencode@rc` |
-
-Then run:
+For a new global installation:
 
 ```bash
+bun add -g @osovv/vv-opencode@rc
 vvoc install
 vvoc version
 vvoc doctor --scope global
 ```
 
-Check the version against `npm view @osovv/vv-opencode dist-tags --json`. Look for
+Check the version against `npm view @osovv/vv-opencode@rc version`. Look for
 `Doctor: ok` and review any warnings. Installation sets `vv-controller` as the default agent.
 Start a fresh OpenCode session to try it. OpenCode loads the [controller prompt](agents.md)
 directly. If you supply your own prompt, VVOC no longer fills in missing sections.

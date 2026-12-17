@@ -1,8 +1,10 @@
 # VV OpenCode
 
-[![npm](https://img.shields.io/npm/v/%40osovv%2Fvv-opencode)](https://www.npmjs.com/package/@osovv/vv-opencode)
+[![npm rc](https://img.shields.io/npm/v/%40osovv%2Fvv-opencode/rc)](#installation)
 [![CI](https://github.com/osovv/vv-opencode/actions/workflows/ci.yml/badge.svg)](https://github.com/osovv/vv-opencode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-18745c)](LICENSE)
+
+> **Upgrading from VVOC 2.x or an earlier RC?** [Check the migration guide](docs/migrate-to-v3.md) first.
 
 **An opinionated, provider-agnostic coding agent harness built on [OpenCode](https://opencode.ai/).**
 
@@ -34,11 +36,8 @@ get. VVOC is where I put those ideas into practice.
 
 ## Installation
 
-This README describes VVOC 3.0, currently a release candidate.
-For stable 2.x, see the [2.x README](https://github.com/osovv/vv-opencode/tree/v2.14.2).
-Already using VVOC? [Check the migration steps](docs/migrate-to-v3.md) before upgrading.
-
-You'll need [Bun](https://bun.sh/) and [a supported OpenCode installation](docs/installation.md).
+VVOC 3.0 is currently a release candidate. You'll need [Bun](https://bun.sh/)
+and [a supported OpenCode installation](docs/installation.md).
 
 > **Before you install:** Global setup makes `vv-controller` the default agent
 > and [disables some built-in tools](docs/configuration.md#opencode-built-ins).
