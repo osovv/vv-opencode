@@ -1,49 +1,36 @@
 # Product principles
 
-These are the principles I use to decide [what belongs in VVOC](positioning.md).
-
 ## Build for daily use
 
-Start with a problem that keeps getting in the way of real work. What would
-the developer or agent no longer have to do if we solved it?
+I build VVOC for myself. My own experience using coding agents every day
+is the primary source of ideas and the strongest influence on what I choose
+to build.
 
 ## Keep the workflow portable
 
-Changing models, providers or machines shouldn't mean starting over.
-Use [roles](../model-roles.md) to describe the jobs models do. Keep the
-choice of model for each job separate from the workflow.
+The time I invest in improving my workflow should pay off regardless of
+which model, provider or machine I use next.
 
-## Own the agent experience
+## Control what the model sees
 
-Be deliberate about what reaches the model. Give it tools it knows how to
-use and brief guidance where it makes a decision. A smaller model may need
-an example where another needs only a hint.
-
-Keep design decisions in the main conversation so the developer can challenge
-them. Let the agent choose how to carry out the agreed work.
+I want to understand and control what goes into the model's context and
+how the model interacts with its environment. These choices directly
+influence the quality of its work.
 
 ## Build on OpenCode
 
-Leave the agent loop, provider connections and session storage to OpenCode.
-If the host already records the data, a useful report may be all that's missing.
-
-Keep durable project knowledge with the code. Use [session notes](../plugins.md#context-management)
-to resume the task, not to recreate the project from private history.
+OpenCode handles the agent loop, provider communication, session management
+and storage. I build on that foundation rather than maintain my own
+implementation of it.
 
 ## Ship opinionated defaults
 
-Make the setup useful from day one. Let people change or disable features,
-explain background costs and preserve explicit choices on upgrade.
-
-## Maintain a coherent environment
-
-Test features together. If two plugins compete to manage the same part of
-the agent's context, decide which one should own it. Be willing to retire
-the other.
+VVOC comes configured the way I believe it should work. I prefer making
+a good decision once over asking every user to make it themselves. I expose
+configuration where I think alternative choices are worth supporting.
 
 ## Experiment and measure
 
-Try ideas on real tasks and be willing to drop them. A shorter prompt
-can cost more if the agent has to recover missing information. Compare
-the quality of the finished work, time, rework and resource use before
-[claiming an improvement](../workflow-evidence.md).
+VVOC is a place to try new ideas about how coding agents should work.
+I question my assumptions, look for evidence and abandon ideas that don't
+hold up.
