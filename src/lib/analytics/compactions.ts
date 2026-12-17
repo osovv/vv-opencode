@@ -105,10 +105,10 @@ function observe(
 type Step = ReturnType<typeof observe>;
 
 function compare(status: string, ambiguous: boolean, before: Step | null, after: Step | null) {
-  if (status !== "completed") return "not-completed";
-  if (ambiguous) return "insufficient-data";
-  if (!before) return "no-baseline";
-  if (!after) return "no-follow-up";
+  if (status !== "completed") return { outcome: "not-completed", reduction: null };
+  if (ambiguous) return { outcome: "insufficient-data", reduction: null };
+  if (!before) return { outcome: "no-baseline", reduction: null };
+  if (!after) return { outcome: "no-follow-up", reduction: null };
   if (
     !before.providerID ||
     !before.modelID ||
@@ -117,11 +117,12 @@ function compare(status: string, ambiguous: boolean, before: Step | null, after:
     !before.inputSize ||
     after.inputSize === null
   )
-    return "insufficient-data";
+    return { outcome: "insufficient-data", reduction: null };
   if (before.providerID !== after.providerID || before.modelID !== after.modelID)
-    return "model-changed";
-  if (before.inputSize === after.inputSize) return "unchanged";
-  return before.inputSize > after.inputSize ? "reduced" : "increased";
+    return { outcome: "model-changed", reduction: null };
+  const reduction = (before.inputSize - after.inputSize) / before.inputSize;
+  const outcome = reduction > 0 ? "reduced" : reduction < 0 ? "increased" : "unchanged";
+  return { outcome, reduction };
 }
 
 function attempts(
@@ -166,7 +167,7 @@ function attempts(
     const compaction = { ...observe(session, row, data, "compaction", gaps), status, reason };
     let baseline: Step | null = null,
       baselineExcluded: "inherited" | null = null;
-    const followUps: (Step | null)[] = [null, null, null];
+    const followUps: (Step | null)[] = positions.map(() => null);
     const boundaries = new Set<string>();
     let uncertainBoundary = unplacedNotice || notices.has(row.seq);
     if (unplaced || ties.has(row.seq)) gaps.push({ slot: "compaction", code: "ambiguous-order" });
@@ -184,7 +185,7 @@ function attempts(
         break;
       }
       let n = 0;
-      for (let j = i + 1; j < rows.length && n < 3; j++) {
+      for (let j = i + 1; j < rows.length && n < positions.length; j++) {
         const next = rows[j];
         if (next.time_created < start || inherited(next)) continue;
         if (!n && notices.has(next.seq)) {
@@ -207,13 +208,8 @@ function attempts(
     const ambiguous = gaps.some(
       (g) => g.code === "ambiguous-order" && g.slot !== "followUp2" && g.slot !== "followUp3",
     );
-    const outcome = compare(status, ambiguous, baseline, followUps[0]);
     // An uncertain boundary does not make an otherwise known assistant ambiguous.
     if (uncertainBoundary && !ambiguous) gaps.push({ slot: "followUp1", code: "ambiguous-order" });
-    const reduction =
-      outcome === "reduced" || outcome === "unchanged" || outcome === "increased"
-        ? (baseline!.inputSize! - followUps[0]!.inputSize!) / baseline!.inputSize!
-        : null;
     return [
       {
         compaction,
@@ -221,8 +217,7 @@ function attempts(
         baselineExcluded,
         followUps,
         boundaries: [...boundaries],
-        outcome,
-        reduction,
+        ...compare(status, ambiguous, baseline, followUps[0]),
         gaps,
       },
     ];

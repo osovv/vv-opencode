@@ -50,6 +50,13 @@ function history(args: { since?: string; "before-ms"?: string }) {
   });
 }
 
+function pagination(args: { offset?: string; "page-size"?: string }) {
+  return {
+    offset: integer(args.offset, 0),
+    size: integer(args["page-size"], 100, 1, 500),
+  };
+}
+
 const compactionArgs = {
   ...common,
   session: { type: "string", description: "Only this local session, even if moved or forked." },
@@ -82,8 +89,7 @@ export const compactions = defineCommand({
       if (args.session !== undefined && (!args.session.trim() || args["all-projects"]))
         throw new Error();
       const window = interval(args);
-      const offset = integer(args.offset, 0),
-        size = integer(args["page-size"], 100, 1, 500);
+      const { offset, size } = pagination(args);
       const scope: Scope = args.session
         ? { kind: "session", sessionID: args.session }
         : args["all-projects"]
@@ -115,8 +121,7 @@ export const sessions = defineCommand({
   },
   run({ args }) {
     try {
-      const offset = integer(args.offset, 0),
-        size = integer(args["page-size"], 100, 1, 500);
+      const { offset, size } = pagination(args);
       const { report, items } = history(args);
       const stop = offset + size;
       console.log(
