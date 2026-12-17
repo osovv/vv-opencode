@@ -19,20 +19,19 @@ get. VVOC is where I put those ideas into practice.
 
 ## What VVOC adds to OpenCode
 
-- **Switch models by role.** Keep your favorite model for code review while
-  trying a new one for implementation. Switch several roles at once with a preset.
-- **Give each model familiar tools.** VVOC selects an editor for the model
-  you're using. You can override that choice for a whole family or a single model.
-- **Work with one agent or several.** Discuss the design with `vv-controller`.
-  It can implement the change itself or delegate the work and ask a separate
-  agent to review it. You stay in the same conversation.
-- **Keep long tasks going.** The agent can keep working notes outside your
-  repository, checkpoint its context and continue without waiting for you to
-  send another message.
-- **Spend less time approving routine operations.** Guardian can handle
-  low-risk permission requests and leave uncertain ones for you.
-- **Take your setup to another machine.** Bring your VVOC profile and run
-  `vvoc install` to set up the agents, tools and presets together.
+**Choose a model for each job.** Try a new model for implementation while
+keeping the one you trust for [independent review](docs/agents.md).
+The controller keeps design decisions in your conversation, even when it
+delegates the work. A [preset](docs/model-roles.md) switches several roles at once.
+
+**Give each model familiar editing tools.** Some models work with patches,
+others with exact text replacements. VVOC [selects the editor](docs/plugins.md#edit-format-routing)
+based on the model, even when you use both through the same provider.
+
+**Keep long tasks going.** As the context window fills up, the agent can
+save working notes, [checkpoint the conversation](docs/plugins.md#context-management)
+and continue on its own. Between checkpoints, VVOC keeps earlier tool results
+stable so the provider can reuse the cached prompt prefix.
 
 ## Installation
 
@@ -67,3 +66,5 @@ Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
 | Look up a command | [CLI reference](docs/cli.md) |
 
 [Full guides on GitHub](https://github.com/osovv/vv-opencode/tree/main/docs) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)
+
+VVOC is an independent project. It is not built by or affiliated with the OpenCode team.
