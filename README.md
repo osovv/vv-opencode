@@ -1,6 +1,8 @@
 # @osovv/vv-opencode
 
-**VVOC gives you a ready-to-use coding agent for OpenCode and matches tools to your models.** Discuss the design with one agent, then let it implement the change or bring in other models for implementation and independent review.
+**An opinionated, provider-agnostic coding agent harness built on OpenCode.**
+
+Switch models without rebuilding your workflow. Take the same setup across machines and keep it up to date with a single command.
 
 <p>
   <a href="https://www.npmjs.com/package/@osovv/vv-opencode"><img src="https://img.shields.io/npm/v/%40osovv%2Fvv-opencode?style=flat&label=npm&color=blue" alt="npm"></a>
@@ -11,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/osovv/vv-opencode?style=flat&color=green" alt="MIT"></a>
 </p>
 
-The `vvoc` CLI sets up nine server plugins, a TUI extension and two OpenCode-specific skills. Work directly from a conversation, supply a plan or bring your own workflow. No external skill collection is required. See [what VVOC adds to OpenCode](docs/product/positioning.md).
+The `vvoc` CLI sets up nine server plugins, a TUI extension and two OpenCode-specific skills. Work directly from a conversation, supply a plan or bring your own workflow. No external skill collection is required. [Why VVOC exists](docs/product/positioning.md)
 
 Run `vvoc inspect <sessionID>` or open `/context` and press **4** to [inspect context](docs/plugins.md#inspect-context). Inside an OpenCode shell tool, `vvoc inspect --json` uses `OPENCODE_SESSION_ID`. Compare recent prompt and cache counts, see estimated instruction sources, and check which tools VVOC observed for the last model.
 

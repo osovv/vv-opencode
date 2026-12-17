@@ -1,27 +1,28 @@
-# What VVOC adds to OpenCode
+# Why VVOC exists
 
-VVOC gives you a ready-to-use coding agent and adapts its tools to the model
-you choose. OpenCode runs the agent loop, connects to providers and saves sessions.
+I've switched between coding agents many times. Cursor, Claude Code, Codex,
+and eventually OpenCode. Every time I switched, I had to leave some part of
+my workflow behind.
 
-## Why adapt tools to the model?
+I wanted to be able to change models and providers without starting over.
 
-Different models are familiar with different tools. Switching models shouldn't
-mean teaching each one how to edit files in your project.
+OpenCode gave me a foundation I could build on. It handles the agent loop,
+provider connections, session management and storage. That leaves me free
+to work on the parts I care about most: what the model sees, what tools it
+has, and how it approaches a task.
 
-VVOC can [select an editor by model](../plugins.md#edit-format-routing).
-For example, it can give DeepSeek a `str_replace_editor` like the one in
-DeepSeek Harness. That single tool lets the model view, create and edit files.
-Another model can use OpenCode's patch tool in the same project.
+I spend a lot of time studying how coding agents work. I have my own opinions
+about prompts, context management, tools and orchestration. VVOC is where
+I put those ideas into practice.
 
-## How you work
+Some of them are small conveniences. Others change how the agent works.
+I want them to work together, travel with me across machines and be easy
+to update.
 
-With [vv-controller](../agents.md#managed-agents), you discuss the design
-in one conversation. The controller can do the work itself or, with your
-approval, delegate a specific change. It checks the result and brings
-design questions back to you.
+I could assemble a similar setup from individual plugins. I'd rather maintain
+one coherent environment that I understand and trust.
 
-You can [choose different models](../model-roles.md) for implementation and
-review, use another OpenCode agent or bring your own workflow.
-[VV Skills and VVOC work together or independently](../decisions/0001-independent-skills.md).
+VVOC is the setup I build for myself and use every day. If you share some
+of those preferences, you might find it useful too.
 
-[How we design VVOC](principles.md)
+[Product principles](principles.md)

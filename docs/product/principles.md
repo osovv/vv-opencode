@@ -1,62 +1,49 @@
 # Product principles
 
-These principles guide how we design [VVOC](positioning.md). For what ships
-today, see [plugins](../plugins.md) and [settings](../configuration.md).
+These are the principles I use to decide [what belongs in VVOC](positioning.md).
 
-## What work can we save the developer or agent?
+## Build for daily use
 
-Start with what OpenCode already does. If it records the data, we may only
-need a better report. If two plugins do the same job, can we retire one?
-Sometimes all we need to change is the prompt or the tool's interface.
+Start with a problem that keeps getting in the way of real work. What would
+the developer or agent no longer have to do if we solved it?
 
-## Give the model what it needs
+## Keep the workflow portable
 
-Give brief advice where the agent makes a decision. A smaller model may
-need an example where another needs only a hint.
+Changing models, providers or machines shouldn't mean starting over.
+Use [roles](../model-roles.md) to describe the jobs models do. Keep the
+choice of model for each job separate from the workflow.
 
-Let the agent search a PDF for a number or see the original diagram.
-Silently replacing the page with a summary can cost another turn or lose
-the very detail the agent needs.
+## Own the agent experience
 
-## Keep design decisions in the main conversation
+Be deliberate about what reaches the model. Give it tools it knows how to
+use and brief guidance where it makes a decision. A smaller model may need
+an example where another needs only a hint.
 
-Let the developer challenge the design before work starts. The controller
-brings scope changes back to the developer and checks the result. Workers
-choose local details. Delegate when the benefit outweighs the coordination
-cost, especially for independent review of risky changes.
+Keep design decisions in the main conversation so the developer can challenge
+them. Let the agent choose how to carry out the agreed work.
 
-An agent debugging a failure knows which traces it still needs. Let it
-decide when to request a checkpoint. The host still enforces permissions
-and limits. [Idle sessions](../plugins.md#idle-decisions) need a separate policy.
+## Build on OpenCode
 
-## Make defaults useful from day one
+Leave the agent loop, provider connections and session storage to OpenCode.
+If the host already records the data, a useful report may be all that's missing.
 
-Avoid making users configure each new feature. Respect their choices on
-upgrade. Explain what runs quietly in the background, what it may cost,
-what providers receive and how to inspect or disable it.
+Keep durable project knowledge with the code. Use [session notes](../plugins.md#context-management)
+to resume the task, not to recreate the project from private history.
 
-Test both sides of a safeguard. [Redaction](../plugins.md#secrets-redaction)
-should hide credentials and leave ordinary filenames and checksums readable.
+## Ship opinionated defaults
 
-## Keep project knowledge with the code
+Make the setup useful from day one. Let people change or disable features,
+explain background costs and preserve explicit choices on upgrade.
 
-A clean checkout should explain the project at that revision. Keep shared
-rules in tests and docs, major architectural decisions in ADRs and private
-experiments out of Git.
+## Maintain a coherent environment
 
-History records what happened. [Session notes](../plugins.md#context-management)
-say where things stand and what comes next. Neither grants approval.
-When testing an old revision, exclude later notes and solutions unless the
-experiment explicitly calls for them.
+Test features together. If two plugins compete to manage the same part of
+the agent's context, decide which one should own it. Be willing to retire
+the other.
 
-## Know what a measurement would change
+## Experiment and measure
 
-Prefer on-demand reports to background collection. Include source IDs so
-agents can investigate surprises with read-only queries.
-
-A [completed checkpoint](../plugins.md#compaction-analytics) can leave the
-next input larger. A high cache hit rate can hide a large repeated prompt.
-Check how many sessions contributed before generalizing.
-[API prices](../workflow-evidence.md#context-a-cache-hit-can-still-cost-more-than-a-shorter-prompt)
-don't tell us how much subscription quota we used. Before claiming a gain,
-compare quality, time, rework and resource use across similar tasks.
+Try ideas on real tasks and be willing to drop them. A shorter prompt
+can cost more if the agent has to recover missing information. Compare
+the quality of the finished work, time, rework and resource use before
+[claiming an improvement](../workflow-evidence.md).
