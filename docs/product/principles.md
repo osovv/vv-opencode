@@ -17,6 +17,19 @@ I want to understand and control what goes into the model's context and
 how the model interacts with its environment. These choices directly
 influence the quality of its work.
 
+## Never break the prompt prefix
+
+Cache hit rate is my most important measure of efficiency. When the model
+can reuse a prompt prefix, I treat that prefix as immutable. New information
+belongs at the end, even when editing an earlier message would be easier.
+
+## Intervene as little as possible
+
+Before I change how the agent works, I ask whether better guidance or tools
+would be enough. I want the model to understand what the user needs and
+find its own way to get there. Anything that rewrites what the model sees
+or dictates its next move needs a compelling reason.
+
 ## Build on OpenCode
 
 OpenCode handles the agent loop, provider communication, session management
@@ -31,6 +44,6 @@ configuration where I think alternative choices are worth supporting.
 
 ## Experiment and measure
 
-VVOC is a place to try new ideas about how coding agents should work.
-I question my assumptions, look for evidence and abandon ideas that don't
-hold up.
+VVOC is where I test my ideas about how coding agents should work.
+If experiments or daily use show that a feature doesn't help, I'll rethink
+it or remove it. Shipping it once is no reason to keep it.
