@@ -147,6 +147,61 @@ test.each([null, 1, 1.5])("unorderable sequence %s retains attempt without guess
   expect(r.items[0]).toMatchObject({ outcome: "insufficient-data", baseline: null });
 });
 
+test.each([null, 1.5])("pre-window seq %s cannot obscure in-window replies", (seq) => {
+  add(seq, "assistant", usage(300), start - 1);
+  add(2, "compaction", completed);
+  add(3, "assistant", usage(40));
+  add(4, "assistant", usage(20));
+  const r = report();
+  expect(r.items[0]).toMatchObject({
+    baseline: null,
+    outcome: "insufficient-data",
+    gaps: [{ slot: "baseline", code: "ambiguous-order" }],
+  });
+  expect(r.items[0].followUps.map((s) => s?.messageID)).toEqual(["a-3", "a-4", undefined]);
+  expect(r.summary.followUps[0]).toMatchObject({ observed: 1, usable: 1, input: 40 });
+  expect(r.status).toBe("partial");
+});
+
+test("a pre-window row cannot create a tie in the follow-up window", () => {
+  add(1, "assistant", usage(300));
+  add(2, "compaction", completed);
+  add(3, "assistant", usage(10), start - 1, "a", "old");
+  add(3, "assistant", usage(40));
+  expect(report().items[0]).toMatchObject({ outcome: "reduced", gaps: [] });
+});
+
+test("tied attempts are definite stops in both directions", () => {
+  const failed = { status: "failed", reason: "auto" };
+  add(1, "assistant", usage(300));
+  add(2, "compaction", completed);
+  add(3, "compaction", failed);
+  add(3, "compaction", failed, start, "a", "other");
+  add(4, "compaction", completed);
+  add(5, "assistant", usage(40));
+  const r = report();
+  expect(r.items.map((i) => i.outcome)).toEqual([
+    "no-follow-up",
+    "not-completed",
+    "not-completed",
+    "no-baseline",
+  ]);
+  expect(r.items[0].gaps).toEqual([]);
+  expect(r.items[3].gaps).toEqual([]);
+  expect(r.coverage.gaps).toBe(2);
+});
+
+test.each(["0", "z"])("a stop tied with an assistant still obscures adjacency (%s)", (id) => {
+  add(1, "assistant", usage(300));
+  add(2, "compaction", completed);
+  add(3, "compaction", { status: "failed", reason: "auto" });
+  add(3, "assistant", usage(40), start, "a", id);
+  add(4, "assistant", usage(20));
+  const item = report().items[0];
+  expect(item.outcome).toBe("insufficient-data");
+  expect(item.followUps).toEqual([null, null, null]);
+});
+
 test("tied assistants consume two unknown slots but leave the third measurable", () => {
   add(1, "assistant", usage(300));
   add(2, "compaction", completed);

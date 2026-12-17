@@ -125,6 +125,26 @@ function compare(status: string, ambiguous: boolean, before: Step | null, after:
   return { outcome, reduction };
 }
 
+// Group only rows eligible for this direction. A tie between stops is
+// different from a tie that might put an assistant on either side of a stop.
+function sequenceIndex(rows: Row[]) {
+  const groups = new Map<number, { assistants: number; stops: number }>();
+  let unplaced = false;
+  for (const row of rows) {
+    if (row.type !== "compaction" && row.type !== "assistant") continue;
+    if (!Number.isSafeInteger(row.seq)) unplaced = true;
+    const group = groups.get(row.seq) ?? { assistants: 0, stops: 0 };
+    if (row.type === "assistant") group.assistants++;
+    else group.stops++;
+    groups.set(row.seq, group);
+  }
+  function ambiguousAnchor(seq: number) {
+    const group = groups.get(seq)!;
+    return unplaced || group.assistants > 0 || group.stops > 1;
+  }
+  return { groups, ambiguousAnchor };
+}
+
 function attempts(
   session: Session,
   rows: Row[],
@@ -133,29 +153,22 @@ function attempts(
 ) {
   const inherited = (row: Row) =>
     session.forkStart !== null && row.time_created < session.forkStart;
-  // Only assistants and compactions compete for positions. A tied group
-  // of assistants has unknown identities but still occupies a known number of slots.
-  const seen = new Set<number>(),
-    ties = new Set<number>(),
-    stops = new Set<number>();
-  let unplaced = false;
+  const inWindow = (row: Row) => row.time_created >= start && !inherited(row);
+  const windowRows = rows.filter(inWindow);
+  const forward = sequenceIndex(windowRows);
+  const backward = windowRows.length === rows.length ? forward : sequenceIndex(rows);
   const notices = new Map<number, string | null>();
   let unplacedNotice = false;
-  for (const row of rows) {
-    if (boundaryTypes.has(row.type) && row.time_created >= start && !inherited(row)) {
+  for (const row of windowRows) {
+    if (boundaryTypes.has(row.type)) {
       if (!Number.isSafeInteger(row.seq)) unplacedNotice = true;
       else if (notices.has(row.seq) && notices.get(row.seq) !== row.type)
         notices.set(row.seq, null);
       else notices.set(row.seq, row.type);
     }
-    if (row.type !== "compaction" && row.type !== "assistant") continue;
-    if (!Number.isSafeInteger(row.seq)) unplaced = true;
-    if (seen.has(row.seq)) ties.add(row.seq);
-    seen.add(row.seq);
-    if (row.type === "compaction") stops.add(row.seq);
   }
   return rows.flatMap((row, i) => {
-    if (row.type !== "compaction" || row.time_created < start || inherited(row)) return [];
+    if (row.type !== "compaction" || !inWindow(row)) return [];
     const gaps: Gap[] = [];
     const data = load(row.id);
     const status =
@@ -170,39 +183,44 @@ function attempts(
     const followUps: (Step | null)[] = positions.map(() => null);
     const boundaries = new Set<string>();
     let uncertainBoundary = unplacedNotice || notices.has(row.seq);
-    if (unplaced || ties.has(row.seq)) gaps.push({ slot: "compaction", code: "ambiguous-order" });
-    else {
+    const uncertainAttempt = forward.ambiguousAnchor(row.seq);
+    if (backward.ambiguousAnchor(row.seq)) {
+      gaps.push({ slot: uncertainAttempt ? "compaction" : "baseline", code: "ambiguous-order" });
+    } else {
       for (let j = i - 1; j >= 0; j--) {
         const prev = rows[j];
         if (prev.type !== "compaction" && prev.type !== "assistant") continue;
-        if (ties.has(prev.seq)) {
+        const group = backward.groups.get(prev.seq)!;
+        if (!group.assistants) break;
+        if (group.stops || group.assistants > 1) {
           gaps.push({ slot: "baseline", code: "ambiguous-order" });
           break;
         }
-        if (prev.type === "compaction") break;
         if (inherited(prev)) baselineExcluded = "inherited";
         else baseline = observe(session, prev, load(prev.id), "baseline", gaps);
         break;
       }
+    }
+    if (!uncertainAttempt) {
       let n = 0;
       for (let j = i + 1; j < rows.length && n < positions.length; j++) {
         const next = rows[j];
-        if (next.time_created < start || inherited(next)) continue;
+        if (!inWindow(next)) continue;
+        const group = forward.groups.get(next.seq);
         if (!n && notices.has(next.seq)) {
           const type = notices.get(next.seq);
-          if (!type || seen.has(next.seq)) uncertainBoundary = true;
+          if (!type || group) uncertainBoundary = true;
           else boundaries.add(type);
         }
-        if ((next.type === "assistant" || next.type === "compaction") && ties.has(next.seq)) {
+        if (next.type !== "assistant" && next.type !== "compaction") continue;
+        if (!group?.assistants) break;
+        if (group.stops || group.assistants > 1) {
           gaps.push({ slot: positions[n++], code: "ambiguous-order" });
-          if (stops.has(next.seq)) break;
+          if (group.stops) break;
           continue;
         }
-        if (next.type === "compaction") break;
-        if (next.type === "assistant") {
-          followUps[n] = observe(session, next, load(next.id), positions[n], gaps);
-          n++;
-        }
+        followUps[n] = observe(session, next, load(next.id), positions[n], gaps);
+        n++;
       }
     }
     const ambiguous = gaps.some(
