@@ -21,6 +21,8 @@ update portable `vv-*` skills here. See [the decision](docs/decisions/0001-indep
 
 ## Where to go for a specific change
 
+- **Product design:** use [positioning](docs/product/positioning.md) and
+  [product principles](docs/product/principles.md) to weigh new features and defaults.
 - **Config or setup:** use [README → Configuration](README.md#configuration) for the public
   contract and [the vvoc schema](schemas/vvoc/v4.json) for the `vvoc.json` format.
 - **Public CLI, setup, examples, config paths or exports:** update `README.md` in the same
