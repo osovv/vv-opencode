@@ -19,10 +19,10 @@ get. VVOC is where I put those ideas into practice.
 
 ## What VVOC adds to OpenCode
 
-**Choose a model for each job.** Try a new model for implementation while
-keeping the one you trust for [independent review](docs/agents.md).
-The controller keeps design decisions in your conversation, even when it
-delegates the work. A [preset](docs/model-roles.md) switches several roles at once.
+**Build your workflow around roles.** The review agent refers to the `reviewer`
+role, not a specific model. VVOC resolves that role to a model at runtime.
+Change the [role assignment or preset](docs/model-roles.md) to switch models
+or providers without rewriting your agents.
 
 **Give each model familiar editing tools.** Some models work with patches,
 others with exact text replacements. VVOC [selects the editor](docs/plugins.md#edit-format-routing)
@@ -32,6 +32,11 @@ based on the model, even when you use both through the same provider.
 save working notes, [checkpoint the conversation](docs/plugins.md#context-management)
 and continue on its own. Between checkpoints, VVOC keeps earlier tool results
 stable so the provider can reuse the cached prompt prefix.
+
+**See where your tokens go.** Break down [token usage and reported costs](docs/plugins.md#inspect-the-session-tree)
+by agent, model or provider across a task and its subagents. Track your
+[cache hit rate](docs/plugins.md#cache-hit-rate-analytics) and compare input
+sizes before and after [compaction](docs/plugins.md#compaction-analytics).
 
 ## Installation
 
