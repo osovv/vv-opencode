@@ -24,6 +24,22 @@ can help spot overlap. Inspect likely PRs for shared decisions, not just identic
 two plugins can choose the same session model differently. If the list is incomplete
 or unavailable, report the gap rather than assuming exclusive ownership.
 
+## Where documentation belongs
+
+Keep the [README](README.md) focused on why someone would use VVOC, what
+installation changes and how to try it. Update it when those answers change.
+For a new flag or setting, update the relevant guide in the same PR:
+
+- [Installation](docs/installation.md) covers prerequisites, channels and setup.
+- [Configuration](docs/configuration.md) covers defaults, paths, overrides and diagnostics.
+- [CLI reference](docs/cli.md) lists commands. `bun run docs:check` compares
+  the table with the registry in `src/cli.ts`.
+- [Agents](docs/agents.md), [model roles](docs/model-roles.md) and
+  [plugins](docs/plugins.md) explain behavior, examples and limitations.
+
+For product decisions, start with [why VVOC exists](docs/product/positioning.md)
+and the [product principles](docs/product/principles.md).
+
 ## Checks by change
 
 Use the rows that apply to your diff. Add a deterministic regression assertion for a bug fix when possible.
@@ -37,13 +53,13 @@ at 900 seconds. A synchronous busy loop blocks Bun's own timeout.
 | Implementation helper | Its callers and nearby tests. | `timeout 300 bun test <test-file>`; add `bun run typecheck` if types changed. |
 | Source roots, entry points or import edges | `knip.json`, `.oxlintrc.json`, package entry points and [source graph checks](docs/development.md#source-graph-and-duplication). | `bun run graph:check` and `bun run lint`; also run `bun run pack:check` for package entry points. |
 | Source analysis or parser | [Local development](docs/development.md), `scripts/tool-source.ts` and the scripts that consume OXC. | `timeout 300 bun test scripts/check-tool-contracts.test.ts scripts/report-clones.test.ts`, `bun run contracts:check`, `bun run clones:report`, `bun run typecheck`. |
-| CLI command, flag, output or setup | `src/cli.ts`, command tests, README and applicable checks below. | Targeted command test, `bun run check`, `bun run build`. |
-| Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v4.json`, README and applicable configuration guides. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
+| CLI command, flag, output or setup | `src/cli.ts`, command tests, CLI reference and installation guide. | Targeted command test, `bun run check`, `bun run build`. |
+| Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v4.json` and applicable configuration guides. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
 | Module, dependency, data flow or public export | Callers, dependency boundaries and tests; for exports, `src/index.ts` and `package.json`. Keep the root, server, TUI and plugin subpaths importable. | `bun run check`, `bun run build`; add `bun run pack:check` for package surface changes. |
 | Test strategy, critical scenario, verification command or log marker | This table and the guide for the affected check. | Targeted tests and the affected check, including a negative control. |
-| Managed agent or skill | Templates under `templates/`, their loader tests and README if user-facing behavior changes. | Agents: `timeout 300 bun test src/lib/managed-agents.test.ts`. Skills: `timeout 300 bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (includes install/sync file counts). Then `bun run check`. |
+| Managed agent or skill | Templates under `templates/`, their loader tests and agent guide if user-facing behavior changes. | Agents: `timeout 300 bun test src/lib/managed-agents.test.ts`. Skills: `timeout 300 bun test src/lib/managed-skills.test.ts src/lib/opencode.test.ts` (includes install/sync file counts). Then `bun run check`. |
 | Real-host parity scenarios, harness guards or installed-artifact evidence | `scripts/e2e-v2.ts`, `scripts/e2e-v2/`, the [harness guide](scripts/e2e-v2/README.md). Record which scenarios passed. | `timeout 300 bun test scripts/e2e-v2.test.ts`; also `bun run e2e:v2` when the host and pinned binary are available. |
-| Native host window, dependency pins or live host contract check | `package.json`, `src/lib/opencode/plugin-registration.ts`, `src/hosts.json` and README. | Targeted config tests, `bun run check`, then `bun run contracts:host` against the verified host per `src/hosts.json`. For a candidate version, follow [the host update procedure](docs/host-updates.md) to select its exact binary. |
+| Native host window, dependency pins or live host contract check | `package.json`, `src/lib/opencode/plugin-registration.ts`, `src/hosts.json` and installation guide. | Targeted config tests, `bun run check`, then `bun run contracts:host` against the verified host per `src/hosts.json`. For a candidate version, follow [the host update procedure](docs/host-updates.md) to select its exact binary. |
 | Release behavior or package/schema versioning | [Release procedure](docs/releases.md), release scripts and tests, changelog, schema and package metadata. | `bun run release:check`, `bun run check`, `bun run pack:check`. Run all three before release. |
 
 Place unit tests beside their implementation. Put plugin public-entry suites directly under

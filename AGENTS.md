@@ -23,10 +23,12 @@ update portable `vv-*` skills here. See [the decision](docs/decisions/0001-indep
 
 - **Product design:** use [positioning](docs/product/positioning.md) and
   [product principles](docs/product/principles.md) to weigh new features and defaults.
-- **Config or setup:** use [README → Configuration](README.md#configuration) for the public
+- **Config or setup:** use [Configuration](docs/configuration.md) and
+  [Installation](docs/installation.md) for the public
   contract and [the vvoc schema](schemas/vvoc/v4.json) for the `vvoc.json` format.
-- **Public CLI, setup, examples, config paths or exports:** update `README.md` in the same
-  change. `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
+- **Public CLI, setup, examples, config paths or exports:** update the
+  [relevant guide](CONTRIBUTING.md#where-documentation-belongs) in the same change.
+  `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
 - **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);
   take verified versions from `src/hosts.json`, not from a copied version number.
 - **Releases:** follow the [release procedure](docs/releases.md).

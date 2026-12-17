@@ -62,7 +62,7 @@ one or changing preferences. `doctor` and `status` warn about pin drift.
 
 When the server plugin is registered and `vvoc.json` exists, `vvoc init --non-interactive`
 validates the selected profile without migrating old VVOC settings. In global scope
-it then adds the [Code Mode agents default](../README.md#opencode-built-ins) if unset
+it then adds the [Code Mode agents default](#opencode-built-ins) if unset
 and appends built-in removals not covered by an exact or wildcard selector in
 `opencode.json(c)`. This defaults-only write
 refuses linked server files and aliases of `cli.json`. Project reruns skip this step.
@@ -166,3 +166,59 @@ vvoc launch --scope project -- run "hello"
 ```
 
 `vvoc launch --scope project` is strict and non-mutating: if `.opencode/opencode.json` or `.vvoc/vvoc.json` is missing, it fails with a hint to run `vvoc install --scope project`. Launch pins `OPENCODE_CONFIG` and `VVOC_CONFIG` (plus the native `OPENCODE_CONFIG_DIR` discovery root when the selected config sits outside the default one) and never synthesizes missing files. `--scope effective` follows the layered lookup order, and `--scope global` uses the global config paths.
+
+## Tools and skill discovery
+
+To shorten the initial skill list sent to the provider, set `compactSkillDiscovery: true`
+in the `plugins["context-management"]` object in `vvoc.json`. The default `true`
+plugin toggle keeps [OpenCode's native listing](plugins.md#compact-skill-discovery).
+
+New profiles use `plugins["edit-routing"]` for [per-model editor selection](plugins.md#edit-format-routing).
+Use `@osovv/vv-opencode/plugins/edit-routing` for the standalone plugin.
+The tool is still `hashline_edit`; don't rename permission rules.
+
+## OpenCode built-ins
+
+Global `vvoc install`, `vvoc init` and `vvoc sync` add these defaults to the server's
+`opencode.json` or `opencode.jsonc`, including on existing installations:
+
+```json
+{
+  "experimental": { "codemode_agents": true },
+  "plugins": [
+    "-opencode.prompt.identity",
+    "-opencode.tool.image-generate",
+    "-opencode.tool.video-generate",
+    "-opencode.tool.automation",
+    "-opencode.tool.classify"
+  ]
+}
+```
+
+The experimental flag enables OpenCode's `agent()`, `agent.start()` and `llm()` in
+Code Mode. For parallel work that needs one combined result, a script can await
+multiple `agent()` calls with `Promise.allSettled`. Each call can select an agent
+and a `provider/model#variant` and incurs its own model usage. The native
+`codemode-agents` skill explains the API. Use regular `subagent` for background
+reports and follow-ups after the script ends. Set `experimental.codemode_agents`
+to `false` to opt out; setup preserves either explicit value. This does not enable
+`full_codemode`. Apply changes between sessions: the host's skill list can change.
+
+The plugin entries hide model identity from the prompt and disable image generation,
+video generation, automation and classification for all agents using that profile.
+Project setup and `cli.json` mirroring do not add these defaults.
+
+To turn a feature back on, **remove the leading minus**, e.g. change
+`"-opencode.tool.automation"` to `"opencode.tool.automation"`. Deleting the entry
+instead lets the next global install, init or sync restore the default. VVOC respects existing
+selectors in that file, including `*` and namespace wildcards such as `opencode.tool.*`.
+
+On an already configured global profile, `vvoc init --non-interactive` validates
+the profile and adds only missing server defaults above. Use `vvoc sync` to refresh
+package pins, managed presets, agents and skills. Existing routing rules stay yours.
+
+## Background usage
+
+For long tasks, [context management](plugins.md#context-management) provides a working directory outside Git and keeps earlier tool results stable between checkpoints. Tool checkpoints let an active turn continue without another user message. **Starting with 3.0.0-rc.5, enabled sessions can incur background charges after upgrade:** VVOC supplies model-aware defaults for native warming and automatically evaluates idle compaction. No setup is required. See [timing and opt-outs](plugins.md#automatic-cache-policy).
+
+**Idle decisions are automatic.** If the session provider has no enabled decision model, VVOC can send [recent dialogue](plugins.md#idle-decisions) to another enabled provider and incur charges. In `vvoc.json`, set top-level `decisionModel` to `false` to disable native decisions, or pin an exact route such as `"typesafe/jev-latest"`. [Guardian](plugins.md#native-decision-backend) shares this selector only when `guardian.decisionBackend` is `"native"`; its default stays `fast`. See [migration instructions](migrate-to-v3.md) for old decision backends.

@@ -503,14 +503,17 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
     }
   }
 
-  // README CLI table must mirror the src/cli.ts command registry exactly.
+  // The CLI reference must mirror the src/cli.ts command registry exactly.
   if (registries.cliCommands.length > 0) {
-    const readme = docs[0]?.[1];
-    if (readme !== undefined) {
-      const section = readMarkdownSection(readme, "## CLI at a glance");
-      if (section === undefined) {
+    const file = "docs/cli.md";
+    const reference = docs.find(([path]) => path === file)?.[1];
+    if (reference === undefined) {
+      issues.push({ file, code: "DOCS_CLI_TABLE", message: "Missing CLI reference" });
+    } else {
+      const section = readMarkdownSection(reference, "## CLI at a glance");
+      if (!section) {
         issues.push({
-          file: "README.md",
+          file,
           code: "DOCS_CLI_TABLE",
           message: '"## CLI at a glance" section not found, but src/cli.ts registers commands',
         });
@@ -522,14 +525,14 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
         const stale = documented.filter((name) => !registries.cliCommands.includes(name));
         for (const name of missing) {
           issues.push({
-            file: "README.md",
+            file,
             code: "DOCS_CLI_TABLE",
             message: `CLI table has no row for the registered command \`vvoc ${name}\``,
           });
         }
         for (const name of stale) {
           issues.push({
-            file: "README.md",
+            file,
             code: "DOCS_CLI_TABLE",
             message: `CLI table documents \`vvoc ${name}\`, which src/cli.ts does not register`,
           });
