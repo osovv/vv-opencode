@@ -203,34 +203,8 @@ Reading the npm package offline? The [full guides on GitHub](https://github.com/
 
 ## CLI at a glance
 
-| Command | Purpose |
-|---|---|
-| `vvoc init` | Guided setup; pass `--non-interactive` to skip prompts |
-| `vvoc inspect [sessionID]` | Read context evidence with `--json` or `--section context\|system\|tools\|cache\|changes`. Use `--section history [--top 10]` for active tool estimates or `--tree` for native subtree usage. Add [`--group-by agent\|model\|provider`](docs/plugins.md#inspect-the-session-tree) to compare recorded steps with tree totals. |
-| `vvoc inspect diff [sessionID]` | Compare the last two reported prompts and cache counts. Show [intervening history estimates](docs/plugins.md#compare-recent-prompts) and independent hook changes. Accepts `--json`. |
-| `vvoc explain [topic]` | Compare selected, recorded and observed session settings. Topics: `model`, `agent`, `config`, `tools`, `permissions`. Accepts `--session <id>` and `--json`. |
-| `vvoc install` | Non-interactive setup and scaffolding |
-| `vvoc sync` | Refresh native plugins/agents/skills registrations, prompts, skills, config |
-| `vvoc launch` | Launch OpenCode with deterministic runtime and vvoc config sources after a host-window preflight |
-| `vvoc status` | Show current installation state, including the installed OpenCode version against the supported window and combined-package registration |
-| `vvoc doctor` | Diagnose OpenCode version/window/runtime/vvoc setup problems and warn about stale managed prompts/skills, duplicate skills roots, and deprecated permission actions (exits non-zero on problems) |
-| `vvoc config validate` | Validate canonical `vvoc.json` |
-| `vvoc role list\|set\|unset` | Manage model role assignments |
-| `vvoc preset list\|show\|<name>` | Inspect or apply named presets |
-| `vvoc session set` | Change a family’s preset, role or plugin toggle, or pull defaults. Local writers coordinate through the [shared data home](docs/configuration.md#session-families). |
-| `vvoc guardian config` | Print or write the guardian section |
-| `vvoc plugin list` | List configured OpenCode package entries, removal selectors and VVOC toggles |
-| `vvoc plugin enable\|disable` | Toggle a vvoc-managed plugin on or off |
-| `vvoc patch-provider stepfun-ai\|codex\|deepseek\|alibaba\|zai\|xiaomi\|all` | Patch OpenCode providers; `codex` adds real gpt-5.5/5.6/6 models with effort variants (also accepts `openai`), `deepseek`/`alibaba`/`zai`/`xiaomi` add `#variant` suffixes on real models, `stepfun-ai` sets the StepFun `.ai` baseURL, `all` patches every provider at once |
-| `vvoc completion` | Install Bash, Zsh or Fish completions. Bash and Fish respect `XDG_CONFIG_HOME`. |
-| `vvoc telegram status\|log` | Diagnose the Telegram bridge (config, token, topics) and print the tail of its plugin log |
-| `vvoc upgrade` | Upgrade the global package and run follow-up sync; sync failure or an out-of-window host exits non-zero with best-effort method-aware host guidance |
-| `vvoc analytics cache-hit-rate` | Read the cached share of local OpenCode message input, with separate step coverage. [Definition and sources](docs/plugins.md#cache-hit-rate-analytics). |
-| `vvoc analytics sessions --json` | Local checkout tree, chronological episodes and candidate count. Page with `--offset N --page-size N` (1–500). |
-| `vvoc analytics compactions --json` | Compare input before and after checkpoints and cache use in the next three recorded steps. [Scope and limitations](docs/plugins.md#compaction-analytics). |
-| `vvoc analytics path` | Print the project research directory without creating it. Worktrees can share artifacts, not report scope. |
-| `vvoc analytics decisions --json` | Rank possible requests for a user decision, not findings or approvals. One potentially billable request per eligible exchange. |
-| `vvoc version` | Print installed version |
+Run `vvoc --help` to list commands. Add `--help` at any level, for example
+`vvoc analytics decisions --help`.
 
 History defaults to seven UTC dates through report start. Pass `--since YYYY-MM-DD`
 and `--before-ms MS` (exclusive review start), reusing both with `nextOffset`

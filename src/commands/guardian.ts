@@ -68,7 +68,7 @@ const config = defineCommand({
 export default defineCommand({
   meta: {
     name: "guardian",
-    description: "Guardian-specific helpers.",
+    description: "View or change Guardian's permission review settings.",
   },
   subCommands: {
     config,

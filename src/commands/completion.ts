@@ -47,7 +47,7 @@ const VVOC_ROLE_IDS = [...SEEDED_ROLE_NAMES];
 export default defineCommand({
   meta: {
     name: "completion",
-    description: "Install shell completions for vvoc.",
+    description: "Install completions for Bash, Zsh or Fish based on SHELL.",
   },
   async run() {
     const shell = detectShell();

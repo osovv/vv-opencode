@@ -33,11 +33,11 @@ at 900 seconds. A synchronous busy loop blocks Bun's own timeout.
 
 | What changed | What to keep in sync | Minimum fresh checks |
 |---|---|---|
-| Documentation only | Check the diff against the named commands, paths and current code or schema. | Run `bun run docs:check` if plugin counts, host or pin versions, or the CLI table change. Code tests are optional unless the text makes an uncertain behavior claim. |
+| Documentation only | Check the diff against the named commands, paths and current code or schema. | Run `bun run docs:check` for links, plugin counts, host and pin versions. Code tests are optional unless the text makes an uncertain behavior claim. |
 | Implementation helper | Its callers and nearby tests. | `timeout 300 bun test <test-file>`; add `bun run typecheck` if types changed. |
 | Source roots, entry points or import edges | `knip.json`, `.oxlintrc.json`, package entry points and [source graph checks](docs/development.md#source-graph-and-duplication). | `bun run graph:check` and `bun run lint`; also run `bun run pack:check` for package entry points. |
 | Source analysis or parser | [Local development](docs/development.md), `scripts/tool-source.ts` and the scripts that consume OXC. | `timeout 300 bun test scripts/check-tool-contracts.test.ts scripts/report-clones.test.ts`, `bun run contracts:check`, `bun run clones:report`, `bun run typecheck`. |
-| CLI command, flag, output or setup | `src/cli.ts`, command tests, README and applicable checks below. | Targeted command test, `bun run check`, `bun run build`. |
+| CLI command, flag, output or setup | `src/cli.ts`, command tests, built-in help and applicable guides. | Targeted command test, `bun run check`, `bun run build`. |
 | Config paths, precedence, schema or data meaning | Config libraries, `schemas/vvoc/v4.json`, README and applicable configuration guides. | Relevant config tests, `bun run check`; add `bun run release:check` for schema/version consistency. |
 | Module, dependency, data flow or public export | Callers, dependency boundaries and tests; for exports, `src/index.ts` and `package.json`. Keep the root, server, TUI and plugin subpaths importable. | `bun run check`, `bun run build`; add `bun run pack:check` for package surface changes. |
 | Test strategy, critical scenario, verification command or log marker | This table and the guide for the affected check. | Targeted tests and the affected check, including a negative control. |

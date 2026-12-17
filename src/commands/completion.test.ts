@@ -10,11 +10,9 @@ import {
 import { REGISTERED_CLI_TEST_TIMEOUT_MS, runRegisteredCli } from "./registered-cli.test-helpers.js";
 
 function usageCommands(output: string): string[] {
-  const usage = Bun.stripANSI(output)
-    .match(/USAGE\s+vvoc(?:\s+[a-z-]+)?\s+([^\n]+)/)?.[1]
-    ?.trim();
-  if (!usage) throw new Error(`Missing USAGE in help output: ${output}`);
-  return usage.split(/\s+/)[0]!.split("|");
+  const rows = Bun.stripANSI(output).split("COMMANDS\n")[1]?.trim().split("\n\n")[0];
+  if (!rows) throw new Error(`Missing COMMANDS in help output: ${output}`);
+  return rows.split("\n").map((row) => row.trim().split(/\s+/)[0]!);
 }
 
 function matchedList(script: string, pattern: RegExp, label: string): string[] {

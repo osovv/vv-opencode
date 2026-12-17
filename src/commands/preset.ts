@@ -1,4 +1,5 @@
 import { defineCommand } from "citty";
+import { helpModes } from "./help.js";
 import {
   loadVvocConfigForRead,
   type ConfigReadScope,
@@ -44,16 +45,24 @@ const scopeArg = {
     "Read global, project-local, or effective config; preset application writes global or project.",
 };
 
+const options = { scope: scopeArg, "config-dir": configDirArg };
+
 export default defineCommand({
   meta: {
     name: "preset",
-    description: "List, show, or apply named agent presets from vvoc.json.",
+    description: "List presets, preview one or apply it with vvoc preset <name>.",
   },
+  ...helpModes({
+    list: { description: "List available presets.", args: options },
+    show: {
+      description: "Print a preset without applying it.",
+      args: { preset: { ...presetArg, required: true }, ...options },
+    },
+  }),
   args: {
     command: commandArg,
     preset: presetArg,
-    scope: scopeArg,
-    "config-dir": configDirArg,
+    ...options,
   },
   async run({ args }) {
     await runPresetCommand(args);

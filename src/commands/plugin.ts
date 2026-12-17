@@ -5,7 +5,7 @@ import { enableCommand, disableCommand } from "./plugin-toggle.js";
 export default defineCommand({
   meta: {
     name: "plugin",
-    description: "Plugin management commands.",
+    description: "List plugins and enable or disable VVOC features.",
   },
   subCommands: {
     list: listCommand,

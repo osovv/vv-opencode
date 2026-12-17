@@ -126,7 +126,7 @@ export const cacheHitRateCommand = defineCommand({
     "group-by": {
       type: "string",
       default: "day",
-      description: `Grouping key: ${GROUP_BY_VALUES.join(", ")}. vvoc uses the prompt admission marker or unknown; opencode uses the session version, not a per-step runtime version.`,
+      description: `Group by ${GROUP_BY_VALUES.join(", ")}.`,
     },
     project: {
       type: "string",
@@ -231,7 +231,7 @@ export const cacheHitRateCommand = defineCommand({
 export default defineCommand({
   meta: {
     name: "analytics",
-    description: "Inspect OpenCode history and usage. Only decisions requests inference.",
+    description: "Review session history, decisions, compactions and cache use.",
   },
   subCommands: {
     decisions: decisionsCommand(),
