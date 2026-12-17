@@ -1,17 +1,15 @@
-import { renderUsage, type ArgsDef, type RunMainOptions } from "citty";
+import { renderUsage, type ArgsDef, type RunMainOptions, type SubCommandsDef } from "citty";
 
 // Citty can resolve positional modes like `inspect diff` for help, but normal
 // execution must still accept arbitrary session IDs and preset names.
 export function helpModes(modes: Record<string, { description: string; args: ArgsDef }>) {
   if (!process.argv.slice(2).some((arg) => arg === "--help" || arg === "-h")) return {};
-  return {
-    subCommands: Object.fromEntries(
-      Object.entries(modes).map(([name, { description, args }]) => [
-        name,
-        { meta: { name, description }, args },
-      ]),
-    ),
-  };
+  // Citty uses `name in subCommands`. A preset named "constructor" is not a mode.
+  const subCommands: SubCommandsDef = Object.create(null);
+  for (const [name, { description, args }] of Object.entries(modes)) {
+    subCommands[name] = { meta: { name, description }, args };
+  }
+  return { subCommands };
 }
 
 export function commandHelp(root: { name: string; version: string }): RunMainOptions["showUsage"] {
