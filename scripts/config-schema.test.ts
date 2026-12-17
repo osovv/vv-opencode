@@ -74,6 +74,15 @@ test("a valid but different default cannot drift away from the resolver", () => 
   ]);
 });
 
+test("Telegram resolver values cannot be marked as absent", () => {
+  const schema = fixture();
+  const profile = createDefaultVvocConfig();
+  profile.telegram = { botToken: "fixture", allowedUserIds: [1], proxyUrl: "https://example.org" };
+  expect(checkSettings(schema, profile)).toEqual([
+    "vvoc.telegram.proxyUrl: runtime supplies a default; document it",
+  ]);
+});
+
 test("rejects invalid defaults, missing probes and conflicting or unknown policies", () => {
   const schema = fixture();
   schema.properties.guardian.properties.timeoutMs.default = -1;

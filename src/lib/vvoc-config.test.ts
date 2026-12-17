@@ -212,6 +212,15 @@ describe("optional web section parsing", () => {
     expect(parsed.web?.search).toBeUndefined();
   });
 
+  test("v4 preserves an optional region when switching away from zai", () => {
+    const profile = createDefaultVvocConfig();
+    profile.web = {
+      search: { provider: "exa", region: "china" },
+      fetch: { provider: "native", region: "international" },
+    };
+    expect(parseVvocConfigText(renderVvocConfig(profile), "test").web).toEqual(profile.web);
+  });
+
   test("zai search and fetch require and preserve explicit regions", () => {
     const parsed = parseVvocConfigText(
       docWithWeb({

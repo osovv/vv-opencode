@@ -78,12 +78,10 @@ function runtimeDefaults(profile: VvocConfig) {
     category: keyword.category,
     caseSensitive: !keyword.pattern.ignoreCase,
   });
-  add("vvoc.telegram", {
-    enabled: telegram.enabled,
-    activityWindowMinutes: telegram.activityWindowMinutes,
-    maxTopics: telegram.maxTopics,
-  });
-  add("vvoc.telegram.settings", telegram.settings);
+  // The fixture supplies credentials and recipients, not their defaults.
+  const { botToken, allowedUserIds, settings: delivery, ...gateway } = telegram;
+  add("vvoc.telegram", gateway);
+  add("vvoc.telegram.settings", delivery);
   add("vvoc.web.search", web.search);
   add("vvoc.web.fetch", web.fetch);
   add("vvoc.plugins", plugins);

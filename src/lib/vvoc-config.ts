@@ -109,31 +109,20 @@ export type SecretsRedactionConfig = {
   debug: boolean;
 };
 
-export type VvocWebRegion = "international" | "china";
+const WEB_SEARCH_PROVIDERS = ["exa", "brave", "zai", "deepseek"] as const;
+const WEB_FETCH_PROVIDERS = ["native", "spider", "zai", "deepseek"] as const;
+const WEB_REGIONS = ["international", "china"] as const;
 
-export type VvocWebSearchConfig =
-  | {
-      provider?: "exa" | "brave" | "deepseek";
-      region?: never;
-      apiKey?: string;
-    }
-  | {
-      provider: "zai";
-      region: VvocWebRegion;
-      apiKey?: string;
-    };
+export type VvocWebRegion = (typeof WEB_REGIONS)[number];
 
-export type VvocWebFetchConfig =
-  | {
-      provider?: "native" | "spider" | "deepseek";
-      region?: never;
-      apiKey?: string;
-    }
-  | {
-      provider: "zai";
-      region: VvocWebRegion;
-      apiKey?: string;
-    };
+// v4 preserves a region for any provider but requires it only for zai.
+type WebProviderConfig<P extends string> = { apiKey?: string } & (
+  | { provider?: Exclude<P, "zai">; region?: VvocWebRegion }
+  | { provider: Extract<P, "zai">; region: VvocWebRegion }
+);
+
+export type VvocWebSearchConfig = WebProviderConfig<(typeof WEB_SEARCH_PROVIDERS)[number]>;
+export type VvocWebFetchConfig = WebProviderConfig<(typeof WEB_FETCH_PROVIDERS)[number]>;
 
 export type VvocWebConfig = {
   search?: VvocWebSearchConfig;
@@ -485,10 +474,6 @@ const VVOC_PRESET_SCHEMA = {
     agents: ROLE_ASSIGNMENTS_SCHEMA,
   },
 } satisfies SchemaFor<VvocPreset>;
-
-const WEB_SEARCH_PROVIDERS = ["exa", "brave", "zai", "deepseek"] as const;
-const WEB_FETCH_PROVIDERS = ["native", "spider", "zai", "deepseek"] as const;
-const WEB_REGIONS = ["international", "china"] as const;
 
 const ZAI_REGION_REQUIREMENT = Object.fromEntries([
   [
