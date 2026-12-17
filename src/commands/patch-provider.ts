@@ -202,7 +202,7 @@ const PATCH_PROVIDER_PRESET_ALIASES = {
 const presetArg = {
   type: "positional" as const,
   required: true,
-  description: "OpenCode patch preset to apply.",
+  description: `Choose ${Object.keys(PATCH_PROVIDER_PRESETS).join(", ")} or all. Alias: openai for codex.`,
 };
 
 const configDirArg = {
@@ -249,7 +249,7 @@ export async function applyPatchProviderPreset(
 export default defineCommand({
   meta: {
     name: "patch-provider",
-    description: "Apply a global OpenCode patch preset.",
+    description: "Update provider settings in global or project OpenCode config.",
   },
   args: {
     preset: presetArg,

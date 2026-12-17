@@ -61,7 +61,7 @@ const configDirArg = {
 const sessionSet = defineCommand({
   meta: {
     name: "set",
-    description: "Change the session-owned settings of one session family.",
+    description: "Choose one action: --preset, --role, --plugin or --pull-defaults.",
   },
   args: {
     session: sessionArg,
@@ -144,7 +144,7 @@ const sessionSet = defineCommand({
 export default defineCommand({
   meta: {
     name: "session",
-    description: "Inspect and change session-owned family settings.",
+    description: "Change settings for a session, its subagents and forks.",
   },
   subCommands: {
     set: sessionSet,

@@ -22,7 +22,7 @@ const roleArg = {
 const modelArg = {
   type: "positional" as const,
   required: true,
-  description: "Model in provider/model format.",
+  description: "Use provider/model or provider/model#variant.",
 };
 
 const configDirArg = {
@@ -130,7 +130,7 @@ const roleUnset = defineCommand({
 export default defineCommand({
   meta: {
     name: "role",
-    description: "Manage canonical model role assignments.",
+    description: "List, assign or remove models for agent roles.",
   },
   subCommands: {
     list: roleList,

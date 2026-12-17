@@ -6,7 +6,7 @@ import { runSetup } from "./setup.js";
 export default defineCommand({
   meta: {
     name: "init",
-    description: "Initialize vvoc in a project or globally.",
+    description: "Choose an installation scope interactively.",
   },
   args: {
     scope: {
@@ -18,7 +18,7 @@ export default defineCommand({
     plugins: {
       type: "string",
       default: "@osovv/vv-opencode",
-      description: "Comma-separated list of plugins to enable.",
+      description: "Compatibility option. Use vvoc plugin to change enabled plugins.",
     },
     "non-interactive": {
       type: "boolean",

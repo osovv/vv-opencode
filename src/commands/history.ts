@@ -12,9 +12,12 @@ import { readHistory } from "../lib/analytics/history.js";
 import { analyticsPath, checkoutRoot } from "../lib/analytics/project.js";
 
 const common = {
-  json: { type: "boolean", description: "Emit schema v1 JSON." },
-  since: { type: "string", description: "Inclusive UTC date (YYYY-MM-DD)." },
-  "before-ms": { type: "string", description: "Exclusive review cutoff (epoch milliseconds)." },
+  json: { type: "boolean", description: "Print JSON (already the default)." },
+  since: { type: "string", description: "First UTC date, YYYY-MM-DD (default: last 7 days)." },
+  "before-ms": {
+    type: "string",
+    description: "Exclusive cutoff in epoch milliseconds. Reuse since and beforeMs across pages.",
+  },
 } as const;
 
 function integer(
@@ -113,10 +116,16 @@ function invalid() {
 }
 
 export const sessions = defineCommand({
-  meta: { name: "sessions", description: "Inspect local history without model calls." },
+  meta: {
+    name: "sessions",
+    description: "List local activity and candidate counts for this checkout. No model calls.",
+  },
   args: {
     ...common,
-    offset: { type: "string" },
+    offset: {
+      type: "string",
+      description: "Skip this many episodes. Use nextOffset for the next page.",
+    },
     "page-size": { type: "string", description: "1–500 episodes (default 100)." },
   },
   run({ args }) {
@@ -158,7 +167,7 @@ export function decisionsCommand(acquire = acquireSessionClient) {
     meta: {
       name: "decisions",
       description:
-        "Rank decision requests. May send masked history to another provider and incur charges.",
+        "Rank possible requests for your input. May send masked history to another provider and incur charges.",
     },
     args: common,
     async run({ args }) {

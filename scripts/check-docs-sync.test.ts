@@ -27,17 +27,6 @@ const CONSISTENT_FIXTURE_FILES: Readonly<Record<string, string>> = {
     2,
   ),
   "src/hosts.json": JSON.stringify({ verified: ["2.2.5", "2.1.9"] }, null, 2),
-  "src/cli.ts": `const main = defineCommand({
-  meta: {
-    description: "Portable toolkit — 2 plugins.",
-  },
-  subCommands: {
-    init,
-    analytics,
-    "patch-provider": patchProvider,
-  },
-});
-`,
   "src/index.ts": `export const VVOC_SERVER_PLUGINS: readonly Plugin.Plugin[] = [
   WorkflowPlugin,
   GuardianPlugin,
@@ -57,14 +46,8 @@ The server plugins are **GuardianPlugin** and **WorkflowPlugin**; the TUI runs *
 
 It verifies the pinned native OpenCode 2.2.5 binary, reads verified hosts from \`src/hosts.json\`, currently \`2.2.5\`, and installs \`@opencode/cli@2.2.5\`.
 
-## CLI at a glance
-
-| Command | Purpose |
-|---|---|
-| \`vvoc init\` | Bootstrap |
-| \`vvoc analytics\` | Telemetry |
-| \`vvoc patch-provider\` | Patch providers |
 `,
+  "docs/setup.md": "# Setup\n",
   "AGENTS.md": `# Fixture agents
 
 - Public plugins: two native server plugins (Guardian, Workflow) plus the native TUI plugin.
@@ -129,16 +112,25 @@ test("editor registration, subpath and implementation agree", () => {
 
 test("guide claims and local anchors are checked, unlike illustrative and historical claims", () => {
   const check = (body: string) => fixtureIssueCodes((root) => {
-    mkdirSync(join(root, "docs"));
     writeFileSync(join(root, "docs", "guide.md"), body);
   });
-  expect(check("[ok](../README.md#cli-at-a-glance)\n## Historical notes\n**GonePlugin**\n## Example\npinned 1.0.0 host")).toEqual([]);
+  expect(check("[ok](setup.md#setup)\n## Historical notes\n**GonePlugin**\n## Example\npinned 1.0.0 host")).toEqual([]);
   expect(check("[bad](missing.md)")).toContain("DOCS_LINK");
   expect(check("[bad](../README.md#absent)")).toContain("DOCS_LINK");
   expect(check("pinned 1.0.0 host")).toContain("DOCS_HOST_CLAIM");
   expect(check("**GonePlugin**")).toContain("DOCS_COUNT_CLAIM");
   expect(check("eleven native server plugins")).toContain("DOCS_COUNT_CLAIM");
   expect(check("`@opencode/{plugin,client}` `1.2.3`")).toContain("DOCS_PIN_CLAIM");
+});
+
+test("nested guides resolve links from their own directory and report broken anchors", () => {
+  const check = (anchor: string) => fixtureIssueCodes((root) => {
+    const dir = join(root, "docs", "guides");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "analytics.md"), `[CLI](../setup.md#${anchor})`);
+  });
+  expect(check("setup")).toEqual([]);
+  expect(check("missing")).toContain("DOCS_LINK");
 });
 
 test("a self-consistent fixture repository passes the gate", () => {
@@ -152,14 +144,12 @@ test("a self-consistent fixture repository passes the gate", () => {
 });
 
 test("a README count claim saying eleven drifts against the registry and fails", () => {
+  const claim = "# Fixture\n\n- Public plugins: eleven native server plugins (Guardian, Workflow).\n";
   const codes = fixtureIssueCodes((root) => {
-    writeFileSync(
-      join(root, "README.md"),
-      "# Fixture\n\n- Public plugins: eleven native server plugins (Guardian, Workflow).\n\n## CLI at a glance\n\n| Command | Purpose |\n|---|---|\n| `vvoc init` | Bootstrap |\n| `vvoc analytics` | Telemetry |\n| `vvoc patch-provider` | Patch providers |\n",
-    );
+    writeFileSync(join(root, "README.md"), claim);
   });
   expect(codes).toContain("DOCS_COUNT_CLAIM");
-  expect(checkDocsSyncAfterMutation("README.md", "# Fixture\n\n- Public plugins: eleven native server plugins (Guardian, Workflow).\n\n## CLI at a glance\n\n| Command | Purpose |\n|---|---|\n| `vvoc init` | Bootstrap |\n| `vvoc analytics` | Telemetry |\n| `vvoc patch-provider` | Patch providers |\n")).toBe(1);
+  expect(checkDocsSyncAfterMutation("README.md", claim)).toBe(1);
 });
 
 test("a stale pinned host claim fails against the verified-host registry", () => {
@@ -170,16 +160,6 @@ test("a stale pinned host claim fails against the verified-host registry", () =>
     );
   });
   expect(codes).toContain("DOCS_HOST_CLAIM");
-});
-
-test("a CLI table missing a registered command fails", () => {
-  const codes = fixtureIssueCodes((root) => {
-    writeFileSync(
-      join(root, "README.md"),
-      CONSISTENT_FIXTURE_FILES["README.md"]!.replace("| `vvoc analytics` | Telemetry |\n", ""),
-    );
-  });
-  expect(codes).toContain("DOCS_CLI_TABLE");
 });
 
 test("a shrunk ROOT_PLUGIN_EXPORTS registry disagrees with package.json exports", () => {

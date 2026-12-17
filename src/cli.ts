@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { defineCommand, runMain } from "citty";
+import { commandHelp } from "./commands/help.js";
 import analytics from "./commands/analytics.js";
 import completion from "./commands/completion.js";
 import config from "./commands/config.js";
@@ -23,15 +24,14 @@ import upgrade from "./commands/upgrade.js";
 import version from "./commands/version.js";
 import { getPackageVersion } from "./lib/package.js";
 
-const packageVersion = await getPackageVersion();
+const meta = {
+  name: "vvoc",
+  version: await getPackageVersion(),
+  description: "Set up OpenCode, configure agents and review sessions.",
+};
 
 const main = defineCommand({
-  meta: {
-    name: "vvoc",
-    version: packageVersion,
-    description:
-      "OpenCode integration — 9 plugins for the server, managed agents, two native skills, and the vvoc CLI.",
-  },
+  meta,
   subCommands: {
     analytics,
     completion,
@@ -56,4 +56,4 @@ const main = defineCommand({
   },
 });
 
-await runMain(main);
+await runMain(main, { showUsage: commandHelp(meta) });

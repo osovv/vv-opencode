@@ -4,7 +4,7 @@ import validateCommand from "./config-validate.js";
 export default defineCommand({
   meta: {
     name: "config",
-    description: "Config-related commands.",
+    description: "Validate your VVOC configuration.",
   },
   subCommands: {
     validate: validateCommand,
