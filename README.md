@@ -53,30 +53,7 @@ vvoc install
 vvoc doctor --scope global
 ```
 
-Look for `Doctor: ok` and review any warnings. To update on the release
-candidate channel, run `vvoc upgrade --rc`.
-
-## Using VVOC
-
-Start a fresh OpenCode session in your project. Talk to the controller as
-you normally would. You don't need a particular plan format or a separate
-collection of skills.
-
-```text
-Add a --dry-run flag to the import command. Show me what would change
-without writing anything. Have a separate reviewer check that the dry
-run leaves the database untouched.
-```
-
-Want a different model to review the next change? Set the `reviewer` role
-without changing the implementation model. For example, if you already
-use DeepSeek in OpenCode:
-
-```sh
-vvoc role set reviewer deepseek/deepseek-flash
-```
-
-Start a new session to use the new reviewer.
+Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
 
 ## Documentation
 

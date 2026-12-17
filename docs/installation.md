@@ -40,6 +40,8 @@ Check the version against `npm view @osovv/vv-opencode@rc version`. Look for
 Start a fresh OpenCode session to try it. OpenCode loads the [controller prompt](agents.md)
 directly. If you supply your own prompt, VVOC no longer fills in missing sections.
 
+To update on the release candidate channel, run `vvoc upgrade --rc`.
+
 ## Upgrading from VVOC 2.x to 3.0
 
 **Before upgrading, [migrate your profiles](migrate-to-v3.md).** This build
