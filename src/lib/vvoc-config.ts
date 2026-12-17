@@ -147,6 +147,7 @@ export type VvocTelegramConfig = {
 
 export type VvocConfig = {
   decisionModel?: string | false;
+  decisionAnalytics?: boolean;
   $schema: string;
   version: number;
   roles: Record<string, string>;
@@ -384,6 +385,11 @@ export const VVOC_CONFIG_SCHEMA = {
     version: {
       type: "integer",
       const: VVOC_CONFIG_VERSION,
+    },
+    decisionAnalytics: {
+      type: "boolean",
+      description:
+        "Enabled by default only on analytics decisions requests. Masked history may incur charges and go to another provider (caller preference then first enabled, or pinned decisionModel). Set this or decisionModel to false to disable.",
     },
     decisionModel: {
       anyOf: [
@@ -777,6 +783,7 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
     $schema: VVOC_CONFIG_SCHEMA_URL,
     version: VVOC_CONFIG_VERSION,
     decisionModel: config.decisionModel,
+    decisionAnalytics: config.decisionAnalytics,
     roles: createDefaultRoleAssignments(config.roles),
     guardian: createGuardianConfig(config.guardian),
     secretsRedaction: createSecretsRedactionConfig(config.secretsRedaction),
@@ -816,6 +823,7 @@ function normalizeStrictVvocConfig(value: VvocConfig): ParsedVvocConfig {
       $schema: VVOC_CONFIG_SCHEMA_URL,
       version: VVOC_CONFIG_VERSION,
       decisionModel: value.decisionModel,
+      decisionAnalytics: value.decisionAnalytics,
       roles: createDefaultRoleAssignments(value.roles),
       guardian: createGuardianConfig(value.guardian),
       secretsRedaction: createSecretsRedactionConfig(value.secretsRedaction),

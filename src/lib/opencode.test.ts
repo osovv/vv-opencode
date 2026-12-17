@@ -1001,7 +1001,10 @@ describe("managed skill files", () => {
         new URL("../../templates/skills/vvoc-project-session-history/SKILL.md", import.meta.url),
         "utf8",
       );
-      const prior = shipped.replace(/^- For a recap, use only .*?\n/m, "");
+      const prior = shipped
+        .replace(/## Retrospectives\n[\s\S]*?## Recaps\n\n/, "")
+        .replace(/For retrospectives, report evidence,.*\n\nFor recaps:\n/, "")
+        .replace(/description: Use for project retrospectives,.*?history\. /, "description: ");
       expect(prior).not.toBe(shipped);
       await mkdir(dir, { recursive: true });
       await writeFile(file, prior + "User notes\n");
@@ -1009,6 +1012,8 @@ describe("managed skill files", () => {
       expect(await readFile(file, "utf8")).toBe(prior + "User notes\n");
       expect(await exists(join(dir, "scripts"))).toBe(false);
       await writeFile(file, prior);
+      await syncManagedSkillFiles(paths, { force: false });
+      expect(await readFile(file, "utf8")).toBe(shipped);
       await syncManagedSkillFiles(paths, { force: false });
       expect(await readFile(file, "utf8")).toBe(shipped);
       expect(await exists(join(dir, "scripts", "session-graph.py"))).toBe(true);

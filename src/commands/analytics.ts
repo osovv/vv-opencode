@@ -1,4 +1,5 @@
 import { defineCommand } from "citty";
+import { sessions, path, decisionsCommand } from "./history.js";
 import { readAnalyticsRecords } from "../lib/analytics/store.js";
 import {
   computeGroupedMetrics,
@@ -230,9 +231,12 @@ export const cacheHitRateCommand = defineCommand({
 export default defineCommand({
   meta: {
     name: "analytics",
-    description: "Read native OpenCode usage without writing telemetry.",
+    description: "Inspect OpenCode history and usage. Only decisions requests inference.",
   },
   subCommands: {
+    decisions: decisionsCommand(),
+    sessions,
+    path,
     "cache-hit-rate": cacheHitRateCommand,
   },
 });

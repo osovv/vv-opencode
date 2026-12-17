@@ -64,6 +64,7 @@ describe("vvoc config document boundary", () => {
 
       const raw = JSON.parse(await readFile(paths.vvocConfigPath, "utf8")) as VvocConfig;
       expect(raw.version).toBe(VVOC_CONFIG_VERSION);
+      expect(raw).not.toHaveProperty("decisionAnalytics");
       expect(raw.$schema).toBe(VVOC_CONFIG_SCHEMA_URL);
       expect(raw.plugins["edit-routing"]).toMatchObject({
         enabled: true,
@@ -92,6 +93,7 @@ describe("vvoc config document boundary", () => {
         ...config,
         $schema: "https://example.com/previous-vvoc-schema.json",
         decisionModel: false,
+        decisionAnalytics: false,
         plugins: { guardian: false, "edit-routing": true, "peak-hours": true },
         presets: {
           custom: { description: "user preset", agents: { custom: "openai/gpt-5.4-mini" } },
@@ -113,6 +115,11 @@ describe("vvoc config document boundary", () => {
       const raw = JSON.parse(await readFile(configPath, "utf8")) as VvocConfig;
       expect(raw.$schema).toBe(VVOC_CONFIG_SCHEMA_URL);
       expect(raw.decisionModel).toBe(false);
+      await syncVvocConfig(
+        await resolvePaths({ scope: "global", cwd: "/workspace/project", configDir: configHome }),
+      );
+      expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual(raw);
+      expect(raw.decisionAnalytics).toBe(false);
       // Existing minimal entries are left exactly as the user wrote them.
       expect(raw.plugins).toEqual({ guardian: false, "edit-routing": true, "peak-hours": true });
       expect(raw.presets.custom?.agents.custom).toBe("openai/gpt-5.4-mini");

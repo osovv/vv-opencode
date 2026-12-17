@@ -1,0 +1,124 @@
+import { defineCommand } from "citty";
+import { decisions } from "../lib/analytics/decisions.js";
+import type { VvocConfigSnapshot } from "../lib/config-layers.js";
+import { resolveSecretsRedactionRuntimeConfig } from "../plugins/secrets-redaction/config.js";
+import { redactText } from "../plugins/secrets-redaction/engine.js";
+import { buildPatternSet } from "../plugins/secrets-redaction/patterns.js";
+import { PlaceholderSession } from "../plugins/secrets-redaction/session.js";
+import { acquireSessionClient } from "./session.js";
+import { readHistory } from "../lib/analytics/history.js";
+import { analyticsPath, checkoutRoot } from "../lib/analytics/project.js";
+
+const common = {
+  json: { type: "boolean", description: "Emit schema v1 JSON." },
+  since: { type: "string", description: "Inclusive UTC date (YYYY-MM-DD)." },
+  "before-ms": { type: "string", description: "Exclusive review cutoff (epoch milliseconds)." },
+} as const;
+
+function integer(
+  value: string | undefined,
+  fallback: number,
+  min = 0,
+  max = Number.MAX_SAFE_INTEGER,
+) {
+  if (value === undefined) return fallback;
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < min || n > max) throw new Error();
+  return n;
+}
+
+function history(args: { since?: string; "before-ms"?: string }) {
+  const beforeMs = integer(args["before-ms"], Date.now(), 1, 253402300799999);
+  const since =
+    args.since ?? new Date(Math.max(0, beforeMs - 6 * 86400000)).toISOString().slice(0, 10);
+  if (
+    !/^\d{4}-\d\d-\d\d$/.test(since) ||
+    new Date(since).toISOString().slice(0, 10) !== since ||
+    Date.parse(since) >= beforeMs
+  )
+    throw new Error();
+  return readHistory(checkoutRoot(), {
+    since,
+    beforeMs,
+    uncertainCaller: args["before-ms"] ? undefined : process.env.OPENCODE_SESSION_ID,
+  });
+}
+
+function invalid() {
+  console.error("Expected a Git checkout, valid UTC interval and valid pagination.");
+  process.exitCode = 1;
+}
+
+export const sessions = defineCommand({
+  meta: { name: "sessions", description: "Inspect local history without model calls." },
+  args: {
+    ...common,
+    offset: { type: "string" },
+    "page-size": { type: "string", description: "1–500 episodes (default 100)." },
+  },
+  run({ args }) {
+    try {
+      const offset = integer(args.offset, 0),
+        size = integer(args["page-size"], 100, 1, 500);
+      const { report, items } = history(args);
+      const stop = offset + size;
+      console.log(
+        JSON.stringify({
+          ...report,
+          total: items.length,
+          offset,
+          nextOffset: stop < items.length ? stop : null,
+          items: items.slice(offset, stop),
+        }),
+      );
+      if (report.reason) process.exitCode = 1;
+    } catch {
+      invalid();
+    }
+  },
+});
+
+export function protection(loaded: VvocConfigSnapshot) {
+  const { config } = resolveSecretsRedactionRuntimeConfig(loaded);
+  const patterns = buildPatternSet(config.patterns);
+  const { builtin, regex, keywords } = config.patterns;
+  if (
+    !patterns.rules.length ||
+    patterns.rules.length !== builtin.length + regex.length + keywords.length
+  )
+    throw new Error();
+  const session = new PlaceholderSession({ ...config, prefix: "__VVOC_SECRET_" });
+  return (text: string) => redactText(text, patterns, session).text;
+}
+
+export function decisionsCommand(acquire = acquireSessionClient) {
+  return defineCommand({
+    meta: {
+      name: "decisions",
+      description:
+        "Rank decision requests. May send masked history to another provider and incur charges.",
+    },
+    args: common,
+    async run({ args }) {
+      try {
+        const result = await decisions(history(args), { acquire, protection });
+        console.log(JSON.stringify(result));
+        if (result.status === "unavailable" || result.reason === "invalid-config")
+          process.exitCode = 1;
+      } catch {
+        invalid();
+      }
+    },
+  });
+}
+
+export const path = defineCommand({
+  meta: { name: "path", description: "Print the project research directory without creating it." },
+  run() {
+    try {
+      console.log(analyticsPath(checkoutRoot()));
+    } catch {
+      invalid();
+    }
+  },
+});

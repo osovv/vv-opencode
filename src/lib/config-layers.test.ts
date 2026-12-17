@@ -45,6 +45,31 @@ async function writeValidVvocConfig(path: string): Promise<void> {
 }
 
 describe("config layer resolution", () => {
+  test("analytics uses a single effective profile", async () => {
+    const cwd = await createTempRoot("history-config-");
+    const path = getProjectVvocConfigPath(cwd);
+    const override = join(cwd, "custom.json");
+    const global = join(cwd, "vvoc", "vvoc.json");
+    await touch(global);
+    await writeFile(
+      global,
+      JSON.stringify({ ...createDefaultVvocConfig(), decisionAnalytics: true }),
+    );
+    expect(
+      (await loadEffectiveVvocConfig({ cwd, configDir: cwd, env: {} })).config.decisionAnalytics,
+    ).toBe(true);
+    await touch(path);
+    await writeFile(
+      path,
+      JSON.stringify({ ...createDefaultVvocConfig(), decisionAnalytics: false }),
+    );
+    await writeValidVvocConfig(override);
+    expect((await loadEffectiveVvocConfig({ cwd, env: {} })).config.decisionAnalytics).toBe(false);
+    expect(
+      (await loadEffectiveVvocConfig({ cwd, env: { VVOC_CONFIG: override } })).config
+        .decisionAnalytics,
+    ).toBeUndefined();
+  });
   test("project vvoc source and write root use the closest ancestor containing .vvoc/vvoc.json", async () => {
     const grandparent = await createTempRoot("vvoc-layer-grandparent-");
     const parent = join(grandparent, "parent");

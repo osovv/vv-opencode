@@ -1,4 +1,5 @@
 import type { Plugin } from "@opencode/plugin";
+import type { GenerateDecisionAnswer } from "@opencode/client";
 
 export interface DecisionRequest {
   model: string;
@@ -12,6 +13,33 @@ export interface DecisionRequest {
       | { type: "score"; levels: { label: string }[] }
     )
   >;
+}
+
+export function selectDecisionModel<T extends { providerID: string; id: string }>(
+  available: T[],
+  route: string,
+  preferred?: string,
+) {
+  return route === "auto"
+    ? (available.find((m) => m.providerID === preferred) ?? available[0])
+    : available.find((m) => `${m.providerID}/${m.id}` === route);
+}
+
+export function decisionValues(
+  questions: DecisionRequest["questions"],
+  answers: GenerateDecisionAnswer[],
+) {
+  if (!Array.isArray(answers) || answers.length !== questions.length) return;
+  const values: Record<string, number> = {};
+  for (const q of questions) {
+    const answer = answers.find((a) => a?.name === q.name);
+    if (answer?.type !== q.type) return;
+    const value = answer.type === "predicate" ? answer.probability : answer.score;
+    const max = q.type === "predicate" ? 1 : q.levels.length - 1;
+    if (!Number.isFinite(value) || value < 0 || value > max) return;
+    values[q.name] = value;
+  }
+  return values;
 }
 
 export async function decide(
@@ -36,10 +64,7 @@ export async function decide(
         request.model === "auto"
           ? (await ctx.session.get({ sessionID: request.sessionID }, { signal })).model?.providerID
           : undefined;
-      const model =
-        request.model === "auto"
-          ? (available.find((m) => m.providerID === preferred) ?? available[0])
-          : available.find((m) => `${m.providerID}/${m.id}` === request.model);
+      const model = selectDecisionModel(available, request.model, preferred);
       if (!model || signal.aborted) return;
       const text = typeof request.text === "string" ? request.text : await request.text();
       if (!text || signal.aborted) return;
@@ -51,17 +76,7 @@ export async function decide(
         },
         { signal },
       );
-      if (signal.aborted || result.answers.length !== request.questions.length) return;
-      const values: Record<string, number> = {};
-      for (const q of request.questions) {
-        const answer = result.answers.find((a) => a.name === q.name);
-        if (answer?.type !== q.type) return;
-        const value = answer.type === "predicate" ? answer.probability : answer.score;
-        const max = q.type === "predicate" ? 1 : q.levels.length - 1;
-        if (!Number.isFinite(value) || value < 0 || value > max) return;
-        values[q.name] = value;
-      }
-      return values;
+      if (!signal.aborted) return decisionValues(request.questions, result.answers);
     };
     return await Promise.race([
       run(),

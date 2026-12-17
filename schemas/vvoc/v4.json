@@ -24,6 +24,10 @@
       "type": "integer",
       "const": 4
     },
+    "decisionAnalytics": {
+      "type": "boolean",
+      "description": "Enabled by default only on analytics decisions requests. Masked history may incur charges and go to another provider (caller preference then first enabled, or pinned decisionModel). Set this or decisionModel to false to disable."
+    },
     "decisionModel": {
       "anyOf": [
         {

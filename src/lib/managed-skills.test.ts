@@ -67,6 +67,18 @@ describe("vvoc-project-session-history managed skill", () => {
     const { frontmatter, body } = splitFrontmatter(template);
     expect(frontmatter).toContain("name: vvoc-project-session-history");
     expect(frontmatter).toContain("recent OpenCode sessions");
+    expect(frontmatter).toContain("retrospectives");
+    for (const term of [
+      "analytics sessions --json",
+      "analytics decisions --json",
+      "analytics path",
+      "decisionAnalytics: false",
+      "decisionModel: false",
+      "search independently",
+      "--before-ms",
+      "mode=ro",
+    ])
+      expect(body).toContain(term);
     expect(frontmatter).toContain("vvoc-usage-analytics");
     const description = frontmatter.split("\n").find((line) => line.startsWith("description:"));
     expect(description?.length ?? 0).toBeLessThanOrEqual(1038);

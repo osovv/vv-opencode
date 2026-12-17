@@ -32,7 +32,7 @@ OpenCode discovers the two bundled skills by description or explicit invocation.
 | Skill | When to use it | What it gives you |
 |---|---|---|
 | `vvoc-usage-analytics` | You ask about token usage, cache hit rate, costs, or caching regressions | Read-only analysis of OpenCode session totals and local message counters |
-| `vvoc-project-session-history` | You ask what was recently done in this project, where the work stopped, or want a recap before continuing | A read-only Python extractor over `opencode.db` (V2 `session_v2`/`session_message`/`session_part` with a legacy V1 fallback) listing recent sessions with deduplicated text messages — reasoning and tool transcripts excluded by design — plus a synthesis contract that reconciles them against fresh Git state |
+| `vvoc-project-session-history` | Project recap, handoff or retrospective investigation | Recaps use a read-only Python extractor with legacy fallback. Retrospectives can query OpenCode V2 directly, inspect local `analytics sessions`, look up prior work via `analytics path` or request potentially billable `analytics decisions`. Verify leads and omissions against native messages and Git. |
 
 Setup adds the managed path to OpenCode's `skills` array and, for global installs, creates the native discovery symlink if absent. Existing external registrations and foreign links are preserved.
 
