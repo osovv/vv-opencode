@@ -141,6 +141,16 @@ test("guide claims and local anchors are checked, unlike illustrative and histor
   expect(check("`@opencode/{plugin,client}` `1.2.3`")).toContain("DOCS_PIN_CLAIM");
 });
 
+test("nested guides resolve links from their own directory and report broken anchors", () => {
+  const check = (anchor: string) => fixtureIssueCodes((root) => {
+    const dir = join(root, "docs", "guides");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "analytics.md"), `[CLI](../cli.md#${anchor})`);
+  });
+  expect(check("cli-at-a-glance")).toEqual([]);
+  expect(check("missing")).toContain("DOCS_LINK");
+});
+
 test("a self-consistent fixture repository passes the gate", () => {
   const root = writeConsistentFixture();
   try {

@@ -401,7 +401,8 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
   }
 
   const guides = existsSync(join(root, "docs"))
-    ? readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md"))
+    ? readdirSync(join(root, "docs"), { recursive: true, encoding: "utf8" })
+        .filter((name) => name.endsWith(".md"))
     : [];
   const docs: readonly (readonly [string, string | undefined])[] = [
     ["README.md", readDoc(root, "README.md", issues)],

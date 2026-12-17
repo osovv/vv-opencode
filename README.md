@@ -33,10 +33,10 @@ save working notes, [checkpoint the conversation](docs/plugins.md#context-manage
 and continue on its own. Between checkpoints, VVOC keeps earlier tool results
 stable so the provider can reuse the cached prompt prefix.
 
-**See where your tokens go.** Break down [token usage and reported costs](docs/plugins.md#inspect-the-session-tree)
-by agent, model or provider across a task and its subagents. Track your
-[cache hit rate](docs/plugins.md#cache-hit-rate-analytics) and compare input
-sizes before and after [compaction](docs/plugins.md#compaction-analytics).
+**Learn from past sessions.** [Review how your agents worked](docs/guides/analytics.md)
+and where they needed your input. Compare reported costs across models and
+track cache hit rates. The [decision report](docs/guides/analytics.md#find-where-the-agent-needed-you),
+added after RC.8, uses a model to flag exchanges worth revisiting.
 
 ## Installation
 
@@ -67,7 +67,8 @@ Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
 | Change defaults or diagnose a problem | [Configuration](docs/configuration.md) |
 | Choose models for different jobs | [Roles and presets](docs/model-roles.md) |
 | Understand how agents work together | [Agents and review](docs/agents.md) |
-| Explore context management, web search, analytics and Telegram | [Plugins](docs/plugins.md) |
+| Review past sessions and measure what changed | [Analytics](docs/guides/analytics.md) |
+| Explore context management, web search and Telegram | [Plugins](docs/plugins.md) |
 | Look up a command | [CLI reference](docs/cli.md) |
 
 [Full guides on GitHub](https://github.com/osovv/vv-opencode/tree/main/docs) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)

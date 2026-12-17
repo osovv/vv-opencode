@@ -37,6 +37,8 @@ Run `vvoc inspect <sessionID>` or open `/context` and press **4** to [inspect co
 
 ## Usage reports
 
+For a walkthrough, see [Learn from past sessions](guides/analytics.md).
+
 Usage reports now read OpenCode directly. `vvoc analytics cache-hit-rate` and
 `vvoc inspect --tree --group-by model` use local OpenCode 2.x SQLite data, not a
 separate VVOC log. Old JSONL files are neither read nor removed. The optional
