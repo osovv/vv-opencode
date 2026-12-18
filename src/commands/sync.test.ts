@@ -179,8 +179,12 @@ for (const scope of ["global", "project"]) {
       await writeFile(target, "{");
       await expect(sync()).rejects.toThrow("invalid JSON");
       const current = createDefaultVvocConfig();
-      current.plugins["secrets-redaction"] = false;
-      const compact = JSON.stringify(current);
+      current.plugins["guardian"] = false;
+      const compact = JSON.stringify({
+        ...current,
+        secretsRedaction: { patterns: { keywords: [{ value: "legacy-fixture" }] } },
+        plugins: { ...current.plugins, "secrets-redaction": true },
+      });
       await writeFile(target, compact);
       await sync();
       expect(await readFile(target, "utf8")).toBe(compact);
@@ -214,7 +218,7 @@ test("sync command preserves disabled current plugin toggles", async () => {
         ...createDefaultVvocConfig(),
         plugins: {
           ...createDefaultVvocConfig().plugins,
-          "secrets-redaction": false,
+          guardian: false,
         },
       }),
       "utf8",
@@ -224,7 +228,7 @@ test("sync command preserves disabled current plugin toggles", async () => {
     const synced = JSON.parse(await readFile(vvocConfigPath, "utf8")) as {
       plugins?: Record<string, boolean>;
     };
-    expect(synced.plugins?.["secrets-redaction"]).toBe(false);
+    expect(synced.plugins?.["guardian"]).toBe(false);
     const opencode = JSON.parse(
       await readFile(join(configHome, "opencode", "opencode.json"), "utf8"),
     ) as { plugins?: Array<string | { package: string }> };

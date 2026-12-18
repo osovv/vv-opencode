@@ -1,6 +1,7 @@
 import type { OpenCodeClient, GenerateDecisionResult } from "@opencode/client";
-import { loadEffectiveVvocConfig, type VvocConfigSnapshot } from "../config-layers.js";
+import { loadEffectiveVvocConfig } from "../config-layers.js";
 import { decisionValues, selectDecisionModel } from "../decisions.js";
+import { DEFAULT_DECISION_ANALYTICS, DEFAULT_DECISION_MODEL } from "../plugin-defaults.js";
 import type { Candidate, readHistory } from "./history.js";
 
 const question = {
@@ -12,7 +13,6 @@ const question = {
 type Model = { providerID: string; id: string };
 type Options = {
   acquire: () => Promise<OpenCodeClient>;
-  protection: (loaded: VvocConfigSnapshot) => (text: string) => string;
   timeoutMs?: number;
   signal?: AbortSignal;
 };
@@ -41,9 +41,9 @@ async function bounded<T>(options: Options, request: (signal: AbortSignal) => Pr
   }
 }
 
-function excerpt(c: Candidate, mask: (text: string) => string, checkout: string, project: string) {
+function excerpt(c: Candidate, checkout: string, project: string) {
   function visible(value: string) {
-    let safe = mask(value).replaceAll(checkout, "[checkout]");
+    let safe = value.replaceAll(checkout, "[checkout]");
     for (const id of [project, c.anchor.sessionID, c.anchor.messageID, c.anchor.userMessageID]) {
       if (id && id.length >= 6) safe = safe.replaceAll(id, "[id]");
     }
@@ -130,7 +130,7 @@ export async function decisions(
       classifierVersion: 1,
       question: question.name,
       questionVersion: 1,
-      inputPolicyVersion: 1,
+      inputPolicyVersion: 2,
       requestedModel,
       knownCost,
       unknownCharges,
@@ -144,26 +144,15 @@ export async function decisions(
   } catch {
     return finish("invalid-config", true);
   }
-  if (loaded.config.decisionAnalytics === false) return finish("analytics-disabled", true);
-  const route = loaded.config.decisionModel ?? "auto";
+  if (!(loaded.config.decisionAnalytics ?? DEFAULT_DECISION_ANALYTICS))
+    return finish("analytics-disabled", true);
+  const route = loaded.config.decisionModel ?? DEFAULT_DECISION_MODEL;
   if (route === false) return finish("decisions-disabled", true);
   if (!items.length) return finish(null);
-  let mask;
-  try {
-    mask = options.protection(loaded);
-  } catch {
-    return finish("redaction-unavailable", true);
-  }
   const inputs = candidates.map((candidate, i) => {
-    if (!candidate.ambiguous) {
-      try {
-        return excerpt(candidate, mask, report.checkout, report.project);
-      } catch {
-        /* fail closed */
-      }
-    }
+    if (!candidate.ambiguous) return excerpt(candidate, report.checkout, report.project);
     items[i].outcome = "skipped";
-    items[i].reason = candidate.ambiguous ? "uncertain-boundary" : "redaction-failed";
+    items[i].reason = "uncertain-boundary";
     return null;
   });
   if (!inputs.some(Boolean)) return finish(items[0].reason);

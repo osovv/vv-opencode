@@ -44,9 +44,9 @@ and [a supported OpenCode installation](docs/installation.md).
 
 > **Before you install:** Global setup makes `vv-controller` the default agent
 > and [disables some built-in tools](docs/installation.md#opencode-built-ins).
-> Background model calls can cost money. Idle decisions can send recent
-> conversation excerpts to another provider.
-> [Review the defaults and opt-outs](docs/guides/context.md#background-usage).
+> [Background model calls](docs/guides/context.md#background-usage) can cost money.
+
+> **Provider trust:** VVOC does not filter secrets from messages, files or command output. Guardian, idle decisions and history analysis can send excerpts to another provider without a separate prompt. [Check which providers can see your data](docs/plugins.md#provider-trust).
 
 For a new global installation:
 
@@ -56,7 +56,7 @@ vvoc install
 vvoc doctor --scope global
 ```
 
-Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
+`Doctor: ok` confirms the installation, not access to the models. Check your [role assignments](docs/model-roles.md) before starting a new OpenCode session.
 
 ## Documentation
 
@@ -71,8 +71,7 @@ Once you see `Doctor: ok`, start a new OpenCode session and you're good to go.
 | Adjust editing tools and permissions | [Plugins](docs/plugins.md) |
 | Connect external services | [Web tools](docs/guides/web.md) · [Telegram](docs/guides/telegram.md) |
 
-Run `vvoc --help` to list commands. Add `--help` at any level, for example
-`vvoc analytics decisions --help`.
+For commands and flags, run `vvoc --help` or ask about a specific command with `vvoc analytics decisions --help`. For settings, open `vvoc.json` in an [editor with JSON Schema support](docs/configuration.md).
 
 [Full guides on GitHub](https://github.com/osovv/vv-opencode/tree/main/docs) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)
 

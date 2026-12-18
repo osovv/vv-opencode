@@ -4,7 +4,6 @@ import { GuardianPlugin } from "./plugins/guardian/index.js";
 import { EditRoutingPlugin } from "./plugins/hashline-edit/index.js";
 import { ModelRolesPlugin } from "./plugins/model-roles/index.js";
 import { PeakHoursPlugin } from "./plugins/peak-hours/index.js";
-import { SecretsRedactionPlugin } from "./plugins/secrets-redaction.js";
 import { TelegramBridgePlugin } from "./plugins/telegram/index.js";
 import { ContextManagementPlugin } from "./plugins/context-management/index.js";
 import { WebToolsPlugin } from "./plugins/web-tools/index.js";
@@ -13,7 +12,6 @@ import { disposeAll } from "./runtime/dispose.js";
 export { GuardianPlugin } from "./plugins/guardian/index.js";
 export { EditRoutingPlugin } from "./plugins/hashline-edit/index.js";
 export { ModelRolesPlugin } from "./plugins/model-roles/index.js";
-export { SecretsRedactionPlugin } from "./plugins/secrets-redaction.js";
 export { WebToolsPlugin } from "./plugins/web-tools/index.js";
 export { ContextManagementPlugin };
 export { AnalyticsPlugin } from "./plugins/analytics/index.js";
@@ -27,7 +25,6 @@ export { TelegramBridgePlugin } from "./plugins/telegram/index.js";
  */
 export const VVOC_SERVER_PLUGINS: readonly Plugin.Plugin[] = [
   ModelRolesPlugin,
-  SecretsRedactionPlugin,
   GuardianPlugin,
   EditRoutingPlugin,
   WebToolsPlugin,

@@ -2,6 +2,8 @@
 
 Already have a profile? Check [migration](migrate-to-v3.md) before updating.
 
+Before giving an agent access to files or commands, [check which providers can receive the results](plugins.md#provider-trust). VVOC does not filter secrets.
+
 You'll need [Bun](https://bun.sh/) and stable OpenCode `>=2.5.1 <3.0.0`.
 Check `opencode --version`. For the [verified host](../src/hosts.json), run
 `bun add -g @opencode/cli@2.5.1`. Other supported versions may lack

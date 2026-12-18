@@ -3,7 +3,7 @@ import { describe, test, expect } from "bun:test";
 // We import the module under test
 import {
   PLUGIN_TOGGLE_NAMES,
-  createDefaultPluginToggleConfig,
+  createPluginToggleConfig,
   isPluginEnabled,
 } from "./plugin-toggle-config.js";
 
@@ -15,7 +15,6 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
       "guardian",
       "edit-routing",
       "model-roles",
-      "secrets-redaction",
       "context",
       WEB_TOOLS_PLUGIN_NAME,
       "context-management",
@@ -26,13 +25,13 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
   });
   test("is a readonly tuple", () => {
     // Type-level guarantee, but verify the values are as expected
-    expect(PLUGIN_TOGGLE_NAMES.length).toBe(10);
+    expect(PLUGIN_TOGGLE_NAMES.length).toBe(9);
   });
 });
 
-describe("createDefaultPluginToggleConfig", () => {
+describe("createPluginToggleConfig", () => {
   test("returns all-known-plugins with all values set to true", () => {
-    const config = createDefaultPluginToggleConfig();
+    const config = createPluginToggleConfig();
     expect(Object.keys(config).sort()).toEqual([...PLUGIN_TOGGLE_NAMES].sort());
     for (const name of PLUGIN_TOGGLE_NAMES) {
       expect(config[name]).toBe(true);
@@ -40,8 +39,8 @@ describe("createDefaultPluginToggleConfig", () => {
   });
 
   test("is deterministic across calls", () => {
-    const a = createDefaultPluginToggleConfig();
-    const b = createDefaultPluginToggleConfig();
+    const a = createPluginToggleConfig();
+    const b = createPluginToggleConfig();
     expect(a).toEqual(b);
   });
 });
@@ -75,8 +74,8 @@ describe("isPluginEnabled", () => {
 });
 
 describe("web-tools toggle", () => {
-  test("createDefaultPluginToggleConfig sets web-tools to true", () => {
-    expect(createDefaultPluginToggleConfig()[WEB_TOOLS_PLUGIN_NAME]).toBe(true);
+  test("createPluginToggleConfig sets web-tools to true", () => {
+    expect(createPluginToggleConfig()[WEB_TOOLS_PLUGIN_NAME]).toBe(true);
   });
 
   test("isPluginEnabled returns true for web-tools when the plugins section is absent", () => {

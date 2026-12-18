@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Plugin } from "@opencode/plugin";
-import { createDefaultSecretsRedactionConfig, type VvocConfig } from "../../lib/vvoc-config.js";
+import { type VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
 import { registerIdle, type IdleOutcome } from "./idle.js";
@@ -137,7 +137,7 @@ function familyView(
       roles: {},
       plugins: options.plugins ?? { "context-management": true },
     },
-    vvoc: { ...liveConfig(), secretsRedaction: createDefaultSecretsRedactionConfig() },
+    vvoc: liveConfig(),
     roleModels: {},
     source: options.source ?? "metadata",
     settingsId: "fixture",
@@ -499,8 +499,8 @@ async function decisionHarness(signals: Record<string, number>, managed = false)
 }
 
 describe("native idle decisions", () => {
-  test("mask visible dialogue before slicing, including split parts; never reuse another family's matches", async () => {
-    const marker = 'LEFT"PROTECTED';
+  test("preserve visible dialogue including split parts within the excerpt limit", async () => {
+    const marker = `syn_${"x".repeat(32)}`;
     const messages = [
       { type: "user", text: `visible ${marker}` },
       {
@@ -511,30 +511,17 @@ describe("native idle decisions", () => {
         ],
       },
     ];
-    for (const mode of ["enabled", "different", "disabled", "unavailable"]) {
-      const { h, requests } = await decisionHarness({ closure: 1 });
-      const config = liveConfig();
-      config.secretsRedaction = createDefaultSecretsRedactionConfig();
-      config.plugins["secrets-redaction"] = mode !== "disabled";
-      if (mode !== "different")
-        config.secretsRedaction.patterns.keywords.push({ value: marker, category: "TEST" });
-      h.state.family.vvoc = mode === "unavailable" ? undefined : config;
-      Object.assign((await h.runtime.client()).session, { context: async () => messages });
-      await scheduleAndRun(h);
-      await h.runNextTimer();
-      if (mode === "unavailable") {
-        expect(requests).toHaveLength(0);
-        expect(h.calls.compact).toHaveLength(1);
-      } else {
-        expect(requests).toHaveLength(1);
-        if (mode === "enabled") {
-          expect(requests[0]).toContain("visible __VVOC_SECRET_");
-          expect(requests[0]).not.toContain("PROTECTED");
-        } else expect(requests[0]).toContain("PROTECTED");
-      }
-      expect(messages[0]!.text).toContain(marker);
-      await h.cleanup();
-    }
+    const { h, requests } = await decisionHarness({ closure: 1 });
+    Object.assign((await h.runtime.client()).session, { context: async () => messages });
+    await scheduleAndRun(h);
+    await h.runNextTimer();
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(requests[0]!)).toEqual([
+      { role: "user", text: `visible ${marker}` },
+      { role: "assistant", text: '"PROTECTED' + "x".repeat(790) },
+    ]);
+    expect(messages[0]!.text).toContain(marker);
+    await h.cleanup();
   });
   test("short window uses half the remaining time; false avoids decision discovery", async () => {
     for (const enabled of [true, false]) {

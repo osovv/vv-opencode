@@ -375,10 +375,6 @@ describe("applyPreset", () => {
           model: "anthropic/claude-sonnet-4-5",
           timeoutMs: 120_000,
         },
-        secretsRedaction: {
-          ...defaultConfig.secretsRedaction,
-          debug: true,
-        },
         presets: {
           ...defaultConfig.presets,
           "vv-codex": {
@@ -406,7 +402,6 @@ describe("applyPreset", () => {
       const after = JSON.parse(await readFile(paths.vvocConfigPath, "utf8"));
 
       expect(before.guardian).toEqual(after.guardian);
-      expect(before.secretsRedaction).toEqual(after.secretsRedaction);
       expect(before.presets).toEqual(after.presets);
       expect(after.presets["vv-codex"].description).toBe(
         "user-overridden managed preset description",

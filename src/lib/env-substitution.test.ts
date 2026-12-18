@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveEnvPlaceholders, substituteEnvVars } from "./env-substitution.js";
+import { resolveEnvPlaceholders } from "./env-substitution.js";
 
 const ENV = { SET_VAR: "resolved-value", EMPTY_VAR: "" } as const;
 
@@ -37,9 +37,5 @@ describe("resolveEnvPlaceholders", () => {
       value: "--",
       missing: ["A", "B"],
     });
-  });
-
-  test("substituteEnvVars returns only the substituted string", () => {
-    expect(substituteEnvVars("${SET_VAR}-${UNSET_VAR}", ENV)).toBe("resolved-value-");
   });
 });

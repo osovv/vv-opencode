@@ -133,7 +133,7 @@ describe("vvoc config document boundary", () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-io-preserve-"));
 
     try {
-      const routing = { default: "native", rules: { kimi: "edit" } };
+      const routing = { default: "native", rules: { kimi: "edit" } } as const;
       const { configPath } = await seedDocument(configHome, (config) => ({
         ...config,
         decisionModel: "openai/gpt-5.4",

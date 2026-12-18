@@ -12,6 +12,12 @@ but it won't convert a VVOC profile. Changing the version number alone won't wor
 3. Check [OpenCode compatibility](installation.md). Install the target CLI
    with Bun before syncing. Don't run an older plugin against the new profile.
 
+## If you used Secrets Redaction
+
+VVOC does not mask credentials, even in existing sessions. [Review provider access](plugins.md#provider-trust) before upgrading. Stored history is not rewritten. Old secret placeholders are now literal text, so start a fresh session if your work depends on them.
+
+Remove standalone imports and registrations of `SecretsRedactionPlugin` or `@osovv/vv-opencode/plugins/secrets-redaction`. Remove `secretsRedaction` and `plugins["secrets-redaction"]` from `vvoc.json`. Existing v4 profiles can still contain these keys, but VVOC ignores them. Unset `VVOC_SECRET` if nothing else uses it.
+
 ## Convert each profile
 
 Use the [v4 schema](../schemas/vvoc/v4.json) shipped with the target package.

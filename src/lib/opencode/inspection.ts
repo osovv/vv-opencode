@@ -15,7 +15,6 @@ import {
   createDefaultVvocConfig,
   parseVersionedVvocConfigText,
   type GuardianConfig,
-  type SecretsRedactionConfig,
 } from "../vvoc-config.js";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "../package.js";
 import { getVvocSkillsDir } from "../vvoc-paths.js";
@@ -109,9 +108,6 @@ export type InstallationInspection = {
   };
   guardian: {
     config?: GuardianConfig;
-  };
-  secretsRedaction: {
-    config?: SecretsRedactionConfig;
   };
   roles: {
     assignments: Array<{ roleId: string; model: string; builtIn: boolean }>;
@@ -477,9 +473,6 @@ export async function inspectInstallation(
     },
     guardian: {
       config: vvocConfig?.guardian,
-    },
-    secretsRedaction: {
-      config: vvocConfig?.secretsRedaction,
     },
     roles: {
       assignments: roleAssignments,

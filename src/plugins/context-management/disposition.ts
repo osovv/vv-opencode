@@ -3,10 +3,7 @@ import { decide } from "../../lib/decisions.js";
 
 export type Disposition = "closed" | "later" | "pending" | "unknown";
 
-export function conversationTail(
-  messages: readonly unknown[],
-  mask: (text: string) => string,
-): string {
+export function conversationTail(messages: readonly unknown[]): string {
   const rows: { role: string; text: string }[] = [];
   for (const raw of messages.slice(-32).reverse()) {
     if (
@@ -24,7 +21,7 @@ export function conversationTail(
           text += part.text;
       }
     } else continue;
-    if (text.trim()) rows.push({ role: raw.type, text: mask(text).trim().slice(-800) });
+    if (text.trim()) rows.push({ role: raw.type, text: text.trim().slice(-800) });
     if (rows.length === 6) break;
   }
   return rows.length ? JSON.stringify(rows.reverse()) : "";

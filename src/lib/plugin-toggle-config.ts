@@ -1,8 +1,9 @@
+import type { PeakHoursEntryConfig, PeakSchedules } from "./peak-hours.js";
+
 export const PLUGIN_TOGGLE_NAMES = [
   "guardian",
   "edit-routing",
   "model-roles",
-  "secrets-redaction",
   "context",
   "web-tools",
   "context-management",
@@ -10,13 +11,6 @@ export const PLUGIN_TOGGLE_NAMES = [
   "peak-hours",
   "telegram",
 ] as const;
-
-export type VvocPluginEntryConfig = {
-  enabled?: boolean;
-  routing?: Record<string, unknown>;
-} & Record<string, unknown>;
-
-export type VvocPluginToggleConfig = Record<string, boolean | VvocPluginEntryConfig>;
 
 export const EDIT_MODES = [
   "apply_patch",
@@ -26,6 +20,25 @@ export const EDIT_MODES = [
   "native",
   "dsh",
 ] as const;
+
+export type PluginName = (typeof PLUGIN_TOGGLE_NAMES)[number];
+type Editor = (typeof EDIT_MODES)[number];
+type PluginOptions = {
+  "context-management": {
+    idleCompaction?: boolean;
+    compactSkillDiscovery?: boolean;
+    cacheTtl?: Record<string, string | false>;
+    resumeProbability?: number;
+  };
+  "edit-routing": { routing?: { default?: Editor; rules?: Record<string, Editor> } };
+  "peak-hours": Partial<PeakHoursEntryConfig>;
+};
+
+export type VvocPluginToggleConfig = {
+  [K in PluginName]?:
+    | boolean
+    | ({ enabled?: boolean } & (K extends keyof PluginOptions ? PluginOptions[K] : {}));
+};
 
 // New profiles expose the same routing defaults as the runtime.
 export const DEFAULT_HASHLINE_EDIT_ROUTING = {
@@ -62,7 +75,7 @@ export const DEFAULT_PEAK_HOURS_SCHEDULES = {
   qwen: {
     windows: [{ start: "00:00", end: "14:00", tz: "UTC" }],
   },
-} as const;
+} satisfies PeakSchedules;
 
 export const DEFAULT_PEAK_HOURS_ENTRY = {
   enabled: true,
@@ -71,16 +84,18 @@ export const DEFAULT_PEAK_HOURS_ENTRY = {
   schedules: DEFAULT_PEAK_HOURS_SCHEDULES,
 } as const;
 
-export function createDefaultPluginToggleConfig(): VvocPluginToggleConfig {
+export function createPluginToggleConfig(
+  overrides: VvocPluginToggleConfig = {},
+): VvocPluginToggleConfig {
   const config: VvocPluginToggleConfig = {};
   for (const name of PLUGIN_TOGGLE_NAMES) {
-    config[name] = true;
+    config[name] = overrides[name] ?? true;
   }
   return config;
 }
 
 export function isPluginEnabled(
-  config: { plugins?: VvocPluginToggleConfig },
+  config: { plugins?: Record<string, boolean | { enabled?: boolean; [key: string]: unknown }> },
   pluginName: string,
 ): boolean {
   const pluginValue = config.plugins?.[pluginName];

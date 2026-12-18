@@ -1,4 +1,5 @@
 import type { ModelSelection } from "../../runtime/types.js";
+import { DEFAULT_DECISION_MODEL } from "../../lib/plugin-defaults.js";
 import {
   type NativeClient,
   acquireClient,
@@ -23,7 +24,6 @@ import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
 import { assessDisposition, conversationTail, type Disposition } from "./disposition.js";
-import { decisionMask } from "../secrets-redaction/index.js";
 import {
   evaluateIdleCompaction,
   idlePolicyKey,
@@ -367,7 +367,7 @@ export async function registerIdle(
     }
     const candidate: IdleCandidate = {
       controller: new AbortController(),
-      decisionModel: policy.policy.decisionModel ?? "auto",
+      decisionModel: policy.policy.decisionModel ?? DEFAULT_DECISION_MODEL,
       policyKey: idlePolicyKey(policy.policy),
       warmInterval: timing.intervalMs,
       horizon: timing.horizonMs,
@@ -442,8 +442,7 @@ export async function registerIdle(
           async () => {
             if (!isCurrent(candidate) || now() >= due) return;
             const messages = await client.session.context({ sessionID: candidate.sessionID });
-            const mask = await decisionMask(runtime, candidate.sessionID, candidate.sessionID);
-            const text = conversationTail(messages, mask);
+            const text = conversationTail(messages);
             if (text && (await confirmDecision(candidate, client)) === model && now() < due)
               return text;
           },

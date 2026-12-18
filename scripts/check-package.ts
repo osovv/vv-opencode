@@ -67,6 +67,7 @@ interface ExportRequirement {
 
 /** Public plugin subpaths and named exports retired from the package surface. */
 const RETIRED_PLUGIN_SUBPATHS = [
+  "./plugins/secrets-redaction",
   "./plugins/hashline-edit",
   "./plugins/system-context-injection",
   "./plugins/tool-history-compaction",
@@ -74,6 +75,7 @@ const RETIRED_PLUGIN_SUBPATHS = [
 ] as const;
 
 const RETIRED_PLUGIN_EXPORTS = [
+  "SecretsRedactionPlugin",
   "HashlineEditPlugin",
   "SystemContextInjectionPlugin",
   "ToolHistoryCompactionPlugin",

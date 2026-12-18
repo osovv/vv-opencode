@@ -24,15 +24,19 @@ Guardian normally uses the `fast` role. Setting `guardian.decisionBackend`
 to `native` sends action and history excerpts to the configured
 [decision model](guides/context.md#decision-models). Both routes can cost money.
 
-## Secrets redaction
+## Provider trust
 
-VVOC masks recognized credentials before sending text to the model. It
-doesn't scan inside media or mask every identifier. Don't rely on it to
-make sensitive files safe to share.
+VVOC does not filter secrets from messages, tool calls or results. Anything the agent can read, including files on remote machines over SSH, could reach a model provider. Limit the agent's access and remove credentials from logs at the source.
 
-If a secret reference expires, VVOC stops the tool rather than guessing
-the value. Have the agent reread the original source. If VVOC can't resolve
-the session's policy, check `vvoc doctor` and the session's parent history.
+Your chat provider may not be the only recipient. These requests can use another provider without a separate prompt:
+
+| Feature | What it can send | What to check |
+|---|---|---|
+| Guardian | The planned action and part of the session history | The [fast role](model-roles.md) by default, or the decision model with `guardian.decisionBackend: "native"` |
+| [Idle decisions](guides/context.md#decision-models) | Recent dialogue | `decisionModel` and `idleCompaction` |
+| [Retrospective analysis](guides/analytics.md#find-requests-for-your-input) | Excerpts from past exchanges, including sessions from before an upgrade | `decisionModel` and `decisionAnalytics` |
+
+Set `decisionModel` to a trusted `provider/model` to prevent fallback, or `false` to disable native decisions. Neither setting changes Guardian's default `fast` route.
 
 ## Peak hours
 

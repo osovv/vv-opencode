@@ -16,8 +16,12 @@ import {
 import { createGuardianConfig, type GuardianConfigOverrides } from "../../lib/vvoc-config.js";
 import type { GuardianDecisionBackend } from "../../lib/vvoc-config.js";
 import { decide, type DecisionRequest } from "../../lib/decisions.js";
-import { decisionMask } from "../secrets-redaction/index.js";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";
+import {
+  DEFAULT_DECISION_MODEL,
+  DEFAULT_GUARDIAN_BACKEND,
+  DEFAULT_LOW_RISK_THRESHOLD,
+} from "../../lib/plugin-defaults.js";
 
 const GUARDIAN_AGENT = "guardian";
 const GUARDIAN_DISABLED_ENV = "OPENCODE_GUARDIAN_DISABLED";
@@ -34,7 +38,6 @@ const MAX_ACTION_JSON_CHARS = 12_000;
 const MAX_PROMPT_CHARS = 32_000;
 const MAX_LOG_CHARS = 2_000;
 const GUARDIAN_TRUNCATION_TAG = "guardian_truncated";
-const DEFAULT_LOW_RISK_THRESHOLD = 0.95;
 
 // Ordered risk rubric for the optional native decision backend. The score answer is a
 // probability-weighted level index; it is mapped linearly onto 0..100 so the
@@ -105,8 +108,7 @@ export interface GuardianReviewPolicy {
 /** Injectable policy, history, inference and diagnostic seam. */
 export interface GuardianReviewDependencies {
   policyFor(sessionID: string): Promise<GuardianReviewPolicy | undefined>;
-  maskFor(sessionID: string, familyId: string): Promise<(text: string) => string>;
-  history(sessionID: string, mask?: (text: string) => string): Promise<GuardianReviewHistory>;
+  history(sessionID: string, strict: boolean): Promise<GuardianReviewHistory>;
   infer(input: {
     readonly sessionID: string;
     readonly prompt: string;
@@ -261,7 +263,7 @@ function resolveGuardianRuntimeConfig(loaded: VvocConfigSnapshot): GuardianRunti
   const canonicalConfig = loaded.config;
   const env = readGuardianEnvConfig(sources, warnings);
   const merged = createGuardianConfig({ ...canonicalConfig.guardian, ...env });
-  const decisionBackend = merged.decisionBackend ?? "fast";
+  const decisionBackend = merged.decisionBackend ?? DEFAULT_GUARDIAN_BACKEND;
   // Only auxiliary inference needs a fast binding. Native and manual paths
   // must not fail because a family explicitly removed that role.
   const model =
@@ -290,26 +292,12 @@ function truncateText(
   return `${value.slice(0, limit)}<${GUARDIAN_TRUNCATION_TAG} chars=${value.length - limit} />`;
 }
 
-function safeJsonStringify(
-  value: unknown,
-  limit = MAX_ACTION_JSON_CHARS,
-  mask?: (text: string) => string,
-): string {
+function safeJsonStringify(value: unknown, limit: number, strict = false): string {
   try {
-    const text = JSON.stringify(
-      value,
-      mask
-        ? (key, leaf: unknown) => {
-            // Changing an action key could change the meaning of the permission.
-            if (key && mask(key) !== key) throw Error("protected key");
-            return typeof leaf === "string" ? mask(leaf) : leaf;
-          }
-        : undefined,
-      2,
-    );
+    const text = JSON.stringify(value, undefined, 2);
     return truncateText(text, limit) ?? "null";
   } catch (error) {
-    if (mask) throw Error("Cannot safely render decision input");
+    if (strict) throw Error("Cannot safely render decision input");
     return JSON.stringify({
       error: "guardian_json_stringify_failed",
       message: error instanceof Error ? error.message : String(error),
@@ -320,14 +308,14 @@ function safeJsonStringify(
 /** Render native host history entries as a bounded transcript. */
 function renderNativeHistory(
   messages: ReadonlyArray<unknown>,
-  mask?: (text: string) => string,
+  strict: boolean,
 ): GuardianReviewHistory {
   if (messages.length === 0) {
     return { lines: ["<no retained transcript entries>"] };
   }
   const recent = messages.slice(-MAX_TRANSCRIPT_MESSAGES);
   const lines = recent.map((message, index) => {
-    const text = truncateText(safeJsonStringify(message, MAX_TRANSCRIPT_ENTRY_CHARS, mask));
+    const text = truncateText(safeJsonStringify(message, MAX_TRANSCRIPT_ENTRY_CHARS, strict));
     return `[${index + 1}] message: ${text}`;
   });
   return {
@@ -354,11 +342,11 @@ function buildGuardianReviewMessage(
   guardianPolicyPrompt: string,
   action: Record<string, unknown>,
   transcript: GuardianReviewHistory,
-  mask?: (text: string) => string,
+  strict: boolean,
 ): string {
   const omissionNote = transcript.omissionNote ? `\n${transcript.omissionNote}\n` : "\n";
-  const actionJson = safeJsonStringify(action, MAX_ACTION_JSON_CHARS, mask);
-  const policy = (mask ? mask(guardianPolicyPrompt) : guardianPolicyPrompt).trim();
+  const actionJson = safeJsonStringify(action, MAX_ACTION_JSON_CHARS, strict);
+  const policy = guardianPolicyPrompt.trim();
 
   const prefix = `${policy}
 
@@ -467,7 +455,7 @@ async function nativeAssessment(
   const values = await deps
     .decisions?.({
       sessionID,
-      model: config.decisionModel ?? "auto",
+      model: config.decisionModel ?? DEFAULT_DECISION_MODEL,
       text,
       timeoutMs: config.timeoutMs,
       questions: GUARDIAN_NATIVE_QUESTIONS,
@@ -558,13 +546,10 @@ export function createGuardianEvaluateHandler(
     try {
       const config = policy.config;
       if (config.decisionBackend === "native" && config.decisionModel === false) return;
-      const mask =
-        config.decisionBackend === "native"
-          ? await deps.maskFor(event.sessionID, policy.familyId)
-          : undefined;
+      const strict = config.decisionBackend === "native";
       const action = buildPlannedAction(event);
-      const transcript = await deps.history(event.sessionID, mask);
-      const prompt = buildGuardianReviewMessage(policy.prompt, action, transcript, mask);
+      const transcript = await deps.history(event.sessionID, strict);
+      const prompt = buildGuardianReviewMessage(policy.prompt, action, transcript, strict);
 
       if (config.decisionBackend === "native") {
         const assessment = await nativeAssessment(deps, config, prompt, event.sessionID);
@@ -633,13 +618,13 @@ function createConsoleLog(): GuardianReviewDependencies["log"] {
 async function loadHistory(
   client: GuardianClient,
   sessionID: string,
-  mask?: (text: string) => string,
+  strict: boolean,
 ): Promise<GuardianReviewHistory> {
   try {
     const messages = await client.session.context({ sessionID });
-    return renderNativeHistory(messages, mask);
+    return renderNativeHistory(messages, strict);
   } catch {
-    if (mask) throw Error("Native review history unavailable");
+    if (strict) throw Error("Native review history unavailable");
     return { lines: ["<transcript unavailable>"] };
   }
 }
@@ -710,8 +695,8 @@ export function createGuardianPlugin(options: GuardianPluginOptions = {}): Plugi
             return { familyId: view.familyId, config, prompt: prompt ?? "" };
           },
           // Authentication during setup can deadlock activation. The runtime owns retry.
-          maskFor: (id, family) => decisionMask(runtime, id, family),
-          history: async (sessionID, mask) => loadHistory(await runtime.client(), sessionID, mask),
+          history: async (sessionID, strict) =>
+            loadHistory(await runtime.client(), sessionID, strict),
           decisions: (input) => decide(ctx, input),
           infer: (input) => inferWithTimeout(runtime, input),
           log,

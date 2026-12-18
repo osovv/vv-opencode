@@ -34,9 +34,7 @@ edit just that field. OpenCode's own automatic compaction is separate.
 
 ## Decision models
 
-By default, VVOC can send recent dialogue to a decision model to assess
-an idle session. It prefers the session provider but **can use another
-provider**. Redaction can miss sensitive text.
+By default, VVOC can send recent dialogue to a decision model to assess an idle session. It prefers the session provider but can use [another provider](../plugins.md#provider-trust) without a separate prompt. Excerpts can contain secrets.
 
 Set `decisionModel` in `vvoc.json` to an exact `provider/model` to prevent
 fallback, or `false` to disable native decisions. This also affects
