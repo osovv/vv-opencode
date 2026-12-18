@@ -252,7 +252,7 @@ a precise reason and cross-references) and never promotes a pending row.
 | --- | --- |
 | `../e2e-v2.ts` | CLI modes, inventory listing, exit codes |
 | `host.ts` | Isolation, packing, packed install, owned PIDs, loopback guard, native API |
-| `provider.ts` | Loopback OpenAI-compatible provider and redacted request trace |
+| `provider.ts` | Loopback OpenAI-compatible provider and request trace (records bodies, not authorization headers; use synthetic data only) |
 | `fixtures/plugin.ts` | Real-context fixture plugin and bounded control plane |
 | `fixtures/model-catalog.json` | Deterministic loopback model catalog |
 | `cases.ts` | Core case descriptors and observable assertions |

@@ -31,8 +31,3 @@ export function resolveEnvPlaceholders(
   });
   return { value: substituted, missing };
 }
-
-/** String-only convenience wrapper around resolveEnvPlaceholders. */
-export function substituteEnvVars(value: string, env: NodeJS.ProcessEnv): string {
-  return resolveEnvPlaceholders(value, env).value;
-}

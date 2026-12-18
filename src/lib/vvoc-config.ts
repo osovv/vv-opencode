@@ -25,7 +25,7 @@ import {
 } from "./plugin-defaults.js";
 import { BUILTIN_VVOC_PRESET_REGISTRY, isBuiltinVvocPresetName } from "./vvoc-preset-registry.js";
 import {
-  createDefaultPluginToggleConfig,
+  createPluginToggleConfig,
   DEFAULT_HASHLINE_EDIT_ROUTING,
   DEFAULT_PEAK_HOURS_ENTRY,
   EDIT_MODES,
@@ -757,7 +757,7 @@ export function createDefaultVvocConfig(): VvocConfig {
     roles: createDefaultRoleAssignments(),
     guardian: createGuardianConfig(),
     presets: createDefaultVvocPresets(),
-    plugins: createDefaultPluginToggleConfig(),
+    plugins: createPluginToggleConfig(),
   };
 }
 
@@ -941,8 +941,6 @@ export function validateVvocConfigDocument(document: unknown): string[] {
 
 function normalizeStrictVvocConfig(value: VvocConfig): ParsedVvocConfig {
   const sourceVersion = readSupportedVersion(value.version, "version");
-  const plugins = { ...value.plugins };
-  Reflect.deleteProperty(plugins, "secrets-redaction");
   return {
     sourceSchema: readNonEmptyString(value.$schema, "$schema"),
     sourceVersion,
@@ -954,7 +952,7 @@ function normalizeStrictVvocConfig(value: VvocConfig): ParsedVvocConfig {
       roles: createDefaultRoleAssignments(value.roles),
       guardian: createGuardianConfig(value.guardian),
       presets: createVvocPresets(value.presets as VvocPresets),
-      plugins: { ...createDefaultPluginToggleConfig(), ...plugins },
+      plugins: createPluginToggleConfig(value.plugins),
       web: createWebConfig(value.web),
       telegram: createTelegramConfig(value.telegram),
     },

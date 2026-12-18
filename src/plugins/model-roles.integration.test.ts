@@ -748,7 +748,7 @@ describe("session-owned family settings", () => {
       try {
         makeSession(a, "root");
         const born = (await first.settings.configFor("root"))!.settings;
-        const settings = { ...born, plugins: { ...born.plugins, guardian: guardian } };
+        const settings = { ...born, plugins: { ...born.plugins, guardian } };
         const metadata = { [SESSION_SETTINGS_METADATA_KEY]: settings };
         for (const ctx of [a, b]) {
           makeSession(ctx, "root", { metadata, locationDirectory: a.location.directory });

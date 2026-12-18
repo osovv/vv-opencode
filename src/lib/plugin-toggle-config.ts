@@ -84,10 +84,12 @@ export const DEFAULT_PEAK_HOURS_ENTRY = {
   schedules: DEFAULT_PEAK_HOURS_SCHEDULES,
 } as const;
 
-export function createDefaultPluginToggleConfig(): VvocPluginToggleConfig {
+export function createPluginToggleConfig(
+  overrides: VvocPluginToggleConfig = {},
+): VvocPluginToggleConfig {
   const config: VvocPluginToggleConfig = {};
   for (const name of PLUGIN_TOGGLE_NAMES) {
-    config[name] = true;
+    config[name] = overrides[name] ?? true;
   }
   return config;
 }
