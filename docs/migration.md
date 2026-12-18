@@ -1,145 +1,29 @@
-# Upgrading to VVOC 3.0
+# Upgrade problems and rollback
 
-Before upgrading, follow [Move a VVOC installation to 3.0](migrate-to-v3.md).
-The current CLI requires schema 4. It does not convert older VVOC documents.
+For a planned upgrade, start with [Move to VVOC 3.0](migrate-to-v3.md). If an upgrade stopped, check `vvoc version` first. The CLI may already have changed even if `sync` failed.
 
-## Before changing a working installation
+## Config replacement
 
-```bash
-vvoc version
-opencode --version
-npm view @osovv/vv-opencode dist-tags --json
-vvoc status --scope effective
-```
+Compare the reported file and backup before retrying. Sync can replace one file before a later step fails. Stop other writers and use regular, writable OpenCode files you own. A linked `vvoc.json` is validated but not rewritten.
 
-Check `--scope global` and `--scope project` separately when both are configured. Back up
-your OpenCode and VVOC configuration, customized prompts and skills outside discovery roots
-and outside Git. Check link targets separately. Snapshot active project work too.
+## Mixed OpenCode settings
 
-For rc.1 and rc.2, add these patterns to your project's ignore rules **before** migration if
-the project tracks files in either directory. The backups can contain credentials.
-Ignore rules do not protect files already committed or staged.
+If sync reports conflicting keys, combine them in `opencode.json` or `opencode.jsonc` before retrying. Keep one VVOC package registration, including its options. Don't register a second copy for the terminal UI.
 
-```gitignore
-.vvoc/*.vvoc-backup-*
-.opencode/*.vvoc-backup-*
-```
-
-Finish XML-based plans on 2.x or transfer their requirements into a new draft and review
-it again. Replace CI jobs invoking `vvoc lint` or importing `SpecGuardPlugin` before upgrading.
-There is no automatic conversion or equivalent built-in Markdown gate.
-
-## Update the CLI
-
-For a global Bun installation, opt in with `vvoc upgrade --rc` during RC testing. Use
-`vvoc upgrade` for stable releases. An already-current version does not run sync again.
-For project-only setup, install the chosen CLI version explicitly and run
-`vvoc sync --scope project` rather than triggering global setup.
-
-`vvoc upgrade` runs `vvoc sync` after installing the CLI. If the selected
-profile is incompatible, setup stops before writing it. Complete the [migration](migrate-to-v3.md)
-with the new CLI, then sync each installed scope separately. Back up profiles yourself.
-
-### Config replacement
-
-When migrating a legacy native document, after backing up `opencode.json(c)`, VVOC creates a new, private
-file (`0600` on POSIX) beside the target. Before renaming it over the target,
-VVOC checks that the original is still the same regular file with one hard link
-and unchanged bytes. On POSIX, it refuses to replace an OpenCode file you do
-not own or cannot write.
-
-Avoid concurrent edits: these migrations do not lock files or roll back earlier
-replacements if a later one fails. If replacement fails, compare the target and
-backup at the reported paths. The recovery message omits configuration values.
-Correct the cause and retry `vvoc sync`. The package may already be upgraded.
-
-Run `vvoc status` or `vvoc doctor` for each installed scope. Old `vv-*` skills under `.vvoc/skills/` or `$XDG_CONFIG_HOME/vvoc/skills/` may shadow another copy, including through `$XDG_CONFIG_HOME/opencode/skills/vvoc`. Inspect the reported paths and link targets. Keep the copy you intend to use and manually move unwanted copies outside all discovery roots. VVOC neither removes nor refreshes those trees, even with `--force`. Update separately installed skills with their own distribution mechanism. Restart OpenCode after syncing.
-
-The eleven portable skills, `vvoc lint`, the lint cache implementation, `SpecGuardPlugin` and its `./plugins/spec-guard` export are gone. VVOC does not validate plan syntax, annotate reads or block writes based on a workflow lifecycle. Your chosen workflow owns any validation of its artifacts. Old XML files and archived work are not converted or removed.
+- Consolidate singular and plural keys such as `plugin` and `plugins`.
+- Resolve duplicate provider IDs and agent definitions. Choose one of `prompt` and `system` for each agent.
+- Move `vv-role:` references into [model intent](model-roles.md#custom-agents). Use native model IDs for commands. Recover lost assignments from backup.
 
 ## Working agents
 
-Replace requests for `vv-spec-reviewer` or `vv-code-reviewer` with `vv-reviewer` and
-state which requirements or code paths to check. `enhancer` and `investigator` are
-no longer bundled. For plain research you can use OpenCode's `general` or `explore`.
+Replace `vv-spec-reviewer` and `vv-code-reviewer` with `vv-reviewer`. Choose which overrides to keep. For research, use `general` or `explore` instead of `enhancer` or `investigator`.
 
-Run `vvoc sync` in each installed scope. Setup removes recognized, unchanged copies of
-the four retired profiles from that scope's `agents/` directory and refreshes the
-stock `vv-implementer`. Review any skipped paths: customized or linked profiles can
-remain discoverable. Move unwanted copies outside discovery after checking for references
-in other projects. If you had different model or prompt overrides for the former
-reviewers, choose which to keep under `vv-reviewer` yourself. Setup does not merge them.
-Check the new [worker role fallback](model-roles.md) if you already use `implementer`.
-
-To roll back, reinstall the previous version and restore the saved profiles and
-configuration. Remove the new `vv-reviewer.md` only if it was generated by this
-upgrade and you have not customized it.
+VVOC no longer installs portable skills or provides `vvoc lint` or Spec Guard. Replace dependent CI checks. Existing XML plans aren't converted.
 
 ## Verify the result
 
-```bash
-vvoc version
-vvoc config validate --scope global
-vvoc status --scope global
-vvoc doctor --scope global
-```
-
-Use `project` instead for a configured project. Compare the CLI and the server plugin
-pin, and check any existing `cli.json` pin. The config field `version: 4` is not a check
-of the installed CLI version. Read warnings even when the command exits successfully.
-
-For reflection, check that `vvoc-project-session-history/scripts/session-graph.py` is
-present, is not redirected and matches the installed reader. `doctor` fails for
-an unusable reader. Run `sync` to repair missing or known older shipped files.
-If the parent skill is customized, save and resolve it manually before retrying.
-Even `--force` preserves unknown edits and links. The `.vvoc-native-assets.json`
-receipt beside `skills/` records delivered hashes and package version; changing
-it cannot authorize overwriting a file.
-
-In a new session, check that the skills you chose load from their intended sources.
-Keep `vv-*` agent files: they are not the former portable skill directories.
+Run `vvoc doctor` in each installed scope. Check the package pin, any existing `cli.json` pin and skipped custom files. Move unwanted skill copies outside discovery paths after checking references. Don't remove same-named agents. If the history reader is missing, run `vvoc sync`. Even `--force` preserves unrecognized edits, so reconcile customized copies yourself.
 
 ## Roll back
 
-Save any edits made since the upgrade. Restore the exact previous CLI with its original
-package manager, for example `bun add -g --exact @osovv/vv-opencode@2.14.2` if that was
-your prior version. Restore matching config files, plugin pins, links and skill directories
-from the private snapshot. A single migration backup does not restore the entire installation.
-Resolve duplicate external skills before running an old sync. Validate both installed scopes
-with the restored CLI. Never restore over newer work without comparing it first.
-
-## Upgrading from vvoc 1.x with a V1 OpenCode host
-
-Upgrade OpenCode to stable `>=2.5.1 <3.0.0` before upgrading VVOC. Earlier 2.x hosts, including 2.2.5, are no longer supported. `vvoc upgrade` updates VVOC, detects an unsupported host, prints a best-effort method-aware install command, and exits non-zero; it never installs or replaces OpenCode itself.
-
-After you install the supported host, the next `vvoc sync` materializes the legacy `opencode.json(c)` into the native V2 shape, validates the result, and writes a private backup as described above before replacing the file. V1 fields that need a manual decision (provider filters, accepted-but-unsupported fields, `lsp`, or ambiguous provider/model shapes) abort the migration without writing and print a checklist. A legacy `tui.json(c)` is reported, never deleted; OpenCode migrates its own terminal client settings to `cli.json`.
-
-Sync moves `vv-role:*` references from `model`, `small_model` and agent models
-into `options.modelIntent` (`model`, `smallModel`, `agents`) on the VVOC
-package. It preserves unrelated plugin options. If you
-already synced with a version that removed these roles, recover the references
-from the private backup and add them to the [model intent](configuration.md)
-in your current file. Running sync again cannot infer missing selections.
-
-### Mixed OpenCode settings
-
-When settings compete, `vvoc sync` lists the keys without their values and stops
-before backing up or replacing that `opencode.json(c)` file.
-
-- Consolidate each top-level pair into one setting, even if the values match or
-  the entries are disjoint: `plugin`/`plugins`, `command`/`commands`,
-  `provider`/`providers`, `reference`/`references`, `snapshot`/`snapshots`,
-  `attachment`/`media`, `autoshare`/`share` and `autoupdate`/`update`.
-- Combine legacy provider entries that map to the same V2 provider ID.
-- Replace role references in command models with native `provider/model`
-  selections. The plugin cannot change an existing command's model on this host.
-- If role references still occur in native fields and you already have
-  `options.modelIntent`, consolidate all roles into that object yourself, even
-  for distinct keys. Keep only one VVOC package entry. Put variants on the
-  role assignment in `vvoc.json`, not on the reference.
-- Sync merges distinct names across `agent`, `agents` and `mode`. Keep only one
-  definition per repeated name. Within an agent, choose one of `prompt` and
-  `system`. If `small_model` is not a role reference, choose between it and the
-  `title` agent's `model`.
-
-Save the edited file and rerun `vvoc sync`.
+Save newer edits separately. Reinstall the exact previous CLI with the original package manager. Restore matching profiles, pins, links, prompts and skills from your private backup before running the old CLI. Verify both scopes and restart OpenCode. A single migration backup isn't a complete installation.
