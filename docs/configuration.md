@@ -11,9 +11,7 @@ Use `vvoc.json` for roles, presets and plugins. In an editor with JSON Schema su
 
 Providers, permissions and native agents belong in OpenCode. If you use `opencode.jsonc`, edit that file rather than creating a second copy.
 
-For each file, an explicit `VVOC_CONFIG` or `OPENCODE_CONFIG` wins over the
-nearest project file, then the global file. `XDG_CONFIG_HOME` replaces `~/.config`.
-VVOC writes globally by default. Use `--scope project` for project changes.
+For each file, an explicit `VVOC_CONFIG` or `OPENCODE_CONFIG` wins over the nearest project file, then the global file. `XDG_CONFIG_HOME` replaces `~/.config`. VVOC writes globally by default. Use `--scope project` for project changes.
 
 ## Common settings
 

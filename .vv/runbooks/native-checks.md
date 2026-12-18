@@ -1,14 +1,10 @@
 # Verify a built package on OpenCode
 
-Use the [pinned host](../../scripts/e2e-v2/README.md#pinned-inputs) for the
-current revision. For a candidate binary, follow [host selection](../../docs/host-updates.md)
-instead. Use disposable profiles and loopback providers only.
+Use the [pinned host](../../scripts/e2e-v2/README.md#pinned-inputs) for the current revision. For a candidate binary, follow [host selection](../../docs/host-updates.md) instead. Use disposable profiles and loopback providers only.
 
 ## Keep runs separate
 
-Use a fresh scratch directory per run. The matrix clears its previous
-success file. Serialize builds and host checks in one checkout: a build
-replaces `dist/`.
+Use a fresh scratch directory per run. The matrix clears its previous success file. Serialize builds and host checks in one checkout: a build replaces `dist/`.
 
 ```bash
 (
@@ -29,13 +25,8 @@ replaces `dist/`.
 
 ## Read the evidence
 
-- The probe checks the connection to the host, not the full tool matrix.
-  Check the matrix for all expected tools and no failures.
-- Check `core-evidence.json` and `parity-evidence.json` in `vvoc-e2e-evidence/`.
-  Match each mandatory scenario to a pass or an explicitly accepted residual.
-  A residual isn't an observed pass.
-- For a pin mismatch, verify the binary and version. Don't accept a new hash
-  just to pass. For a scenario failure, inspect the failed row in this run.
+- The probe checks the connection to the host, not the full tool matrix. Check the matrix for all expected tools and no failures.
+- Check `core-evidence.json` and `parity-evidence.json` in `vvoc-e2e-evidence/`. Match each mandatory scenario to a pass or an explicitly accepted residual. A residual isn't an observed pass.
+- For a pin mismatch, verify the binary and version. Don't accept a new hash just to pass. For a scenario failure, inspect the failed row in this run.
 
-Report the revision, local changes, host identity and relevant outcomes.
-Keep raw logs and scratch profiles private. Remove only your own run directory.
+Report the revision, local changes, host identity and relevant outcomes. Keep raw logs and scratch profiles private. Remove only your own run directory.

@@ -1,16 +1,12 @@
 # Move to VVOC 3.0
 
-VVOC 3.0 uses `vvoc.json` **version 4**. `sync` can migrate OpenCode settings,
-but it won't convert a VVOC profile. Changing the version number alone won't work.
+VVOC 3.0 uses `vvoc.json` **version 4**. `sync` can migrate OpenCode settings, but it won't convert a VVOC profile. Changing the version number alone won't work.
 
 ## Before you start
 
-1. Record the CLI version, package manager and [active files](configuration.md).
-   Check global and project installations separately. Close running clients.
-2. Back up both configuration directories, agent prompts, skills, pins and
-   link targets outside Git and all discovery paths. Backups may contain secrets.
-3. Check [OpenCode compatibility](installation.md). Install the target CLI
-   with Bun before syncing. Don't run an older plugin against the new profile.
+1. Record the CLI version, package manager and [active files](configuration.md). Check global and project installations separately. Close running clients.
+2. Back up both configuration directories, agent prompts, skills, pins and link targets outside Git and all discovery paths. Backups may contain secrets.
+3. Check [OpenCode compatibility](installation.md). Install the target CLI with Bun before syncing. Don't run an older plugin against the new profile.
 
 ## If you used Secrets Redaction
 
@@ -20,10 +16,7 @@ Remove standalone imports and registrations of `SecretsRedactionPlugin` or `@oso
 
 ## Convert each profile
 
-Use the [v4 schema](../schemas/vvoc/v4.json) shipped with the target package.
-For a clean example, run its installer in a disposable home with isolated XDG
-directories and no config overrides. Copy `$schema` and `version` from it.
-Keep your role assignments, custom presets, permissions and explicit opt-outs.
+Use the [v4 schema](../schemas/vvoc/v4.json) shipped with the target package. For a clean example, run its installer in a disposable home with isolated XDG directories and no config overrides. Copy `$schema` and `version` from it. Keep your role assignments, custom presets, permissions and explicit opt-outs.
 
 | Previous setting | Change |
 |---|---|
@@ -35,14 +28,11 @@ Keep your role assignments, custom presets, permissions and explicit opt-outs.
 | `guardian.decisionBackend: "systemone"` | Remove the backend and set `plugins.guardian` to `false` for manual review. Choose `fast` or `native` only if intended. |
 | `systemone` and `plugins.systemone` | Remove both. Never put credentials in a model ID. |
 
-Stop on unmapped settings. Review [agent changes](migration.md#working-agents)
-and [background costs](guides/context.md#background-usage) before continuing.
+Stop on unmapped settings. Review [agent changes](migration.md#working-agents) and [background costs](guides/context.md#background-usage) before continuing.
 
 ## Validate and sync
 
-Keep the original locations and permissions. Edit linked profiles at their
-targets. Run this sequence only for installed scopes, replacing `global`
-with `project` in each configured project. Stop on the first failure.
+Keep the original locations and permissions. Edit linked profiles at their targets. Run this sequence only for installed scopes, replacing `global` with `project` in each configured project. Stop on the first failure.
 
 ```sh
 vvoc config validate --scope global
@@ -51,8 +41,6 @@ vvoc doctor --scope global
 vvoc sync --scope global
 ```
 
-The second sync should leave settings and assets unchanged. Compare pins and
-roles with your backup. Check skipped files, then test a fresh session.
-Existing sessions [keep their saved choices](model-roles.md#session-families).
+The second sync should leave settings and assets unchanged. Compare pins and roles with your backup. Check skipped files, then test a fresh session. Existing sessions [keep their saved choices](model-roles.md#session-families).
 
 If anything fails, [check the installation or roll back](migration.md).
