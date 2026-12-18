@@ -13,7 +13,7 @@ interface Draft {
 }
 
 // Use keyed boundaries only when they still describe the transformed text.
-// In particular, never count a pre-redaction copy as visible.
+// In particular, never count an earlier copy as visible.
 function blocks(part: Draft["system"][number]): string[] {
   const sources = (part.metadata as { experimental?: { instructions?: unknown } } | undefined)
     ?.experimental?.instructions;

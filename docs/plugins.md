@@ -9,7 +9,6 @@ The server plugins run inside the OpenCode server process; **ContextTuiPlugin** 
 | **ModelRolesPlugin** | Semantic model roles (`vv-role:smart`, `vv-role:fast`, …) for agents and subagents. Children inherit the family's recorded roles unless an agent override or an explicit selection takes precedence. Commands use native model IDs. |
 | **GuardianPlugin** | Auto-approves bounded low-risk requests using the captured `fast` auxiliary model by default or an explicitly selected [native decision model](#native-decision-backend). |
 | **EditRoutingPlugin** | Selects an [edit mode](#edit-format-routing) per model. Native tool availability depends on OpenCode. |
-| **SecretsRedactionPlugin** | Redacts credentials before messages reach the model, restoring them only where local execution needs the originals. Defaults cover known credential formats plus `Authorization: Bearer` values and JWTs; privacy masking (emails, UUIDs, IPs) and broad generic-token heuristics are opt-in builtins. Base64/data-URL media in tool payloads is preserved byte-for-byte, and a tool whose secret reference no longer resolves fails with an actionable error before running. |
 | **WebToolsPlugin** | Two provider-neutral tools — `web_search` and `web_fetch` — over Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider, with permission checks and normalized output. |
 | **ContextManagementPlugin** | Provides session workspaces, pressure notices and cache-stable replay with host checkpoints. |
 | **AnalyticsPlugin** | Marks new user prompts with the VVOC version when enabled. No usage collector. |
@@ -63,44 +62,15 @@ Test in a new root session so you don't reuse an existing family's saved setting
 
 Native `str_replace_editor` calls targeting the same canonical path are serialized across sessions in one process, including the read, freshness check, mutation, and cache update; calls for different files remain independent. Native reads and editor views share session-isolated canonical freshness records, so aliases cannot bypass an existing observation. Writes stage and verify the complete UTF-8 payload before atomic publication instead of truncating the destination, preserving ordinary file modes, POSIX ownership, and existing symlink targets. Multi-hardlink targets and files with setuid, setgid, or sticky mode bits are refused; inability to preserve uid/gid also fails without changing the original file. Publication requires a writable parent directory and does not preserve extended ACLs or xattrs. Removing a restrictive ACL can widen effective access: use a metadata-preserving editor for files with extended ACLs. Separate calls are not an all-or-nothing batch: a rejected replacement does not undo earlier successful calls. This coordination does not lock out other editing tools or external processes, and it does not add support for arbitrary text encodings.
 
-## Secrets redaction
+## Provider trust
 
-`SecretsRedactionPlugin` keeps credentials out of provider-bound model requests and restores them only where local tool execution needs the originals. Redaction and restoration are family-scoped, in-memory, and bounded (TTL and a mapping cap); the mapping secret comes from `secretsRedaction.secret` (commonly `${VVOC_SECRET}`) and a random per-process fallback is used with a startup warning when it is unset.
+VVOC does not scan or rewrite credentials in messages, tool calls or results. Treat anything an agent can read (including through SSH) as data that could reach a model provider. Limit account permissions and remove secrets from logs at the source.
 
-**Credentials-first defaults.** The default builtin list covers known credential formats — `openai_key`, `anthropic_key`, `github_token`, `aws_access_key`, `stripe_key`, `syn_key` — plus two context-scoped patterns: `bearer_auth` (the token after an `Authorization: Bearer` prefix; only the token is redacted, the prefix stays) and `jwt` (compact JWS). Ordinary long identifiers stay usable: directory names, dated slugs, module IDs, environment-variable names, checksums, UUIDs, IPs, MACs, and emails are **not** redacted by default.
+- Guardian sends planned actions and bounded history to the fast role or the configured native decision model.
+- [Idle decisions](#idle-decisions) can send recent dialogue. `vvoc analytics decisions` sends excerpts from past exchanges on request, including history from before the upgrade.
+- These requests can use a different provider without another prompt. Pin `decisionModel` to a trusted provider/model or set it to `false` to disable native decisions. This does not disable Guardian's default fast role. Check its provider separately.
 
-**Opt-in builtins.** Every legacy builtin keeps its exact prior semantics and can be listed under `secretsRedaction.patterns.builtin`: `email`, `uuid`, `ipv4`, `mac` (privacy masking) and `bearer_token`, `bearer_dot`, `hex_token` (broad generic-token heuristics that match any sufficiently long identifier-shaped string — and therefore also ordinary filenames and directories). Enable them explicitly if your threat model wants privacy masking or aggressive token matching.
-
-```json
-"secretsRedaction": {
-  "secret": "${VVOC_SECRET}",
-  "ttlMs": 3600000,
-  "maxMappings": 10000,
-  "patterns": {
-    "keywords": [{ "value": "${MY_API_KEY}", "category": "WEB_API_KEY", "caseSensitive": true }],
-    "regex": [],
-    "builtin": ["openai_key", "anthropic_key", "github_token", "aws_access_key", "stripe_key", "syn_key", "bearer_auth", "jwt"],
-    "exclude": []
-  },
-  "debug": false
-}
-```
-
-**Upgrading an existing installation.** A config that already persists a `patterns.builtin` array keeps exactly the list it stored — the new defaults do not silently replace or repair it (existing behavior is never clobbered). Freshly generated configs get the new list. If your stored list still contains `bearer_token`/`bearer_dot`/`email`/`uuid`/`ipv4`/`mac`/`hex_token`, those patterns keep masking identifiers until you edit the list yourself.
-
-**Keyword rules.** `keywords` are substring rules; they are case-insensitive unless `"caseSensitive": true`. Auto-generated rules from the web tools' configured `apiKey` values are always exact and case-sensitive. Regex rules compile as user-provided patterns; the exclude list is case-insensitive.
-
-**Media integrity.** Structured tool-call inputs and tool-result values preserve opaque media leaves byte-for-byte: `data:image/*`, `data:application/pdf`, `data:audio/*`, `data:video/*` base64 URLs and bare base64/base64url blobs of 512+ characters are never rewritten into placeholders, so image/PDF/audio payloads survive every subsequent provider request. Textual leaves, small values, and metadata still redact. Honest limits: long base64-encoded secrets hidden inside media-like payloads are not scanned, and media content itself is not OCR-scanned for secrets.
-
-**Strict restoration.** Placeholders flow back into tool arguments before local execution (read/write/edit, shell, nested MCP calls, Code Mode). If a tool argument still contains a well-formed placeholder with no mapping in the session's family — expired, evicted, from another session family, or invented by the model — the plugin refuses the tool with a `SECRETS_REFERENCE_UNRESOLVED` error naming the tool, session, and the safe placeholder token before any side effect. There is no fuzzy matching and no borrowing of another family's mappings. To write about placeholders literally (docs, tests), use a single leading underscore: `_VVOC_SECRET_…__` never matches the reference grammar and passes through untouched. Text that merely contains the prefix also passes; only full well-formed references are treated as credentials.
-
-**Policy errors.** `SECRETS_POLICY_UNBOUND` means no trustworthy policy is bound to the session's family and provider-bound requests are refused (fail-closed). For configuration load failures, run `vvoc doctor`, repair the configuration and restart OpenCode.
-
-If an imported or forked session references a missing parent, `vvoc doctor`
-can check your configuration but cannot restore that parent. Restore the
-missing lineage from a trusted backup or start a new root session and transfer
-only the context you need. A subsequent request retries policy resolution.
-Do not disable redaction to work around missing history.
+**Upgrading:** Remove standalone imports of `SecretsRedactionPlugin` and `./plugins/secrets-redaction`. Existing v4 `secretsRedaction` and `plugins["secrets-redaction"]` settings are ignored, even for existing sessions. Remove them and unset `VVOC_SECRET` if unused elsewhere. Old placeholders are now literal text: start a fresh session if your history relies on them. VVOC does not rewrite stored history.
 
 ## Context management
 
@@ -290,7 +260,7 @@ For example, to spend only direct TypeSafe credits on decisions, merge this into
 { "decisionModel": "typesafe/jev-latest" }
 ```
 
-**Privacy and cost:** auto can send recent dialogue to a different provider and incur charges. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Before truncation and JSON encoding, idle and native Guardian apply the session family’s redaction rules. Missing policy blocks the decision request; explicitly disabling redaction allows unmasked text. Content not matched by a rule can still be sensitive. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
+**Privacy and cost:** auto can send recent dialogue to a different provider and incur charges. VVOC sends the ends of up to six user and assistant messages (800 characters each, selected from the last 32 entries), excluding attachments, synthetic messages, tool parts and reasoning. Excerpts can include secrets. VVOC doesn't log the dialogue or model responses. Provider charges are separate from the checkpoint estimate.
 
 VVOC schedules at most one assessment per eligible idle period before the first managed ping or, without one, only when a checkpoint could pay off at full reuse. It starts 60 seconds early or halfway through the remaining wait if shorter, skipping windows under one second. `idleCompaction: false` disables this assessment too.
 
@@ -506,7 +476,7 @@ Credentials resolve in this order:
 1. `EXA_API_KEY`, `BRAVE_API_KEY`, `SPIDER_API_KEY`, `ZAI_API_KEY`, or `DEEPSEEK_API_KEY` for the selected provider
 2. `web.search.apiKey` or `web.fetch.apiKey` in the effective `vvoc.json`
 
-Environment variables win when both sources exist; config changes take effect after restarting OpenCode. Config `apiKey` values may be literal or use `${VAR}` placeholders resolved from the OpenCode process environment at startup, matching `secretsRedaction.secret`; a placeholder referencing an unset or empty variable logs a startup warning naming the config field and the missing variable names, never values. Placeholder-resolved `apiKey` values become exact-match SecretsRedactionPlugin rules for provider-bound message flows, and WebToolsPlugin diagnostics report only the credential source (`env` or `config`), never the value. If a project-layer `.vvoc/vvoc.json` containing an `apiKey` is tracked by Git, startup logs warn with the file name only. Prefer environment variables or the global vvoc layer; do not commit credentials.
+Environment variables win when both sources exist; config changes take effect after restarting OpenCode. Config `apiKey` values may be literal or use `${VAR}` placeholders resolved from the OpenCode process environment at startup; a placeholder referencing an unset or empty variable logs a startup warning naming the config field and the missing variable names, never values. WebToolsPlugin diagnostics report only the credential source (`env` or `config`), never the value. If a project-layer `.vvoc/vvoc.json` containing an `apiKey` is tracked by Git, startup logs warn with the file name only. Prefer environment variables or the global vvoc layer; do not commit credentials.
 
 While `web-tools` is enabled for a bound session family, the plugin publishes `web_search` and `web_fetch` instead of the native `websearch`/`webfetch` builtins. When disabled, it leaves only the native web tools OpenCode offered for that request. It cannot restore a tool the host omitted. An unknown policy exposes neither set. This changes tool visibility, not permission entries, OpenCode files or MCP servers. For an existing family use `vvoc session set --session <id> --plugin web-tools=off`; changing the config default and restarting does not overwrite that family's saved choice. To change the default for new families:
 

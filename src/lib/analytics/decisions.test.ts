@@ -3,7 +3,6 @@ import { OpenCode } from "@opencode/client";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { protection } from "../../commands/history.js";
 import { createDefaultVvocConfig } from "../vvoc-config.js";
 import { decisions } from "./decisions.js";
 import type { Candidate } from "./history.js";
@@ -34,12 +33,6 @@ function fixture() {
   process.env.VVOC_CONFIG = path;
   delete process.env.OPENCODE_SESSION_ID;
   const config = createDefaultVvocConfig();
-  config.plugins["secrets-redaction"] = false;
-  config.secretsRedaction.patterns.keywords.push({
-    value: "SENSITIVE",
-    category: "PRIVATE",
-    caseSensitive: true,
-  });
   const calls: Request[] = [];
   const outputs: unknown[] = samples.map((_, i) => answer([0, 1, 0.5, 0.5, 0.9, 0.2][i]));
   const client = OpenCode.make({
@@ -104,7 +97,6 @@ function fixture() {
         count++;
         return client;
       },
-      protection,
       ...override,
     });
   };
@@ -131,7 +123,8 @@ test("SDK shape, default selection, Unicode and stable zero-inclusive ranking", 
     expect(body.model).toEqual({ providerID: "first", id: "model" });
     const text = body.input[0].text;
     expect(text).toContain(samples[i]);
-    expect(text).not.toMatch(/SENSITIVE|msg_|ses_/);
+    if (i) expect(text).toContain("SENSITIVE");
+    expect(text).not.toMatch(/msg_|ses_/);
     expect(JSON.parse(text).missingUser).toBe(i === 0);
   }
   expect(JSON.stringify(result)).not.toMatch(/SENSITIVE|Done/);
@@ -142,7 +135,7 @@ test("SDK shape, default selection, Unicode and stable zero-inclusive ranking", 
   expect(f.calls[8].url).toContain("ses_caller");
 });
 
-test("disabled, broken profile, absent protection and explicit routes never fall back", async () => {
+test("disabled, broken profile, and explicit routes never fall back", async () => {
   const f = fixture();
   f.config.decisionAnalytics = false;
   expect((await f.run()).reason).toBe("analytics-disabled");
@@ -153,14 +146,7 @@ test("disabled, broken profile, absent protection and explicit routes never fall
   f.config.decisionAnalytics = null as never;
   expect((await f.run()).reason).toBe("invalid-config");
   f.config.decisionAnalytics = true;
-  const patterns = f.config.secretsRedaction.patterns;
-  patterns.keywords = [];
-  patterns.builtin = [];
-  expect((await f.run()).reason).toBe("redaction-unavailable");
-  patterns.regex = [{ pattern: "[", category: "INVALID" }];
-  expect((await f.run()).reason).toBe("redaction-unavailable");
   expect(f.count()).toBe(0);
-  f.config.secretsRedaction = createDefaultVvocConfig().secretsRedaction;
   process.env.OPENCODE_SESSION_ID = "ses_caller";
   expect((await f.run()).reason).toBe("model-unavailable");
   expect(f.calls).toHaveLength(1);
@@ -203,27 +189,18 @@ test("charged malformed replies stop without losing results or retrying", async 
   }
 });
 
-test("ambiguous and failed masks skip just those candidates; bound Unicode after protection", async () => {
+test("skip ambiguous candidates and bound Unicode excerpts", async () => {
   const f = fixture();
   f.candidates[0].ambiguous = true;
   f.candidates[2].assistant = "🎯".repeat(2400) + " nonstandard-anchor";
   f.candidates[2].anchor.messageID = "nonstandard-anchor";
-  const r = await f.run({
-    protection: (loaded) => {
-      const mask = protection(loaded);
-      return (text) => {
-        if (text === "Done") throw Error("private");
-        return mask(text);
-      };
-    },
-  });
-  expect(r.coverage).toMatchObject({ skipped: 2, scored: 4 });
+  const r = await f.run();
+  expect(r.coverage).toMatchObject({ skipped: 1, scored: 5 });
   expect(r.items.filter((i) => i.outcome === "skipped").map((i) => i.reason)).toEqual([
     "uncertain-boundary",
-    "redaction-failed",
   ]);
-  expect(f.calls).toHaveLength(5);
-  const body = (await f.calls[1].json()) as { input: { text: string }[] };
+  expect(f.calls).toHaveLength(6);
+  const body = (await f.calls[2].json()) as { input: { text: string }[] };
   const text = JSON.parse(body.input[0].text).assistant;
   expect(Array.from(text)).toHaveLength(2049);
   expect(text).toStartWith("…🎯");

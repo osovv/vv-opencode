@@ -4,7 +4,6 @@ export const PLUGIN_TOGGLE_NAMES = [
   "guardian",
   "edit-routing",
   "model-roles",
-  "secrets-redaction",
   "context",
   "web-tools",
   "context-management",

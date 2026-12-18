@@ -52,7 +52,7 @@ describe("decodeFamilySettings", () => {
       expect(decoded.settings).toEqual({
         version: 1,
         roles: {},
-        plugins: { "secrets-redaction": false },
+        plugins: {},
       });
       expect(decoded.settings).not.toHaveProperty("profile");
     }

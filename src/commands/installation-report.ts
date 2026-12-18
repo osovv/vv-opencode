@@ -73,7 +73,6 @@ export const installationReport = {
             ]
           : [`vvoc config version: ${vvoc.version ?? "missing"}`]),
         `Guardian model: ${inspection.guardian.config ? (inspection.guardian.config.model ?? "default") : "unknown"}`,
-        `Secrets Redaction config: ${inspection.secretsRedaction.config ? "present" : "unknown"}`,
         "Roles:",
         ...(roles.assignments.length === 0
           ? ["  <none>"]

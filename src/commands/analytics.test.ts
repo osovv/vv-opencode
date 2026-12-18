@@ -454,7 +454,7 @@ async function runCommand(
   return { stdout, stderr, exitCode };
 }
 
-test("decisions CLI masks split text even with live plugin off; no tool answers", async () => {
+test("decisions CLI preserves split text; no tool answers", async () => {
   const home = await mkdtemp(join(tmpdir(), "cli-decisions-"));
   const old = {
     OPENCODE_DB: process.env.OPENCODE_DB,
@@ -469,20 +469,14 @@ test("decisions CLI masks split text even with live plugin off; no tool answers"
     process.env.VVOC_CONFIG = join(home, "config.json");
     delete process.env.OPENCODE_SESSION_ID;
     const config = createDefaultVvocConfig();
-    config.plugins["secrets-redaction"] = false;
-    config.secretsRedaction.patterns.keywords.push({
-      value: "SPLIT_SECRET",
-      category: "PRIVATE",
-      caseSensitive: true,
-    });
     writeFileSync(process.env.VVOC_CONFIG, JSON.stringify(config));
     const db = new Database(process.env.OPENCODE_DB);
     db.exec(`CREATE TABLE session_v2(id,parent_id,project_id,directory,time_created,fork_session_id);
  CREATE TABLE session_message(id,session_id,type,seq,time_created,data);
  CREATE TABLE session_part(message_id,session_id,type,ordinal,time_created,data);
  INSERT INTO session_message VALUES('msg_a','ses_source','assistant',1,1,'{"content":[]}');
- INSERT INTO session_part VALUES('msg_a','ses_source','text',0,1,'{"text":"SPLIT_"}'),
- ('msg_a','ses_source','text',1,1,'{"text":"SECRET 🎯"}'),
+ INSERT INTO session_part VALUES('msg_a','ses_source','text',0,1,'{"text":"syn_"}'),
+ ('msg_a','ses_source','text',1,1,'{"text":"${"x".repeat(32)} 🎯"}'),
  ('msg_a','ses_source','tool',2,1,'{"name":"question","state":{"metadata":{"answers":[["PRIVATE_ANSWER"]]}}}');`);
     db.run("INSERT INTO session_v2 VALUES('ses_source',NULL,'p',?,1,NULL)", [home]);
     db.close();
@@ -503,8 +497,9 @@ test("decisions CLI masks split text even with live plugin off; no tool answers"
     );
     const { stdout } = await runCommand({ json: true, "before-ms": "12" }, command);
     expect(sent).toContain("🎯");
-    expect(sent).not.toMatch(/SPLIT_SECRET|PRIVATE_ANSWER|msg_a|ses_source/);
-    expect(stdout[0]).not.toMatch(/SECRET|PRIVATE_ANSWER|🎯/);
+    expect(sent).toContain(`syn_${"x".repeat(32)}`);
+    expect(sent).not.toMatch(/PRIVATE_ANSWER|msg_a|ses_source/);
+    expect(stdout[0]).not.toMatch(/syn_|PRIVATE_ANSWER|🎯/);
     const saved = join(home, "report.json");
     writeFileSync(saved, stdout[0]);
     process.env.OPENCODE_SESSION_ID = "ses_later";
@@ -515,7 +510,7 @@ test("decisions CLI masks split text even with live plugin off; no tool answers"
       beforeMs: 12,
       classifierVersion: 1,
       questionVersion: 1,
-      inputPolicyVersion: 1,
+      inputPolicyVersion: 2,
       requestedModel: { providerID: "p", id: "m" },
       items: [{ sessionID: "ses_source", messageID: "msg_a", score: 0 }],
       unknownCharges: 1,

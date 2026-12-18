@@ -153,7 +153,7 @@
       "surface": "Native hook availability probe",
       "phase": "core",
       "status": "implemented-core",
-      "acceptance": "Records which native hooks register on the pinned host. Availability only, not secrets/SSE restoration parity.",
+      "acceptance": "Records which native hooks register on the pinned host.",
       "command": "bun scripts/e2e-v2.ts --core"
     },
     {
@@ -171,22 +171,6 @@
       "status": "implemented-full",
       "acceptance": "Canonical edit-routing selection, fresh hashline checks, and edit-tool visibility/execution enforcement under native schemas. The routed tool id remains hashline_edit.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
-    },
-    {
-      "id": "plugin.secrets-redaction",
-      "surface": "Secrets redaction and SSE/WS restoration",
-      "phase": "integration",
-      "status": "residual-accepted",
-      "acceptance": "Primary/auxiliary redaction, split placeholder restore. AC-11 offline residual: the native session WebSocket gate (packages/core/src/session/model-request.ts:326-327, runner/llm.ts webSocket:'session') was not reachable offline with a loopback provider (wsOpened=false); WS framing is verified at unit (stream.test.ts real frame shapes) + HTTP-composition + MID generation3 level.",
-      "command": "bun test src/plugins/secrets-redaction",
-      "residual": {
-        "reason": "Live session-WebSocket cannot be driven offline against this pinned host: the native session WS gate (packages/core/src/session/model-request.ts:326-327 `input.webSocket==='session' && model.transport==='websocket'`, runner llm.ts primary webSocket:'session') was not reached with a loopback provider (observed wsOpened=false, wsRequestFrames=0), and packages/ai/src/route/transport/websocket.ts+websocket-channel.ts define an internal channel protocol without an offline WS-capable provider route. The loopback WS responder itself splits a placeholder across protocol frames and is validated in isolation.",
-        "crossReferences": [
-          "src/plugins/secrets-redaction/stream.test.ts (unit: real SSE/WS frame shapes, split TEXT placeholder, opaque-frame, terminal-less carry, disabled control)",
-          "HTTP-composition tier evidence (partial-frame SSE composition over captured frames)",
-          "Per-session framing check at the composition boundary"
-        ]
-      }
     },
     {
       "id": "plugin.web-tools",
@@ -225,7 +209,7 @@
       "surface": "Custom controller prompt isolation",
       "phase": "integration",
       "status": "implemented-full",
-      "acceptance": "An explicit controller prompt reaches the primary request without managed defaults. Discovery probes separately check native managed controller delivery.",
+      "acceptance": "An explicit controller prompt reaches the primary request without managed defaults and the synthetic credential-shaped user text arrives unchanged. Discovery probes separately check native managed controller delivery.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {

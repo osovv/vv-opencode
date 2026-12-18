@@ -15,7 +15,6 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
       "guardian",
       "edit-routing",
       "model-roles",
-      "secrets-redaction",
       "context",
       WEB_TOOLS_PLUGIN_NAME,
       "context-management",
@@ -26,7 +25,7 @@ describe("PLUGIN_TOGGLE_NAMES", () => {
   });
   test("is a readonly tuple", () => {
     // Type-level guarantee, but verify the values are as expected
-    expect(PLUGIN_TOGGLE_NAMES.length).toBe(10);
+    expect(PLUGIN_TOGGLE_NAMES.length).toBe(9);
   });
 });
 

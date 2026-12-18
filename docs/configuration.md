@@ -1,7 +1,7 @@
 # Configuration and diagnostics
 
 `analytics decisions` alone triggers retrospective classification. It is enabled
-by default and can send many masked exchanges to another provider at a cost.
+by default and can send many exchanges without secret filtering to another provider at a cost.
 Set top-level `"decisionAnalytics": false` to disable only this report's inference,
 or `"decisionModel": false` to disable native decisions generally. A pinned
 `decisionModel` is exclusive. Otherwise prefer the caller's provider, then the
@@ -50,7 +50,7 @@ Native OpenCode 2.x discovers managed agent markdown from the `agents/` director
 
 ## One pinned package in the native plugins array
 
-OpenCode 2.x keeps one native config document per process. `opencode.json(c)` is loaded by the core/server plugin runtime and activates vvoc features such as model roles, Guardian, per-model edit routing, redaction, and web tools. The terminal UI process takes its own settings (tabs, keybinds, TUI-only plugin entries) from the native `cli.json`, and it also loads the TUI entrypoints of the plugins carried by the server inventory. vv-opencode uses that directly: the same pinned package entry (for example `@osovv/vv-opencode@X.Y.Z`) is registered once in the native `plugins` array, the host resolves its `./server` export for the server runtime and its `./tui` export for the terminal UI, and headless/server launches never load the UI module.
+OpenCode 2.x keeps one native config document per process. `opencode.json(c)` is loaded by the core/server plugin runtime and activates vvoc features such as model roles, Guardian, per-model edit routing, and web tools. The terminal UI process takes its own settings (tabs, keybinds, TUI-only plugin entries) from the native `cli.json`, and it also loads the TUI entrypoints of the plugins carried by the server inventory. vv-opencode uses that directly: the same pinned package entry (for example `@osovv/vv-opencode@X.Y.Z`) is registered once in the native `plugins` array, the host resolves its `./server` export for the server runtime and its `./tui` export for the terminal UI, and headless/server launches never load the UI module.
 
 `vvoc install`, initial setup with `vvoc init`, and `vvoc sync` update the pinned base package
 in the native `plugins` array as a string or `{ "package": …, "options": … }`.

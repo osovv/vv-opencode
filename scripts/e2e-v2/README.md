@@ -59,14 +59,14 @@ Override the binary with `VVOC_E2E_V2_HOST`; override the scratch root with
 
 ## Built-plugin tests
 
-Five tests under `src/plugins/` use the workspace build rather than the installed tarball. They run only with an explicit `VVOC_E2E_V2_HOST`. After selecting the verified binary:
+The built-plugin smoke tests under `src/plugins/` use the workspace build rather than the installed tarball. They run only with an explicit `VVOC_E2E_V2_HOST`. After selecting the verified binary:
 
 ```sh
 bun run build
-timeout 300 bun test scripts/e2e-v2.test.ts src/plugins/hashline-edit.integration.test.ts src/plugins/peak-hours/index.test.ts src/plugins/secrets-redaction/index.test.ts
+timeout 300 bun test scripts/e2e-v2.test.ts src/plugins/hashline-edit.integration.test.ts src/plugins/peak-hours/index.test.ts
 ```
 
-`plugin-smoke.ts` checks the same binary hash as the installed harness. Each test acquires a private scratch directory, loopback provider and OpenCode service with `await using`. The fixture checks service readiness and waits for a new terminal record. Each suite controls the provider responses and checks the result, including denied writes, redaction across split replies or a peak block before primary dispatch. These tests do not replace installed parity.
+`plugin-smoke.ts` checks the same binary hash as the installed harness. Each test acquires a private scratch directory, loopback provider and OpenCode service with `await using`. The fixture checks service readiness and waits for a new terminal record. Each suite controls the provider responses and checks the result, including denied writes or a peak block before primary dispatch. These tests do not replace installed parity.
 
 ## Modes
 
@@ -100,8 +100,8 @@ plugin subpath, the five-tool catalog census, presets/variants, managed
 agent/skill assets, and the installed `vvoc` CLI lifecycle. The installed
 **aggregate** tier (`--aggregate`) additionally drives the installed root
 aggregate on the real host: native controller delivery and custom prompt isolation, provider-reported
-native usage, prompt-version attribution without a separate log, peak-hours primary-dispatch gating, real WebSocket transport
-observation, and a native tool control plane (scripted loopback tool calls plus
+native usage, prompt-version attribution without a separate log, peak-hours primary-dispatch gating,
+and a native tool control plane (scripted loopback tool calls plus
 native permission deny/allow) for permission-before-network rows. `--full` runs
 all tiers, resolves every parity row, writes `parity-evidence.json` under the
 harness scratch base (`vvoc-e2e-evidence/`, never inside the workspace), and
@@ -220,10 +220,6 @@ Every row ends the run as one of:
 
 See `parity.json` for the expected coverage and the run's `parity-evidence.json` for observed outcomes:
 
-- **secrets live WebSocket**: the native session-WS gate
-  (`core/src/session/model-request.ts:326-327`, `webSocket:'session'` in
-  `runner/llm.ts`) was unreachable with a loopback provider (`wsOpened=false`);
-  framing is proven at unit (`stream.test.ts`), HTTP-composition, and MID levels.
 - **native-delivery**: the aggregate boots the installed root aggregate with the
   retired tracker absent and verifies native delivery on real records: a
   background vv-reviewer launched with a plain assignment (no work-item

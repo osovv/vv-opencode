@@ -33,7 +33,7 @@ reports or findings there selectively when authorized; nothing is archived autom
   boundary the caller's candidates are skipped for inference; check descendants
   separately for review activity. Don't discard a long session's earlier work.
 - `vvoc analytics decisions --json` requests fresh inference, enabled by default.
-  Many masked excerpts may go to another provider and incur charges. Auto prefers
+  Excerpts without secret filtering may go to another provider and incur charges. Auto prefers
   the caller's provider, then the first enabled decision model; a pinned `decisionModel`
   is exclusive. Top-level `decisionAnalytics: false` or `decisionModel: false` in
   `vvoc.json` disables this inference. Check JSON `status`, `reason`, coverage,
