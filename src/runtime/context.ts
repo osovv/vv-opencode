@@ -305,28 +305,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-const PUMP_ERROR_MAX_CHARS = 500;
-const PLACEHOLDER_TOKEN_RE = /__VVOC_SECRET_[A-Z_]+_[0-9a-f]{12}(?:_\d+)?__/g;
-
-/**
- * Bounded, credential-safe diagnostic for one contained event-pump failure. The
- * raw thrown value is never stored verbatim: placeholder tokens are redacted and
- * the result is capped so an error carrying configuration text cannot leak or
- * grow without bound.
- */
-function describePumpError(error: unknown): string {
-  const raw =
-    error instanceof Error
-      ? `${error.name}: ${error.message}`
-      : typeof error === "string"
-        ? error
-        : "unknown error";
-  const redacted = raw.replace(PLACEHOLDER_TOKEN_RE, "[redacted]");
-  return redacted.length > PUMP_ERROR_MAX_CHARS
-    ? `${redacted.slice(0, PUMP_ERROR_MAX_CHARS)}…`
-    : redacted;
-}
-
 function extractTitleMessages(messages: unknown): ReadonlyArray<{ role: string; text: string }> {
   const extracted: Array<{ role: string; text: string }> = [];
   if (!Array.isArray(messages)) return extracted;
@@ -661,15 +639,15 @@ function initializeNativeSnapshotRuntime<Client extends NativeImportClient>(
                   for (const forget of onDelete) forget(sessionID);
                 }
               }
-            } catch (error) {
-              // Contain one event's failure and keep observing later events.
-              state.configError = describePumpError(error);
+            } catch {
+              // Keep observing. Thrown messages can contain raw configuration.
+              state.configError = "Failed to process a session event";
             }
           }
-        } catch (error) {
+        } catch {
           // A closed/failed native stream is recorded, never silently swallowed.
           // There is no reconnect loop: cleanup aborts the subscription.
-          state.configError = describePumpError(error);
+          state.configError = "Session event stream failed";
         }
       })();
       void pump;

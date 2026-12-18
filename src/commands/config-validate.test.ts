@@ -28,19 +28,6 @@ test("validateVvocConfigContent - pre-role schema versions fail as unsupported",
           approvalRiskThreshold: 80,
           reviewToastDurationMs: 90000,
         },
-        secretsRedaction: {
-          enabled: true,
-          secret: "${VVOC_SECRET}",
-          ttlMs: 3600000,
-          maxMappings: 10000,
-          patterns: {
-            keywords: [],
-            regex: [],
-            builtin: ["email"],
-            exclude: [],
-          },
-          debug: false,
-        },
       },
       null,
       2,
@@ -186,9 +173,9 @@ test("validateVvocConfigContent - missing required section fails", () => {
   );
 
   expect(result.valid).toBe(false);
-  expect(
-    result.errors.some((error) => error.includes('missing required property "secretsRedaction"')),
-  ).toBe(true);
+  expect(result.errors.some((error) => error.includes('missing required property "roles"'))).toBe(
+    true,
+  );
 });
 
 test("validateVvocConfigContent - current v4 missing plugins fails", () => {

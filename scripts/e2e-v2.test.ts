@@ -700,9 +700,9 @@ describe("full installed-artifact parity runner", () => {
     expect(pendingAggregate.find((row) => row.id === "aggregate.a")?.outcome).toBe("unverified");
   });
 
-  test("the real inventory has 43 rows and full parity stays unverified until every tier lands", async () => {
+  test("the real inventory has 42 rows and full parity stays unverified until every tier lands", async () => {
     const inventory = readParityInventory(process.cwd());
-    expect(inventory).toHaveLength(43);
+    expect(inventory).toHaveLength(42);
     for (const id of [
       "plugin.edit-routing",
       "managed.controller-isolation",
@@ -715,6 +715,7 @@ describe("full installed-artifact parity runner", () => {
     ])
       expect(inventory.some((row) => row.id === id)).toBe(true);
     for (const id of [
+      "plugin.secrets-redaction",
       "plugin.hashline-edit",
       "plugin.system-context-injection",
       "plugin.tool-history-compaction",
@@ -750,7 +751,7 @@ describe("full installed-artifact parity runner", () => {
       totals: { rows: number; verified: number; unverified: number };
       host: { binarySha256: string };
     };
-    expect(evidence.totals.rows).toBe(43);
+    expect(evidence.totals.rows).toBe(42);
     expect(evidence.totals.verified).toBeGreaterThan(0);
     expect(evidence.totals.unverified).toBeGreaterThan(0);
     expect(evidence.host.binarySha256).toBe("host-hash");

@@ -63,10 +63,6 @@
       "types": "./dist/plugins/model-roles/index.d.ts",
       "import": "./dist/plugins/model-roles/index.js"
     },
-    "./plugins/secrets-redaction": {
-      "types": "./dist/plugins/secrets-redaction/index.d.ts",
-      "import": "./dist/plugins/secrets-redaction/index.js"
-    },
     "./plugins/web-tools": {
       "types": "./dist/plugins/web-tools/index.d.ts",
       "import": "./dist/plugins/web-tools/index.js"

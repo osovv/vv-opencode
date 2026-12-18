@@ -110,9 +110,9 @@ describe("parseSessionSettingsAction", () => {
       kind: "role-unset",
       roleId: "smart",
     });
-    expect(parseSessionSettingsAction("plugin secrets-redaction off")).toEqual({
+    expect(parseSessionSettingsAction("plugin guardian off")).toEqual({
       kind: "plugin",
-      plugin: "secrets-redaction",
+      plugin: "guardian",
       enabled: false,
     });
     expect(parseSessionSettingsAction("pull-defaults")).toEqual({ kind: "pull-defaults" });
@@ -121,7 +121,7 @@ describe("parseSessionSettingsAction", () => {
   test("rejects empty and unknown actions with the accepted syntax", () => {
     expect(() => parseSessionSettingsAction("")).toThrow("settings action required");
     expect(() => parseSessionSettingsAction("freeze")).toThrow(/unknown settings action/);
-    expect(() => parseSessionSettingsAction("plugin secrets-redaction")).toThrow(/usage: plugin/);
+    expect(() => parseSessionSettingsAction("plugin guardian")).toThrow(/usage: plugin/);
   });
 });
 
@@ -144,14 +144,14 @@ describe("applySessionSettingsAction", () => {
       applySessionSettingsAction({
         client: host.client(),
         sessionID: "right",
-        action: parseSessionSettingsAction("plugin secrets-redaction off"),
+        action: parseSessionSettingsAction("plugin guardian off"),
       }),
     ]);
 
     expect(host.sessions.get("root")?.metadata?.["vvoc:settings"]).toMatchObject({
       version: 1,
       roles: { smart: "prov/m2" },
-      plugins: { "secrets-redaction": false },
+      plugins: { guardian: false },
     });
   });
 
@@ -433,12 +433,12 @@ describe("describeFamilySettings", () => {
       version: 1,
       preset: "vv-zai",
       roles: { smart: "prov/m2", default: "prov/m1" },
-      plugins: { "secrets-redaction": true, "edit-routing": false },
+      plugins: { guardian: true, "edit-routing": false },
     });
     expect(lines).toEqual([
       "preset: vv-zai",
       "roles: default=prov/m1, smart=prov/m2",
-      "plugins: edit-routing=off, secrets-redaction=on",
+      "plugins: edit-routing=off, guardian=on",
     ]);
 
     const defaults = describeFamilySettings({

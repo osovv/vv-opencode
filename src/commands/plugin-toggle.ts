@@ -47,7 +47,7 @@ function readPluginName(value: unknown): PluginName {
 
 const pluginArg = {
   type: "positional" as const,
-  description: "Plugin name to toggle (e.g. secrets-redaction, edit-routing).",
+  description: "Plugin name to toggle (e.g. guardian, edit-routing).",
   required: true,
 };
 

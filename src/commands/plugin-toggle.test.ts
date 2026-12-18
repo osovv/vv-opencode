@@ -13,7 +13,7 @@ describe("plugin toggle", () => {
     const { PLUGIN_TOGGLE_NAMES } = await import("../lib/plugin-toggle-config.js");
     const names: string[] = Array.from(PLUGIN_TOGGLE_NAMES);
     expect(names.includes("guardian")).toBe(true);
-    expect(names.includes("secrets-redaction")).toBe(true);
+    expect(names).not.toContain("secrets-redaction");
     expect(names).toContain("edit-routing");
     expect(names).not.toContain("hashline-edit");
     expect(names.includes("context")).toBe(true);
@@ -24,7 +24,7 @@ describe("plugin toggle", () => {
     // The workflow plugin was removed; its toggle must not be a managed choice.
     expect(names.find((name) => name === "workflow")).toBeUndefined();
     expect(names).toContain("context-management");
-    expect(names.length).toBe(10);
+    expect(names.length).toBe(9);
   });
 
   test("both editor commands preserve the configured key and rules", async () => {

@@ -25,7 +25,7 @@ import {
 } from "./plugin-defaults.js";
 import { BUILTIN_VVOC_PRESET_REGISTRY, isBuiltinVvocPresetName } from "./vvoc-preset-registry.js";
 import {
-  createDefaultPluginToggleConfig,
+  createPluginToggleConfig,
   DEFAULT_HASHLINE_EDIT_ROUTING,
   DEFAULT_PEAK_HOURS_ENTRY,
   EDIT_MODES,
@@ -34,29 +34,10 @@ import {
 
 const DEFAULT_GUARDIAN_TIMEOUT_MS = 90_000;
 const DEFAULT_GUARDIAN_APPROVAL_RISK_THRESHOLD = 80;
-const DEFAULT_SECRETS_REDACTION_TTL_MS = 3_600_000;
-const DEFAULT_SECRETS_REDACTION_MAX_MAPPINGS = 10_000;
 export const VVOC_CONFIG_VERSION = 4;
 export const VVOC_CONFIG_SCHEMA_URL = `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${PACKAGE_VERSION}/schemas/vvoc/v4.json`;
 
 const JSON_SCHEMA_DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
-/**
- * Credentials-first default builtin pattern list: known credential formats and
- * the context-scoped bearer/JWT patterns. Privacy masking (email, uuid, ipv4,
- * mac, hex_token) and the broad generic-token heuristics (bearer_token,
- * bearer_dot) are NOT defaults anymore — they stay valid opt-in builtins with
- * unchanged semantics for configs that list them explicitly.
- */
-const BUILTIN_SECRETS_REDACTION_PATTERNS = [
-  "openai_key",
-  "anthropic_key",
-  "github_token",
-  "aws_access_key",
-  "stripe_key",
-  "syn_key",
-  "bearer_auth",
-  "jwt",
-] as const;
 type JsonObject = Record<string, unknown>;
 type VvocConfigVersion = typeof VVOC_CONFIG_VERSION;
 
@@ -83,31 +64,6 @@ export type GuardianConfig = {
 export type GuardianConfigOverrides = Partial<GuardianConfig>;
 
 export type GuardianDecisionBackend = "fast" | "native";
-
-export type SecretsRedactionKeywordRule = {
-  value: string;
-  category?: string;
-  /** Exact-value matching is case-sensitive when true; default is case-insensitive. */
-  caseSensitive?: boolean;
-};
-
-export type SecretsRedactionRegexRule = {
-  pattern: string;
-  category: string;
-};
-
-export type SecretsRedactionConfig = {
-  secret: string;
-  ttlMs: number;
-  maxMappings: number;
-  patterns: {
-    keywords: SecretsRedactionKeywordRule[];
-    regex: SecretsRedactionRegexRule[];
-    builtin: string[];
-    exclude: string[];
-  };
-  debug: boolean;
-};
 
 const WEB_SEARCH_PROVIDERS = ["exa", "brave", "zai", "deepseek"] as const;
 const WEB_FETCH_PROVIDERS = ["native", "spider", "zai", "deepseek"] as const;
@@ -157,7 +113,6 @@ export type VvocConfig = {
   version: number;
   roles: Record<string, string>;
   guardian: GuardianConfig;
-  secretsRedaction: SecretsRedactionConfig;
   presets: VvocPresets;
   plugins: VvocPluginToggleConfig;
   web?: VvocWebConfig;
@@ -331,119 +286,6 @@ const TELEGRAM_CONFIG_SCHEMA = {
   ],
 } satisfies Setting<VvocTelegramConfig>;
 
-const redactionDefaults = createDefaultSecretsRedactionConfig();
-const SECRETS_REDACTION_CONFIG_SCHEMA = {
-  type: "object",
-  $comment: noDefault.section,
-  description:
-    "Mask recognized credentials in model requests. Unmatched values and secrets inside media can still be sent.",
-  additionalProperties: false,
-  required: ["secret", "ttlMs", "maxMappings", "patterns", "debug"],
-  properties: {
-    secret: {
-      type: "string",
-      minLength: 1,
-      default: redactionDefaults.secret,
-      description:
-        "Key for generating placeholders. Use an environment variable, not a committed secret. An empty expansion uses a random key.",
-    },
-    ttlMs: {
-      type: "integer",
-      minimum: 0,
-      default: redactionDefaults.ttlMs,
-      description:
-        "Age in milliseconds after which cleanup can remove a mapping. Zero disables periodic cleanup.",
-    },
-    maxMappings: {
-      type: "integer",
-      minimum: 1,
-      default: redactionDefaults.maxMappings,
-      description: "Maximum number of placeholders kept in memory per session family.",
-    },
-    debug: {
-      type: "boolean",
-      default: redactionDefaults.debug,
-      description: "Reserved diagnostic flag. Leave disabled.",
-    },
-    patterns: {
-      type: "object",
-      $comment: noDefault.section,
-      description: "Combine built-in detectors, literal matches and regular expressions.",
-      additionalProperties: false,
-      required: ["keywords", "regex", "builtin", "exclude"],
-      properties: {
-        keywords: {
-          type: "array",
-          description: "Literal substrings to mask.",
-          default: redactionDefaults.patterns.keywords,
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["value"],
-            properties: {
-              value: {
-                type: "string",
-                $comment: noDefault.required,
-                minLength: 1,
-                description: "Text to match literally, even inside longer strings.",
-              },
-              category: {
-                type: "string",
-                minLength: 1,
-                default: "KEYWORD",
-                description: "Label for the placeholder.",
-              },
-              caseSensitive: {
-                type: "boolean",
-                default: false,
-                description: "Require an exact match for upper and lower case.",
-              },
-            },
-          },
-        },
-        regex: {
-          type: "array",
-          description: "Additional patterns for credentials specific to your organization.",
-          default: redactionDefaults.patterns.regex,
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["pattern", "category"],
-            properties: {
-              pattern: {
-                type: "string",
-                $comment: noDefault.required,
-                minLength: 1,
-                description:
-                  "Regular expression source without delimiters. Matching is global and case-insensitive.",
-              },
-              category: {
-                type: "string",
-                $comment: noDefault.required,
-                minLength: 1,
-                description: "Label for the placeholder.",
-              },
-            },
-          },
-        },
-        builtin: {
-          type: "array",
-          description:
-            "Detector names. This list replaces the defaults. Broad detectors can also mask ordinary identifiers.",
-          default: redactionDefaults.patterns.builtin,
-          items: { type: "string", minLength: 1 },
-        },
-        exclude: {
-          type: "array",
-          description: "Matched values to leave visible to the model. Comparison ignores case.",
-          default: redactionDefaults.patterns.exclude,
-          items: { type: "string", minLength: 1 },
-        },
-      },
-    },
-  },
-} satisfies Setting<SecretsRedactionConfig>;
-
 const ROLE_MODEL_SCHEMA = {
   type: "string",
   minLength: 1,
@@ -570,7 +412,15 @@ export const VVOC_CONFIG_SCHEMA = {
   description: "Model assignments, presets and plugin settings for OpenCode.",
   type: "object",
   additionalProperties: false,
-  required: ["$schema", "version", "roles", "guardian", "secretsRedaction", "presets", "plugins"],
+  // Accept retired v4 keys in source documents so edits preserve user-owned settings.
+  patternProperties: {
+    "^secretsRedaction$": {
+      type: "object",
+      deprecated: true,
+      description: "Ignored. VVOC no longer masks secrets.",
+    },
+  },
+  required: ["$schema", "version", "roles", "guardian", "presets", "plugins"],
   properties: {
     $schema: {
       type: "string",
@@ -588,7 +438,7 @@ export const VVOC_CONFIG_SCHEMA = {
       type: "boolean",
       default: DEFAULT_DECISION_ANALYTICS,
       description:
-        "Allow vvoc analytics decisions to classify past exchanges on request. Masked excerpts may go to another provider and incur charges. Local reports remain available when disabled.",
+        "Allow vvoc analytics decisions to classify past exchanges on request. Excerpts without secret filtering may go to another provider and incur charges. Local reports remain available when disabled.",
     },
     decisionModel: {
       default: DEFAULT_DECISION_MODEL,
@@ -609,7 +459,6 @@ export const VVOC_CONFIG_SCHEMA = {
       additionalProperties: ROLE_MODEL_SCHEMA,
     },
     guardian: GUARDIAN_CONFIG_SCHEMA,
-    secretsRedaction: SECRETS_REDACTION_CONFIG_SCHEMA,
     presets: {
       type: "object",
       $comment: noDefault.required,
@@ -624,6 +473,13 @@ export const VVOC_CONFIG_SCHEMA = {
       description:
         "Use true or false to toggle a plugin or an object for its settings. Existing session families keep their recorded switches.",
       additionalProperties: false,
+      patternProperties: {
+        "^secrets-redaction$": {
+          type: ["boolean", "object"],
+          deprecated: true,
+          description: "Ignored. This plugin was removed.",
+        },
+      },
       properties: {
         guardian: toggle(
           "Let Guardian approve routine low-risk permission requests. Disable to keep reviews manual.",
@@ -667,9 +523,6 @@ export const VVOC_CONFIG_SCHEMA = {
           ],
         },
         "model-roles": toggle("Resolve agent roles to the models assigned in this profile."),
-        "secrets-redaction": toggle(
-          "Mask configured secrets before sending requests to the model.",
-        ),
         context: toggle("Show the /context inspector in the terminal UI."),
         "web-tools": toggle(
           "Offer web_search and web_fetch in place of OpenCode's built-in web tools.",
@@ -860,21 +713,6 @@ function normalizeGuardianDecisionBackend(
   throw new Error(`guardian: decisionBackend must be "fast" or "native"`);
 }
 
-export function createDefaultSecretsRedactionConfig(): SecretsRedactionConfig {
-  return {
-    secret: "${VVOC_SECRET}",
-    ttlMs: DEFAULT_SECRETS_REDACTION_TTL_MS,
-    maxMappings: DEFAULT_SECRETS_REDACTION_MAX_MAPPINGS,
-    patterns: {
-      keywords: [],
-      regex: [],
-      builtin: [...BUILTIN_SECRETS_REDACTION_PATTERNS],
-      exclude: [],
-    },
-    debug: false,
-  };
-}
-
 function createDefaultRoleAssignments(overrides: VvocRoleAssignments = {}): Record<string, string> {
   const defaults: Record<BuiltInRoleName, string> = {
     default: "openai/gpt-5.6-terra#high",
@@ -918,9 +756,8 @@ export function createDefaultVvocConfig(): VvocConfig {
     version: VVOC_CONFIG_VERSION,
     roles: createDefaultRoleAssignments(),
     guardian: createGuardianConfig(),
-    secretsRedaction: createDefaultSecretsRedactionConfig(),
     presets: createDefaultVvocPresets(),
-    plugins: createDefaultPluginToggleConfig(),
+    plugins: createPluginToggleConfig(),
   };
 }
 
@@ -1075,7 +912,6 @@ export function renderVvocConfig(config: VvocConfig = createDefaultVvocConfig())
     decisionAnalytics: config.decisionAnalytics,
     roles: createDefaultRoleAssignments(config.roles),
     guardian: createGuardianConfig(config.guardian),
-    secretsRedaction: createSecretsRedactionConfig(config.secretsRedaction),
     presets: createVvocPresets(config.presets),
     plugins: config.plugins,
     ...(web ? { web } : {}),
@@ -1115,9 +951,8 @@ function normalizeStrictVvocConfig(value: VvocConfig): ParsedVvocConfig {
       decisionAnalytics: value.decisionAnalytics,
       roles: createDefaultRoleAssignments(value.roles),
       guardian: createGuardianConfig(value.guardian),
-      secretsRedaction: createSecretsRedactionConfig(value.secretsRedaction),
       presets: createVvocPresets(value.presets as VvocPresets),
-      plugins: { ...createDefaultPluginToggleConfig(), ...value.plugins },
+      plugins: createPluginToggleConfig(value.plugins),
       web: createWebConfig(value.web),
       telegram: createTelegramConfig(value.telegram),
     },
@@ -1160,26 +995,6 @@ export function createWebConfig(value: unknown): VvocWebConfig | undefined {
   return compactObject({ search, fetch }) as VvocWebConfig;
 }
 
-function createSecretsRedactionConfig(
-  overrides: Partial<SecretsRedactionConfig> = {},
-): SecretsRedactionConfig {
-  const defaults = createDefaultSecretsRedactionConfig();
-  const patterns: Partial<SecretsRedactionConfig["patterns"]> = overrides.patterns ?? {};
-
-  return {
-    secret: normalizeOptionalString(overrides.secret) ?? defaults.secret,
-    ttlMs: overrides.ttlMs ?? defaults.ttlMs,
-    maxMappings: overrides.maxMappings ?? defaults.maxMappings,
-    patterns: {
-      keywords: cloneKeywordRules(patterns.keywords ?? defaults.patterns.keywords),
-      regex: cloneRegexRules(patterns.regex ?? defaults.patterns.regex),
-      builtin: cloneStringArray(patterns.builtin ?? defaults.patterns.builtin),
-      exclude: cloneStringArray(patterns.exclude ?? defaults.patterns.exclude),
-    },
-    debug: overrides.debug ?? defaults.debug,
-  };
-}
-
 function createVvocPresets(overrides: VvocPresets = {}): VvocPresets {
   const presets = createDefaultVvocPresets();
 
@@ -1217,24 +1032,6 @@ function createVvocPresetAgents(overrides: VvocPresetAgents = {}): VvocPresetAge
   }
 
   return agents;
-}
-
-function cloneKeywordRules(rules: SecretsRedactionKeywordRule[]): SecretsRedactionKeywordRule[] {
-  return rules.map((rule) =>
-    compactObject({
-      value: rule.value,
-      category: rule.category,
-      caseSensitive: rule.caseSensitive,
-    }),
-  );
-}
-
-function cloneRegexRules(rules: SecretsRedactionRegexRule[]): SecretsRedactionRegexRule[] {
-  return rules.map((rule) => ({ pattern: rule.pattern, category: rule.category }));
-}
-
-function cloneStringArray(values: string[]): string[] {
-  return values.slice();
 }
 
 function parseStrictJson(text: string, label: string): unknown {

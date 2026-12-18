@@ -738,8 +738,8 @@ describe("session-owned family settings", () => {
     }
   });
 
-  for (const redaction of [false, true]) {
-    test(`moves preserve family policy across warm locations (redaction=${redaction})`, async () => {
+  for (const guardian of [false, true]) {
+    test(`moves preserve family policy across warm locations (guardian=${guardian})`, async () => {
       await isolateDataHome();
       const a = new FakeNativeContext(await createProject({ smart: "prov/source" }));
       const b = new FakeNativeContext(await createProject({ smart: "prov/destination" }));
@@ -748,7 +748,7 @@ describe("session-owned family settings", () => {
       try {
         makeSession(a, "root");
         const born = (await first.settings.configFor("root"))!.settings;
-        const settings = { ...born, plugins: { ...born.plugins, "secrets-redaction": redaction } };
+        const settings = { ...born, plugins: { ...born.plugins, guardian } };
         const metadata = { [SESSION_SETTINGS_METADATA_KEY]: settings };
         for (const ctx of [a, b]) {
           makeSession(ctx, "root", { metadata, locationDirectory: a.location.directory });

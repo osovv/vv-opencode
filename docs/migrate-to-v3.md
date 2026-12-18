@@ -32,13 +32,14 @@ Use the [schema](../schemas/vvoc/v4.json) from the **target package**. For a
 baseline, run the target CLI's `vvoc install` in a disposable home with isolated
 XDG directories and no config overrides. Copy its `$schema` and `version: 4`.
 Compare the old document with the new one; changing the number alone is not a
-migration. Keep `roles`, `guardian`, `secretsRedaction`, `presets` and `plugins`.
+migration. Keep `roles`, `guardian`, `presets` and `plugins`.
 Preserve custom presets under non-managed names; sync refreshes built-in presets.
 
 | Old setting | Action |
 |---|---|
 | `plugins.spec-guard`, `plugins.workflow`, `plugins.system-context-injection`, `plugins.tool-history-compaction` | Remove these keys even when false. Remove their standalone imports and package registrations. No replacement history rewriter is needed. |
 | Root or preset `orchestration` | Remove it. The controller's native prompt owns delegation policy. Put intentional custom instructions in your own prompt. |
+| `secretsRedaction`, `plugins.secrets-redaction` | Remove both from the replacement and drop standalone plugin imports. VVOC no longer masks credentials, including in requests to other providers. [Review provider trust](plugins.md#provider-trust) before upgrading. |
 | `plugins.hashline-edit` | Rename to `edit-routing`. If both exist, reconcile rules first. Rename old modes `hashline` → `hashline_edit`, `replace` or `passthrough` → `edit`. Use `native` to delegate selection to OpenCode. Do not rename `hashline_edit` tool permissions. |
 | Editor imports and selectors | Use `EditRoutingPlugin`, `@osovv/vv-opencode/plugins/edit-routing` and `vvoc.edit-routing`. |
 | `systemone` connection and `plugins.systemone` | Remove both. Do not copy connection credentials into a model ID. |

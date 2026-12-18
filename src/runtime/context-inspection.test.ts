@@ -93,7 +93,7 @@ function baseCapture(overrides: Record<string, unknown> = {}): Record<string, un
     vvoc: {
       plugins: SAFE_PLUGINS,
       roles: { default: "secret-role" },
-      secretsRedaction: { secret: "top-secret" },
+      web: { search: { apiKey: "top-secret" } },
     },
     roleModels: { default: { providerID: "p", modelID: "m" } },
     source: "metadata",
@@ -579,7 +579,7 @@ describe("context inspection handler", () => {
       makeContext({}),
       makeRuntime({
         currentConfig: () => ({
-          vvoc: { plugins: SAFE_PLUGINS, secretsRedaction: { secret: CANARY } },
+          vvoc: { plugins: SAFE_PLUGINS, web: { search: { apiKey: CANARY } } },
         }),
       }),
     );

@@ -532,16 +532,6 @@ describe("canonical vvoc config helpers", () => {
       ["version 2", { ...current, version: 2 }],
       ["missing version", withoutVersion],
       ["missing plugins", withoutPlugins],
-      [
-        "old secretsRedaction.enabled",
-        {
-          ...current,
-          secretsRedaction: {
-            ...current.secretsRedaction,
-            enabled: false,
-          },
-        },
-      ],
     ];
 
     for (const [label, document] of invalidDocuments) {
@@ -659,7 +649,7 @@ describe("canonical vvoc config helpers", () => {
             },
             plugins: {
               ...createDefaultVvocConfig().plugins,
-              "secrets-redaction": false,
+              guardian: false,
             },
           },
           null,
@@ -694,7 +684,7 @@ describe("canonical vvoc config helpers", () => {
       expect(synced?.presets["vv-deepseek"]?.agents.fast).toBe("deepseek/deepseek-flash#max");
       expect(synced?.presets["vv-deepseek"]).not.toHaveProperty("orchestration");
       expect(synced?.presets["vv-zai"]?.agents.default).toBe("zai-coding-plan/glm-5.3-flash#max");
-      expect(synced?.plugins["secrets-redaction"]).toBe(false);
+      expect(synced?.plugins["guardian"]).toBe(false);
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }
@@ -857,7 +847,6 @@ describe("canonical vvoc config helpers", () => {
               approvalRiskThreshold: 70,
               reviewToastDurationMs: 54321,
             },
-            secretsRedaction: createDefaultVvocConfig().secretsRedaction,
             presets: createDefaultVvocConfig().presets,
           },
           null,
@@ -2004,10 +1993,10 @@ describe("native schema preflight", () => {
   test("rejects a structural error even when an unrelated token is present, before writes", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-preflight-token-"));
     const projectDir = await mkdtemp(join(tmpdir(), "vvoc-preflight-token-project-"));
-    const prevSecret = process.env.VVOC_SECRET;
-    process.env.VVOC_SECRET = "supersecretvalue";
+    const prevSecret = process.env.VVOC_TEST_ENV;
+    process.env.VVOC_TEST_ENV = "supersecretvalue";
     try {
-      const text = JSON.stringify({ providers: [], note: "{env:VVOC_SECRET}" }, null, 2) + "\n";
+      const text = JSON.stringify({ providers: [], note: "{env:VVOC_TEST_ENV}" }, null, 2) + "\n";
       let message = "";
       expect(() => ensurePackageConfigText(text)).toThrow();
       try {
@@ -2032,22 +2021,22 @@ describe("native schema preflight", () => {
         readFile(join(paths.managedAgentsDirPath, "guardian.md"), "utf8"),
       ).rejects.toBeDefined();
     } finally {
-      if (prevSecret === undefined) delete process.env.VVOC_SECRET;
-      else process.env.VVOC_SECRET = prevSecret;
+      if (prevSecret === undefined) delete process.env.VVOC_TEST_ENV;
+      else process.env.VVOC_TEST_ENV = prevSecret;
       await rm(configHome, { recursive: true, force: true });
       await rm(projectDir, { recursive: true, force: true });
     }
   });
 
   test("rejects an invalid nested field alongside a valid secret token", () => {
-    const prevSecret = process.env.VVOC_SECRET;
-    process.env.VVOC_SECRET = "anothersecret";
+    const prevSecret = process.env.VVOC_TEST_ENV;
+    process.env.VVOC_TEST_ENV = "anothersecret";
     try {
       const text =
         JSON.stringify(
           {
             providers: { x: { models: { m: { limit: { context: "big" } } } } },
-            note: "{env:VVOC_SECRET}",
+            note: "{env:VVOC_TEST_ENV}",
           },
           null,
           2,
@@ -2061,8 +2050,8 @@ describe("native schema preflight", () => {
       expect(message).toContain("does not satisfy the pinned native OpenCode config schema");
       expect(message).not.toContain("anothersecret");
     } finally {
-      if (prevSecret === undefined) delete process.env.VVOC_SECRET;
-      else process.env.VVOC_SECRET = prevSecret;
+      if (prevSecret === undefined) delete process.env.VVOC_TEST_ENV;
+      else process.env.VVOC_TEST_ENV = prevSecret;
     }
   });
 

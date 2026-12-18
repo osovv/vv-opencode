@@ -1,6 +1,6 @@
 # @osovv/vv-opencode
 
-**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up nine server plugins, a TUI extension and two OpenCode-specific skills.
+**An OpenCode integration for native agents, independent review, portable model roles and safer tools.** The `vvoc` CLI sets up eight server plugins, a TUI extension and two OpenCode-specific skills.
 
 <p>
   <a href="https://www.npmjs.com/package/@osovv/vv-opencode"><img src="https://img.shields.io/npm/v/%40osovv%2Fvv-opencode?style=flat&label=npm&color=blue" alt="npm"></a>
@@ -10,6 +10,8 @@
   <a href="https://bun.sh"><img src="https://img.shields.io/badge/runtime-bun-%23f9f9f9?style=flat&logo=bun" alt="bun"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/osovv/vv-opencode?style=flat&color=green" alt="MIT"></a>
 </p>
+
+**Provider trust:** VVOC no longer masks secrets. Messages, files and command output can reach model providers as written. Guardian, idle decisions and history analysis can send context to a different provider without a separate prompt. [Check access and provider settings before upgrading](docs/plugins.md#provider-trust).
 
 Use VVOC directly from a conversation, with a plan you supply, or alongside a workflow you manage separately. No external skill collection is required.
 
@@ -72,7 +74,7 @@ Use `vvoc sync --scope project` in each project with its own installation.
 - **Portable model choices** — agents reference roles like `vv-role:smart` and `vv-role:fast`; you map roles to concrete models per machine or project and switch stacks with one preset command.
 - **Per-model editing** — new routing tables use DeepSeek-style file arguments for DeepSeek, OpenCode's own editor selection for GPT and Codex, and native `edit` for Kimi, Qwen and GLM. [Override a family or a single model](docs/plugins.md#edit-format-routing) without changing providers.
 - **Provider-neutral web tools** — agents use `web_search` and `web_fetch` with Exa, Brave, Z.AI, DeepSeek, native retrieval, or Spider. Native retrieval checks `web_fetch` permission for the initial URL and each redirect before contacting that destination.
-- **Long-run safety** — Guardian can auto-approve routine low-risk permissions. Redaction masks configured credential patterns, not every possible secret.
+- **Long-run safety** — Guardian can auto-approve routine low-risk permissions.
 - **Reproducible setup** — `vvoc install` / `vvoc sync` refresh the native integration on any machine or project.
 
 ---
@@ -194,7 +196,7 @@ package pins, managed presets, agents and skills. Existing routing rules stay yo
 - [Configuration, overrides and diagnostics](docs/configuration.md)
 - [Agents, review and native skills](docs/agents.md)
 - [Model roles and presets](docs/model-roles.md)
-- [Editing, secrets, analytics, Telegram, web tools and TUI](docs/plugins.md)
+- [Editing, provider trust, analytics, Telegram, web tools and TUI](docs/plugins.md)
 - [OpenCode host compatibility](docs/host-updates.md)
 - [Session family settings](docs/configuration.md#session-families) · [Runtime audit and measurements](docs/runtime-audit.md)
 - [Development and verification](CONTRIBUTING.md) · [Releases](docs/releases.md)
@@ -221,7 +223,7 @@ vvoc analytics compactions --all-projects              # all local projects
 ```
 
 **Retrospective inference is enabled by default, only on a decisions report request.**
-Masked excerpts may go to another provider and incur charges. Auto prefers the caller's
+Excerpts without secret filtering may go to another provider and incur charges. Auto prefers the caller's
 provider, then the first enabled decision model. Pin `decisionModel` for an exclusive
 route. Set `decisionAnalytics` to `false` in `vvoc.json` to disable retrospective
 inference only, or `decisionModel` to `false` for all native decisions.

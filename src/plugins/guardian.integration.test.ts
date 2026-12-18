@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createDefaultSecretsRedactionConfig } from "../lib/vvoc-config.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,7 +85,6 @@ function createHarness(initial?: GuardianReviewPolicy): Harness {
   let transport: GuardianReviewDependencies["decisions"] | undefined;
 
   const deps: GuardianReviewDependencies = {
-    maskFor: async () => (text) => text,
     async policyFor() {
       if (policyError) throw policyError;
       return currentPolicy;
@@ -427,7 +425,6 @@ describe("Guardian native permission evaluate", () => {
         reviewToastDurationMs: 1_000,
         decisionBackend: "fast",
       },
-      secretsRedaction: createDefaultSecretsRedactionConfig(),
       presets: {},
       plugins,
     };
@@ -436,21 +433,22 @@ describe("Guardian native permission evaluate", () => {
   async function runProviderHook(
     vvoc: Record<string, unknown>,
     calls: string[] = [],
-    probe?: { marker: string; inputs: string[]; unbound?: boolean },
+    probe?: { marker: string; inputs: string[]; failHistory?: boolean },
     options: { generate?: () => Promise<{ text?: string } | undefined> } = {},
   ): Promise<GuardianPermissionEvaluation> {
     const directory = await mkdtemp(join(tmpdir(), "vvoc-guardian-provider-"));
     tempDirs.push(directory);
     let evaluate: ((event: GuardianPermissionEvaluation) => Promise<void>) | undefined;
-    let reads = 0;
     const fakeRuntime = {
       settings: {
-        configFor: async () =>
-          probe?.unbound && reads++ > 0 ? undefined : { familyId: "fam-provider", vvoc },
+        configFor: async () => ({ familyId: "fam-provider", vvoc }),
       },
       client: async () => ({
         session: {
-          context: async () => (probe ? [{ type: "user", text: `history ${probe.marker}` }] : []),
+          context: async () => {
+            if (probe?.failHistory) throw Error("unavailable");
+            return probe ? [{ type: "user", text: `history ${probe.marker}` }] : [];
+          },
         },
       }),
       auxiliary: {
@@ -500,33 +498,18 @@ describe("Guardian native permission evaluate", () => {
     return event;
   }
 
-  test("native decisions mask history and action before JSON escaping, and defer on lost policy", async () => {
-    const marker = 'PRIVATE"MARKER';
-    const redaction = createDefaultSecretsRedactionConfig();
-    redaction.patterns.keywords.push({ value: marker, category: "TEST" });
-    for (const mode of ["enabled", "unbound", "disabled"]) {
-      const inputs: string[] = [];
-      const vvoc = providerVvoc({ guardian: true, "secrets-redaction": mode !== "disabled" });
-      vvoc.secretsRedaction = redaction;
-      vvoc.guardian = { decisionBackend: "native" };
-      const event = await runProviderHook(vvoc, [], {
-        marker,
-        inputs,
-        unbound: mode === "unbound",
-      });
-      if (mode === "unbound") {
-        expect(inputs).toHaveLength(0);
-        expect(event.effect).toBe("ask");
-      } else {
-        expect(inputs).toHaveLength(1);
-        if (mode === "disabled") expect(inputs[0]).toContain("PRIVATE");
-        else {
-          expect(inputs[0]).not.toContain("PRIVATE");
-          expect(inputs[0]).toContain("history __VVOC_SECRET_");
-          expect(inputs[0]).toContain("action __VVOC_SECRET_");
-        }
-      }
-    }
+  test("native decisions preserve history and action but defer on missing history", async () => {
+    const marker = `PRIVATE"syn_${"x".repeat(32)}`;
+    const inputs: string[] = [];
+    const vvoc = providerVvoc({ guardian: true });
+    vvoc.guardian = { decisionBackend: "native" };
+    const event = await runProviderHook(vvoc, [], { marker, inputs, failHistory: true });
+    expect(event.effect).toBe("ask");
+    expect(inputs).toHaveLength(0);
+    await runProviderHook(vvoc, [], { marker, inputs });
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toContain(JSON.stringify(`history ${marker}`));
+    expect(inputs[0]).toContain(JSON.stringify(`action ${marker}`));
   });
 
   function withoutFastRole(vvoc: Record<string, unknown>): Record<string, unknown> {

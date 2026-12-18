@@ -988,7 +988,6 @@ export async function runCore(options: CoreRunOptions): Promise<CoreRunSummary> 
       coverageLimits: [
         "Same-model switch emits no native event and is not a criterion.",
         "Equal-time cross-session acceptance ordering is covered by engine/integration tests; the host case delays preparation after the real prompt hook without implementing admission.",
-        "Secrets/SSE placeholder restoration product parity belongs to installed tests; this run only probes hook availability.",
         "Full-product parity (all plugins, CLI/config/setup, presets, native delivery, full TUI) is not claimed; see parity.json.",
       ],
     };
@@ -1050,7 +1049,6 @@ function aggregateOpencodeConfig(input: {
   readonly providerPort: number;
   readonly packageDir: string;
   readonly discovery?: "native" | "external";
-  readonly transport?: "http" | "websocket";
   readonly permissions?: readonly unknown[];
 }): unknown {
   return {
@@ -1069,7 +1067,6 @@ function aggregateOpencodeConfig(input: {
         settings: {
           baseURL: `http://127.0.0.1:${input.providerPort}/v1`,
           provider: "loopback",
-          ...(input.transport === undefined ? {} : { transport: input.transport }),
         },
         models: {
           "seam-smart": input.checkpointFixture ? {
@@ -1112,7 +1109,6 @@ export async function bootAggregateHost(input: {
   readonly scratchDir: string;
   readonly packageDir: string;
   readonly owned: OwnedProcesses;
-  readonly transport?: "http" | "websocket";
   readonly label?: string;
   readonly discovery?: "native" | "external";
   readonly permissions?: readonly unknown[];
@@ -1200,7 +1196,6 @@ export async function bootAggregateHost(input: {
         providerPort,
         packageDir: input.packageDir,
         ...(input.discovery ? {discovery: input.discovery} : {}),
-        ...(input.transport === undefined ? {} : { transport: input.transport }),
         ...(input.permissions === undefined ? {} : { permissions: input.permissions }),
       }),
       null,
@@ -1402,7 +1397,9 @@ export async function runAggregateParity(input: {
     const controllerSystem = "CUSTOM-CONTROLLER-ONLY";
     const host = await bootAggregateHost({ ...input, label: "sysctx", controllerSystem });
     try {
-      const probe = "aggregate primary probe";
+      // primarySystem only accepts an exact match on the last user message.
+      // This synthetic identifier used to match a default credential pattern.
+      const probe = `aggregate primary probe syn_${"x".repeat(32)}`;
       await aggregatePrompt(host.api, host.projectDir, probe);
       const system = await pollFor(
         async () => primarySystem(await readProviderTrace(host.tracePath), probe),
@@ -1538,41 +1535,6 @@ export async function runAggregateParity(input: {
   } catch (error) {
     checks.push({
       id: "plugin.peak-hours",
-      ok: false,
-      detail: error instanceof Error ? error.message : String(error),
-    });
-  }
-
-  // secrets-redaction real WebSocket transport: the host must open a session
-  // WebSocket and the loopback responder must serve protocol frames (HTTP
-  // fallback would not produce provider.websocket events).
-  try {
-    const host = await bootAggregateHost({
-      ...input,
-      label: "ws-transport",
-      transport: "websocket",
-    });
-    try {
-      await aggregatePrompt(host.api, host.projectDir, "ws transport probe");
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 4_000));
-      const records = await readProviderTrace(host.tracePath);
-      const wsOpened = records.some(
-        (record) => record.event === "provider.websocket" && record.path === "open",
-      );
-      const wsMessages = records.filter(
-        (record) => record.event === "provider.websocket" && record.path === "message",
-      ).length;
-      checks.push({
-        id: "plugin.secrets-redaction.websocket-transport",
-        ok: wsOpened && wsMessages > 0,
-        detail: `wsOpened=${wsOpened} wsRequestFrames=${wsMessages}`,
-      });
-    } finally {
-      host.stop();
-    }
-  } catch (error) {
-    checks.push({
-      id: "plugin.secrets-redaction.websocket-transport",
       ok: false,
       detail: error instanceof Error ? error.message : String(error),
     });
@@ -2521,7 +2483,6 @@ export const ROOT_PLUGIN_EXPORTS = [
   "GuardianPlugin",
   "EditRoutingPlugin",
   "ModelRolesPlugin",
-  "SecretsRedactionPlugin",
   "WebToolsPlugin",
   "ContextManagementPlugin",
   "AnalyticsPlugin",
@@ -2531,6 +2492,7 @@ export const ROOT_PLUGIN_EXPORTS = [
 
 /** Named exports and native ids retired from the public package surface. */
 export const RETIRED_PLUGIN_EXPORTS = [
+  "SecretsRedactionPlugin",
   "HashlineEditPlugin",
   "SystemContextInjectionPlugin",
   "ToolHistoryCompactionPlugin",
@@ -2602,11 +2564,11 @@ export async function runInstalledSurface(input: {
     const aggregate = root.VVOC_SERVER_PLUGINS;
     const ids = new Set(ROOT_PLUGIN_EXPORTS.map((name) => (root[name] as { id?: unknown })?.id));
     if (
-      !Array.isArray(aggregate) || aggregate.length !== 9 || ids.size !== 9 ||
-      !aggregate.includes(editor) || new Set(aggregate.map((entry) => entry?.id)).size !== 9 ||
+      !Array.isArray(aggregate) || aggregate.length !== ROOT_PLUGIN_EXPORTS.length || ids.size !== ROOT_PLUGIN_EXPORTS.length ||
+      !aggregate.includes(editor) || new Set(aggregate.map((entry) => entry?.id)).size !== ROOT_PLUGIN_EXPORTS.length ||
       !aggregate.every((entry) => nativeEntryIssue(entry) === undefined && ids.has(entry.id))
     ) {
-      namedIssues.push("expected nine distinct registered plugins including the editor");
+      namedIssues.push("expected eight distinct registered plugins including the editor");
     }
     const retiredIssues = RETIRED_PLUGIN_EXPORTS.filter((name) => name in root);
     record(
@@ -2633,6 +2595,7 @@ export async function runInstalledSurface(input: {
     if (!manifest.exports?.[path]) subpathFailures.push(`missing ${path}`);
   }
   for (const path of [
+    "./plugins/secrets-redaction",
     "./plugins/hashline-edit",
     "./plugins/system-context-injection",
     "./plugins/tool-history-compaction",
@@ -2689,12 +2652,12 @@ export async function runInstalledSurface(input: {
     }
   }
   for (const name of missingNames) subpathFailures.push(`missing plugin path for ${name}`);
-  const standalone = subpaths.length === 9 && subpathFailures.length === 0;
+  const standalone = subpaths.length === 8 && subpathFailures.length === 0;
   record(
     "standalone-subpaths",
     standalone,
     standalone
-      ? `9 standalone plugin subpaths loaded for 9 native entries`
+      ? `${subpaths.length} standalone plugin subpaths loaded for ${ROOT_PLUGIN_EXPORTS.length} native entries`
       : `count=${subpaths.length} failures=${subpathFailures.join("; ")}`,
   );
 

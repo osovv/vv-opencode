@@ -37,20 +37,21 @@ describe("export requirements", () => {
     expect(pluginExportName("./plugins/telegram")).toBe("TelegramBridgePlugin");
   });
 
-  test("the real manifest requires the aggregate, TUI, and nine canonical plugin subpaths", () => {
+  test("the real manifest requires the aggregate, TUI, and eight canonical plugin subpaths", () => {
     const requirements = packageExportRequirements(realManifest);
     const subpaths = requirements.map((requirement) => requirement.subpath);
     expect(subpaths).toContain(".");
     expect(subpaths).toContain("./server");
     expect(subpaths).toContain("./tui");
     const plugins = subpaths.filter((subpath) => subpath.startsWith("./plugins/"));
-    expect(plugins).toHaveLength(9);
+    expect(plugins).toHaveLength(8);
     expect(plugins).toContain("./plugins/edit-routing");
     expect(realManifest.exports?.["./plugins/edit-routing"]).toEqual({
       types: "./dist/plugins/hashline-edit/index.d.ts",
       import: "./dist/plugins/hashline-edit/index.js",
     });
     for (const subpath of [
+      "./plugins/secrets-redaction",
       "./plugins/hashline-edit",
       "./plugins/system-context-injection",
       "./plugins/tool-history-compaction",
@@ -172,6 +173,7 @@ describe("manifest and tarball gates", () => {
 
   test("rejects retired plugin subpaths and legacy aliases in the manifest", () => {
     for (const subpath of [
+      "./plugins/secrets-redaction",
       "./plugins/hashline-edit",
       "./plugins/system-context-injection",
       "./plugins/tool-history-compaction",

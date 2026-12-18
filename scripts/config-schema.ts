@@ -19,7 +19,6 @@ import {
 } from "../src/lib/vvoc-config.js";
 import { readIdlePolicy } from "../src/plugins/context-management/idle-decision.js";
 import { parseRoutingConfig } from "../src/plugins/hashline-edit/routing.js";
-import { buildPatternSet } from "../src/plugins/secrets-redaction/patterns.js";
 import { resolveTelegramConfig } from "../src/plugins/telegram/config.js";
 import { resolveWebRuntimeConfig } from "../src/plugins/web-tools/config.js";
 
@@ -37,9 +36,8 @@ function runtimeDefaults(profile: VvocConfig) {
     {},
   );
   const idle = readIdlePolicy(profile);
-  const keyword = buildPatternSet({ keywords: [{ value: "fixture" }] }).rules[0];
   const window = parsePeakWindow({ start: "01:00", end: "03:00" }).window;
-  if (!telegram.enabled || !idle.ok || !keyword || !window)
+  if (!telegram.enabled || !idle.ok || !window)
     throw new Error("Invalid default fixture");
 
   const defaults = new Map<string, unknown>();
@@ -55,7 +53,6 @@ function runtimeDefaults(profile: VvocConfig) {
     version,
     presets,
     guardian,
-    secretsRedaction,
     plugins,
     web: _web,
     telegram: _telegram,
@@ -70,13 +67,6 @@ function runtimeDefaults(profile: VvocConfig) {
     ...guardian,
     decisionBackend: guardian.decisionBackend ?? DEFAULT_GUARDIAN_BACKEND,
     lowRiskThreshold: guardian.lowRiskThreshold ?? DEFAULT_LOW_RISK_THRESHOLD,
-  });
-  const { patterns, ...redaction } = secretsRedaction;
-  add("vvoc.secretsRedaction", redaction);
-  add("vvoc.secretsRedaction.patterns", patterns);
-  add("vvoc.secretsRedaction.patterns.keywords.*", {
-    category: keyword.category,
-    caseSensitive: !keyword.pattern.ignoreCase,
   });
   // The fixture supplies credentials and recipients, not their defaults.
   const { botToken, allowedUserIds, settings: delivery, ...gateway } = telegram;
