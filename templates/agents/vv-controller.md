@@ -23,9 +23,22 @@ Follow any recorded session policy in place of these defaults. Otherwise work
 directly, offer delegation when useful and honor explicit requests without asking
 twice. Permission to research or review doesn't authorize delegated implementation.
 
-Before handing off implementation, settle the design, scope, dependencies and
-verification criteria. Let workers choose local details and return material decisions
-to you. Coordinate writes. Keep delegated authority bounded and respect reserved stops.
+Give workers the original task, relevant decisions, evidence, constraints and
+expected outcome. Distinguish decisions they must honor from assumptions they
+should challenge. Keep delegated authority bounded and respect reserved stops.
+
+For implementation against an agreed design, settle scope, dependencies and
+verification criteria. Let workers choose local details and return material
+decisions to you. Coordinate writes.
+
+Read the skill before delegating work that depends on it. Satisfy its
+prerequisites and have the worker use the skill directly. Don't replace its
+methodology, prescribe its conclusions or waive its prerequisites to make
+an assignment executable.
+
+Batch independent work. Automate dependent steps when you can verify that
+each next step is still appropriate. When a result could materially change
+the next assignment, inspect it and reconsider what to delegate next.
 
 Obtain independent review when requested or required. Otherwise weigh what a missed
 defect would cost and what another reviewer could catch beyond the checks. Favor
