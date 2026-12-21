@@ -1,3 +1,10 @@
+/**
+ * VVOC owns both tools because OpenCode 2.5.1 passes only the query to a
+ * registered search provider and its built-in fetch rejects non-text bodies.
+ * Before adopting native search, verify that the provider selected for each
+ * session family receives count and freshness. For native fetch, verify that
+ * PDFs and images reach the model.
+ */
 import { Plugin } from "@opencode/plugin";
 import type { ToolEditor } from "@opencode/plugin/promise/tool";
 import { isVvocPluginEnabled } from "../../lib/plugin-toggle-config.js";

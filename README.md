@@ -198,7 +198,7 @@ package pins, managed presets, agents and skills. Existing routing rules stay yo
 - [Model roles and presets](docs/model-roles.md)
 - [Editing, provider trust, analytics, Telegram, web tools and TUI](docs/plugins.md)
 - [OpenCode host compatibility](docs/host-updates.md)
-- [Session family settings](docs/configuration.md#session-families) · [Runtime audit and measurements](docs/runtime-audit.md)
+- [Session family settings](docs/configuration.md#session-families)
 - [Development and verification](CONTRIBUTING.md) · [Releases](docs/releases.md)
 
 Reading the npm package offline? The [full guides on GitHub](https://github.com/osovv/vv-opencode/tree/main/docs) are maintained separately from the installed runtime.

@@ -9,7 +9,7 @@ and TUI smoke test, see [local development](docs/development.md).
 | If you're changing… | Start with |
 |---|---|
 | A server plugin | `src/index.ts` for registration and lifecycle, `src/plugins/` for the implementation, `package.json` for public exports. Check defaults, toggles, package tests and the installed-host inventory together. |
-| Runtime ownership, session policy, caching or resource lifetime | [Runtime audit and measurements](docs/runtime-audit.md) for prior experiments and their limits. Check today's contracts and tests before reusing a conclusion. |
+| Runtime ownership, session policy, caching or resource lifetime | Start with [family policy](src/runtime/family-policy.ts). Check [inspection and concurrent reads](src/plugins/model-roles.integration.test.ts), [concurrent edits](src/commands/session.test.ts) and [workspace cleanup](src/plugins/context-management/workspace.test.ts). |
 | A decision that depends on native behavior, even without a version bump | [Check host semantics](docs/host-updates.md#check-host-semantics). Distinguish an SDK type from a decision the host actually makes. |
 | A host fixture, tool validator or package boundary | [Independent observations](scripts/e2e-v2/README.md#independent-observations) and [artifact checks](scripts/e2e-v2/README.md#check-which-artifact-ran). Decide what would expose a false pass before editing the fixture. |
 | Native prompts or skills | `templates/`, the corresponding `src/lib/managed-*.ts` loader and `src/lib/opencode/agent-registrations.ts`. Test a clean install, a second sync and a customized copy. [Scope of the integration](docs/decisions/0001-independent-skills.md). |
