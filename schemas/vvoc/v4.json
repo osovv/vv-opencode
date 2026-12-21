@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cdn.jsdelivr.net/npm/@osovv/vv-opencode@3.0.0-rc.9/schemas/vvoc/v4.json",
+  "$id": "https://cdn.jsdelivr.net/npm/@osovv/vv-opencode@3.0.0-rc.10/schemas/vvoc/v4.json",
   "title": "VVOC configuration",
   "description": "Model assignments, presets and plugin settings for OpenCode.",
   "type": "object",

@@ -1,3 +1,14 @@
+## 3.0.0-rc.10 (2026-12-21)
+
+### Summary
+
+Version 3.0.0-rc.10 updates controller delegation guidance so specialists receive the original task, evidence, constraints, and expected outcome while retaining judgment over local details, prerequisites, and material decisions. It also adds documentation explaining why VVOC exists and its product principles, and simplifies configuration handling to resolve only registered plugin settings. This release removes Secrets Redaction from model requests and tools, so messages, files, and command output may reach providers as written; users should review provider access and trust before upgrading, remove standalone redaction imports and obsolete settings, and treat any old placeholders in history as literal text.
+
+* fix(controller): preserve specialist judgment when delegating work ([cccb281](https://github.com/osovv/vv-opencode/commit/cccb281))
+* docs: explain why VVOC exists and the principles behind it ([7d67efe](https://github.com/osovv/vv-opencode/commit/7d67efe))
+* refactor: resolve only registered plugin settings and remove unused secret helper ([fe24eba](https://github.com/osovv/vv-opencode/commit/fe24eba))
+* feat!: remove Secrets Redaction from model requests and tools ([639e2bf](https://github.com/osovv/vv-opencode/commit/639e2bf))
+
 ## 3.0.0-rc.9 (2026-12-17)
 
 ### Summary
