@@ -1085,8 +1085,8 @@ function aggregateOpencodeConfig(input: {
         model: "loopback/seam-smart",
         ...(input.controllerSystem ? { system: input.controllerSystem } : {}),
       },
-      "vv-implementer": {
-        description: "Aggregate delegated implementer",
+      "vv-worker": {
+        description: "Aggregate delegated worker",
         mode: "subagent",
         model: "loopback/seam-smart",
       },
@@ -1213,7 +1213,7 @@ export async function bootAggregateHost(input: {
   if (!input.discovery) {
     const agentsDir = join(dirs.cfg, "opencode", "agents");
     await mkdir(agentsDir, { recursive: true });
-    const names = ["vv-implementer", "vv-reviewer", "vv-reflector"];
+    const names = ["vv-worker", "vv-reviewer", "vv-reflector"];
     if (!input.controllerSystem) names.push("vv-controller");
     for (const name of names) {
       const template = join(input.packageDir, "templates", "agents", `${name}.md`);
@@ -1613,7 +1613,7 @@ export async function controlPrompt(
 
 /** Inspect resolved host rules, not just the frontmatter written by setup. */
 export function hasNativeAgentInventory(agents: readonly AnyRecord[]): boolean {
-  const retired = ["enhancer", "investigator", "vv-spec-reviewer", "vv-code-reviewer"];
+  const retired = ["enhancer", "investigator", "vv-spec-reviewer", "vv-code-reviewer", "vv-implementer"];
   if (agents.some((item) => retired.includes(String(item.name)))) return false;
   const agent = (name: string) => agents.find((item) => item.name === name);
   const denies = (name: string, action: string) => {
@@ -1628,7 +1628,7 @@ export function hasNativeAgentInventory(agents: readonly AnyRecord[]): boolean {
     String(agent("vv-controller")?.system).includes("You are vv-controller") &&
     String(agent("vv-reflector")?.system).includes("session-graph.py") &&
     agent("guardian")?.hidden === true &&
-    denies("vv-implementer", "subagent") &&
+    denies("vv-worker", "subagent") &&
     denies("vv-reviewer", "subagent") &&
     denies("vv-reviewer", "edit")
   );
@@ -1966,7 +1966,7 @@ export async function runToolControlPlaneParity(input: {
         {
           tool: "subagent",
           args: {
-            agent: "vv-implementer",
+            agent: "vv-worker",
             description: "Explicit model task",
             prompt: `<assignment>Apply the scoped change and include ${childMarker} in the report.</assignment>`,
             model: "loopback/seam-fast",
@@ -1981,7 +1981,7 @@ export async function runToolControlPlaneParity(input: {
         "explicit model probe",
         timeoutMs,
       );
-      // The dispatched child is the parented vv-implementer session.
+      // The dispatched child is the parented vv-worker session.
       const childId = await pollFor(
         async () => {
           if (rootSession === undefined) return undefined;
@@ -1996,7 +1996,7 @@ export async function runToolControlPlaneParity(input: {
               : undefined;
           const child = (data ?? []).find(
             (entry) =>
-              isAnyRecord(entry) && entry.parentID === rootSession && entry.agent === "vv-implementer",
+              isAnyRecord(entry) && entry.parentID === rootSession && entry.agent === "vv-worker",
           );
           return isAnyRecord(child) && typeof child.id === "string" ? child.id : undefined;
         },
@@ -2373,7 +2373,7 @@ export async function runNativeDeliveryParity(input: {
       current().stop();
     }
 
-    // 5. Cancel the running implementer job and verify its parent notification.
+    // 5. Cancel the running worker job and verify its parent notification.
     host = await bootAggregateHost({
       ...input,
       label: "native-review-cancel",
@@ -2384,7 +2384,7 @@ export async function runNativeDeliveryParity(input: {
         {
           tool: "subagent",
           argsFromRequest: (body) => subagentArgs(body, {
-            agent: "vv-implementer",
+            agent: "vv-worker",
             description: "Cancellation task",
             prompt: `<assignment>Apply the scoped change.</assignment>`,
           }),
@@ -2433,11 +2433,11 @@ export async function runNativeDeliveryParity(input: {
         const jobs = await http(`/api/experimental/job?sessionID=${rootSession2}`);
         const active = isAnyRecord(jobs?.body) && Array.isArray(jobs.body.data)
           ? jobs.body.data.filter((job) => job.kind === "subagent" &&
-              job.sessionID === rootSession2 && job.agent === "vv-implementer" &&
+              job.sessionID === rootSession2 && job.agent === "vv-worker" &&
               job.status === "running")
           : [];
         if (!childTurnInFlight || active.length !== 1)
-          throw new Error(`Expected one active implementer job during child turn, got ${active.length}`);
+          throw new Error(`Expected one active worker job during child turn, got ${active.length}`);
         const job = active[0];
         if (typeof job.id !== "string" || !job.id ||
             typeof job.childSessionID !== "string" || !job.childSessionID)
@@ -2730,7 +2730,7 @@ export async function runInstalledSurface(input: {
       MANAGED_SKILL_NAMES?: readonly string[];
       loadManagedSkillTemplate?: (name: string) => Promise<string>;
     };
-    const requiredSubagents = ["vv-implementer", "vv-reviewer", "vv-reflector"];
+    const requiredSubagents = ["vv-worker", "vv-reviewer", "vv-reflector"];
     const subagentsPresent =
       agents.MANAGED_SUBAGENT_NAMES?.length === requiredSubagents.length &&
       requiredSubagents.every((name) => agents.MANAGED_SUBAGENT_NAMES?.includes(name));

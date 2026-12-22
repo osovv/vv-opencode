@@ -148,11 +148,11 @@ function render(report: NonNullable<Awaited<ReturnType<typeof collect>>>) {
     lines.push(
       `Selected agent  ${agent?.selected ?? model?.agent ?? missing} (selection cause unavailable)`,
       `Built-in role candidate  ${agent?.builtInRole ?? model?.builtInRole ?? missing}`,
-      ...(agent?.selected === "vv-implementer" || model?.agent === "vv-implementer"
+      ...(agent?.selected === "vv-worker" || model?.agent === "vv-worker"
         ? [
             (agent?.builtInRole ?? model?.builtInRole) === "default"
               ? "No implementer role recorded; built-in binding falls back to default."
-              : `Implementer binding  ${agent?.builtInRole ?? model?.builtInRole ?? missing}`,
+              : `Worker binding  ${agent?.builtInRole ?? model?.builtInRole ?? missing}`,
           ]
         : []),
     );

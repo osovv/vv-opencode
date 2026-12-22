@@ -222,9 +222,9 @@ describe("init scenarios", () => {
       expect((await readdir(paths.managedAgentsDirPath)).sort()).toEqual([
         "guardian.md",
         "vv-controller.md",
-        "vv-implementer.md",
         "vv-reflector.md",
         "vv-reviewer.md",
+        "vv-worker.md",
       ]);
       expect(existsSync(paths.managedSkillsDirPath + "/vvoc-usage-analytics/SKILL.md")).toBe(true);
       expect(

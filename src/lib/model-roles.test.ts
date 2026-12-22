@@ -26,13 +26,13 @@ describe("built-in roles", () => {
       managedAgents: {
         guardian: "fast",
         "vv-controller": "smart",
-        "vv-implementer": "default",
+        "vv-worker": "default",
         "vv-reviewer": "reviewer",
         "vv-reflector": "reflector",
       },
     });
     const customized = getBuiltInRoleBindings({ implementer: "prov/worker" });
-    expect(customized.managedAgents["vv-implementer"]).toBe("implementer");
+    expect(customized.managedAgents["vv-worker"]).toBe("implementer");
     expect(customized.opencodeAgents.general).toBe("default");
   });
 });

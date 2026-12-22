@@ -185,7 +185,7 @@
       "surface": "Native discovery without portable skills",
       "phase": "integration",
       "status": "implemented-full",
-      "acceptance": "Both native skills and the five current profiles are discovered without retired agents. Host permissions deny nested delegation by vv-implementer and vv-reviewer and edits by vv-reviewer. Controller write and read complete on malformed former XML, with exact bytes and no verdict.",
+      "acceptance": "Both native skills and the five current profiles are discovered without retired agents. Host permissions deny nested delegation by vv-worker and vv-reviewer and edits by vv-reviewer. Controller write and read complete on malformed former XML, with exact bytes and no verdict.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {

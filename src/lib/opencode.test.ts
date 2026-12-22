@@ -1590,7 +1590,7 @@ describe("managed agent user ownership", () => {
         configDir: configHome,
       });
       await installManagedAgentPrompts(paths, { force: true });
-      const agentPath = join(paths.managedAgentsDirPath, "vv-implementer.md");
+      const agentPath = join(paths.managedAgentsDirPath, "vv-worker.md");
 
       const installed = await readFile(agentPath, "utf8");
       const customized = installed.replace(
@@ -1930,7 +1930,7 @@ describe("native schema verification", () => {
     for (const name of [
       "guardian",
       "vv-controller",
-      "vv-implementer",
+      "vv-worker",
       "vv-reviewer",
       "vv-reflector",
     ] as const) {

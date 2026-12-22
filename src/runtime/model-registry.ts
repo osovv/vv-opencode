@@ -113,7 +113,7 @@ export function captureAgentBindings(
     const agentID = String(agent.id);
     const role = config.agentRoles[agentID];
     const literal = toSelection(agent.model);
-    if (literal && (agentID === "vv-implementer" || agentID === "vv-reviewer")) {
+    if (literal && (agentID === "vv-worker" || agentID === "vv-reviewer")) {
       // Repeated transforms can see our own earlier selection. A native
       // literal not supplied by that policy is not an inherited role.
       const prior = previous.find((binding) => binding.agentID === agentID);
@@ -198,8 +198,8 @@ export function familyChildSelection(
 ): ModelSelection | undefined {
   // The family may have a dedicated implementer role even if the live config does not.
   const role =
-    policy.agent === "vv-implementer"
-      ? getBuiltInRoleBindings(roles).managedAgents["vv-implementer"]
+    policy.agent === "vv-worker"
+      ? getBuiltInRoleBindings(roles).managedAgents["vv-worker"]
       : policy.role;
   const expected = roles[role];
   return sameModelSelection(current, expected) ? undefined : expected;

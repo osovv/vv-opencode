@@ -337,7 +337,8 @@ test("keeps conflicting literal, inline and role choices without inferring revie
   );
 });
 
-test.each(["vv-implementer", "vv-reviewer"])("upgrades only stock %s profiles", async (name) => {
+test("upgrades only stock reviewer profiles", async () => {
+  const name = "vv-reviewer";
   const path = join(paths.managedAgentsDirPath, `${name}.md`);
   const previous = await readFile(
     new URL(`../../../fixtures/agents/${name}-fd51d44.md.txt`, import.meta.url),
@@ -363,7 +364,46 @@ test.each(["vv-implementer", "vv-reviewer"])("upgrades only stock %s profiles", 
   }
 });
 
-test("upgrades a worker rendered without inline-owned permissions", async () => {
+test.each(["fd51d44", "f122c5b"])(
+  "retires the stock implementer from %s and installs vv-worker",
+  async (revision) => {
+    const path = join(paths.managedAgentsDirPath, "vv-implementer.md");
+    await writeFile(
+      path,
+      await readFile(
+        new URL(`../../../fixtures/agents/vv-implementer-${revision}.md.txt`, import.meta.url),
+      ),
+    );
+    const worker = join(paths.managedAgentsDirPath, "vv-worker.md");
+    for (const action of ["created", "kept"]) {
+      const results = await syncManagedAgentPrompts(paths, { force: false });
+      expect(results).toContainEqual(expect.objectContaining({ action, path: worker }));
+      await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(worker, "utf8")).toContain("You are vv-worker.");
+    }
+  },
+);
+
+test("preserves edits to the retired implementer and an existing worker", async () => {
+  const previous = await readFile(
+    new URL("../../../fixtures/agents/vv-implementer-f122c5b.md.txt", import.meta.url),
+    "utf8",
+  );
+  const path = join(paths.managedAgentsDirPath, "vv-implementer.md");
+  const worker = join(paths.managedAgentsDirPath, "vv-worker.md");
+  await writeFile(worker, "My own worker");
+  for (const custom of [
+    previous + "Local guidance\n",
+    previous.replace("mode:", "hidden: true\nmode:"),
+  ]) {
+    await writeFile(path, custom);
+    await syncManagedAgentPrompts(paths, { force: true });
+    expect(await readFile(path, "utf8")).toBe(custom);
+    expect(await readFile(worker, "utf8")).toBe("My own worker");
+  }
+});
+
+test("preserves a referenced implementer without transferring its overrides", async () => {
   const path = join(paths.managedAgentsDirPath, "vv-implementer.md");
   const previous = await readFile(
     new URL("../../../fixtures/agents/vv-implementer-fd51d44.md.txt", import.meta.url),
@@ -373,18 +413,19 @@ test("upgrades a worker rendered without inline-owned permissions", async () => 
     paths.opencodeConfigPath,
     JSON.stringify({ agents: { "vv-implementer": { permissions: [] } } }),
   );
-  await writeFile(path, previous.replace(/permissions:\n[\s\S]*?---\n/, "---\n"));
+  await writeFile(path, previous);
   await syncManagedAgentPrompts(paths, { force: false });
-  const updated = await readFile(path, "utf8");
-  expect(updated).not.toContain("permissions:");
-  expect(updated).toContain("within the authority delegated to you");
+  expect(await readFile(path, "utf8")).toBe(previous);
+  expect(await readFile(join(paths.managedAgentsDirPath, "vv-worker.md"), "utf8")).toContain(
+    "permissions:",
+  );
 });
 
 test("inline worker permissions and reviewer system stay effective after repeat setup", async () => {
   await installManagedAgentPrompts(paths, { force: true });
   const config = JSON.stringify({
     agents: {
-      "vv-implementer": { permissions: [{ action: "edit", resource: "*", effect: "ask" }] },
+      "vv-worker": { permissions: [{ action: "edit", resource: "*", effect: "ask" }] },
       "vv-reviewer": { system: "own reviewer" },
     },
   });
@@ -392,9 +433,9 @@ test("inline worker permissions and reviewer system stay effective after repeat 
   for (const force of [false, true]) {
     await syncManagedAgentPrompts(paths, { force });
     expect(await readFile(paths.opencodeConfigPath, "utf8")).toBe(config);
-    expect(
-      await readFile(join(paths.managedAgentsDirPath, "vv-implementer.md"), "utf8"),
-    ).not.toContain("permissions:");
+    expect(await readFile(join(paths.managedAgentsDirPath, "vv-worker.md"), "utf8")).not.toContain(
+      "permissions:",
+    );
     await expect(
       readFile(join(paths.managedAgentsDirPath, "vv-reviewer.md")),
     ).rejects.toMatchObject({ code: "ENOENT" });

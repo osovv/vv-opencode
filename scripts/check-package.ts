@@ -182,7 +182,7 @@ const nativeTemplates = [
   ...[
     "guardian",
     "vv-controller",
-    "vv-implementer",
+    "vv-worker",
     "vv-reflector",
     "vv-reviewer",
   ].map((name) => `agents/${name}.md`),

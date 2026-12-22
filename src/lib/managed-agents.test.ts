@@ -30,7 +30,7 @@ describe("managed agent prompts", () => {
     const names = [
       "guardian",
       "vv-controller",
-      "vv-implementer",
+      "vv-worker",
       "vv-reviewer",
       "vv-reflector",
     ] as const;
@@ -44,7 +44,7 @@ describe("managed agent prompts", () => {
   test("native definitions and bundled working profiles enforce the same permissions", async () => {
     const denyDelegation = { action: "subagent", resource: "*", effect: "deny" } as const;
     const denyEdit = { action: "edit", resource: "*", effect: "deny" } as const;
-    for (const name of ["vv-implementer", "vv-reviewer"] as const) {
+    for (const name of ["vv-worker", "vv-reviewer"] as const) {
       const metadata = getManagedNativeAgentFrontmatter(name);
       expect(metadata.mode).toBe("subagent");
       expect(metadata.permissions).toEqual(
@@ -77,7 +77,7 @@ describe("managed agent prompts", () => {
   });
 
   test("worker respects delegated authority and reports evidence without mandatory labels", async () => {
-    const template = (await loadManagedAgentPromptTemplate("vv-implementer")).replace(/\s+/g, " ");
+    const template = (await loadManagedAgentPromptTemplate("vv-worker")).replace(/\s+/g, " ");
     expect(template).toContain("within the authority delegated to you");
     expect(template).toContain("Keep writes within scope");
     expect(template).toContain("affected consumers");

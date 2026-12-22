@@ -201,7 +201,7 @@ describe("manifest and tarball gates", () => {
 
   test("requires exactly the current native agent templates", () => {
     const required = expectedTarballEntries(realManifest);
-    const agents = ["guardian", "vv-controller", "vv-implementer", "vv-reflector", "vv-reviewer"]
+    const agents = ["guardian", "vv-controller", "vv-reflector", "vv-reviewer", "vv-worker"]
       .map((name) => `package/templates/agents/${name}.md`);
     expect(required.filter((entry) => entry.startsWith("package/templates/agents/"))).toEqual(agents);
     for (const agent of agents) {
@@ -217,6 +217,7 @@ describe("manifest and tarball gates", () => {
       "templates/agents/investigator.md",
       "templates/agents/vv-spec-reviewer.md",
       "templates/agents/vv-code-reviewer.md",
+      "templates/agents/vv-implementer.md",
       "templates/.hidden/file",
       "templates/references/tool-contracts.md",
       "dist/plugins/spec-guard/index.js",

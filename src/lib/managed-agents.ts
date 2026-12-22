@@ -4,7 +4,7 @@ import { loadManagedSkillScript } from "./managed-skills.js";
 import { join } from "node:path";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocAgentsDir } from "./vvoc-paths.js";
 
-export const MANAGED_SUBAGENT_NAMES = ["vv-implementer", "vv-reviewer", "vv-reflector"] as const;
+export const MANAGED_SUBAGENT_NAMES = ["vv-worker", "vv-reviewer", "vv-reflector"] as const;
 
 export type ManagedSubagentName = (typeof MANAGED_SUBAGENT_NAMES)[number];
 export const MANAGED_PRIMARY_AGENT_NAMES = ["vv-controller"] as const;
@@ -50,10 +50,10 @@ const DENY_ALL = (action: string): ManagedAgentPermissionRule => ({
 
 export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
   {
-    name: "vv-implementer",
+    name: "vv-worker",
     description:
       "Carries out and verifies a bounded engineering task, including when the solution is open.",
-    promptFileName: "vv-implementer.md",
+    promptFileName: "vv-worker.md",
     mode: "subagent",
     permissions: [DENY_ALL("subagent")],
   },
@@ -111,7 +111,7 @@ const MANAGED_AGENT_PROMPT_FILE_NAMES = new Map<
 >([
   ["guardian", "guardian.md"],
   ["vv-controller", "vv-controller.md"],
-  ["vv-implementer", "vv-implementer.md"],
+  ["vv-worker", "vv-worker.md"],
   ["vv-reviewer", "vv-reviewer.md"],
   ["vv-reflector", "vv-reflector.md"],
 ]);

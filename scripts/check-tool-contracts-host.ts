@@ -2166,8 +2166,8 @@ export function buildCohortHostConfig(
           mode: "primary",
           model,
         },
-        "vv-implementer": {
-          description: "Synthetic vv-implementer child used by the isolated host contract matrix.",
+        "vv-worker": {
+          description: "Synthetic vv-worker child used by the isolated host contract matrix.",
           mode: "subagent",
           model,
         },
@@ -2216,12 +2216,12 @@ function openAIPositiveSpec(): HostSessionSpec {
     workspaceFiles: { "src/impl.ts": "export const impl = 0;\n" },
     steps: [
       {
-        id: "launch-implementer",
+        id: "launch-worker",
         tool: "task",
         expect: "completed",
         buildArgs: () => ({
           description: "Delegated implementation",
-          subagent_type: "vv-implementer",
+          subagent_type: "vv-worker",
           prompt: "<assignment>Apply the scoped change.</assignment>",
         }),
         outputIncludes: ["DONE"],

@@ -1425,8 +1425,8 @@ describe("host harness generation and isolation", () => {
     expect(config.providers["vvoc-probe-anthropic"]?.settings.baseURL).toBe(
       "http://127.0.0.1:5555/v1",
     );
-    expect(Object.keys(config.agents).sort()).toEqual(["vv-controller", "vv-implementer"]);
-    expect(config.agents["vv-implementer"]?.mode).toBe("subagent");
+    expect(Object.keys(config.agents).sort()).toEqual(["vv-controller", "vv-worker"]);
+    expect(config.agents["vv-worker"]?.mode).toBe("subagent");
     expect(config.plugins).toEqual([{ package: "/tmp/plugin" }]);
     expect(config.default_agent).toBe("vv-controller");
   });
