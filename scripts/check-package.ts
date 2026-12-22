@@ -187,6 +187,7 @@ const nativeTemplates = [
     "vv-reviewer",
   ].map((name) => `agents/${name}.md`),
   "skills/vvoc-usage-analytics/SKILL.md",
+  "skills/vvoc-refresh-workspace/SKILL.md",
   "skills/vvoc-usage-analytics/references/opencode-db-queries.md",
   "skills/vvoc-project-session-history/SKILL.md",
   "skills/vvoc-project-session-history/scripts/project_history.py",

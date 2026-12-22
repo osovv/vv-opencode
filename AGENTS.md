@@ -1,6 +1,6 @@
 # Working on `@osovv/vv-opencode`
 
-VVOC ships OpenCode plugins and a CLI built with Bun and TypeScript. For product choices, use [why VVOC exists](docs/product/positioning.md) and [product principles](docs/product/principles.md). VVOC owns native agents, tools and two `vvoc-*` skills. [Do not bundle, install or update portable `vv-*` skills here](docs/decisions/0001-independent-skills.md).
+VVOC ships OpenCode plugins and a CLI built with Bun and TypeScript. For product choices, use [why VVOC exists](docs/product/positioning.md) and [product principles](docs/product/principles.md). VVOC owns native agents, tools and `vvoc-*` skills. [Do not bundle, install or update portable `vv-*` skills here](docs/decisions/0001-independent-skills.md).
 
 ## Before changing code
 
