@@ -662,6 +662,25 @@ export async function runToolContractCheck(input?: {
 }
 
 
+/** npm 10 still invokes prepare with --ignore-scripts. A dry run must not reinstall Git hooks. */
+export async function npmPackPaths(repoRoot: string): Promise<string[]> {
+  const { execFileSync } = await import("node:child_process");
+  const output = execFileSync(
+    "npm",
+    ["pack", "--dry-run", "--json", "--ignore-scripts", "--script-shell=/bin/true"],
+    { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  // Some npm versions print lifecycle headings before the JSON.
+  const lines = output.split("\n");
+  const start = lines.findIndex((line) => line.trim() === "[");
+  const manifest = JSON.parse(start >= 0 ? lines.slice(start).join("\n") : output) as Array<{
+    files?: Array<{ path?: string }>;
+  }>;
+  return (manifest[0]?.files ?? [])
+    .map((file) => file.path)
+    .filter((path): path is string => typeof path === "string");
+}
+
 /** Verify built package assets: fixture validation and loaded identity. */
 export async function runPackedChecks(repoRoot: string): Promise<number> {
   const { pathToFileURL } = await import("node:url");
@@ -707,22 +726,7 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
 
     // Observed pack assertion: the actual npm dry-run manifest must bundle the
     // native skills and the built entry points, not merely declare them.
-    const { execFileSync } = await import("node:child_process");
-    const packOutput = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    // `prepare` lifecycle output can precede the JSON on stdout, so start at the
-    // first top-level array line rather than assuming the whole output is JSON.
-    const packLines = packOutput.split("\n");
-    const manifestStart = packLines.findIndex((line) => line.trim() === "[");
-    const manifest = JSON.parse(
-      manifestStart >= 0 ? packLines.slice(manifestStart).join("\n") : packOutput,
-    ) as Array<{ files?: Array<{ path?: string }> }>;
-    const packedPaths = (manifest[0]?.files ?? [])
-      .map((file) => file.path)
-      .filter((path): path is string => typeof path === "string");
+    const packedPaths = await npmPackPaths(repoRoot);
     if (packedPaths.some((path) => /(^|\/)agent-tool-catalog\./.test(path))) {
       failures.push("npm pack includes verification-only tool catalog files");
     }

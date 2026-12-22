@@ -33,9 +33,4 @@ update portable `vv-*` skills here. See [the decision](docs/decisions/0001-indep
 
 ## Choosing checks
 
-Use the matching rows in [Checks by change](CONTRIBUTING.md#checks-by-change).
-Run the narrow test first, then the required checks for the affected surfaces.
-Report skipped or blocked checks; a previous run is not evidence for the current change.
-
-Run `timeout 300 bun test <test-file>` for a narrow check or `bun run test` for the
-bounded suite. Never run bare `bun test`: a blocked event loop defeats Bun's own timeout.
+Start with `timeout 300 bun test <test-file>` for the behavior at risk. Never run bare `bun test`. Run `bun run check` for code, then `bun run verify:host` when the claim depends on OpenCode behavior or installed parity. See [checks by change](CONTRIBUTING.md#checks-by-change) for scope and docs-only changes. Report skipped or blocked checks; a previous run is not evidence for the current change.
