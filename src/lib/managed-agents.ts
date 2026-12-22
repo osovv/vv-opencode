@@ -51,7 +51,8 @@ const DENY_ALL = (action: string): ManagedAgentPermissionRule => ({
 export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
   {
     name: "vv-implementer",
-    description: "Implements and verifies a bounded change within an established design.",
+    description:
+      "Carries out and verifies a bounded engineering task, including when the solution is open.",
     promptFileName: "vv-implementer.md",
     mode: "subagent",
     permissions: [DENY_ALL("subagent")],

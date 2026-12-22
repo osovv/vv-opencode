@@ -337,6 +337,49 @@ test("keeps conflicting literal, inline and role choices without inferring revie
   );
 });
 
+test.each(["vv-implementer", "vv-reviewer"])("upgrades only stock %s profiles", async (name) => {
+  const path = join(paths.managedAgentsDirPath, `${name}.md`);
+  const previous = await readFile(
+    new URL(`../../../fixtures/agents/${name}-fd51d44.md.txt`, import.meta.url),
+    "utf8",
+  );
+  await installManagedAgentPrompts(paths, { force: false });
+  const fresh = await readFile(path, "utf8");
+  expect(fresh).not.toBe(previous);
+  for (const custom of [
+    previous + "Local guidance\n",
+    previous.replace("mode:", "hidden: true\nmode:"),
+  ]) {
+    await writeFile(path, custom);
+    await syncManagedAgentPrompts(paths, { force: true });
+    expect(await readFile(path, "utf8")).toBe(custom);
+  }
+  await writeFile(path, previous);
+  for (const action of ["updated", "kept"]) {
+    expect(await syncManagedAgentPrompts(paths, { force: false })).toContainEqual(
+      expect.objectContaining({ action, path }),
+    );
+    expect(await readFile(path, "utf8")).toBe(fresh);
+  }
+});
+
+test("upgrades a worker rendered without inline-owned permissions", async () => {
+  const path = join(paths.managedAgentsDirPath, "vv-implementer.md");
+  const previous = await readFile(
+    new URL("../../../fixtures/agents/vv-implementer-fd51d44.md.txt", import.meta.url),
+    "utf8",
+  );
+  await writeFile(
+    paths.opencodeConfigPath,
+    JSON.stringify({ agents: { "vv-implementer": { permissions: [] } } }),
+  );
+  await writeFile(path, previous.replace(/permissions:\n[\s\S]*?---\n/, "---\n"));
+  await syncManagedAgentPrompts(paths, { force: false });
+  const updated = await readFile(path, "utf8");
+  expect(updated).not.toContain("permissions:");
+  expect(updated).toContain("within the authority delegated to you");
+});
+
 test("inline worker permissions and reviewer system stay effective after repeat setup", async () => {
   await installManagedAgentPrompts(paths, { force: true });
   const config = JSON.stringify({
