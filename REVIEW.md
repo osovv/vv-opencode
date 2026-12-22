@@ -14,7 +14,7 @@ evidence must not include credentials. Exercise migrations in disposable profile
 
 Check the aggregate and standalone entry points affected by a registration change.
 Look for stale state after a move, deletion, partial startup or disposal. Distinguish
-live settings from [recorded family policy](docs/configuration.md#session-families).
+live settings from [recorded family policy](src/runtime/family-policy.ts).
 An inspection must not create the state it reports. A failed Guardian review must
 not turn a manual decision into approval.
 

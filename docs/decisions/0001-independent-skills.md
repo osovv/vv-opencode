@@ -16,7 +16,7 @@ its normal mechanisms. VVOC neither vendors a portable collection nor invokes a
 third-party installer. A user's chosen workflow owns its files and validation.
 
 This distinction applies to skills, not prefix matching across the whole project.
-For example, [`vv-reviewer`](../agents.md#managed-agents) is a native agent, not a portable skill.
+For example, [`vv-reviewer`](../../templates/agents/vv-reviewer.md) is a native agent, not a portable skill.
 This repository's [development workflow](../../.vv/README.md) is not a runtime dependency.
 
 ## Consequences
@@ -26,7 +26,7 @@ This repository's [development workflow](../../.vv/README.md) is not a runtime d
 - A portable procedure can be updated separately. Its users choose how and when
   to upgrade it. They may keep a different workflow entirely.
 - The installer cannot infer ownership from a name. Preserve unrecognized files
-  and report possible collisions. See [migration and rollback](../migration.md).
+  and report possible collisions. See the [migration prompt](../migrate-to-v3.md).
 
 See the [original change](https://github.com/osovv/vv-opencode/pull/80) for scope.
 If a later decision changes this boundary, link the new decision here.
