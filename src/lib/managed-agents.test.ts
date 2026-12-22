@@ -76,26 +76,27 @@ describe("managed agent prompts", () => {
     expect(body).toMatch(/acceptance/i);
   });
 
-  test("worker stays within the assigned design and reports fresh verification with a plain status", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-implementer");
-    expect(template).toMatch(/design established by the controller/i);
-    expect(template).toContain("writes within the assigned scope");
+  test("worker respects delegated authority and reports evidence without mandatory labels", async () => {
+    const template = (await loadManagedAgentPromptTemplate("vv-implementer")).replace(/\s+/g, " ");
+    expect(template).toContain("within the authority delegated to you");
+    expect(template).toContain("Keep writes within scope");
     expect(template).toContain("affected consumers");
-    expect(template).toContain("return the decision to the controller");
-    expect(template).toContain("exact commands and fresh results");
-    expect(template).toContain(
-      "plain status line: DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT or BLOCKED",
-    );
+    expect(template).toContain("stop before the affected action");
+    expect(template).toContain("Return the decision to the controller");
+    expect(template).toContain("exact verification commands and fresh results");
+    expect(template).toContain("Follow the requested format");
+    expect(template).not.toMatch(/\b(DONE|DONE_WITH_CONCERNS|NEEDS_CONTEXT|BLOCKED)\b/);
   });
 
   test("review is independent, read-only and defers to the assigned method and format", async () => {
-    const template = await loadManagedAgentPromptTemplate("vv-reviewer");
+    const template = (await loadManagedAgentPromptTemplate("vv-reviewer")).replace(/\s+/g, " ");
     expect(template).toContain("Review independently");
     expect(template).toContain("Do not edit, run mutating commands");
     expect(template).toContain("initial review");
     expect(template).toContain("scoped re-review");
-    expect(template).toContain("assigned review method and report format first");
-    expect(template).toContain("No skill is required");
+    expect(template).toContain("assigned review method and report format");
+    expect(template).toContain("Try to disprove your findings");
+    expect(template).not.toMatch(/\bvv-review\b/);
     expect(template).not.toMatch(/\b(PASS|FAIL|NEEDS_CONTEXT)\b/);
     expect(template).toContain("Separate uncertainty and missing evidence");
   });

@@ -473,8 +473,27 @@ async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]>
   return results;
 }
 
-// Neither a marker nor force proves ownership of a
-// newly claimed name or authorizes replacing a customized worker or external system.
+// Match both parts of the previous stock profile. An inline override can
+// have caused keys to be omitted when the file was originally installed.
+function isPreviousWorkingProfile(
+  name: "vv-reviewer" | "vv-implementer",
+  current: Buffer,
+  omitKeys?: ReadonlySet<string>,
+): boolean {
+  if (name === "vv-implementer" && isPreviousWorker(current)) return true;
+  const previous = { ...getManagedNativeAgentFrontmatter(name) };
+  if (name === "vv-implementer") {
+    previous.description = "Implements and verifies a bounded change within an established design.";
+  }
+  const text = current.toString();
+  if (!current.equals(Buffer.from(text))) return false;
+  for (const keys of [undefined, omitKeys]) {
+    const header = `---\n${renderNativeAgentFrontmatterInner(previous, keys)}\n---\n${MANAGED_FILE_HEADER}`;
+    if (text.startsWith(header)) return isPublishedPrompt(name, text.slice(header.length));
+  }
+  return false;
+}
+
 async function upgradeWorkingProfile(
   paths: ResolvedPaths,
   name: "vv-reviewer" | "vv-implementer",
@@ -489,8 +508,8 @@ async function upgradeWorkingProfile(
   if (
     current &&
     !unchanged &&
-    !(name === "vv-implementer" && isPreviousWorker(current)) &&
-    !current.equals(Buffer.from(renderNativeAgentMarkdown(name, template)))
+    !current.equals(Buffer.from(renderNativeAgentMarkdown(name, template))) &&
+    !isPreviousWorkingProfile(name, current, override?.managedKeys)
   ) {
     return [skipAgent(path, "customized agent")];
   }

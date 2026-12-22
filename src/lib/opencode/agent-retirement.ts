@@ -39,6 +39,8 @@ export function isPreviousWorker(data: Buffer): boolean {
 // SHA-256 after template substitution, excluding the separately checked header
 // and native frontmatter. Keep these when changing a shipped prompt.
 const published: Record<string, readonly string[]> = {
+  "vv-implementer": ["184f2ac05248e6a59d9e1dfffbc0bc380b8e95049aeb4275dec084b83592ded2"],
+  "vv-reviewer": ["b92888c6d94786abf4c172220a24839a925d7299f285d8fc769a262c29101079"],
   "vv-controller": [
     "e7db0c5da44d2f9515daa940611a5deac45013aa0fb489c248c47b9ab2f29668",
     "f21c89f0e58f717e0248650fdb0b0cf4e3036894992d5fbc1fe17a309a6850c9",
