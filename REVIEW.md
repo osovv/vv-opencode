@@ -1,30 +1,21 @@
 # VVOC review risks
 
-Use the sections that apply to the diff. [Checks by change](CONTRIBUTING.md#checks-by-change)
-lists the commands and explains what a passing check proves.
+Use the risks that apply to the change. See [checks by change](CONTRIBUTING.md#checks-by-change) for verification.
 
 ## Setup and configuration
 
-Trace which file is read and which file is written, including the other scope if
-sync visits it. Verify the second run, a customized profile and an invalid input.
-Check that unrelated settings and user-owned assets survive. Diagnostics and
-evidence must not include credentials. Exercise migrations in disposable profiles.
+- Could a project operation change a global profile, follow an unintended link or replace a customized file? Trace reads and writes across both scopes.
+- In disposable profiles, check invalid input, local edits and a second sync. Look for settings or user assets lost on retry or after partial failure.
+- Keep credentials out of diagnostics and evidence. Check whether a model request can reach a different provider or incur charges despite an explicit opt-out.
 
 ## Native plugins and sessions
 
-Check the aggregate and standalone entry points affected by a registration change.
-Look for stale state after a move, deletion, partial startup or disposal. Distinguish
-live settings from [recorded family policy](src/runtime/family-policy.ts).
-An inspection must not create the state it reports. A failed Guardian review must
-not turn a manual decision into approval.
-
-For decisions that depend on hook order, tool visibility or model selection, use
-[host evidence](docs/host-updates.md#check-host-semantics). A matching mock proves
-only that the caller and mock agree.
+- Check both aggregate and standalone registrations. Look for stale state after moves, deletion, partial startup or disposal.
+- Distinguish live settings from [recorded family policy](src/runtime/family-policy.ts). Inspection must not create the state it reports. Concurrent edits must not silently overwrite unrelated choices.
+- A failed Guardian review must leave the decision to the user. Check the actual effect of denial, not just the returned error.
+- Require [host evidence](docs/host-updates.md#check-host-semantics) for hook order, tool visibility or model selection. A mock cannot establish what OpenCode dispatched.
 
 ## Package and release
 
-Check the [installed artifact](scripts/e2e-v2/README.md#check-which-artifact-ran)
-when a claim depends on packaged files, not just paths in this checkout. Keep
-portable workflows independent of installation. Normal pushes must not publish;
-check channel, version and exact commit against [the release procedure](docs/releases.md).
+- Could workspace files hide a missing export or asset? Check the [installed artifact](scripts/e2e-v2/README.md#check-which-artifact-ran) without relying on separately installed portable skills.
+- Normal pushes must not publish. Verify the channel, version and exact commit against [the release procedure](docs/releases.md).
