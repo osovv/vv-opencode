@@ -1,36 +1,21 @@
 # Working on `@osovv/vv-opencode`
 
-This repository ships OpenCode plugins and the `vvoc` CLI, built with Bun and TypeScript.
-
-VVOC owns native agents, tools and the two `vvoc-*` skills. Do not bundle, install or
-update portable `vv-*` skills here. See [the decision](docs/decisions/0001-independent-skills.md).
+VVOC ships OpenCode plugins and a CLI built with Bun and TypeScript. For product choices, use [why VVOC exists](docs/product/positioning.md) and [product principles](docs/product/principles.md). VVOC owns native agents, tools and two `vvoc-*` skills. [Do not bundle, install or update portable `vv-*` skills here](docs/decisions/0001-independent-skills.md).
 
 ## Before changing code
 
 - Run `git status --short` and preserve unrelated changes.
-- Before substantial cross-module work and again before merging it, check open PRs
-  for shared files or decisions when repository access is available. Coordinate
-  material overlap; don't rewrite someone else's branch without permission.
-  See [Start here](CONTRIBUTING.md#start-here) for the task-specific guides.
-- Trace the affected behavior through its callers and nearby tests. Agree on scope
-  and observable acceptance criteria. Use [`.vv/`](.vv/README.md) for shared VV
-  work artifacts when needed; no extra paperwork for a direct change.
-- Check [review risks](REVIEW.md) for the surfaces you change.
-- Edit source, never generated `dist/`. Keep config writes idempotent and preserve
-  user-owned settings. If authoritative sources disagree, resolve the conflict before editing.
+- Check open PRs before substantial cross-module work and again before merging it. Coordinate overlapping files or decisions. Report access gaps and never rewrite someone else's branch without permission.
+- Agree on scope and observable results. Follow the [affected code](CONTRIBUTING.md#start-here) through its callers and tests. Check [review risks](REVIEW.md) before choosing an approach.
+- Use the implementation and tests for current behavior. Archived specs can explain past decisions, not impose current requirements. Resolve conflicting current contracts before editing. Use [`.vv/`](.vv/README.md) for shared VV work; a direct change needs no paperwork.
+- Edit source, never `dist/`. Preserve user-owned settings and keep repeated setup idempotent.
 
-## Where to go for a specific change
+## Contracts
 
-- **Config or setup:** use [README → Configuration](README.md#configuration) for the public
-  contract and [the vvoc schema](schemas/vvoc/v4.json) for the `vvoc.json` format.
-- **Public CLI, setup, examples, config paths or exports:** update `README.md` in the same
-  change. `package.json` owns the exports and scripts; `src/` and its tests own runtime behavior.
-- **Host compatibility or dependency pins:** use the [host update procedure](docs/host-updates.md);
-  take verified versions from `src/hosts.json`, not from a copied version number.
-- **Releases:** follow the [release procedure](docs/releases.md).
-  Package version, OpenCode compatibility and
-  `vvoc.json` schema version are separate contracts. A test request never authorizes publishing.
+- **Public CLI, setup, examples, config paths or exports:** update [README](README.md#configuration) in the same change. Keep command help in Citty, [settings in the typed schema](CONTRIBUTING.md#adding-a-vvocjson-setting) and exports and scripts in `package.json`.
+- **Host compatibility or pins:** follow [host updates](docs/host-updates.md). Get verified versions from `src/hosts.json`.
+- **Releases:** follow [release and recovery](docs/releases.md). Package version, OpenCode compatibility and config format are separate. Never publish without explicit permission.
 
 ## Choosing checks
 
-Start with `timeout 300 bun test <test-file>` for the behavior at risk. Never run bare `bun test`. Run `bun run check` for code, then `bun run verify:host` when the claim depends on OpenCode behavior or installed parity. See [checks by change](CONTRIBUTING.md#checks-by-change) for scope and docs-only changes. Report skipped or blocked checks; a previous run is not evidence for the current change.
+Start with `timeout 300 bun test <test-file>`, never bare `bun test`. Run `bun run check` for code and `bun run verify:host` for host or installed behavior. Follow [checks by change](CONTRIBUTING.md#checks-by-change) for scope and docs-only edits. Report fresh results and any skipped or blocked checks.
