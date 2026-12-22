@@ -1,263 +1,48 @@
-# v2 real-host acceptance harness (`scripts/e2e-v2`)
+# Verify VVOC on OpenCode
 
-Repeatable, isolated acceptance for the native OpenCode 2.x integration of
-`@osovv/vv-opencode`. The core tier exercises the **actual packed package** on the
-pinned host; it is not a fixture reimplementation of selection, policy, or
-permission behavior.
-
-## What it does
-
-1. Builds the package and packs it with `bun pm pack --ignore-scripts` (only the
-   declared `files` ship).
-2. Installs the tarball and its declared dependencies in an isolated project.
-   The package manager may use its cache; a cold install is not guaranteed offline.
-3. Writes an isolated project (`opencode.json`, `.vvoc/vvoc.json`) and a fixture
-   plugin that:
-   - imports the packed `./plugins/model-roles` subpath and the packed
-     `dist/runtime/context.js`;
-   - calls the real `ModelRolesPlugin.setup(ctx)`;
-   - exposes a nonce-protected `127.0.0.1` control plane that only forwards to
-     the shared runtime for family/settings lookup, the client challenge and permission checks.
-4. Starts the pinned host with an allow-listed environment and a loopback-only
-   OpenAI-compatible provider, then drives cases through the native HTTP API and
-   the control plane.
-5. Writes machine-readable evidence and tears everything down by exact PID only.
-
-The aggregate probes list native skills and agents on two separate hosts.
-Both require the controller, reflector, hidden guardian and two working profiles
-without retired agents. The host must report a delegation denial for both
-`vv-implementer` and `vv-reviewer`, plus an edit denial for `vv-reviewer`. One
-has only VVOC's two managed skills; it writes and reads deliberately malformed
-XML in scratch and checks tool completion, returned content, persisted bytes
-and absence of a guard verdict. The other loads one independently registered
-synthetic `vv-spec`. The first checks native catalog markup; the second opts
-into compact discovery and verifies all three entries on the wire. The context
-probe checks compact prefix stability through warming and compaction. It checks
-workspace and tool advice on the first ordinary request, resume, fork, move and
-restart, and their absence on a fresh disabled host. For `--core`, inspect
-`aggregateChecks` in `core-evidence.json`: require exactly one
-`plugin.context-management` row with `ok: true`, not just exit code zero.
-The installed Python session reader must resolve the
-actual synthetic review parent and child. Python 3 is needed for this proof,
-not for VVOC setup. Agent-only model selection is observed on the native
-assistant message (a session override is optional); MiMo's thinking variant
-comes from the installed Xiaomi provider patch.
+Run `bun run verify:host` from the repository root after installing dependencies. It builds VVOC, probes OpenCode, checks native tool contracts, then runs the full installed-package harness. Use Python 3 for the installed session reader. A cold tarball install may need registry access. Model traffic uses loopback providers, not paid services.
 
 ## Pinned inputs
 
-| Input | Value |
-| --- | --- |
-| Host version | `VVOC_HOST_VERSION`, defaulting to the newest verified version in `src/hosts.json` |
-| Host binary | `VVOC_E2E_V2_HOST` or the version-specific default in `host.ts` |
-| Host SHA-256 | `PINNED_HOST_SHA256` in `host.ts`; supply `VVOC_E2E_V2_HOST_SHA256` for a different binary |
-| Host source commit | Not claimed by default; `VVOC_E2E_V2_SOURCE_COMMIT` when known |
-| Evidence | `vvoc-e2e-evidence/core-evidence.json` under the scratch base (default `/tmp/opencode`), outside the workspace |
-| Parity inventory | `scripts/e2e-v2/parity.json` |
+The wrapper selects an absolute `VVOC_E2E_V2_HOST`, then the [pinned location](host.ts), then `opencode` on `PATH`. The expected version defaults to the newest [verified host](../../src/hosts.json). A missing or mismatched binary fails the run. For a different version use the [candidate procedure](../../docs/host-updates.md#select-a-candidate); never change the digest just to pass. Set `VVOC_E2E_V2_SOURCE_COMMIT` only if known.
 
-Override the binary with `VVOC_E2E_V2_HOST`; override the scratch root with
-`VVOC_E2E_SCRATCH`. A binary whose SHA-256 does not match the pin is refused.
+## Keep runs separate
 
-## Built-plugin tests
+Run builds sequentially in one checkout: both `check` and `verify:host` replace `dist/`. The wrapper prints a fresh directory under `VVOC_E2E_SCRATCH` (default `/tmp/opencode`). Use an absolute base outside the checkout. For individual commands below, set a fresh `VVOC_E2E_SCRATCH` yourself; otherwise a new run may replace earlier evidence.
 
-The built-plugin smoke tests under `src/plugins/` use the workspace build rather than the installed tarball. They run only with an explicit `VVOC_E2E_V2_HOST`. After selecting the verified binary:
-
-```sh
-bun run build
-timeout 300 bun test scripts/e2e-v2.test.ts src/plugins/hashline-edit.integration.test.ts src/plugins/peak-hours/index.test.ts
-```
-
-`plugin-smoke.ts` checks the same binary hash as the installed harness. Each test acquires a private scratch directory, loopback provider and OpenCode service with `await using`. The fixture checks service readiness and waits for a new terminal record. Each suite controls the provider responses and checks the result, including denied writes or a peak block before primary dispatch. These tests do not replace installed parity.
+Use synthetic inputs. The host runs with isolated profiles and an allow-listed environment. Traces can contain request bodies. Keep the revision, local changes, binary identity and relevant outcomes with the review, not raw logs or profiles. Stop only processes you own by exact PID. Remove only your own run directory after collecting evidence.
 
 ## Modes
 
-Aggregate probes retry session creation while the native registry starts.
-The control-plane scenarios send their warm-up and tool prompts once each:
-a missing HTTP response does not prove that the tool did not run. They check
-the resulting provider trace or native session state separately. The focused
-test is `timeout 300 bun test scripts/e2e-v2.test.ts -t "control probe retries"`.
+Use `bun scripts/e2e-v2.ts --list` for the [scenario inventory](parity.json). It does not execute scenarios. For diagnosis, select the [pinned binary](#pinned-inputs) explicitly and run a narrower check:
 
-```bash
-bun run e2e:v2                  # full installed-artifact parity (core + real-PTY TUI + installed surface)
-bun scripts/e2e-v2.ts --core     # packed core real-host tier
-bun scripts/e2e-v2.ts --tui      # real-PTY TUI tier for the installed TUI export
-bun scripts/e2e-v2.ts --installed # installed-surface tier (rows mapped to it by parity.json)
-bun scripts/e2e-v2.ts --list     # print the parity inventory by phase/status
-bun scripts/e2e-v2.ts            # same as --full
-bun scripts/e2e-v2.ts --full --json --keep   # JSON summary, keep the scratch dir
-```
+| Question | Command | Evidence |
+|---|---|---|
+| Does the host see the built tools? | `bun run build`, then `bun run contracts:host` | `vvoc-contracts-host-evidence/compatibility-evidence.json` on success. `--probe` alone only checks the integration point. |
+| Does the installed package work? | `bun run e2e:v2` | `vvoc-e2e-evidence/parity-evidence.json` for the full run. Inspect the affected rows, not just totals. |
+| Which core operation failed? | `bun scripts/e2e-v2.ts --core` | `vvoc-e2e-evidence/core-evidence.json`. For context management check `aggregateChecks` for one successful `plugin.context-management` entry. |
+| What does the terminal show? | `bun run build`, then `bun scripts/e2e-v2.ts --tui` | PTY observations from the built TUI and model-roles bridge. This is not a full installation test. |
 
-`--core` boots the pinned host against the packed package **installed with its
-declared dependency graph** (no workspace `node_modules` symlinks) and exits
-non-zero on a missing/invalid host or any failed case. `--tui` runs the actual
-installed TUI export inside a real PTY against an isolated standalone host.
-`--full` exits 0 only when every mandatory row is either verified against the
-installed artifact or classified `residual-accepted` with a precise reason plus
-cross-references (AC-11); a silently pending row or a `residual-accepted` row
-missing a reason/cross-references counts as unverified and keeps `--full`
-failing.
-`--installed` verifies the installed package's root aggregate, every standalone
-plugin subpath, the five-tool catalog census, presets/variants, managed
-agent/skill assets, and the installed `vvoc` CLI lifecycle. The installed
-**aggregate** tier (`--aggregate`) additionally drives the installed root
-aggregate on the real host: native controller delivery and custom prompt isolation, provider-reported
-native usage, prompt-version attribution without a separate log, peak-hours primary-dispatch gating,
-and a native tool control plane (scripted loopback tool calls plus
-native permission deny/allow) for permission-before-network rows. `--full` runs
-all tiers, resolves every parity row, writes `parity-evidence.json` under the
-harness scratch base (`vvoc-e2e-evidence/`, never inside the workspace), and
-exits non-zero while any mandatory parity row is unverified. A reduced matrix is
-never reported as full parity.
+Use `--json` for structured output and `--keep` only when you need scratch data. Installed surface and aggregate checks are part of the full run, not standalone CLI modes. A mandatory row must pass or have an accepted residual with a reason and cross-references. A residual is not an observed pass.
 
 ## Independent observations
 
-Choose the observation before writing the fixture. Could that read create, restore
-or normalize the state being tested? If so, inspect a different boundary first.
+Choose the observation before writing the fixture. Could that read create, restore or normalize the state being tested? If so, inspect a different boundary first.
 
 | Claim | Observe | False pass to avoid |
 |---|---|---|
-| First work persisted family settings | Read native `vvoc:settings` metadata before runtime readback, as in [`cases.ts`](cases.ts) | `configFor` can initialize the missing record itself. |
-| A checkpoint completed | Match the session's terminal compaction event and outcome | An inbox ID only shows admission. |
-| Denial stopped dispatch | Check the relevant loopback request count, with an allowed neighbor that reaches the same recorder | A rejection alone doesn't prove no request left the plugin. |
-| Deletion released session state | Count entries still held by the owning component after deletion and late callbacks | Similar heap or RSS totals can hide retained IDs. See the [workspace cleanup tests](../../src/plugins/context-management/workspace.test.ts). |
+| Work persisted family settings | Read native `vvoc:settings` metadata before dispatch and again before runtime readback, as in [the core cases](cases.ts). | `configFor` can initialize the missing record itself. |
+| A checkpoint completed | Match the terminal compaction event and outcome. | An inbox ID only shows admission. |
+| Denial stopped dispatch | Check loopback requests against an allowed case reaching the same recorder. | A rejection alone does not prove that no request left the plugin. |
+| Deletion released session state | Count entries still owned after deletion and late callbacks. See [workspace tests](../../src/plugins/context-management/workspace.test.ts). | Similar heap or RSS totals can hide retained IDs. |
+| A background job was cancelled | Match the parent's `cancelled` notification to the active child ID. | Interrupting the parent or getting HTTP success is insufficient. |
 
-For example, start with a fresh root and verify the key is absent. Dispatch native
-`generate` or synthetic work without pre-binding the family. Read metadata again,
-then check the resolved settings. If the key first appears during readback, the
-test has not established that dispatch wrote it.
+Retry discovery, not a prompt whose response went missing. The first request may already have run. Check the provider trace or native state before repeating an operation.
 
-## Installed artifact
+## Check which artifact ran
 
-`installPackedPackageWithDependencies` runs `bun install --ignore-scripts` in an
-isolated project whose only dependency is the freshly packed tarball; dependency
-resolution may use the local package-manager cache. `installedArtifactPathIssues`
-proves every loaded package/dependency path resolves inside that isolated project
-and never inside the workspace. Evidence records the tarball SHA-256, resolved
-dependency versions, and loaded real paths.
+The core harness installs the packed tarball with its declared dependencies and scripts disabled. Inspect its SHA-256, dependency versions and resolved paths. Validators must load from the selected artifact, not the workspace. A built-plugin smoke test is not evidence of installed behavior.
 
-### Check which artifact ran
+For packaging or loader changes, test the clean artifact, a disposable copy with one changed behavior, then the clean artifact again. Use separate paths or processes to avoid module caching. Expect pass → failure for that behavior → pass, with the same fixture count. A missing dependency is not the expected failure. Never edit generated output or a user installation.
 
-When changing packaging, module loading or the verification harness, test that
-the check would notice a broken package. This is a diagnostic procedure, not
-another mandatory CI job.
-
-1. Build with `bun run pack:check`. For an installed claim, use the installed
-   harness and check its tarball hash and resolved paths. Repository fixtures
-   are expected; the validators must come from the selected artifact.
-2. Run the same fixtures against the clean artifact, a disposable copy with
-   one changed behavior, then the clean artifact again. Use separate package
-   paths or fresh processes so the module cache cannot mask the change.
-   Never edit the checkout's `dist/` or a user's installation.
-3. Expect pass → failure **for the changed behavior** → pass. A missing dependency,
-   an unrelated exception or a smaller fixture count is not that failure.
-   If the changed copy passes, trace the loader before trusting the check.
-4. For completeness checks, compare registrations against an independent list.
-   If the same grouped export supplies both sides, a missing member can disappear
-   from the test too. See `OWNED_TOOL_IDS` and `loadBuiltContractContext` in
-   [the native matrix](../check-tool-contracts-host.ts).
-
-For a quick loader check, run this test from the repository root:
-
-```bash
-timeout 300 bun test scripts/check-tool-contracts.test.ts -t 'artifact checks fail'
-```
-
-The **test passes** when the loader rejects a missing schema and the temporary
-module's rejecting validator produces the expected `web_search` mismatch without
-reducing the fixture count. This uses synthetic modules, not a tarball. For the
-actual installed gate, follow [Modes](#modes) and [keep runs separate](../../docs/development.md#keep-runs-separate).
-
-## Core case matrix (`--core`)
-
-| Case | What is asserted | Negative control |
-| --- | --- | --- |
-| `activation` | Packed import, real setup, mandatory guards and client challenge | Fresh family settings resolve from root metadata |
-| `admission` | A valid prompt dispatches once; repeated settings resolution is stable | Rejected attachment preparation does not dispatch that input |
-| `payload-variants` | Controller and child dispatch their native role variants | A fabricated variant is absent from `model.list` |
-| `lineage-title` | A parented title child uses the fast role and resolves the root family | Extra non-title dispatches carrying the parent marker fail the case |
-| `config-mutation` | Changed config binds new work; the already-bound family keeps its variant | Old family variant is unchanged after the change |
-| `owned-generate-synthetic` | Native generate and synthetic calls complete and use family settings | No separate admission step is provided |
-| `explicit-selection` | Explicit-at-create and explicit switch are preserved and dispatched | Explicit selection wins over the configured default |
-| `implicit-first-turn` | A session created without an explicit agent or model can dispatch its first turn | An explicit selection is not replaced by the role default |
-| `fork-worktree` | Native fork and worktree move preserve the root family settings | Moved fork resolves the root family, not a new one |
-| `permission-guard` | Awaited guard runs zero effects on deny and one on allow, including a fast reply | Deny must run zero effects; fast reply must not lose the event |
-| `settings-stability` | An explicit model switch during prompt preparation survives | The switch does not rewrite the recorded family roles |
-| `hook-probe` | Which native hooks register on the pinned host | Availability only; no parity claim |
-| `replay-restart` (in `core.ts`) | Root and auxiliary settings replay after a real host restart | Post-restart settings identity and native variants are checked against the pre-restart values |
-
-## Isolation and safety
-
-- The host child environment is allow-listed; inherited credentials, proxies, and
-  user OpenCode config are dropped.
-- The provider and the control plane bind `127.0.0.1` only; the fixture plugin
-  refuses any non-loopback provider dispatch before it reaches the network.
-- Provider traces never record authorization headers, so even fixture credentials
-  stay out of evidence.
-- Processes are signalled only by exact owned PID; foreign PIDs are refused and
-  `pkill`/name matching is never used.
-- The harness uses only `Service.discover`-style reads of the native registration
-  password; it never calls service ensure/stop.
-- No paid or public model requests are made.
-- The packed package is the only source under test. It
-  is installed into an isolated project **with its declared dependency graph**
-  (`bun install --ignore-scripts`); see the
-  Installed artifact section. Dependency resolution never falls back to
-  symlinking the repository `node_modules`.
-
-## Row classification (`parity.json`)
-
-Every row ends the run as one of:
-
-- **verified** — the mapped tier actually passed on the installed artifact in this run.
-  `implemented-core` / `implemented-full` in the inventory identifies coverage, not a pass.
-- **residual-accepted** (AC-11) — the behavior cannot be exercised offline
-  against this host (or is proven instead by an accepted dedicated suite). The
-  row MUST carry a precise `residual.reason` and non-empty `residual.crossReferences`;
-  the meta row only counts rows whose reason AND cross-references are present.
-- **pending / unverified** — no installed-artifact observation and no accepted
-  residual. `--full` fails on these; they are never promoted.
-
-## Honest coverage limits
-
-See `parity.json` for the expected coverage and the run's `parity-evidence.json` for observed outcomes:
-
-- **native-delivery**: the aggregate boots the installed root aggregate with the
-  retired tracker absent and verifies native delivery on real records: a
-  background vv-reviewer launched with a plain assignment (no work-item
-  header) returns a plain finding that reaches the parent session's subagent
-  tool part, the five retired tools are absent from the model-visible tool
-  catalog on the fresh and resumed turns, a seeded unfinished
-  workflow-state.json sentinel stays byte-identical with no new workflow
-  directory, and the reviewed file is unchanged. Cancellation runs on a
-  separate boot. Foreground execution requires a parent tool interruption.
-  On background-only hosts, cancel the running implementer job and require
-  the parent’s `cancelled` notification for its child ID. A successful HTTP
-  response, a missing result or a completed finding cannot prove cancellation.
-
-Other limits: same-model switches emit no native event and are not a
-criterion. The `settings-stability` case exercises a same-session switch rather
-than claiming to establish cross-session ordering. The `--tui` tier drives the
-actual built TUI in a real PTY (a narrow fixture composing the actual built
-`dist/tui.js` plus the actual server model-roles plugin as the RPC bridge) and
-reports only observed scenarios: `/context` Overview/Tools/MCP navigation,
-narrow resize, key-driven scrolling, close/reopen, a visible peak-hours banner,
-cache indicator and branding footer, a controlled collection failure without the
-server bridge, and explicit-disabled negative controls. `--full` aggregates all
-installed tiers and writes machine-readable evidence; it fails while any
-mandatory row is pending/unverified (a `residual-accepted` row counts only with
-a precise reason and cross-references) and never promotes a pending row.
-
-## Module map
-
-| File | Responsibility |
-| --- | --- |
-| `../e2e-v2.ts` | CLI modes, inventory listing, exit codes |
-| `host.ts` | Isolation, packing, packed install, owned PIDs, loopback guard, native API |
-| `provider.ts` | Loopback OpenAI-compatible provider and request trace (records bodies, not authorization headers; use synthetic data only) |
-| `fixtures/plugin.ts` | Real-context fixture plugin and bounded control plane |
-| `fixtures/model-catalog.json` | Deterministic loopback model catalog |
-| `cases.ts` | Core case descriptors and observable assertions |
-| `core.ts` | Core orchestration, driver, and evidence writer |
-| `full.ts` | Installed-artifact full runner: tiers, row resolution, evidence |
-| `full-cases.ts` | Parity-row/tier mapping and parity-evidence assembly |
-| `tui.ts` | Real-PTY TUI tier (actual built TUI, screen-buffer assertions) |
-| `parity.json` | Baseline surface inventory with phase and status |
+For a quick synthetic loader check, run `timeout 300 bun test scripts/check-tool-contracts.test.ts -t 'artifact checks fail'`. For registration completeness, compare against an independent list such as `OWNED_TOOL_IDS` in [the native matrix](../check-tool-contracts-host.ts).
