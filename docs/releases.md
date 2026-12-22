@@ -7,7 +7,7 @@ Never run publication as part of a test. Release only with explicit permission.
 
 1. Use a clean checkout of the intended merged commit. Check the branch, remote, latest reachable tag, and `npm view @osovv/vv-opencode dist-tags --json`. A local `main` can include unpublished work.
 2. Read the cumulative changes since the last **stable** release, not just the previous RC. Verify setup and rollback with disposable profiles. For 3.0, include both a default 2.14.2 profile and a profile with edited skills.
-3. Run the [release checks](development.md) and review the host evidence. Confirm the intended version, immutable tag name and channel are available.
+3. Run `bun run check` and review the [host evidence](development.md#native-checks). Confirm the intended version, immutable tag name and channel are available.
 4. Check for duplicate `Unreleased` sections and for superseded migration instructions in commit footers. The summary and the conventional changelog can disagree. A passing `release:check` does not prove that the migration text is correct.
 
 ## Choose exactly one target

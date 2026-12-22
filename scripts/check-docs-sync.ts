@@ -342,6 +342,8 @@ export function collectDocsSyncIssues(root: string): DocsSyncIssue[] {
   const docs: readonly (readonly [string, string | undefined])[] = [
     ["README.md", readDoc(root, "README.md", issues)],
     ["AGENTS.md", readDoc(root, "AGENTS.md", issues)],
+    ...["CONTRIBUTING.md", "REVIEW.md", ".vv/README.md", "scripts/e2e-v2/README.md"]
+      .map((name) => [name, readFileIfPresent(root, name)] as const),
     ...guides.map((name) => [`docs/${name}`, readDoc(root, `docs/${name}`, issues)] as const),
   ];
 

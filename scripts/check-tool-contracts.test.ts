@@ -22,6 +22,7 @@ import {
   compareCatalogVocabularies,
   compareRegistrationCensus,
   loadPluginSources,
+  npmPackPaths,
   resolvePluginEntryPoints,
   runToolContractCheck,
   validateCatalogResults,
@@ -30,6 +31,24 @@ import { collectMemberLiterals, extractToolRegistrations, type SourceFile } from
 
 const repoRoot = process.cwd();
 const realSources = loadPluginSources(repoRoot);
+
+test("npm dry run observes the package files without running prepare", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vvoc-pack-check-"));
+  try {
+    await writeFile(join(root, "package.json"), JSON.stringify({
+      name: "vvoc-pack-fixture", version: "1.0.0", files: ["included.js"],
+      scripts: { prepare: "touch prepare-ran" },
+    }));
+    await writeFile(join(root, "included.js"), "");
+    await writeFile(join(root, "excluded.js"), "");
+    const paths = await npmPackPaths(root);
+    expect(paths).toContain("included.js");
+    expect(paths).not.toContain("excluded.js");
+    expect(existsSync(join(root, "prepare-ran"))).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 function entryById(toolId: string): AgentToolCatalogEntry {
   const entry = agentToolCatalog.find((candidate) => candidate.toolId === toolId);

@@ -123,6 +123,18 @@ test("guide claims and local anchors are checked, unlike illustrative and histor
   expect(check("`@opencode/{plugin,client}` `1.2.3`")).toContain("DOCS_PIN_CLAIM");
 });
 
+test("developer entry points cannot link to retired guides", () => {
+  for (const file of ["CONTRIBUTING.md", "REVIEW.md", ".vv/README.md", "scripts/e2e-v2/README.md"]) {
+    const check = (target: string) => fixtureIssueCodes((root) => {
+      mkdirSync(join(root, ".vv"), { recursive: true });
+      writeFileSync(join(root, file), `[guide](${target})`);
+    });
+    const prefix = "../".repeat(file.split("/").length - 1);
+    expect(check(`${prefix}docs/setup.md#setup`)).toEqual([]);
+    expect(check(`${prefix}docs/retired.md`)).toContain("DOCS_LINK");
+  }
+});
+
 test("nested guides resolve links from their own directory and report broken anchors", () => {
   const check = (anchor: string) => fixtureIssueCodes((root) => {
     const dir = join(root, "docs", "guides");

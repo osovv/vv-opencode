@@ -98,14 +98,12 @@ the upstream runner or authorization for automatic compaction.
 2. Update `NATIVE_PINNED_DEPENDENCIES` / `NATIVE_PINNED_DEV_DEPENDENCIES` in
    `scripts/check-tool-contracts-host.ts` to the same versions.
 3. `bun install && bun run typecheck` — fix compile breaks (host API changes).
-4. `bun run build`.
-5. Run the live gates against the exact host:
-   Use the command printed by `host:check --download` above, first with `--probe`
-   for the host seam and then unchanged for the full tool matrix on the same binary.
+4. Select the candidate with all three environment assignments printed by `host:check --download` above.
+5. Run `bun run verify:host` with those assignments instead of the printed `bun run contracts:host`. This builds the package and exercises the probe, tool matrix and installed package against that candidate.
 6. Record the results of the probe, full tool matrix and installed-package parity
    separately. Do not promote a version with unresolved failures in mandatory rows.
    Update `src/hosts.json` only after reviewing the evidence for that exact binary.
-7. `bun run check && bun run pack:check && bun run release:check`.
+7. Run `bun run check` after updating the verified host list.
 8. For an authorized release, follow the [channel and recovery procedure](releases.md).
    Do not use a patch bump as a test: it can promote a candidate to stable.
 

@@ -18,12 +18,8 @@ never shipped; keep both configs in sync when adding a new source root.
 
 ```bash
 bun install --frozen-lockfile # Install dependencies
-bun run check                # Types, source graph, lint, formatting, tool contracts, docs and tests
-bun run fmt                  # Auto-format source files
-bun run contracts:check      # Read-only owned-tool contract completeness gate
-bun run contracts:host       # Isolated live-host contract gate (see below)
-bun run e2e:v2               # Installed-package real-host parity harness (see below)
-bun run release:check        # Verify package/schema release consistency
+bun run check                # Repository, tests, release consistency and packed build
+bun run verify:host          # Also check native behavior and installed parity when needed
 ```
 
 `bun run test` and the test step in `bun run check` run the suites under `src/` and `scripts/`, excluding generated files in `dist/`. To run a single suite, use `timeout 300 bun test path/to/file.test.ts`.
@@ -67,52 +63,15 @@ Two reports are for investigation, not CI:
 
 ## Native checks
 
-`bun run contracts:host` requires the [verified native OpenCode binary](../src/hosts.json), a current
-`bun run build` and matching native dependencies. Start with `--probe`, then run
-the full owned-tool matrix. The harness uses disposable profiles, synthetic data and
-loopback providers. It writes `vvoc-contracts-host-evidence/compatibility-evidence.json`
-under `VVOC_E2E_SCRATCH` (default `/tmp/opencode`) only on success. A missing
-or incompatible binary is a failure, not a skip. The checks do not assess
-remote providers or paid models. See [host selection](host-updates.md).
+`bun run verify:host` builds the package, probes OpenCode, checks the native tool contracts and runs the [installed-package scenarios](../scripts/e2e-v2/README.md#modes). It uses disposable profiles and loopback providers, not paid models. It never publishes.
 
-`bun run e2e:v2` verifies the host and tarball hashes, isolates `HOME` and XDG
-state, then exercises the installed package with loopback providers. The matrix
-in `scripts/e2e-v2/parity.json` lists scenarios, not results. Read `core-evidence.json`
-and `parity-evidence.json` in `vvoc-e2e-evidence/` under the scratch base.
-Every mandatory row needs a pass or an explicitly accepted residual.
+Selection order: absolute `VVOC_E2E_V2_HOST`, the [pinned location](../scripts/e2e-v2/README.md#pinned-inputs), then `opencode` on `PATH`. Missing or mismatched binaries fail the run. For a different version, follow [host selection](host-updates.md); don't substitute a checksum just to pass.
 
 ### Keep runs separate
 
-Two checkouts can write the same evidence filenames. The native matrix even removes
-its previous success file before checking the build. Use a fresh directory per run.
-In one checkout, serialize builds and host checks: `bun run build` replaces `dist/`.
+`verify:host` prints a private run directory under `VVOC_E2E_SCRATCH` (default `/tmp/opencode`). Use an absolute scratch base outside the checkout. Read `vvoc-contracts-host-evidence/compatibility-evidence.json` for the native matrix and `vvoc-e2e-evidence/parity-evidence.json` for installed scenarios. A probe alone is not a pass. Report failed and unverified rows separately from accepted residuals.
 
-From the repository root with dependencies installed and the [pinned host](../scripts/e2e-v2/README.md#pinned-inputs)
-selected, use this Bash sequence for a full local comparison, not for a docs-only edit:
-
-```bash
-(
-  set -eu
-  run=$(mktemp -d "${TMPDIR:-/tmp}/vv.XXXXXXXX")
-  export VVOC_E2E_SCRATCH="$run" VVOC_PROBE_TMP="$run/probes"
-  printf 'Evidence: %s\n' "$run"
-  git rev-parse HEAD
-  git status --short
-  bun run build
-  bun run contracts:host --probe
-  bun run contracts:host
-  test -s "$run/vvoc-contracts-host-evidence/compatibility-evidence.json"
-  bun run e2e:v2
-  test -s "$run/vvoc-e2e-evidence/parity-evidence.json"
-)
-```
-
-If a command fails, start with its diagnostic. For a pin mismatch, verify the binary
-and version rather than trusting a new digest just to pass. For a parity failure,
-inspect the failed row and its tier, not another run's JSON. Keep the revision,
-local diff status, host identity and relevant outcomes with the review. Remove
-only your own run directory after collecting the evidence. Never publish raw scratch
-profiles or logs as a substitute for a sanitized result.
+Serialize builds in the same checkout: both commands replace `dist/`. When troubleshooting individual commands (`contracts:host`, `e2e:v2`), set a fresh scratch base yourself. Keep the revision, local diff status, host identity and relevant outcomes with the review. Remove only your own run directory after collecting evidence. Never publish raw profiles or logs.
 
 ## CLI and TUI smoke tests
 
@@ -136,13 +95,5 @@ bun run tui:local -- --scope project
 ```
 
 The command defaults to `effective` config resolution. It builds the package, creates a temporary isolated config home with a native `cli.json` whose plugin list points at a local directory forwarder re-exporting the freshly built `dist/tui.js`, dropping only the previously managed vv-opencode entry while preserving unrelated settings and comments, and forwards the remaining arguments to OpenCode. Your original OpenCode, cli, and vvoc config files are not modified, and the temporary config is removed after OpenCode exits. Restart the command after source changes because runtime plugins do not live reload.
-
-Full release verification:
-
-```bash
-bun run release:check
-bun run check
-bun run pack:check
-```
 
 See [checks by change](../CONTRIBUTING.md#checks-by-change), [real-host scenarios](../scripts/e2e-v2/README.md) and [release procedures](releases.md).
