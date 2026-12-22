@@ -89,7 +89,7 @@ async function makePlugin(
       { id: "general", name: "General", mode: "subagent" },
       { id: "explore", name: "Explore", mode: "subagent" },
       { id: "guardian", name: "Guardian", mode: "subagent" },
-      { id: "vv-implementer", name: "Implementer", mode: "subagent" },
+      { id: "vv-worker", name: "Worker", mode: "subagent" },
     ],
   });
   const fakeContext = {
@@ -255,7 +255,7 @@ describe("PeakHoursPlugin grace and exemptions", () => {
 
   test("treats managed subagent and guardian agents as soft", async () => {
     const harness = await makePlugin();
-    for (const agent of ["vv-implementer", "guardian"]) {
+    for (const agent of ["vv-worker", "guardian"]) {
       await expect(harness.modelRequest({ agent })).resolves.toBeUndefined();
     }
   });

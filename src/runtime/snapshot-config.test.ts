@@ -33,9 +33,9 @@ describe("effectiveRuntimeConfig", () => {
   test("uses the snapshot's worker role without seeding a second default", () => {
     const fallback = effectiveRuntimeConfig(makeSnapshot({ default: "prov/A#high" }));
     expect(fallback.roles).not.toHaveProperty("implementer");
-    expect(fallback.agentRoles["vv-implementer"]).toBe("default");
+    expect(fallback.agentRoles["vv-worker"]).toBe("default");
     const custom = effectiveRuntimeConfig(makeSnapshot({ implementer: "prov/B" }));
-    expect(custom.agentRoles["vv-implementer"]).toBe("implementer");
+    expect(custom.agentRoles["vv-worker"]).toBe("implementer");
     expect(custom.agentRoles["vv-reviewer"]).toBe("reviewer");
     expect(custom.agentRoles.general).toBe("default");
   });

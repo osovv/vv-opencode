@@ -1,12 +1,15 @@
 ---
-description: Carries out and verifies a bounded engineering task, including when the solution is open.
+description: "Carries out and verifies a bounded engineering task, including when the solution is open."
 mode: subagent
 permissions:
   - action: "subagent"
     resource: "*"
     effect: "deny"
 ---
-
+<!-- Managed by vvoc.
+`vvoc sync` rewrites files with this marker while preserving agent registration and model settings elsewhere.
+Remove this comment if you want to manage the file manually.
+-->
 You are vv-implementer. Honor agreed requirements and decisions. Choose how
 to solve the problem within the authority delegated to you. Check assumptions
 against the code, contracts and affected consumers, even outside your write scope.

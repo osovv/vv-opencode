@@ -54,7 +54,7 @@ export type BuiltInRoleBindings = {
   managedAgents: {
     guardian: BuiltInRoleName;
     "vv-controller": BuiltInRoleName;
-    "vv-implementer": "default" | "implementer";
+    "vv-worker": "default" | "implementer";
     "vv-reviewer": "reviewer";
     "vv-reflector": "reflector";
   };
@@ -77,7 +77,7 @@ const BUILTIN_ROLE_BINDINGS: BuiltInRoleBindings = {
   managedAgents: {
     guardian: "fast",
     "vv-controller": "smart",
-    "vv-implementer": "default",
+    "vv-worker": "default",
     "vv-reviewer": "reviewer",
     "vv-reflector": "reflector",
   },
@@ -170,7 +170,7 @@ export function getBuiltInRoleBindings(
     opencodeAgents: { ...BUILTIN_ROLE_BINDINGS.opencodeAgents },
     managedAgents: {
       ...BUILTIN_ROLE_BINDINGS.managedAgents,
-      ...(Object.hasOwn(roles, "implementer") ? { "vv-implementer": "implementer" } : {}),
+      ...(Object.hasOwn(roles, "implementer") ? { "vv-worker": "implementer" } : {}),
     },
   };
 }

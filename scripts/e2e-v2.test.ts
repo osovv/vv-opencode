@@ -474,7 +474,7 @@ describe("built-plugin smoke ownership", () => {
 describe("parity inventory", () => {
   test("fresh discovery requires worker restrictions and excludes retired profiles", () => {
     const deny = (action: string) => ({ action, resource: "*", effect: "deny" });
-    const worker = { name: "vv-implementer", mode: "subagent", permissions: [deny("subagent")] };
+    const worker = { name: "vv-worker", mode: "subagent", permissions: [deny("subagent")] };
     const reviewer = { name: "vv-reviewer", mode: "subagent", permissions: [deny("subagent"), deny("edit")] };
     const agents = [
       { name: "general" },
@@ -485,7 +485,7 @@ describe("parity inventory", () => {
       reviewer,
     ];
     expect(hasNativeAgentInventory(agents)).toBe(true);
-    for (const name of ["enhancer", "investigator", "vv-code-reviewer", "vv-spec-reviewer"]) {
+    for (const name of ["enhancer", "investigator", "vv-code-reviewer", "vv-spec-reviewer", "vv-implementer"]) {
       expect(hasNativeAgentInventory([...agents, { name }])).toBe(false);
     }
     for (const profile of [worker, reviewer]) {

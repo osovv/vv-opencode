@@ -649,14 +649,14 @@ describe("ModelRolesPlugin native delegation", () => {
     const project = await createProject({ default: "prov/m1", smart: "prov/m2" });
     const context = new FakeNativeContext(project);
     context.addAgent("vv-controller");
-    context.addAgent("vv-implementer");
+    context.addAgent("vv-worker");
 
     const registration = await registerModelRoles(context, {
       enabled: false,
       runtimeDeps: new FakeRuntimeHost(context).createDeps(),
     });
     expect(context.agents.get("vv-controller")?.model).toBeUndefined();
-    expect(context.agents.get("vv-implementer")?.model).toBeUndefined();
+    expect(context.agents.get("vv-worker")?.model).toBeUndefined();
     await registration.dispose();
   });
 
@@ -1047,7 +1047,7 @@ describe("creation reconciliation", () => {
       await waitFor(
         () => runtime.effectiveConfig().roles.implementer === (customLive ? "prov/C" : undefined),
       );
-      const worker = context.addAgent("vv-implementer");
+      const worker = context.addAgent("vv-worker");
       const literal = { providerID: "user", modelID: "literal" };
       context.addAgent("vv-reviewer", literal);
       await runtime.refresh();
@@ -1064,7 +1064,7 @@ describe("creation reconciliation", () => {
         ["explicit", { providerID: "user", modelID: "choice" }],
         ["inherited", live],
       ] as const) {
-        makeSession(context, id, { parentID: "root", agent: "vv-implementer", model });
+        makeSession(context, id, { parentID: "root", agent: "vv-worker", model });
         context.events.push({ type: "session.created", data: { sessionID: id } });
       }
       await waitFor(() => context.switchCalls.length > 0);
@@ -1093,14 +1093,14 @@ describe("creation reconciliation", () => {
         plugins: [
           {
             package: "@osovv/vv-opencode",
-            options: { modelIntent: { agents: { "vv-implementer": "vv-role:smart" } } },
+            options: { modelIntent: { agents: { "vv-worker": "vv-role:smart" } } },
           },
         ],
       }),
     );
     const context = new FakeNativeContext(project);
     context.addAgent("explore");
-    const worker = context.addAgent("vv-implementer");
+    const worker = context.addAgent("vv-worker");
     const reviewer = context.addAgent("vv-reviewer");
     makeSession(context, "root");
     const runtime = await acquireRuntime(context);
@@ -1114,7 +1114,7 @@ describe("creation reconciliation", () => {
       id: Model.ID.make("native"),
     });
     for (const [agent, model] of [
-      ["vv-implementer", { providerID: "prov", modelID: "smart" }],
+      ["vv-worker", { providerID: "prov", modelID: "smart" }],
       ["vv-reviewer", { providerID: "user", modelID: "native" }],
       ["explore", { providerID: "user", modelID: "custom" }],
     ] as const) {

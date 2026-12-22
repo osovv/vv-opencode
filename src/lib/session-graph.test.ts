@@ -68,7 +68,7 @@ function buildFixture(): { dir: string; dbPath: string } {
     [dir],
   );
   db.run(
-    "INSERT INTO session_v2 (id, project_id, parent_id, directory, title, version, agent, cost, tokens_input, tokens_output, time_created, time_updated, summary_diffs) VALUES ('child','p1','root',?, 'Child session','2.0.18','vv-implementer',0.1,300,40,1000,5000,NULL)",
+    "INSERT INTO session_v2 (id, project_id, parent_id, directory, title, version, agent, cost, tokens_input, tokens_output, time_created, time_updated, summary_diffs) VALUES ('child','p1','root',?, 'Child session','2.0.18','vv-worker',0.1,300,40,1000,5000,NULL)",
     [dir],
   );
   db.run(
@@ -489,13 +489,7 @@ pythonTest("aggregates the archive with filters and skill totals", () => {
       "shell",
     );
 
-    const byAgent = runExtractor(dbPath, dir, [
-      "--archive",
-      "--agent",
-      "vv-implementer",
-      "--top",
-      "5",
-    ]);
+    const byAgent = runExtractor(dbPath, dir, ["--archive", "--agent", "vv-worker", "--top", "5"]);
     expect((byAgent.totals as { sessions: number; calls: number; errors: number }).sessions).toBe(
       1,
     );

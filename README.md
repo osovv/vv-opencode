@@ -8,8 +8,8 @@ I built VVOC for my own daily work. I want to try a new model, change providers 
 
 ## What changes in OpenCode
 
-- **Assign models by job.** Try a different model for code review by changing the `reviewer` role. Keep the same review prompt and leave the controller and implementer on their current models.
-- **Delegate a problem or a specific fix.** `vv-implementer` can choose an approach within the agreed boundaries. It reports changes, checks and obstacles in the requested format. `vv-reviewer` independently checks the change without fixing or accepting it.
+- **Assign models by job.** Try a different model for code review by changing the `reviewer` role. Keep the same review prompt and leave the controller and worker on their current models.
+- **Delegate a problem or a specific fix.** `vv-worker` can choose an approach within the agreed boundaries. It reports changes, checks and obstacles in the requested format. `vv-reviewer` independently checks the change without fixing or accepting it.
 - **Match editing tools to the model.** One model can apply patches while another replaces exact strings, even when both use the same provider.
 - **Continue long tasks.** The agent can keep working notes across checkpoints. Between checkpoints, VVOC leaves earlier tool results intact so the provider can reuse the cached prompt prefix.
 - **Review how a task went.** Ask where agents needed your input, compare reported costs across models or check how much context the next few turns used after a summary.
@@ -17,6 +17,8 @@ I built VVOC for my own daily work. I want to try a new model, change providers 
 ## Install VVOC 3.0
 
 **Already using VVOC?** Back up global and project profiles and start with the [migration prompt](https://github.com/osovv/vv-opencode/blob/main/docs/migrate-to-v3.md). An upgrade can install the new CLI before sync rejects an incompatible profile.
+
+**Upgrading from an earlier RC?** Replace `vv-implementer` with `vv-worker` in assignments, permissions and agent overrides before delegating again. There is no alias. The optional model role is still `implementer` and falls back to `default`. Sync retires recognized, unreferenced stock copies. Inspect any skipped files and transfer your customizations manually.
 
 Global setup makes `vv-controller` the default agent. Unless you override the defaults, it enables Code Mode agents, hides model identity and disables built-in image generation, video generation, automation and classification. Guardian can approve low-risk actions automatically.
 

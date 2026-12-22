@@ -3,7 +3,6 @@ import { deliverNativeAssets } from "./native-assets.js";
 import {
   commitAgentFile,
   inspectAgentFile,
-  isPreviousWorker,
   isPublishedPrompt,
   preserveAgentSelection,
   referencedAgentPaths,
@@ -317,7 +316,7 @@ async function resolveInlineSystemActions(
   const actions = new Map<string, InlineSystemAction>();
   for (const [agentName, override] of inlineOverrides) {
     if (!override.definesSystem) continue;
-    if (agentName === "vv-reviewer" || agentName === "vv-implementer") continue;
+    if (agentName === "vv-reviewer" || agentName === "vv-worker") continue;
     const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
     const data = await inspectAgentFile(agentPath);
     if (
@@ -435,7 +434,7 @@ async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]>
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
     const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
     const override = inlineOverrides.get(agentName);
-    if (agentName === "vv-reviewer" || agentName === "vv-implementer") {
+    if (agentName === "vv-reviewer" || agentName === "vv-worker") {
       if (references.has(resolve(agentPath))) {
         results.push(skipAgent(agentPath, "referenced by native config"));
       } else {
@@ -476,15 +475,11 @@ async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]>
 // Match both parts of the previous stock profile. An inline override can
 // have caused keys to be omitted when the file was originally installed.
 function isPreviousWorkingProfile(
-  name: "vv-reviewer" | "vv-implementer",
+  name: "vv-reviewer" | "vv-worker",
   current: Buffer,
   omitKeys?: ReadonlySet<string>,
 ): boolean {
-  if (name === "vv-implementer" && isPreviousWorker(current)) return true;
-  const previous = { ...getManagedNativeAgentFrontmatter(name) };
-  if (name === "vv-implementer") {
-    previous.description = "Implements and verifies a bounded change within an established design.";
-  }
+  const previous = getManagedNativeAgentFrontmatter(name);
   const text = current.toString();
   if (!current.equals(Buffer.from(text))) return false;
   for (const keys of [undefined, omitKeys]) {
@@ -496,7 +491,7 @@ function isPreviousWorkingProfile(
 
 async function upgradeWorkingProfile(
   paths: ResolvedPaths,
-  name: "vv-reviewer" | "vv-implementer",
+  name: "vv-reviewer" | "vv-worker",
   override: InlineAgentOverride | undefined,
 ): Promise<WriteResult[]> {
   const path = getManagedAgentPromptPath(paths.managedAgentsDirPath, name);

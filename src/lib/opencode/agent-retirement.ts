@@ -18,8 +18,13 @@ import { getGlobalOpencodeDir } from "../vvoc-paths.js";
 import { parseObjectDocument } from "./shared-utils.js";
 import type { JsonObject, WriteResult } from "./shared-utils.js";
 
-// SHA-256 of the full discovered Markdown rendered by 22a9932, not the templates.
+// SHA-256 of full discovered Markdown, not the templates.
 const retired = {
+  "vv-implementer": [
+    "7c5c4e9a1115b2053f7365fbc57c9a38827c89caf3ecf14027b6c3655d3b5633",
+    "8dca0daa1427475d479d126a6bcfefa5a3195876d122a829e1dc6d4f2e80df1a", // fd51d44
+    "22af5f25fc6b11aa7cd147f15df3e4c625f2a41304f5e4c7d30b3b11fa6102e7", // f122c5b
+  ],
   enhancer: "852a6a5d184788c6d7ad860c725ec0c33d7ebc53f89a568ec323c48c9796d5dd",
   investigator: "0ba0cb7df941cbe92b91950410e3bccdbebbaee39e91d2a745e22c9a19035076",
   "vv-code-reviewer": "f8dae51f31c520addfdad36022c4c3727a58d679a7357de0d0d4f1456bcb9cf4",
@@ -32,14 +37,9 @@ export function preserveAgentSelection(name: unknown): boolean {
   return typeof name === "string" && (Object.hasOwn(retired, name) || /\{(?:env|file):/.test(name));
 }
 
-export function isPreviousWorker(data: Buffer): boolean {
-  return digest(data) === "7c5c4e9a1115b2053f7365fbc57c9a38827c89caf3ecf14027b6c3655d3b5633";
-}
-
 // SHA-256 after template substitution, excluding the separately checked header
 // and native frontmatter. Keep these when changing a shipped prompt.
 const published: Record<string, readonly string[]> = {
-  "vv-implementer": ["184f2ac05248e6a59d9e1dfffbc0bc380b8e95049aeb4275dec084b83592ded2"],
   "vv-reviewer": ["b92888c6d94786abf4c172220a24839a925d7299f285d8fc769a262c29101079"],
   "vv-controller": [
     "e7db0c5da44d2f9515daa940611a5deac45013aa0fb489c248c47b9ab2f29668",
@@ -206,7 +206,7 @@ export async function retireAgents(
     if (data === undefined) continue;
     if (
       data === "unsafe" ||
-      digest(data) !== hash ||
+      !(Array.isArray(hash) ? hash.includes(digest(data)) : hash === digest(data)) ||
       indirectDefault ||
       (await ambiguousDiscovery(paths))
     ) {

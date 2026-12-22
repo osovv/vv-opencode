@@ -7,7 +7,7 @@ function fixture() {
   const session = {
     id: "ses_child",
     parentID: "ses_root",
-    agent: "vv-implementer",
+    agent: "vv-worker",
     location: { directory: "/CANARY" },
     projectID: "project",
     title: "CANARY",
@@ -89,7 +89,7 @@ test("separates selected, built-in fallback, recorded toggles, last hook and sta
   expect(report).toMatchObject({
     version: 1,
     sessionID: "ses_child",
-    agent: { selected: "vv-implementer", builtInRole: "default" },
+    agent: { selected: "vv-worker", builtInRole: "default" },
     model: {
       selected: "local/selected",
       recordedCandidate: "local/selected",
