@@ -737,6 +737,7 @@ export async function runPackedChecks(repoRoot: string): Promise<number> {
       "dist/index.js",
       "dist/cli.js",
       "templates/skills/vvoc-usage-analytics/SKILL.md",
+      "templates/skills/vvoc-refresh-workspace/SKILL.md",
       "templates/skills/vvoc-project-session-history/SKILL.md",
     ];
     for (const asset of requiredAssets) {

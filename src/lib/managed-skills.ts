@@ -19,6 +19,7 @@ const formerSkillNames = [
 export const MANAGED_SKILL_NAMES = [
   "vvoc-usage-analytics",
   "vvoc-project-session-history",
+  "vvoc-refresh-workspace",
 ] as const;
 
 async function statEntry(path: string) {

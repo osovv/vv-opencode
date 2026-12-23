@@ -120,6 +120,7 @@ export async function runContextParity(
     }
     const current = String(instructions.at(-1)?.content);
     if (!current.includes(join(base, session)) ||
+      !current.includes("Use vvoc-refresh-workspace") ||
       !current.includes("Replace stale entries") || !current.includes("reorganize your own notes"))
       throw Error("workspace guidance");
     if (tools.length !== 1 || !tools[0]?.description.includes("substantial work remains") ||

@@ -193,7 +193,7 @@
       "surface": "Independent skill discovery",
       "phase": "integration",
       "status": "implemented-full",
-      "acceptance": "An external synthetic vv-spec appears exactly once and loads successfully alongside both native skills in an opt-in compact listing. Native-only discovery retains the default markup.",
+      "acceptance": "An external synthetic vv-spec appears exactly once and loads successfully alongside all native skills in an opt-in compact listing. Native-only discovery retains the default markup.",
       "command": "bun scripts/e2e-v2.ts --aggregate"
     },
     {

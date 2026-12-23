@@ -68,6 +68,12 @@ export interface CoreRunSummary {
   readonly error?: string;
 }
 
+const nativeSkillMarkers = {
+  "vvoc-usage-analytics": "mode=ro",
+  "vvoc-project-session-history": "mode=ro",
+  "vvoc-refresh-workspace": "state.md",
+};
+
 /**
  * Default evidence location under the harness scratch base. Keep run artifacts outside the workspace.
  */
@@ -1681,13 +1687,13 @@ export async function runIndependentDiscovery(
         };
         const skills = await inventory("skill");
         const agents = await inventory("agent");
-        const names = ["vvoc-usage-analytics", "vvoc-project-session-history"];
+        const names = Object.keys(nativeSkillMarkers);
         const usagePath = "templates/skills/vvoc-usage-analytics/SKILL.md";
         const shipped = await sha256File(join(input.packageDir, usagePath));
         const source = await sha256File(join(input.workspaceRoot, usagePath));
-        const native = names.every(
-          (name) =>
-            skills.filter((item) => item.name === name && String(item.content).includes("mode=ro"))
+        const native = Object.entries(nativeSkillMarkers).every(
+          ([name, marker]) =>
+            skills.filter((item) => item.name === name && String(item.content).includes(marker))
               .length === 1,
         );
         const registered = hasNativeAgentInventory(agents);
@@ -2734,17 +2740,18 @@ export async function runInstalledSurface(input: {
     const subagentsPresent =
       agents.MANAGED_SUBAGENT_NAMES?.length === requiredSubagents.length &&
       requiredSubagents.every((name) => agents.MANAGED_SUBAGENT_NAMES?.includes(name));
-    const requiredSkills = ["vvoc-usage-analytics", "vvoc-project-session-history"];
+    const requiredSkills = Object.keys(nativeSkillMarkers);
     const skillsPresent =
-      skills.MANAGED_SKILL_NAMES?.length === 2 &&
+      skills.MANAGED_SKILL_NAMES?.length === requiredSkills.length &&
       requiredSkills.every((name) => (skills.MANAGED_SKILL_NAMES ?? []).includes(name));
-    const skillText = await Promise.all(
-      requiredSkills.map((name) => skills.loadManagedSkillTemplate?.(name)),
+    const skillMarkerMatches = await Promise.all(
+      Object.entries(nativeSkillMarkers).map(async ([name, marker]) =>
+        (await skills.loadManagedSkillTemplate?.(name))?.includes(marker)),
     );
     const controllerText = (await agents.loadManagedAgentPromptTemplate?.("vv-controller")) ?? "";
     const nativeSemantics =
       requiredSubagents.every((name) => agents.getManagedSubagentDefinition?.(name)?.mode === "subagent") &&
-      skillText.every((text) => text?.includes("mode=ro")) &&
+      skillMarkerMatches.every(Boolean) &&
       controllerText.length > 0;
     record(
       "managed-agents-skills",

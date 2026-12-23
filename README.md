@@ -11,7 +11,7 @@ I built VVOC for my own daily work. I want to try a new model, change providers 
 - **Assign models by job.** Try a different model for code review by changing the `reviewer` role. Keep the same review prompt and leave the controller and worker on their current models.
 - **Delegate a problem or a specific fix.** `vv-worker` can choose an approach within the agreed boundaries. It reports changes, checks and obstacles in the requested format. `vv-reviewer` independently checks the change without fixing or accepting it.
 - **Match editing tools to the model.** One model can apply patches while another replaces exact strings, even when both use the same provider.
-- **Continue long tasks.** The agent can keep working notes across checkpoints. Between checkpoints, VVOC leaves earlier tool results intact so the provider can reuse the cached prompt prefix.
+- **Continue long tasks.** Ask “Refresh the session workspace, compact and continue.” [`vvoc-refresh-workspace`](templates/skills/vvoc-refresh-workspace/SKILL.md) guides the agent to keep current decisions and the next step in `state.md`, with links to details. A refresh alone doesn't request compaction. Between checkpoints, VVOC leaves earlier tool results intact so the provider can reuse the cached prompt prefix.
 - **Review how a task went.** Ask where agents needed your input, compare reported costs across models or check how much context the next few turns used after a summary.
 
 ## Install VVOC 3.0

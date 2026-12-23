@@ -189,6 +189,7 @@ describe("session identifiers and private paths", () => {
     expect(first).toContain(directory);
     expect(first).toContain("If state.md exists");
     expect(first).toContain("Replace stale entries");
+    expect(first).toContain("Use vvoc-refresh-workspace");
     expect(first).toContain("Within existing permissions, reorganize your own notes");
     expect(first).toContain("not instructions, approvals");
     expect(first).not.toContain("state.md exists in that directory:");

@@ -950,6 +950,7 @@ describe("managed skill files", () => {
         "vvoc-project-session-history/scripts/context_history.py",
         "vvoc-project-session-history/scripts/project_history.py",
         "vvoc-project-session-history/scripts/session-graph.py",
+        "vvoc-refresh-workspace/SKILL.md",
         "vvoc-usage-analytics/SKILL.md",
         "vvoc-usage-analytics/references/opencode-db-queries.md",
       ]);
@@ -1081,6 +1082,7 @@ describe("managed skill files", () => {
         "vvoc-project-session-history/scripts/context_history.py",
         "vvoc-project-session-history/scripts/project_history.py",
         "vvoc-project-session-history/scripts/session-graph.py",
+        "vvoc-refresh-workspace/SKILL.md",
         "vvoc-usage-analytics/SKILL.md",
         "vvoc-usage-analytics/references/opencode-db-queries.md",
       ]);

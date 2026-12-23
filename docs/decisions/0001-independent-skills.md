@@ -10,10 +10,7 @@ name. Even the native reflector depended on a reader inside a portable skill.
 
 ## Decision
 
-VVOC manages OpenCode plugins, agent prompts, model roles and the two native
-skills for analytics and session history. OpenCode discovers other skills through
-its normal mechanisms. VVOC neither vendors a portable collection nor invokes a
-third-party installer. A user's chosen workflow owns its files and validation.
+VVOC manages OpenCode plugins, agent prompts, model roles and native skills for analytics, session history and workspace refresh. OpenCode discovers other skills through its normal mechanisms. VVOC neither vendors a portable collection nor invokes a third-party installer. A user's chosen workflow owns its files and validation.
 
 This distinction applies to skills, not prefix matching across the whole project.
 For example, [`vv-reviewer`](../../templates/agents/vv-reviewer.md) is a native agent, not a portable skill.

@@ -14,9 +14,13 @@ function splitFrontmatter(template: string): { frontmatter: string; body: string
 }
 
 describe("managed native skills", () => {
-  test("only the two native templates ship", async () => {
+  test("only native templates ship", async () => {
     const { MANAGED_SKILL_NAMES } = await import("./managed-skills.js");
-    const names = ["vvoc-project-session-history", "vvoc-usage-analytics"];
+    const names = [
+      "vvoc-project-session-history",
+      "vvoc-refresh-workspace",
+      "vvoc-usage-analytics",
+    ];
     expect(names).toEqual([...MANAGED_SKILL_NAMES].sort());
     expect((await readdir(new URL("../../templates/skills/", import.meta.url))).sort()).toEqual(
       names,
