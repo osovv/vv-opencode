@@ -1,3 +1,21 @@
+## 3.0.0-rc.11 (2026-12-23)
+
+### Summary
+
+VVOC 3.0.0-rc.11 makes agent prompts cleaner and safer to customize: VVOC management notices are no longer sent to models, and ownership markers now live outside prompt bodies so sync can upgrade stock profiles without overwriting manual edits. The controller is now guided to keep initiative within delegated authority and ask before speaking or committing on your behalf, while workers can choose open solutions within scope and reviewers are prompted to challenge their own findings. Long sessions gain the `vvoc-refresh-workspace` skill for keeping concise, linkable `state.md` notes before compaction. This release also includes a breaking rename of `vv-implementer` to `vv-worker` with migration guidance, plus consolidated verification commands and shorter, current documentation for upgrading and maintaining installations.
+
+* fix(agents): keep VVOC management notices out of model prompts (#150) ([07a0982](https://github.com/osovv/vv-opencode/commit/07a0982)), closes [#150](https://github.com/osovv/vv-opencode/issues/150)
+* feat(agents): keep controller initiative within delegated authority (#149) ([900195f](https://github.com/osovv/vv-opencode/commit/900195f)), closes [#149](https://github.com/osovv/vv-opencode/issues/149)
+* feat(context): add vvoc-refresh-workspace for resuming long sessions (#148) ([4d66f92](https://github.com/osovv/vv-opencode/commit/4d66f92)), closes [#148](https://github.com/osovv/vv-opencode/issues/148)
+* feat(dev): verify the repository and pinned OpenCode with two commands ([ac0e466](https://github.com/osovv/vv-opencode/commit/ac0e466))
+* feat(agents)!: rename vv-implementer to vv-worker (#147) ([600fc7b](https://github.com/osovv/vv-opencode/commit/600fc7b)), closes [#147](https://github.com/osovv/vv-opencode/issues/147)
+* Give workers room to solve the task and reviewers room to challenge it (#146) ([f122c5b](https://github.com/osovv/vv-opencode/commit/f122c5b)), closes [#146](https://github.com/osovv/vv-opencode/issues/146)
+* docs: consolidate developer checks and shorten maintainer procedures ([68b0e72](https://github.com/osovv/vv-opencode/commit/68b0e72))
+* docs: focus agent instructions and review on VVOC decisions and risks ([bf1a589](https://github.com/osovv/vv-opencode/commit/bf1a589))
+* docs: introduce VVOC through the workflow it keeps portable ([8b54982](https://github.com/osovv/vv-opencode/commit/8b54982))
+* docs: retire historical studies and link to current runtime checks ([687b780](https://github.com/osovv/vv-opencode/commit/687b780))
+* docs: retire user guides and keep a short VVOC 3 migration prompt ([03a5eab](https://github.com/osovv/vv-opencode/commit/03a5eab))
+
 ## 3.0.0-rc.10 (2026-12-21)
 
 ### Summary
