@@ -485,6 +485,12 @@ describe("parity inventory", () => {
       reviewer,
     ];
     expect(hasNativeAgentInventory(agents)).toBe(true);
+    for (const profile of agents.slice(1)) {
+      const dirty = agents.map((item) => item === profile
+        ? { ...item, system: `<!-- Managed by vvoc. -->\n${"system" in item ? item.system : ""}` }
+        : item);
+      expect(hasNativeAgentInventory(dirty)).toBe(false);
+    }
     for (const name of ["enhancer", "investigator", "vv-code-reviewer", "vv-spec-reviewer", "vv-implementer"]) {
       expect(hasNativeAgentInventory([...agents, { name }])).toBe(false);
     }

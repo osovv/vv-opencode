@@ -9,6 +9,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "jsonc-parser";
 import {
+  AGENT_MARKER,
+  LEGACY_PROMPT_HEADER,
+  MANAGED_NATIVE_AGENT_NAMES,
+  rawPromptMarkerPath,
   getManagedNativeAgentFrontmatter,
   loadManagedAgentPromptTemplate,
 } from "./managed-agents.js";
@@ -899,6 +903,19 @@ describe("managed prompt install", () => {
 
       const promptResults = await installManagedAgentPrompts(paths, { force: true });
       expect(promptResults).toHaveLength(6);
+      for (const name of MANAGED_NATIVE_AGENT_NAMES) {
+        const file = await readFile(join(paths.managedAgentsDirPath, `${name}.md`), "utf8");
+        const expected = stripMarkdownFrontmatter(
+          await loadManagedAgentPromptTemplate(name),
+        ).trim();
+        expect(file).toStartWith(`---\n${AGENT_MARKER}\n`);
+        expect(stripMarkdownFrontmatter(file)).toBe(`${expected}\n`);
+        if (name === "guardian") {
+          expect(await readFile(join(paths.vvocAgentsDirPath, "guardian.md"), "utf8")).toBe(
+            `${expected}\n`,
+          );
+        }
+      }
 
       const openCode = ensureManagedAgentRegistrationsConfigText(undefined, paths);
       const parsed = parse(openCode) as {
@@ -1191,10 +1208,7 @@ describe("managed skill files", () => {
 
 async function expectControllerBody(markdown: string): Promise<void> {
   const template = await loadManagedAgentPromptTemplate("vv-controller");
-  expect(markdown).toStartWith("<!-- Managed by vvoc.");
-  expect(markdown.replace(/^<!--[\s\S]*?-->\s*/, "").trim()).toBe(
-    stripMarkdownFrontmatter(template).trim(),
-  );
+  expect(markdown.trim()).toBe(stripMarkdownFrontmatter(template).trim());
 }
 
 /** Returns true when the path exists and false for ENOENT. */
@@ -1583,6 +1597,44 @@ describe("inspectInstallation", () => {
 });
 
 describe("managed agent user ownership", () => {
+  test("moves legacy markers out of all stock prompts and respects native opt-out", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "vvoc-prompt-migration-"));
+    try {
+      const paths = await resolvePaths({ scope: "project", cwd });
+      await installManagedAgentPrompts(paths, { force: false });
+      const originals = new Map<string, string>();
+      for (const name of MANAGED_NATIVE_AGENT_NAMES) {
+        const path = join(paths.managedAgentsDirPath, `${name}.md`);
+        const current = await readFile(path, "utf8");
+        originals.set(path, current);
+        const body = stripMarkdownFrontmatter(current);
+        await writeFile(
+          path,
+          current.replace(`${AGENT_MARKER}\n`, "").replace(body, () => LEGACY_PROMPT_HEADER + body),
+        );
+      }
+      const raw = join(paths.vvocAgentsDirPath, "guardian.md");
+      const policy = await readFile(raw, "utf8");
+      originals.set(raw, policy);
+      await rm(rawPromptMarkerPath(raw));
+      await writeFile(raw, LEGACY_PROMPT_HEADER + policy);
+      for (const action of ["updated", "kept"]) {
+        const results = await syncManagedAgentPrompts(paths, { force: false });
+        for (const [path, expected] of originals) {
+          expect(results).toContainEqual(expect.objectContaining({ action, path }));
+          expect(await readFile(path, "utf8")).toBe(expected);
+        }
+      }
+      const path = join(paths.managedAgentsDirPath, "vv-controller.md");
+      const manual = (await readFile(path, "utf8")).replace(`${AGENT_MARKER}\n`, "");
+      await writeFile(path, manual);
+      await syncManagedAgentPrompts(paths, { force: true });
+      expect(await readFile(path, "utf8")).toBe(manual);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   test("preserves user-owned frontmatter while refreshing the managed body", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-agent-ownership-"));
     try {
@@ -1767,7 +1819,7 @@ describe("managed agent user ownership", () => {
     }
   });
 
-  test("recognizes stock legacy inline prompts but preserves marker-bearing edits", async () => {
+  test("migrates stock legacy inline prompts without claiming edits or unmarked old copies", async () => {
     const configHome = await mkdtemp(join(tmpdir(), "vvoc-agent-legacy-file-"));
     try {
       const paths = await resolvePaths({
@@ -1779,8 +1831,14 @@ describe("managed agent user ownership", () => {
       await mkdir(paths.vvocAgentsDirPath, { recursive: true });
       const legacyPath = join(paths.vvocAgentsDirPath, "vv-controller.md");
       await installManagedAgentPrompts(paths, { force: false });
-      const native = join(paths.managedAgentsDirPath, "vv-controller.md");
-      await writeFile(legacyPath, stripMarkdownFrontmatter(await readFile(native, "utf8")));
+      const previous = stripMarkdownFrontmatter(
+        await readFile(
+          new URL("../../fixtures/agents/vv-controller-2178030.md.txt", import.meta.url),
+          "utf8",
+        ),
+      );
+      const optedOut = previous.slice(LEGACY_PROMPT_HEADER.length);
+      await writeFile(legacyPath, optedOut);
       await writeFile(
         paths.opencodeConfigPath,
         JSON.stringify(
@@ -1791,10 +1849,18 @@ describe("managed agent user ownership", () => {
         "utf8",
       );
 
+      await syncManagedAgentPrompts(paths, { force: true });
+      expect(await readFile(legacyPath, "utf8")).toBe(optedOut);
+      await writeFile(legacyPath, previous);
       const results = await syncManagedAgentPrompts(paths, { force: true });
       const legacy = await readFile(legacyPath, "utf8");
       await expectControllerBody(legacy);
-      expect(results).toContainEqual(expect.objectContaining({ action: "kept", path: legacyPath }));
+      expect(results).toContainEqual(
+        expect.objectContaining({ action: "updated", path: legacyPath }),
+      );
+      await writeFile(legacyPath, optedOut);
+      await syncManagedAgentPrompts(paths, { force: false });
+      expect(await readFile(legacyPath, "utf8")).toBe(legacy);
       expect(await readFile(paths.opencodeConfigPath, "utf8")).toContain(
         "{file:../vvoc/agents/vv-controller.md}",
       );
@@ -1806,6 +1872,10 @@ describe("managed agent user ownership", () => {
         expect.objectContaining({ action: "skipped", path: legacyPath }),
       );
       expect(await readFile(legacyPath, "utf8")).toBe(edited);
+      await rm(rawPromptMarkerPath(legacyPath));
+      await writeFile(legacyPath, optedOut);
+      await syncManagedAgentPrompts(paths, { force: true });
+      expect(await readFile(legacyPath, "utf8")).toBe(optedOut);
     } finally {
       await rm(configHome, { recursive: true, force: true });
     }

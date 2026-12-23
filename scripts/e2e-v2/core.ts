@@ -1621,6 +1621,8 @@ export async function controlPrompt(
 export function hasNativeAgentInventory(agents: readonly AnyRecord[]): boolean {
   const retired = ["enhancer", "investigator", "vv-spec-reviewer", "vv-code-reviewer", "vv-implementer"];
   if (agents.some((item) => retired.includes(String(item.name)))) return false;
+  const managed = ["vv-controller", "vv-worker", "vv-reviewer", "vv-reflector", "guardian"];
+  if (agents.some((item) => managed.includes(String(item.name)) && String(item.system).includes("Managed by vvoc"))) return false;
   const agent = (name: string) => agents.find((item) => item.name === name);
   const denies = (name: string, action: string) => {
     const profile = agent(name);

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  LEGACY_PROMPT_HEADER,
   MANAGED_NATIVE_AGENT_NAMES,
   MANAGED_PRIMARY_AGENT_NAMES,
   getManagedNativeAgentFrontmatter,
@@ -193,7 +194,7 @@ describe("managed agent prompts", () => {
       );
       await writeFile(
         getManagedAgentPromptPath(projectAgentsDir, "guardian"),
-        "Project guardian prompt.\n",
+        LEGACY_PROMPT_HEADER + "Project guardian prompt.\n",
         "utf8",
       );
 

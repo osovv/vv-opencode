@@ -15,6 +15,11 @@ import { lstat, mkdir, readlink, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
+  AGENT_MARKER,
+  legacyPromptBody,
+  RAW_PROMPT_MARKER,
+  managedNativeBody,
+  rawPromptMarkerPath,
   MANAGED_NATIVE_AGENT_NAMES,
   type ManagedAgentPromptName,
   getManagedAgentPromptPath,
@@ -132,7 +137,7 @@ const MANAGED_AGENT_FRONTMATTER_KEYS = new Set([
  */
 function renderNativeAgentMarkdown(
   agentName: ManagedAgentPromptName,
-  template: string,
+  body: string,
   options: {
     preservedFrontmatter?: string | undefined;
     omitKeys?: ReadonlySet<string> | undefined;
@@ -145,7 +150,7 @@ function renderNativeAgentMarkdown(
           getManagedNativeAgentFrontmatter(agentName),
           options.omitKeys,
         );
-  return `---\n${inner}\n---\n${renderPromptBody(template)}`;
+  return `---\n${AGENT_MARKER}\n${inner}\n---\n${body}`;
 }
 
 /**
@@ -177,16 +182,9 @@ function stripFrontmatterKeys(inner: string, omitKeys?: ReadonlySet<string>): st
 /** Returns the inner frontmatter text of a markdown file, without the `---` fences. */
 function extractFrontmatterBlock(text: string): string | undefined {
   const match = text.replaceAll("\r\n", "\n").match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
-  return match?.[1];
+  const inner = match?.[1];
+  return inner?.startsWith(`${AGENT_MARKER}\n`) ? inner.slice(AGENT_MARKER.length + 1) : inner;
 }
-
-const MANAGED_FILE_HEADER = [
-  "<!-- Managed by vvoc.",
-  "`vvoc sync` rewrites files with this marker while preserving agent registration and model settings elsewhere.",
-  "Remove this comment if you want to manage the file manually.",
-  "-->",
-  "",
-].join("\n");
 
 function renderNativeAgentFrontmatterInner(
   frontmatter: ManagedNativeAgentFrontmatter,
@@ -216,14 +214,14 @@ function renderNativeAgentFrontmatterInner(
 function isCanonicalManagedFrontmatter(
   text: string,
   agentName: ManagedAgentPromptName,
-  omitKeys: ReadonlySet<string>,
+  omitKeys?: ReadonlySet<string>,
 ): boolean {
   const inner = extractFrontmatterBlock(text);
   if (inner === undefined) return false;
   const defaults = getManagedNativeAgentFrontmatter(agentName);
   return (
     inner === renderNativeAgentFrontmatterInner(defaults) ||
-    inner === renderNativeAgentFrontmatterInner(defaults, omitKeys) ||
+    (omitKeys !== undefined && inner === renderNativeAgentFrontmatterInner(defaults, omitKeys)) ||
     // Stock through 3.0.0-rc.5. Never infer ownership of other descriptions.
     (agentName === "vv-controller" &&
       inner ===
@@ -282,22 +280,16 @@ function readInlineManagedAgentOverrides(
   return overrides;
 }
 
-// The header is necessary but never sufficient. Only native profiles may
-// have a separate, user-owned frontmatter block before the managed body.
-function knownPrompt(
-  name: ManagedAgentPromptName,
-  data: Buffer,
-  next: string,
-  native: boolean,
-): boolean {
+// A stock body alone is not proof of ownership: removing the marker opts out.
+function knownPrompt(name: ManagedAgentPromptName, data: Buffer, next: string): boolean {
   const text = data.toString();
   if (!data.equals(Buffer.from(text))) return false;
-  const body = native ? text.replace(/^---\n[\s\S]*?\n---\n/, "") : text;
-  return (
-    body === next ||
-    (body.startsWith(MANAGED_FILE_HEADER) &&
-      isPublishedPrompt(name, body.slice(MANAGED_FILE_HEADER.length)))
-  );
+  const body = managedNativeBody(text);
+  return body !== undefined && stockBody(name, body, next);
+}
+
+function stockBody(name: ManagedAgentPromptName, body: string, next: string): boolean {
+  return body === next || isPublishedPrompt(name, body);
 }
 
 type InlineSystemAction = "skip" | "conflict" | Buffer;
@@ -323,7 +315,7 @@ async function resolveInlineSystemActions(
       !data ||
       data === "unsafe" ||
       references.has(resolve(agentPath)) ||
-      !knownPrompt(agentName, data, await renderManagedPrompt(agentName), true)
+      !knownPrompt(agentName, data, await renderManagedPrompt(agentName))
     ) {
       actions.set(agentName, data === undefined ? "skip" : "conflict");
       continue;
@@ -434,6 +426,8 @@ async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]>
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
     const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
     const override = inlineOverrides.get(agentName);
+    const legacyResult = await syncLegacyInlineManagedPrompt(paths, agentName, override);
+    if (legacyResult) results.push(legacyResult);
     if (agentName === "vv-reviewer" || agentName === "vv-worker") {
       if (references.has(resolve(agentPath))) {
         results.push(skipAgent(agentPath, "referenced by native config"));
@@ -442,8 +436,6 @@ async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]>
       }
       continue;
     }
-    const legacyResult = await syncLegacyInlineManagedPrompt(paths, agentName, override);
-    if (legacyResult) results.push(legacyResult);
     const systemAction = inlineSystem.get(agentName);
     if (systemAction !== undefined) {
       results.push(
@@ -472,23 +464,6 @@ async function deliverAgentPrompts(paths: ResolvedPaths): Promise<WriteResult[]>
   return results;
 }
 
-// Match both parts of the previous stock profile. An inline override can
-// have caused keys to be omitted when the file was originally installed.
-function isPreviousWorkingProfile(
-  name: "vv-reviewer" | "vv-worker",
-  current: Buffer,
-  omitKeys?: ReadonlySet<string>,
-): boolean {
-  const previous = getManagedNativeAgentFrontmatter(name);
-  const text = current.toString();
-  if (!current.equals(Buffer.from(text))) return false;
-  for (const keys of [undefined, omitKeys]) {
-    const header = `---\n${renderNativeAgentFrontmatterInner(previous, keys)}\n---\n${MANAGED_FILE_HEADER}`;
-    if (text.startsWith(header)) return isPublishedPrompt(name, text.slice(header.length));
-  }
-  return false;
-}
-
 async function upgradeWorkingProfile(
   paths: ResolvedPaths,
   name: "vv-reviewer" | "vv-worker",
@@ -497,14 +472,14 @@ async function upgradeWorkingProfile(
   const path = getManagedAgentPromptPath(paths.managedAgentsDirPath, name);
   const current = await inspectAgentFile(path);
   if (current === "unsafe") return [skipAgent(path, "linked or unsafe agent")];
-  const template = await loadManagedAgentPromptTemplate(name);
-  const next = renderNativeAgentMarkdown(name, template, { omitKeys: override?.managedKeys });
+  const body = await renderManagedPrompt(name);
+  const next = renderNativeAgentMarkdown(name, body, { omitKeys: override?.managedKeys });
   const unchanged = current?.equals(Buffer.from(next));
   if (
     current &&
     !unchanged &&
-    !current.equals(Buffer.from(renderNativeAgentMarkdown(name, template))) &&
-    !isPreviousWorkingProfile(name, current, override?.managedKeys)
+    (!knownPrompt(name, current, body) ||
+      !isCanonicalManagedFrontmatter(current.toString(), name, override?.managedKeys))
   ) {
     return [skipAgent(path, "customized agent")];
   }
@@ -528,15 +503,12 @@ async function syncManagedPrompt(
 ): Promise<WriteResult> {
   const agentPath = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
   const current = await inspectAgentFile(agentPath);
-  const template = await loadManagedAgentPromptTemplate(agentName);
-  if (
-    current === "unsafe" ||
-    (current && !knownPrompt(agentName, current, renderPromptBody(template), true))
-  ) {
+  const body = await renderManagedPrompt(agentName);
+  if (current === "unsafe" || (current && !knownPrompt(agentName, current, body))) {
     return skipAgent(agentPath, "linked or customized agent");
   }
   const currentText = current?.toString();
-  const nextText = renderNativeAgentMarkdown(agentName, template, {
+  const nextText = renderNativeAgentMarkdown(agentName, body, {
     preservedFrontmatter: currentText && extractFrontmatterBlock(currentText),
     omitKeys: inlineOverride?.managedKeys,
   });
@@ -562,20 +534,30 @@ async function syncRawPrompt(
   const current = await inspectAgentFile(path);
   if (legacy && current === undefined) return undefined;
   const next = await renderManagedPrompt(name);
-  if (current === "unsafe" || (current && !knownPrompt(name, current, next, false))) {
-    return skipAgent(path, "linked or customized prompt");
+  if (current === "unsafe") return skipAgent(path, "linked or customized prompt");
+  // Raw prompts have no frontmatter. Keep ownership outside the file, and
+  // never claim an unmarked copy just because it matches an old template.
+  const marker = rawPromptMarkerPath(path);
+  const flag = await inspectAgentFile(marker);
+  if (flag === "unsafe" || (flag && !flag.equals(Buffer.from(RAW_PROMPT_MARKER)))) {
+    return skipAgent(path, "unsafe or customized prompt marker");
   }
-  if (current?.equals(Buffer.from(next))) return { action: "kept", path };
+  if (current) {
+    if (current.equals(Buffer.from(next))) return { action: "kept", path };
+    const text = current.toString();
+    const body = legacyPromptBody(text) ?? (flag ? text : undefined);
+    if (!current.equals(Buffer.from(text)) || body === undefined || !stockBody(name, body, next)) {
+      return skipAgent(path, "linked or customized prompt");
+    }
+  }
+  if (!flag) await commitAgentFile(marker, undefined, RAW_PROMPT_MARKER);
   await commitAgentFile(path, current, next);
   return { action: current ? "updated" : "created", path };
 }
 
 async function renderManagedPrompt(agentName: ManagedAgentPromptName): Promise<string> {
-  return renderPromptBody(await loadManagedAgentPromptTemplate(agentName));
-}
-
-function renderPromptBody(template: string): string {
-  return `${MANAGED_FILE_HEADER}${stripMarkdownFrontmatter(template).trim()}\n`;
+  const template = await loadManagedAgentPromptTemplate(agentName);
+  return `${stripMarkdownFrontmatter(template).trim()}\n`;
 }
 
 export async function installManagedSkillFiles(

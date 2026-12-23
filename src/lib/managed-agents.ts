@@ -4,6 +4,31 @@ import { loadManagedSkillScript } from "./managed-skills.js";
 import { join } from "node:path";
 import { getGlobalVvocDir, getProjectVvocDir, getVvocAgentsDir } from "./vvoc-paths.js";
 
+export const LEGACY_PROMPT_HEADER = [
+  "<!-- Managed by vvoc.",
+  "`vvoc sync` rewrites files with this marker while preserving agent registration and model settings elsewhere.",
+  "Remove this comment if you want to manage the file manually.",
+  "-->",
+  "",
+].join("\n");
+
+// OpenCode sends the Markdown body to the model, but not YAML comments.
+export const AGENT_MARKER = "# Managed by vvoc. Remove this line to manage this file manually.";
+export const RAW_PROMPT_MARKER =
+  "Managed by vvoc. Delete this file to manage the adjacent prompt manually.\n";
+export const rawPromptMarkerPath = (path: string) => `${path}.vvoc-managed`;
+
+export function legacyPromptBody(text: string): string | undefined {
+  return text.startsWith(LEGACY_PROMPT_HEADER)
+    ? text.slice(LEGACY_PROMPT_HEADER.length)
+    : undefined;
+}
+
+export function managedNativeBody(text: string): string | undefined {
+  const body = text.replace(/^---\n[\s\S]*?\n---\n/, "");
+  return text.startsWith(`---\n${AGENT_MARKER}\n`) ? body : legacyPromptBody(body);
+}
+
 export const MANAGED_SUBAGENT_NAMES = ["vv-worker", "vv-reviewer", "vv-reflector"] as const;
 
 export type ManagedSubagentName = (typeof MANAGED_SUBAGENT_NAMES)[number];
@@ -194,7 +219,8 @@ export async function loadManagedAgentPromptText(
 
   for (const candidatePath of candidatePaths) {
     try {
-      return await readFile(candidatePath, "utf8");
+      const text = await readFile(candidatePath, "utf8");
+      return legacyPromptBody(text) ?? text;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         continue;
