@@ -49,6 +49,7 @@ const published: Record<string, readonly string[]> = {
     "5d536e9c0ad10e52cacdc154d92f28f908046ca2e585d6ddb7f162c9fa641322", // 2.14.2
     "893523516728c3aa06587405e580e09f85ad035578413bbce590cc6c0eba902e",
     "43e3543ce9691a70ab9ed0a256bf417b647702bffc48e0671ea5fe9404a0ca2c", // RC6/7
+    "a47238bf365c0f9a39b47ef7a28825f36819063f5c9b16cf5e243372fd041660", // v3.0.0-rc.10
   ],
   "vv-reflector": [
     "3bc5cf8f33957b83655cec09b830d7d63e0afb5f6174abca3a84212fc3905839",
