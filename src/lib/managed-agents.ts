@@ -18,12 +18,15 @@ export const RAW_PROMPT_MARKER =
   "Managed by vvoc. Delete this file to manage the adjacent prompt manually.\n";
 export const rawPromptMarkerPath = (path: string) => `${path}.vvoc-managed`;
 
+export function legacyPromptBody(text: string): string | undefined {
+  return text.startsWith(LEGACY_PROMPT_HEADER)
+    ? text.slice(LEGACY_PROMPT_HEADER.length)
+    : undefined;
+}
+
 export function managedNativeBody(text: string): string | undefined {
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, "");
-  if (text.startsWith(`---\n${AGENT_MARKER}\n`)) return body;
-  return body.startsWith(LEGACY_PROMPT_HEADER)
-    ? body.slice(LEGACY_PROMPT_HEADER.length)
-    : undefined;
+  return text.startsWith(`---\n${AGENT_MARKER}\n`) ? body : legacyPromptBody(body);
 }
 
 export const MANAGED_SUBAGENT_NAMES = ["vv-worker", "vv-reviewer", "vv-reflector"] as const;
@@ -217,7 +220,7 @@ export async function loadManagedAgentPromptText(
   for (const candidatePath of candidatePaths) {
     try {
       const text = await readFile(candidatePath, "utf8");
-      return text.startsWith(LEGACY_PROMPT_HEADER) ? text.slice(LEGACY_PROMPT_HEADER.length) : text;
+      return legacyPromptBody(text) ?? text;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         continue;
