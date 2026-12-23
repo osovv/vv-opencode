@@ -22,6 +22,8 @@ I built VVOC for my own daily work. I want to try a new model, change providers 
 
 Global setup makes `vv-controller` the default agent. Unless you override the defaults, it enables Code Mode agents, hides model identity and disables built-in image generation, video generation, automation and classification. Guardian can approve low-risk actions automatically.
 
+`vvoc sync` moves the management notice out of recognized stock prompts. Native agent files keep a `# Managed by vvoc` comment in YAML frontmatter. Raw prompts, including Guardian's policy and legacy `{file:…}` prompts, use an adjacent `.vvoc-managed` file instead. Remove the comment or the adjacent marker file to manage that prompt yourself. Sync leaves customized prompts alone; remove any old `<!-- Managed by vvoc. … -->` notice from those manually.
+
 **Check provider access before you start.** VVOC does not filter secrets from messages, files or command output. Guardian, idle assessments and requested history analysis can send excerpts to another provider without a separate prompt. Cache warming and idle assessments can incur charges while you're away.
 
 For a new global installation of the release candidate, use [Bun](https://bun.sh/) and stable OpenCode `>=2.5.1 <3.0.0`. Compare `opencode --version` with the [verified hosts](src/hosts.json).

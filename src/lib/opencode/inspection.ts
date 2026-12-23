@@ -20,11 +20,15 @@ import { PACKAGE_NAME, PACKAGE_VERSION } from "../package.js";
 import { getVvocSkillsDir } from "../vvoc-paths.js";
 import {
   MANAGED_NATIVE_AGENT_NAMES,
+  managedNativeBody,
+  rawPromptMarkerPath,
+  RAW_PROMPT_MARKER,
   getManagedAgentPromptPath,
   loadManagedAgentPromptTemplate,
 } from "../managed-agents.js";
 import { skillDiscoveryWarnings } from "../managed-skills.js";
 import { inspectNativeAssets } from "./native-assets.js";
+import { inspectAgentFile } from "./agent-retirement.js";
 import {
   assertNativeOpenCodeDocument,
   parseObjectDocument,
@@ -212,7 +216,6 @@ export function extractOpenCodeVersion(output: string): string | undefined {
   return match?.[1];
 }
 
-const MANAGED_PROMPT_MARKER = "<!-- Managed by vvoc.";
 const INLINE_FILE_TOKEN = /^\s*\{file:([^}]+)\}\s*$/;
 const DEPRECATED_PERMISSION_ACTIONS = new Map([
   ["apply_patch", "edit"],
@@ -221,14 +224,6 @@ const DEPRECATED_PERMISSION_ACTIONS = new Map([
   ["write", "edit"],
   ["patch", "edit"],
 ]);
-
-function managedPromptBody(text: string): string | undefined {
-  const start = text.indexOf(MANAGED_PROMPT_MARKER);
-  if (start < 0) return undefined;
-  const end = text.indexOf("-->", start);
-  if (end < 0) return undefined;
-  return text.slice(end + 3).trim();
-}
 
 function resolveInlineFileToken(system: string, configDir: string): string | undefined {
   const match = INLINE_FILE_TOKEN.exec(system);
@@ -266,20 +261,26 @@ async function collectInstallationWarnings(
   for (const agentName of MANAGED_NATIVE_AGENT_NAMES) {
     const template = await loadManagedAgentPromptTemplate(agentName);
     const expected = stripMarkdownFrontmatter(template).trim();
-    const candidates = new Set<string>([
-      getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName),
-    ]);
+    const native = getManagedAgentPromptPath(paths.managedAgentsDirPath, agentName);
+    const candidates = new Set([native]);
+    if (agentName === "guardian")
+      candidates.add(getManagedAgentPromptPath(paths.vvocAgentsDirPath, agentName));
     const inlineSystem = agents[agentName]?.system;
     if (typeof inlineSystem === "string") {
       const target = resolveInlineFileToken(inlineSystem, dirname(paths.opencodeConfigPath));
       if (target !== undefined) candidates.add(target);
     }
     for (const candidate of candidates) {
-      const text = await readOptionalText(candidate);
-      if (text === undefined) continue;
-      const body = managedPromptBody(text);
+      const file = await inspectAgentFile(candidate);
+      if (!file || file === "unsafe") continue;
+      const text = file.toString();
+      let body = managedNativeBody(text);
+      if (body === undefined && candidate !== native) {
+        const marker = await inspectAgentFile(rawPromptMarkerPath(candidate));
+        if (marker?.toString() === RAW_PROMPT_MARKER) body = text;
+      }
       if (body === undefined) continue;
-      if (body !== expected) {
+      if (body.trim() !== expected) {
         warnings.push(
           `managed prompt ${candidate} is stale or customized relative to ${PACKAGE_NAME}@${PACKAGE_VERSION}; run vvoc sync to refresh the managed body`,
         );
