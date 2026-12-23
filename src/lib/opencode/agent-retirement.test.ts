@@ -337,24 +337,31 @@ test("keeps conflicting literal, inline and role choices without inferring revie
   );
 });
 
-test("upgrades only stock reviewer profiles", async () => {
-  const name = "vv-reviewer";
+test.each([
+  ["vv-reviewer", "fd51d44"],
+  ["vv-controller", "2178030"],
+] as const)("upgrades only stock %s profiles from %s", async (name, revision) => {
   const path = join(paths.managedAgentsDirPath, `${name}.md`);
   const previous = await readFile(
-    new URL(`../../../fixtures/agents/${name}-fd51d44.md.txt`, import.meta.url),
+    new URL(`../../../fixtures/agents/${name}-${revision}.md.txt`, import.meta.url),
     "utf8",
   );
   await installManagedAgentPrompts(paths, { force: false });
   const fresh = await readFile(path, "utf8");
   expect(fresh).not.toBe(previous);
-  for (const custom of [
-    previous + "Local guidance\n",
-    previous.replace("mode:", "hidden: true\nmode:"),
-  ]) {
-    await writeFile(path, custom);
-    await syncManagedAgentPrompts(paths, { force: true });
-    expect(await readFile(path, "utf8")).toBe(custom);
-  }
+  const custom = previous + "Local guidance\n";
+  await writeFile(path, custom);
+  await syncManagedAgentPrompts(paths, { force: true });
+  expect(await readFile(path, "utf8")).toBe(custom);
+
+  // The controller owns the body only; the reviewer manages the whole profile.
+  const withHidden = (text: string) => text.replace("mode:", "hidden: true\nmode:");
+  await writeFile(path, withHidden(previous));
+  await syncManagedAgentPrompts(paths, { force: true });
+  expect(await readFile(path, "utf8")).toBe(
+    withHidden(name === "vv-controller" ? fresh : previous),
+  );
+
   await writeFile(path, previous);
   for (const action of ["updated", "kept"]) {
     expect(await syncManagedAgentPrompts(paths, { force: false })).toContainEqual(

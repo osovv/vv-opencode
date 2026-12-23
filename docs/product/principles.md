@@ -20,6 +20,22 @@ Cache hit rate is my most important measure of efficiency. When the model can re
 
 Before I change how the agent works, I ask whether better guidance or tools would be enough. I want the model to understand what the user needs and find its own way to get there. Anything that rewrites what the model sees or dictates its next move needs a compelling reason.
 
+## Protect the floor. Keep the ceiling open.
+
+I want the strongest models I use to surprise me with solutions I wouldn't have thought of. I also want to trust every model I support with the fundamentals of professional engineering.
+
+I define what good work must accomplish and what the agent must never compromise. I leave room for a better way to get there.
+
+When a model needs more guidance, I check what that guidance costs a model that already succeeds.
+
+## Respect my time
+
+I delegate work so I can spend my attention elsewhere. I care how long I wait for the result, how often I have to step in and what I'll have to do afterwards. I want the agent to notice when its own approach makes progress unnecessarily expensive and find a better way forward.
+
+## Let me decide who speaks for me
+
+I want the agent to exercise judgment without asking me to manage every step. I can give it room to solve a problem without authorizing it to speak for me, make commitments on my behalf or assign work to other people.
+
 ## Build on OpenCode
 
 OpenCode handles the agent loop, provider communication, session management and storage. I build on that foundation rather than maintain my own implementation of it.
