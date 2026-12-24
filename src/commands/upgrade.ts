@@ -9,8 +9,11 @@ const NPM_REGISTRY = "https://registry.npmjs.org";
 const JSDELIVR_BASE = "https://cdn.jsdelivr.net/npm";
 type UpgradeCommand = readonly [string, ...string[]];
 
-/** Upper bound for one upgrade subprocess; the installer normally finishes well inside it. */
-const UPGRADE_SUBPROCESS_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * Upper bound for one upgrade subprocess. A cold install of the package and its dependencies takes
+ * seconds on a normal link; a minute leaves room for a slow one and still ends a hang promptly.
+ */
+const UPGRADE_SUBPROCESS_TIMEOUT_MS = 60 * 1000;
 /** Exit code reported after a timeout, matching GNU timeout(1). */
 export const UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE = 124;
 

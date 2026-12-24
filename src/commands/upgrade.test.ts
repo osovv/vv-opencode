@@ -216,7 +216,7 @@ test("runUpgradeFlow - reports an install timeout as a failed install without ru
       commands.push([...command]);
       return {
         exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
-        stderr: `Timed out after 10m and was killed: ${command.join(" ")}`,
+        stderr: `Timed out after 1m and was killed: ${command.join(" ")}`,
         stdout: "",
       };
     },
@@ -227,7 +227,7 @@ test("runUpgradeFlow - reports an install timeout as a failed install without ru
     status: "install-failed",
   });
   expect(commands).toEqual([["bun", "add", "-g", "@osovv/vv-opencode@0.15.0"]]);
-  expect(logger.errorLines.join("\n")).toContain("Timed out after 10m and was killed");
+  expect(logger.errorLines.join("\n")).toContain("Timed out after 1m and was killed");
   expect(logger.errorLines.join("\n")).toContain("Upgrade install failed.");
 });
 
