@@ -193,6 +193,16 @@ test("runSubprocessCommand - kills a command that exceeds the deadline and repor
   }
 });
 
+test("runSubprocessCommand - stops waiting at the deadline when the child has exited but its pipes stay open", async () => {
+  // The shell exits at once; the backgrounded sleep inherits its pipes and keeps them open for 2 s.
+  const started = Date.now();
+  const result = await runSubprocessCommand(["sh", "-c", "sleep 2 & exit 0"], 300);
+
+  expect(Date.now() - started).toBeLessThan(1_500);
+  expect(result.exitCode).toBe(UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE);
+  expect(result.stderr).toContain("Timed out after");
+});
+
 test("runUpgradeFlow - reports an install timeout as a failed install without running sync", async () => {
   const logger = createLoggerCapture();
   const commands: string[][] = [];

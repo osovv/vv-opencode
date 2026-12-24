@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import type { ReadableStreamDefaultReader } from "node:stream/web";
 import { defineCommand } from "citty";
 import { inspectOpenCodeRuntime, SUPPORTED_OPENCODE_VERSION_RANGE } from "../lib/opencode.js";
 import { VERIFIED_HOST_VERSION } from "../lib/host-compat.js";
@@ -10,8 +11,6 @@ type UpgradeCommand = readonly [string, ...string[]];
 
 /** Upper bound for one upgrade subprocess; the installer normally finishes well inside it. */
 const UPGRADE_SUBPROCESS_TIMEOUT_MS = 10 * 60 * 1000;
-/** Grace between SIGTERM and SIGKILL once the deadline has passed. */
-const UPGRADE_SUBPROCESS_KILL_GRACE_MS = 5_000;
 /** Exit code reported after a timeout, matching GNU timeout(1). */
 export const UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE = 124;
 
@@ -379,21 +378,19 @@ export async function runSubprocessCommand(
     stderr: "pipe",
   });
 
-  const settled = Promise.all([
-    readProcessStream(proc.stdout),
-    readProcessStream(proc.stderr),
-    proc.exited,
-  ]);
+  const stdoutPipe = readPipe(proc.stdout);
+  const stderrPipe = readPipe(proc.stderr);
+  const settled = Promise.all([stdoutPipe.text, stderrPipe.text, proc.exited]);
   // After a timeout the reads are abandoned; their eventual rejection must not surface as unhandled.
   settled.catch(() => undefined);
   const outcome = await withDeadline(settled, timeoutMs);
 
   if (outcome === "timeout") {
-    await stopSubprocess(proc);
+    await stopSubprocess(proc, [stdoutPipe, stderrPipe]);
     return {
       exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
       stdout: "",
-      stderr: describeTimeout(command, timeoutMs),
+      stderr: `Timed out after ${formatDuration(timeoutMs)} and was killed: ${formatCommand(command)}. Re-run the upgrade to retry.`,
     };
   }
 
@@ -420,41 +417,17 @@ async function withDeadline(
   }
 }
 
-async function stopSubprocess(proc: ReturnType<typeof Bun.spawn>): Promise<void> {
-  // SIGTERM lets the installer clean up. The grace period is bounded because the exit promise
-  // is exactly what may be stuck.
-  try {
-    proc.kill();
-  } catch {
-    // Already exited: nothing to signal.
-  }
-  await Promise.race([
-    proc.exited.then(
-      () => undefined,
-      () => undefined,
-    ),
-    Bun.sleep(UPGRADE_SUBPROCESS_KILL_GRACE_MS),
-  ]);
+async function stopSubprocess(
+  proc: ReturnType<typeof Bun.spawn>,
+  pipes: readonly PipeRead[],
+): Promise<void> {
+  // The exit promise is exactly what may be stuck, so nothing here waits for it.
   try {
     proc.kill("SIGKILL");
   } catch {
     // Already exited: nothing to signal.
   }
-  // Closing the pipes releases the handles that would otherwise keep the CLI alive after the deadline.
-  await Promise.all([releaseStream(proc.stdout), releaseStream(proc.stderr)]);
-}
-
-async function releaseStream(stream: ReadableStream | number | null | undefined): Promise<void> {
-  // A pipe read that never reaches EOF holds a handle open; cancelling closes it. A number is an
-  // inherited descriptor, which is not ours to close.
-  if (typeof stream !== "object" || !stream) {
-    return;
-  }
-  try {
-    await stream.cancel();
-  } catch {
-    // Already closed, or locked by the abandoned read.
-  }
+  await Promise.all(pipes.map((pipe) => pipe.cancel()));
 }
 
 async function getBestEffortChangelog({
@@ -474,12 +447,37 @@ async function getBestEffortChangelog({
   }
 }
 
-async function readProcessStream(stream: ReadableStream<Uint8Array> | null): Promise<string> {
-  if (!stream) {
-    return "";
-  }
+type PipeRead = {
+  cancel: () => Promise<void>;
+  text: Promise<string>;
+};
 
-  return new Response(stream).text();
+/**
+ * Read a subprocess pipe to EOF through our own reader. Owning the reader matters: cancelling the
+ * stream itself fails while a read holds its lock, and only a real cancellation closes the pipe,
+ * which otherwise keeps the CLI alive as long as any process holds the write end.
+ */
+function readPipe(stream: ReadableStream<Uint8Array> | number | null | undefined): PipeRead {
+  if (typeof stream !== "object" || !stream) {
+    return { cancel: () => Promise.resolve(), text: Promise.resolve("") };
+  }
+  const reader = stream.getReader();
+  return {
+    cancel: () => reader.cancel().catch(() => undefined),
+    text: drainReader(reader),
+  };
+}
+
+async function drainReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return text + decoder.decode(new Uint8Array());
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 function compareVersions(left: string, right: string): number {
@@ -569,13 +567,6 @@ function parseVersion(value: string): {
 
 function formatCommand(command: UpgradeCommand): string {
   return command.join(" ");
-}
-
-function describeTimeout(command: UpgradeCommand, timeoutMs: number): string {
-  return (
-    `Timed out after ${formatDuration(timeoutMs)} and was killed: ${formatCommand(command)}. ` +
-    "Re-run the upgrade to retry."
-  );
 }
 
 function formatDuration(ms: number): string {
