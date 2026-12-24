@@ -367,12 +367,14 @@ export async function fetchRcDistTagVersion(): Promise<string | null> {
  * Run one upgrade step with a bounded wait. The exit promise and both pipe reads must all settle;
  * a child that exits without closing its pipes, or a runtime that never resolves the exit promise,
  * would otherwise keep the CLI alive indefinitely. Past the deadline the child is killed and the
- * result reports a timeout instead of hanging.
+ * result reports a timeout instead of hanging. Only the spawned process itself is killed;
+ * processes it started on its own are left alone.
  */
 export async function runSubprocessCommand(
   command: UpgradeCommand,
   timeoutMs: number = UPGRADE_SUBPROCESS_TIMEOUT_MS,
 ): Promise<UpgradeSubprocessResult> {
+  const deadlineMs = resolveTimeoutMs(timeoutMs);
   const proc = Bun.spawn({
     cmd: [...command],
     cwd: process.cwd(),
@@ -386,14 +388,14 @@ export async function runSubprocessCommand(
   const settled = Promise.all([stdoutPipe.text, stderrPipe.text, proc.exited]);
   // After a timeout the reads are abandoned; their eventual rejection must not surface as unhandled.
   settled.catch(() => undefined);
-  const outcome = await withDeadline(settled, timeoutMs);
+  const outcome = await withDeadline(settled, deadlineMs);
 
   if (outcome === "timeout") {
     await stopSubprocess(proc, [stdoutPipe, stderrPipe]);
     return {
       exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
       stdout: "",
-      stderr: `Timed out after ${formatDuration(timeoutMs)} and was killed: ${formatCommand(command)}. Re-run the upgrade to retry.`,
+      stderr: `Timed out after ${formatDuration(deadlineMs)} and was killed: ${formatCommand(command)}. Re-run the upgrade to retry.`,
     };
   }
 
@@ -401,14 +403,15 @@ export async function runSubprocessCommand(
   return { exitCode, stderr, stdout };
 }
 
+/** The bound can neither be disabled by accident nor overflow the timer: anything but a positive finite wait is the default. */
+export function resolveTimeoutMs(timeoutMs: number): number {
+  return Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : UPGRADE_SUBPROCESS_TIMEOUT_MS;
+}
+
 async function withDeadline(
   settled: Promise<[string, string, number]>,
   timeoutMs: number,
 ): Promise<[string, string, number] | "timeout"> {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    return settled;
-  }
-
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), timeoutMs);

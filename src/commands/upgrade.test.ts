@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import {
   describeHostUpgradeGuidance,
   fetchChangelog,
+  resolveTimeoutMs,
   runSubprocessCommand,
   runUpgradeFlow,
   UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
@@ -171,22 +172,19 @@ test("runSubprocessCommand - captures stdout, stderr and the exit code of a comm
 test("runSubprocessCommand - kills a command that exceeds the deadline and reports a timeout", async () => {
   const dir = mkdtempSync(join(tmpdir(), "vvoc-upgrade-timeout-"));
   const marker = join(dir, "finished");
-  const started = Date.now();
 
   try {
-    // Left alone, the child writes the marker 1.5 s after launch; the deadline fires well before that.
-    const result = await runSubprocessCommand(
-      ["sh", "-c", 'sleep 1.5; touch "$1"', "sh", marker],
-      200,
-    );
+    // Left alone, the shell writes the marker after 5 s, far beyond the deadline, so the deadline
+    // wins even if the test runner stalls for a while under a full parallel suite.
+    const script = `sleep 5; touch "${marker}"`;
+    const result = await runSubprocessCommand(["sh", "-c", script], 200);
 
-    expect(Date.now() - started).toBeLessThan(1_500);
     expect(result.exitCode).toBe(UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Timed out after");
-    expect(result.stderr).toContain('sleep 1.5; touch "$1"');
-
-    await Bun.sleep(2_000);
+    expect(result.stderr).toContain(script);
+    // The shell is gone, so nothing is left to write the marker.
+    expect(shellRunning(script)).toBe(false);
     expect(existsSync(marker)).toBe(false);
   } finally {
     rmSync(dir, { force: true, recursive: true });
@@ -194,13 +192,20 @@ test("runSubprocessCommand - kills a command that exceeds the deadline and repor
 });
 
 test("runSubprocessCommand - stops waiting at the deadline when the child has exited but its pipes stay open", async () => {
-  // The shell exits at once; the backgrounded sleep inherits its pipes and keeps them open for 2 s.
-  const started = Date.now();
-  const result = await runSubprocessCommand(["sh", "-c", "sleep 2 & exit 0"], 300);
+  // The shell exits at once; the backgrounded sleep inherits its pipes and keeps them open for 10 s,
+  // far beyond the deadline, so the deadline wins even if the test runner stalls for a while.
+  const result = await runSubprocessCommand(["sh", "-c", "sleep 10 & exit 0"], 300);
 
-  expect(Date.now() - started).toBeLessThan(1_500);
   expect(result.exitCode).toBe(UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE);
   expect(result.stderr).toContain("Timed out after");
+});
+
+test("resolveTimeoutMs - keeps a positive finite wait and falls back to the default for anything else", () => {
+  expect(resolveTimeoutMs(200)).toBe(200);
+  expect(resolveTimeoutMs(90_000)).toBe(90_000);
+  for (const invalid of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(resolveTimeoutMs(invalid)).toBe(60_000);
+  }
 });
 
 test("runUpgradeFlow - reports an install timeout as a failed install without running sync", async () => {
@@ -582,6 +587,11 @@ test("runUpgradeFlow - guides the user and exits non-zero when the host is out o
   expect(logger.warnLines.join("\n")).toContain("outside the supported window");
   expect(logger.warnLines.join("\n")).toContain("migration did not run");
 });
+
+/** True while a `sh -c` process with exactly this script is alive; pgrep never reports itself. */
+function shellRunning(script: string): boolean {
+  return Bun.spawnSync(["pgrep", "-f", script]).exitCode === 0;
+}
 
 function createLoggerCapture(): {
   error: (message: string) => void;
