@@ -1,5 +1,14 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { describeHostUpgradeGuidance, fetchChangelog, runUpgradeFlow } from "./upgrade.js";
+import {
+  describeHostUpgradeGuidance,
+  fetchChangelog,
+  runSubprocessCommand,
+  runUpgradeFlow,
+  UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+} from "./upgrade.js";
 
 test("newer installations never fetch notes or install either channel", async () => {
   for (const allowPrerelease of [true, false]) {
@@ -147,6 +156,68 @@ test("runUpgradeFlow - stops after install failure and does not run sync", async
   expect(result).toEqual({ exitCode: 1, status: "install-failed" });
   expect(commands).toEqual([["bun", "add", "-g", "@osovv/vv-opencode@0.15.0"]]);
   expect(logger.errorLines.join("\n")).toContain("bun add failed");
+  expect(logger.errorLines.join("\n")).toContain("Upgrade install failed.");
+});
+
+test("runSubprocessCommand - captures stdout, stderr and the exit code of a command that finishes in time", async () => {
+  const result = await runSubprocessCommand(
+    ["sh", "-c", "printf out; printf err >&2; exit 3"],
+    60_000,
+  );
+
+  expect(result).toEqual({ exitCode: 3, stderr: "err", stdout: "out" });
+});
+
+test("runSubprocessCommand - kills a command that exceeds the deadline and reports a timeout", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vvoc-upgrade-timeout-"));
+  const marker = join(dir, "finished");
+  const started = Date.now();
+
+  try {
+    // Left alone, the child writes the marker 1.5 s after launch; the deadline fires well before that.
+    const result = await runSubprocessCommand(
+      ["sh", "-c", 'sleep 1.5; touch "$1"', "sh", marker],
+      200,
+    );
+
+    expect(Date.now() - started).toBeLessThan(1_500);
+    expect(result.exitCode).toBe(UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Timed out after");
+    expect(result.stderr).toContain('sleep 1.5; touch "$1"');
+
+    await Bun.sleep(2_000);
+    expect(existsSync(marker)).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("runUpgradeFlow - reports an install timeout as a failed install without running sync", async () => {
+  const logger = createLoggerCapture();
+  const commands: string[][] = [];
+
+  const result = await runUpgradeFlow({
+    fetchLatestVersion: async () => "0.15.0",
+    fetchChangelog: async () => null,
+    getCurrentVersion: async () => "0.14.0",
+    logger,
+    runSubprocess: async (command) => {
+      commands.push([...command]);
+      return {
+        exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+        stderr: `Timed out after 10m and was killed: ${command.join(" ")}`,
+        stdout: "",
+      };
+    },
+  });
+
+  expect(result).toEqual({
+    exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+    status: "install-failed",
+  });
+  expect(commands).toEqual([["bun", "add", "-g", "@osovv/vv-opencode@0.15.0"]]);
+  expect(logger.errorLines.join("\n")).toContain("Timed out after 10m and was killed");
   expect(logger.errorLines.join("\n")).toContain("Upgrade install failed.");
 });
 

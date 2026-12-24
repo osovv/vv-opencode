@@ -8,6 +8,13 @@ const NPM_REGISTRY = "https://registry.npmjs.org";
 const JSDELIVR_BASE = "https://cdn.jsdelivr.net/npm";
 type UpgradeCommand = readonly [string, ...string[]];
 
+/** Upper bound for one upgrade subprocess; the installer normally finishes well inside it. */
+const UPGRADE_SUBPROCESS_TIMEOUT_MS = 10 * 60 * 1000;
+/** Grace between SIGTERM and SIGKILL once the deadline has passed. */
+const UPGRADE_SUBPROCESS_KILL_GRACE_MS = 5_000;
+/** Exit code reported after a timeout, matching GNU timeout(1). */
+export const UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE = 124;
+
 export type UpgradeFlowResult = {
   exitCode: number;
   status:
@@ -354,7 +361,16 @@ export async function fetchRcDistTagVersion(): Promise<string | null> {
   }
 }
 
-async function runSubprocessCommand(command: UpgradeCommand): Promise<UpgradeSubprocessResult> {
+/**
+ * Run one upgrade step with a bounded wait. The exit promise and both pipe reads must all settle;
+ * a child that exits without closing its pipes, or a runtime that never resolves the exit promise,
+ * would otherwise keep the CLI alive indefinitely. Past the deadline the child is killed and the
+ * result reports a timeout instead of hanging.
+ */
+export async function runSubprocessCommand(
+  command: UpgradeCommand,
+  timeoutMs: number = UPGRADE_SUBPROCESS_TIMEOUT_MS,
+): Promise<UpgradeSubprocessResult> {
   const proc = Bun.spawn({
     cmd: [...command],
     cwd: process.cwd(),
@@ -363,13 +379,82 @@ async function runSubprocessCommand(command: UpgradeCommand): Promise<UpgradeSub
     stderr: "pipe",
   });
 
-  const [stdout, stderr, exitCode] = await Promise.all([
+  const settled = Promise.all([
     readProcessStream(proc.stdout),
     readProcessStream(proc.stderr),
     proc.exited,
   ]);
+  // After a timeout the reads are abandoned; their eventual rejection must not surface as unhandled.
+  settled.catch(() => undefined);
+  const outcome = await withDeadline(settled, timeoutMs);
 
+  if (outcome === "timeout") {
+    await stopSubprocess(proc);
+    return {
+      exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+      stdout: "",
+      stderr: describeTimeout(command, timeoutMs),
+    };
+  }
+
+  const [stdout, stderr, exitCode] = outcome;
   return { exitCode, stderr, stdout };
+}
+
+async function withDeadline(
+  settled: Promise<[string, string, number]>,
+  timeoutMs: number,
+): Promise<[string, string, number] | "timeout"> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return settled;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+  try {
+    return await Promise.race([settled, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function stopSubprocess(proc: ReturnType<typeof Bun.spawn>): Promise<void> {
+  // SIGTERM lets the installer clean up. The grace period is bounded because the exit promise
+  // is exactly what may be stuck.
+  try {
+    proc.kill();
+  } catch {
+    // Already exited: nothing to signal.
+  }
+  await Promise.race([
+    proc.exited.then(
+      () => undefined,
+      () => undefined,
+    ),
+    Bun.sleep(UPGRADE_SUBPROCESS_KILL_GRACE_MS),
+  ]);
+  try {
+    proc.kill("SIGKILL");
+  } catch {
+    // Already exited: nothing to signal.
+  }
+  // Closing the pipes releases the handles that would otherwise keep the CLI alive after the deadline.
+  await Promise.all([releaseStream(proc.stdout), releaseStream(proc.stderr)]);
+}
+
+async function releaseStream(stream: ReadableStream | number | null | undefined): Promise<void> {
+  // A pipe read that never reaches EOF holds a handle open; cancelling closes it. A number is an
+  // inherited descriptor, which is not ours to close.
+  if (typeof stream !== "object" || !stream) {
+    return;
+  }
+  try {
+    await stream.cancel();
+  } catch {
+    // Already closed, or locked by the abandoned read.
+  }
 }
 
 async function getBestEffortChangelog({
@@ -484,6 +569,23 @@ function parseVersion(value: string): {
 
 function formatCommand(command: UpgradeCommand): string {
   return command.join(" ");
+}
+
+function describeTimeout(command: UpgradeCommand, timeoutMs: number): string {
+  return (
+    `Timed out after ${formatDuration(timeoutMs)} and was killed: ${formatCommand(command)}. ` +
+    "Re-run the upgrade to retry."
+  );
+}
+
+function formatDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return remainder ? `${minutes}m ${remainder}s` : `${minutes}m`;
 }
 
 function formatError(error: unknown): string {
