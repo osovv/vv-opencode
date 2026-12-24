@@ -1,5 +1,15 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { describeHostUpgradeGuidance, fetchChangelog, runUpgradeFlow } from "./upgrade.js";
+import {
+  describeHostUpgradeGuidance,
+  fetchChangelog,
+  resolveTimeoutMs,
+  runSubprocessCommand,
+  runUpgradeFlow,
+  UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+} from "./upgrade.js";
 
 test("newer installations never fetch notes or install either channel", async () => {
   for (const allowPrerelease of [true, false]) {
@@ -147,6 +157,82 @@ test("runUpgradeFlow - stops after install failure and does not run sync", async
   expect(result).toEqual({ exitCode: 1, status: "install-failed" });
   expect(commands).toEqual([["bun", "add", "-g", "@osovv/vv-opencode@0.15.0"]]);
   expect(logger.errorLines.join("\n")).toContain("bun add failed");
+  expect(logger.errorLines.join("\n")).toContain("Upgrade install failed.");
+});
+
+test("runSubprocessCommand - captures stdout, stderr and the exit code of a command that finishes in time", async () => {
+  const result = await runSubprocessCommand(
+    ["sh", "-c", "printf out; printf err >&2; exit 3"],
+    60_000,
+  );
+
+  expect(result).toEqual({ exitCode: 3, stderr: "err", stdout: "out" });
+});
+
+test("runSubprocessCommand - kills a command that exceeds the deadline and reports a timeout", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vvoc-upgrade-timeout-"));
+  const marker = join(dir, "finished");
+
+  try {
+    // Left alone, the shell writes the marker after 5 s, far beyond the deadline, so the deadline
+    // wins even if the test runner stalls for a while under a full parallel suite.
+    const script = `sleep 5; touch "${marker}"`;
+    const result = await runSubprocessCommand(["sh", "-c", script], 200);
+
+    expect(result.exitCode).toBe(UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Timed out after");
+    expect(result.stderr).toContain(script);
+    // The shell is gone, so nothing is left to write the marker.
+    expect(shellRunning(script)).toBe(false);
+    expect(existsSync(marker)).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("runSubprocessCommand - stops waiting at the deadline when the child has exited but its pipes stay open", async () => {
+  // The shell exits at once; the backgrounded sleep inherits its pipes and keeps them open for 10 s,
+  // far beyond the deadline, so the deadline wins even if the test runner stalls for a while.
+  const result = await runSubprocessCommand(["sh", "-c", "sleep 10 & exit 0"], 300);
+
+  expect(result.exitCode).toBe(UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE);
+  expect(result.stderr).toContain("Timed out after");
+});
+
+test("resolveTimeoutMs - keeps a positive finite wait and falls back to the default for anything else", () => {
+  expect(resolveTimeoutMs(200)).toBe(200);
+  expect(resolveTimeoutMs(90_000)).toBe(90_000);
+  for (const invalid of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(resolveTimeoutMs(invalid)).toBe(60_000);
+  }
+});
+
+test("runUpgradeFlow - reports an install timeout as a failed install without running sync", async () => {
+  const logger = createLoggerCapture();
+  const commands: string[][] = [];
+
+  const result = await runUpgradeFlow({
+    fetchLatestVersion: async () => "0.15.0",
+    fetchChangelog: async () => null,
+    getCurrentVersion: async () => "0.14.0",
+    logger,
+    runSubprocess: async (command) => {
+      commands.push([...command]);
+      return {
+        exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+        stderr: `Timed out after 1m and was killed: ${command.join(" ")}`,
+        stdout: "",
+      };
+    },
+  });
+
+  expect(result).toEqual({
+    exitCode: UPGRADE_SUBPROCESS_TIMEOUT_EXIT_CODE,
+    status: "install-failed",
+  });
+  expect(commands).toEqual([["bun", "add", "-g", "@osovv/vv-opencode@0.15.0"]]);
+  expect(logger.errorLines.join("\n")).toContain("Timed out after 1m and was killed");
   expect(logger.errorLines.join("\n")).toContain("Upgrade install failed.");
 });
 
@@ -501,6 +587,11 @@ test("runUpgradeFlow - guides the user and exits non-zero when the host is out o
   expect(logger.warnLines.join("\n")).toContain("outside the supported window");
   expect(logger.warnLines.join("\n")).toContain("migration did not run");
 });
+
+/** True while a `sh -c` process with exactly this script is alive; pgrep never reports itself. */
+function shellRunning(script: string): boolean {
+  return Bun.spawnSync(["pgrep", "-f", script]).exitCode === 0;
+}
 
 function createLoggerCapture(): {
   error: (message: string) => void;
