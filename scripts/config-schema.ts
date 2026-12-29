@@ -80,7 +80,6 @@ function runtimeDefaults(profile: VvocConfig) {
   }
   add("vvoc.plugins.context-management", {
     idleCompaction: idle.ok,
-    prepareWorkspaceBeforeIdleCompaction: idle.ok && idle.policy.prepareWorkspace === true,
     resumeProbability: idle.policy.resumeProbability,
     compactSkillDiscovery: DEFAULT_COMPACT_SKILL_DISCOVERY,
   });

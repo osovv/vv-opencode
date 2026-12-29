@@ -22,7 +22,7 @@ I built VVOC for my own daily work. I want to try a new model, change providers 
 
 Global setup makes `vv-controller` the default agent. Unless you override the defaults, it enables Code Mode agents, hides model identity and disables built-in image generation, video generation, automation and classification. Guardian can approve low-risk actions automatically.
 
-**Check provider access before you start.** VVOC does not filter secrets from messages, files or command output. Guardian, idle assessments and requested history analysis can send excerpts to another provider without a separate prompt. Cache warming and idle assessments can incur charges while you're away.
+**Check provider access before you start.** VVOC does not filter secrets from messages, files or command output. Guardian, idle assessments and requested history analysis can send excerpts to another provider without a separate prompt. Cache warming, idle assessments, workspace preparation and summaries can incur charges while you're away.
 
 For a new global installation of the release candidate, use [Bun](https://bun.sh/) and stable OpenCode `>=2.5.1 <3.0.0`. Compare `opencode --version` with the [verified hosts](src/hosts.json).
 
@@ -41,22 +41,10 @@ For project-only setup, use `vvoc install --scope project` instead of `vvoc inst
 
 Pin `decisionModel` to a trusted `provider/model` or set it to `false` to disable native decisions. This does not disable Guardian's default `fast` route or cache warming. For manual approvals, disable the Guardian plugin before starting a new session. To stop warming, set `warming: false` in `opencode.json`.
 
-### Prepare notes before idle compaction (opt-in)
+### Idle compaction and workspace notes
 
-To let the session agent save work that would be expensive to reconstruct, set this in `vvoc.json`:
+Before an eligible idle summary, VVOC gives the session agent one turn to save work that would be expensive to reconstruct. It skips this turn if `state.md` was just updated, the private workspace is unavailable or less than three seconds remain in the estimated cache window. The agent can leave notes alone or use `vvoc-refresh-workspace` to update top-level Markdown notes in its own workspace. Existing permissions still apply. The synthetic turn may appear in session history. New user activity cancels the pending checkpoint, not a file operation already underway.
 
-```json
-{
-  "plugins": {
-    "context-management": {
-      "prepareWorkspaceBeforeIdleCompaction": true
-    }
-  }
-}
-```
-
-Only VVOC's idle compaction uses this setting. Once a summary qualifies, VVOC skips preparation if `state.md` was just updated, the private workspace is unavailable or less than three seconds remain in the estimated cache window. Otherwise OpenCode queues one synthetic turn in the same session. The agent can leave notes alone or use `vvoc-refresh-workspace` and read/write top-level Markdown notes in its own workspace. Existing permissions still apply. The maintenance turn may appear in session history. New user activity cancels the pending checkpoint, not a file operation already underway.
-
-**This can cost more than the summary saves.** VVOC allows up to five model steps, requests at most 2,048 output tokens per step and stops admitting preparation work after one minute or shortly before the preparation turn's estimated cache expiry, whichever comes first. It rechecks cache reads before requesting the summary. This limits new work, not the bill: input tokens, provider retries and requests already in flight still count. Disable the option to return to ordinary idle summaries, or set `idleCompaction: false` to disable both.
+**Preparation can cost more than the summary saves.** VVOC allows up to five model steps, requests at most 2,048 output tokens per step and stops admitting preparation work after one minute or shortly before the preparation turn's estimated cache expiry, whichever comes first. It rechecks cache reads before requesting the summary. These limits do not cap the bill. To disable both preparation and idle summaries, set `plugins.context-management.idleCompaction` to `false` in `vvoc.json`.
 
 [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)

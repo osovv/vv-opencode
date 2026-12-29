@@ -137,7 +137,7 @@ export async function registerIdle(
   const sent = new Map<string, { at: number; since: number }>();
   // Keep the tool fence through a concurrent cancellation until the next context or idle.
   const guarded = new Map<string, WorkspaceAttempt>();
-  let canPrepare = true;
+  let canPrepare = typeof ctx.session.synthetic === "function";
   const suppressed = new Map<string, IdleCandidate>();
   const registrations: Array<{ dispose: () => Promise<void> | void }> = [];
 
@@ -820,15 +820,10 @@ export async function registerIdle(
       return;
     }
 
-    if (
-      candidate.workspace === undefined &&
-      finalPolicy.ok &&
-      finalPolicy.policy.prepareWorkspace &&
-      policyKey === candidate.policyKey
-    ) {
+    if (candidate.workspace === undefined && policyKey === candidate.policyKey) {
       const sessionID = candidate.sessionID;
-      const note = idleNote(sessionID);
-      if (!canPrepare || !note || !ctx.session.synthetic) {
+      const note = canPrepare && idleNote(sessionID);
+      if (!note) {
         emit({ stage: "workspace", reason: "workspace_unavailable", sessionID });
       } else if (note.modified !== undefined && note.modified >= candidate.workSince) {
         emit({ stage: "workspace", reason: "workspace_recent", sessionID });

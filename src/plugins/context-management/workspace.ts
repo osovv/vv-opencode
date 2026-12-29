@@ -105,16 +105,7 @@ function ensurePrivateWorkspaceDirectory(directory: string): boolean {
   if (hasUnsafeSymlinkComponent(dataHome, directory)) return false;
   try {
     mkdirSync(directory, { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });
-    if (hasUnsafeSymlinkComponent(dataHome, directory)) return false;
-    const stat = lstatSync(directory);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
-    if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) return false;
-    try {
-      const state = lstatSync(join(directory, "state.md"));
-      return state.isFile() && state.nlink === 1;
-    } catch (error) {
-      return isMissing(error);
-    }
+    return inspectNote(directory) !== undefined;
   } catch {
     return false;
   }
@@ -123,8 +114,11 @@ function ensurePrivateWorkspaceDirectory(directory: string): boolean {
 /** Recheck the existing workspace before each unattended operation. Never create a missing root. */
 export function idleNote(sessionID: string, path?: string) {
   const directory = workspaceDirForSession(sessionID);
-  if (!directory || hasUnsafeSymlinkComponent(resolve(getDataHome()), directory)) return;
-  const file = path ?? join(directory, "state.md");
+  if (directory) return inspectNote(directory, path);
+}
+
+function inspectNote(directory: string, file = join(directory, "state.md")) {
+  if (hasUnsafeSymlinkComponent(resolve(getDataHome()), directory)) return;
   if (!/^[\w-][\w.-]*\.md$/u.test(relative(directory, file)) || file !== resolve(file)) return;
   try {
     const root = lstatSync(directory);

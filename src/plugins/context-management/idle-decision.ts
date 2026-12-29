@@ -59,7 +59,6 @@ export type IdleReason =
 
 /** The live policy; expiry is an estimate, not guaranteed eviction. */
 export interface IdlePolicy {
-  readonly prepareWorkspace?: true;
   readonly decisionModel?: string | false;
   readonly resumeProbability: number;
   readonly overrides?: CacheOverrides;
@@ -150,7 +149,6 @@ export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
     ok: true,
     policy: {
       resumeProbability: rawProbability,
-      ...(entry.prepareWorkspaceBeforeIdleCompaction === true ? { prepareWorkspace: true } : {}),
       ...(isRecord(config) &&
       (typeof config.decisionModel === "string" || config.decisionModel === false)
         ? { decisionModel: config.decisionModel }

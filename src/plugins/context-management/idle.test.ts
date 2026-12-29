@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,6 @@ type HookCallback = (event: unknown) => Promise<void> | void;
 function liveConfig(
   options: {
     readonly idleCompaction?: boolean;
-    readonly prepareWorkspaceBeforeIdleCompaction?: boolean;
     readonly decisionModel?: string | false;
     readonly resumeProbability?: number;
     readonly enabled?: boolean;
@@ -29,7 +28,6 @@ function liveConfig(
       "context-management": {
         enabled: options.enabled ?? true,
         idleCompaction: options.idleCompaction ?? true,
-        prepareWorkspaceBeforeIdleCompaction: options.prepareWorkspaceBeforeIdleCompaction,
         ...(options.resumeProbability === undefined
           ? {}
           : { resumeProbability: options.resumeProbability }),
@@ -444,163 +442,167 @@ async function scheduleAndRun(harness: Harness): Promise<void> {
   await harness.runNextTimer();
 }
 
-describe("optional idle workspace turn", () => {
-  for (const mode of [
-    "normal",
-    "recent",
-    "cancel",
-    "failure",
-    "deadline",
-    "renewed",
-    "cold",
-    "move",
-    "disable",
-    "policy",
-    "short",
-    "off",
-  ] as const) {
-    test(mode, async () => {
-      const old = process.env.XDG_DATA_HOME;
-      const root = mkdtempSync(join(tmpdir(), "vvoc-prepare-"));
-      process.env.XDG_DATA_HOME = root;
-      const h = createHarness({
-        config: liveConfig({
-          resumeProbability: 1,
-          prepareWorkspaceBeforeIdleCompaction: mode !== "off",
-        }),
-        models: [modelInfo({ ttl: mode === "short" ? "8s" : "5m" })],
-      });
-      const calls: Array<{ text: string; metadata: Record<string, string> }> = [];
-      const domain = {
-        hook(name: string, cb: HookCallback) {
-          h.hooks.set(name, cb);
-          return {
-            dispose() {
-              h.hooks.delete(name);
-            },
-          };
-        },
-      };
-      Object.assign(h.ctx, { permission: domain, tool: domain });
-      Object.assign(h.ctx.session, {
-        synthetic(input: (typeof calls)[number]) {
-          calls.push(input);
-          if (mode === "failure") throw Error("offline");
-        },
-      });
-      try {
-        const directory = workspaceDirForSession(SESSION_ID)!;
-        mkdirSync(directory, { recursive: true, mode: 0o700 });
-        if (mode === "recent") writeFileSync(join(directory, "state.md"), "ready");
-        await h.setup();
-        await scheduleAndRun(h);
-        if (mode === "recent" || mode === "off" || mode === "short") {
-          expect(calls).toHaveLength(0);
-          expect(h.calls.compact).toHaveLength(1);
-          return;
-        }
-        expect(calls).toHaveLength(1);
-        expect(h.calls.compact).toHaveLength(0);
-        if (mode === "failure") {
-          await h.runNextTimer();
-          expect(h.calls.compact).toHaveLength(1);
-          return;
-        }
-        const input = calls[0]!;
-        h.events.push({
-          type: "session.inbox.enqueued",
-          data: { sessionID: SESSION_ID, item: { type: "synthetic", payload: input } },
-        });
-        h.events.push({ type: "session.execution.started", data: { sessionID: SESSION_ID } });
-        await h.flushEvents();
-        const context = () => ({
-          sessionID: SESSION_ID,
-          agent: "build",
-          messages: [
-            {
-              role: "user",
-              metadata: input.metadata,
-              content: [{ type: "text", text: input.text }],
-            },
-          ],
-          tools: { shell: {}, write: {}, skill: {}, read: {}, context_management: {} },
-          options: { maxTokens: 32000 },
-        });
-        const event = context();
-        await h.hooks.get("context")!(event);
-        expect(Object.keys(event.tools)).toEqual(Object.keys(context().tools));
-        expect(() =>
-          h.hooks.get("execute.before")!({
-            sessionID: SESSION_ID,
-            tool: "shell",
-            info: { name: "shell" },
-            input: { command: "false" },
-          }),
-        ).toThrow("private Markdown");
-        expect(event.options.maxTokens).toBe(2048);
-        const permission = { sessionID: SESSION_ID, effect: "ask" };
-        await h.hooks.get("evaluate")!(permission);
-        expect(permission.effect).toBe("deny");
-        if (mode === "move") {
-          h.events.push({
-            type: "session.inbox.enqueued",
-            data: { sessionID: SESSION_ID, item: { type: "move" } },
-          });
-          await h.flushEvents();
-          expect(h.clock.pending()).toBe(0);
-          return;
-        }
-        if (mode === "disable") {
-          h.state.config = liveConfig({ idleCompaction: false });
-          await expect(Promise.resolve(h.hooks.get("context")!(context()))).rejects.toThrow(
-            "cancelled",
-          );
-          expect(h.clock.pending()).toBe(0);
-          return;
-        }
-        if (mode === "deadline") {
-          await h.runNextTimer();
-          await expect(Promise.resolve(h.hooks.get("context")!(context()))).rejects.toThrow(
-            "no longer active",
-          );
-          expect(h.calls.compact).toHaveLength(0);
-          return;
-        }
-        if (mode === "cancel") {
-          await h.hooks.get("prompt")!({ sessionID: SESSION_ID });
-          const write = () =>
-            h.hooks.get("execute.before")!({
-              sessionID: SESSION_ID,
-              tool: "write",
-              info: { name: "write" },
-              input: { path: join(directory, "state.md") },
-            });
-          expect(write).toThrow("private Markdown");
-          await h.hooks.get("context")!({
-            ...context(),
-            messages: [{ role: "user", content: [{ type: "text", text: "new task" }] }],
-          });
-          expect(write).not.toThrow();
-          expect(h.clock.pending()).toBe(0);
-          expect(h.calls.compact).toHaveLength(0);
-          return;
-        }
-        if (mode === "policy") h.state.config = liveConfig({ idleCompaction: false });
-        if (mode === "renewed" || mode === "cold") h.clock.jump(35_000);
-        if (mode === "cold") h.state.usage = usageInfo({ cacheRead: 0 });
-        await h.idle();
-        h.state.session.time.idle = h.clock.now();
-        await h.runNextTimer();
-        expect(calls).toHaveLength(1);
-        expect(h.calls.compact).toHaveLength(mode === "policy" || mode === "cold" ? 0 : 1);
-      } finally {
-        await h.cleanup();
-        if (old === undefined) delete process.env.XDG_DATA_HOME;
-        else process.env.XDG_DATA_HOME = old;
-        rmSync(root, { recursive: true, force: true });
-      }
+describe("idle workspace turn", () => {
+  let old: string | undefined;
+  let root: string;
+  let note: string;
+  let h: Harness;
+  const calls: Array<{ text: string; metadata: Record<string, string> }> = [];
+  beforeEach(async () => {
+    old = process.env.XDG_DATA_HOME;
+    root = mkdtempSync(join(tmpdir(), "vvoc-prepare-"));
+    process.env.XDG_DATA_HOME = root;
+    const directory = workspaceDirForSession(SESSION_ID)!;
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    note = join(directory, "state.md");
+    h = createHarness();
+    calls.length = 0;
+    const domain = { hook: h.ctx.session.hook };
+    Object.assign(h.ctx, { permission: domain, tool: domain });
+    Object.assign(h.ctx.session, {
+      synthetic: (input: (typeof calls)[number]) => calls.push(input),
     });
+    await h.setup();
+  });
+  afterEach(async () => {
+    await h.cleanup();
+    if (old === undefined) delete process.env.XDG_DATA_HOME;
+    else process.env.XDG_DATA_HOME = old;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  function context() {
+    const { text, metadata } = calls[0]!;
+    return {
+      sessionID: SESSION_ID,
+      agent: "build",
+      messages: [{ role: "user", metadata, content: [{ type: "text", text }] }],
+      tools: { shell: {}, write: {}, skill: {}, read: {}, context_management: {} },
+      options: { maxTokens: 32000 },
+    };
   }
+  async function prepare() {
+    await scheduleAndRun(h);
+    expect(calls).toHaveLength(1);
+    expect(h.calls.compact).toHaveLength(0);
+    h.events.push({
+      type: "session.inbox.enqueued",
+      data: { sessionID: SESSION_ID, item: { type: "synthetic", payload: calls[0] } },
+    });
+    h.events.push({ type: "session.execution.started", data: { sessionID: SESSION_ID } });
+    await h.flushEvents();
+    const event = context();
+    await h.hooks.get("context")!(event);
+    return event;
+  }
+  async function finish() {
+    await h.idle();
+    h.state.session.time.idle = h.clock.now();
+    await h.runNextTimer();
+    expect(calls).toHaveLength(1);
+  }
+
+  test("disabling idle compaction also disables preparation", async () => {
+    h.state.config = liveConfig({ idleCompaction: false });
+    await scheduleAndRun(h);
+    expect(calls).toHaveLength(0);
+    expect(h.calls.compact).toHaveLength(0);
+  });
+  for (const reason of ["recent notes", "short cache window"])
+    test(`compact directly with ${reason}`, async () => {
+      if (reason === "recent notes") writeFileSync(note, "ready");
+      else h.state.models = [modelInfo({ ttl: "8s" })];
+      await scheduleAndRun(h);
+      expect(calls).toHaveLength(0);
+      expect(h.calls.compact).toHaveLength(1);
+    });
+  test("failed admission falls back without a second attempt", async () => {
+    Object.assign(h.ctx.session, {
+      synthetic(input: (typeof calls)[number]) {
+        calls.push(input);
+        throw Error("offline");
+      },
+    });
+    await scheduleAndRun(h);
+    expect(h.calls.compact).toHaveLength(0);
+    await h.runNextTimer();
+    expect(calls).toHaveLength(1);
+    expect(h.calls.compact).toHaveLength(1);
+  });
+  test("the default idle path limits execution without changing the catalog", async () => {
+    const event = await prepare();
+    expect(event.tools).toEqual(context().tools);
+    expect(event.options.maxTokens).toBe(2048);
+    expect(() =>
+      h.hooks.get("execute.before")!({
+        sessionID: SESSION_ID,
+        tool: "shell",
+        info: { name: "shell" },
+        input: { command: "false" },
+      }),
+    ).toThrow("private Markdown");
+    const permission = { sessionID: SESSION_ID, effect: "ask" };
+    await h.hooks.get("evaluate")!(permission);
+    expect(permission.effect).toBe("deny");
+    await finish();
+    expect(h.calls.compact).toHaveLength(1);
+  });
+  test("a move cancels preparation", async () => {
+    await prepare();
+    h.events.push({
+      type: "session.inbox.enqueued",
+      data: { sessionID: SESSION_ID, item: { type: "move" } },
+    });
+    await h.flushEvents();
+    expect(h.clock.pending()).toBe(0);
+  });
+  test("live disable stops the next preparation step", async () => {
+    await prepare();
+    h.state.config = liveConfig({ idleCompaction: false });
+    await expect(Promise.resolve(h.hooks.get("context")!(context()))).rejects.toThrow("cancelled");
+    expect(h.clock.pending()).toBe(0);
+  });
+  test("expired work cannot resume from a stored notice", async () => {
+    await prepare();
+    await h.runNextTimer();
+    await expect(Promise.resolve(h.hooks.get("context")!(context()))).rejects.toThrow(
+      "no longer active",
+    );
+    expect(h.calls.compact).toHaveLength(0);
+  });
+  test("a new prompt cancels pending writes but not ordinary tools", async () => {
+    await prepare();
+    await h.hooks.get("prompt")!({ sessionID: SESSION_ID });
+    const write = () =>
+      h.hooks.get("execute.before")!({
+        sessionID: SESSION_ID,
+        tool: "write",
+        info: { name: "write" },
+        input: { path: note },
+      });
+    expect(write).toThrow("private Markdown");
+    await h.hooks.get("context")!({
+      ...context(),
+      messages: [{ role: "user", content: [{ type: "text", text: "new task" }] }],
+    });
+    expect(write).not.toThrow();
+    expect(h.clock.pending()).toBe(0);
+    expect(h.calls.compact).toHaveLength(0);
+  });
+  test("idle rechecks policy after the last preparation step", async () => {
+    await prepare();
+    h.state.config = liveConfig({ idleCompaction: false });
+    await finish();
+    expect(h.calls.compact).toHaveLength(0);
+  });
+  for (const cacheRead of [0, 100_000])
+    test(`after original expiry: ${cacheRead} cached tokens`, async () => {
+      await prepare();
+      h.clock.jump(35_000);
+      h.state.usage = usageInfo({ cacheRead });
+      await finish();
+      expect(h.calls.compact).toHaveLength(cacheRead ? 1 : 0);
+    });
 });
 
 async function decisionHarness(signals: Record<string, number>, managed = false) {

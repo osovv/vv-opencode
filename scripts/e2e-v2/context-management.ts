@@ -282,7 +282,6 @@ export async function runContextParity(
       vvocOverrides(config) {
         config.plugins["context-management"] = {
           cacheTtl: { "loopback/seam-smart": "40s" }, resumeProbability: 1,
-          prepareWorkspaceBeforeIdleCompaction: true,
         };
       },
       toolPlanActivationText: "This is automatic preparation",

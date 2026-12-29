@@ -43,12 +43,16 @@ interface RequestMessage {
 
 /** Reproduce the same prefix on later steps, cache pings and the summary request. */
 export function replayWorkspaceNotice(messages: readonly RequestMessage[]) {
+  let latestUser: RequestMessage | undefined;
   for (const message of messages) {
-    if (message.role !== "user" || !message.metadata?.vvocIdleWorkspace) continue;
+    if (message.role !== "user") continue;
+    latestUser = message;
+    if (!message.metadata?.vvocIdleWorkspace) continue;
     const last = message.content.at(-1);
     if (Array.isArray(message.content) && last?.type === "text" && last.text === NOTICE)
       message.content.push({ type: "text", text: INSTRUCTION });
   }
+  return latestUser;
 }
 
 /** Match metadata, not visible text, which a user or an old checkpoint can repeat. */
@@ -60,8 +64,7 @@ export function prepareContext(
   attempt: WorkspaceAttempt | undefined,
   now: number,
 ) {
-  replayWorkspaceNotice(event.messages);
-  const message = event.messages.filter((m) => m.role === "user").at(-1);
+  const message = replayWorkspaceNotice(event.messages);
   if (!message?.metadata?.vvocIdleWorkspace) return false;
   if (message.metadata.vvocIdleWorkspace !== attempt?.token || !attempt)
     throw new Error("VVOC idle workspace request is no longer active");

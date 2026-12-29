@@ -26,7 +26,6 @@ type Editor = (typeof EDIT_MODES)[number];
 type PluginOptions = {
   "context-management": {
     idleCompaction?: boolean;
-    prepareWorkspaceBeforeIdleCompaction?: boolean;
     compactSkillDiscovery?: boolean;
     cacheTtl?: Record<string, string | false>;
     resumeProbability?: number;
