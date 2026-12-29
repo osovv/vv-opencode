@@ -451,6 +451,8 @@ describe("optional idle workspace turn", () => {
     "cancel",
     "failure",
     "deadline",
+    "renewed",
+    "cold",
     "move",
     "disable",
     "policy",
@@ -584,11 +586,13 @@ describe("optional idle workspace turn", () => {
           return;
         }
         if (mode === "policy") h.state.config = liveConfig({ idleCompaction: false });
+        if (mode === "renewed" || mode === "cold") h.clock.jump(35_000);
+        if (mode === "cold") h.state.usage = usageInfo({ cacheRead: 0 });
         await h.idle();
         h.state.session.time.idle = h.clock.now();
         await h.runNextTimer();
         expect(calls).toHaveLength(1);
-        expect(h.calls.compact).toHaveLength(mode === "policy" ? 0 : 1);
+        expect(h.calls.compact).toHaveLength(mode === "policy" || mode === "cold" ? 0 : 1);
       } finally {
         await h.cleanup();
         if (old === undefined) delete process.env.XDG_DATA_HOME;

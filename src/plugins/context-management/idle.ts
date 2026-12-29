@@ -397,6 +397,9 @@ export async function registerIdle(
     const preparing = state.candidates.get(sessionID);
     if (preparing && typeof preparing.workspace === "object") {
       if (!preparing.workspace.steps) return;
+      // The service turn itself sent a new prefix. Bound its age by the start
+      // of preparation; dispatch still requires cache reads on the latest step.
+      preparing.lastRequest = preparing.workspace.startedAt;
       preparing.workspace = "done";
       clearTimer(preparing.timer);
       preparing.scheduledAt = now();
@@ -768,7 +771,7 @@ export async function registerIdle(
     }
     // A confirmed ping can leave most of another lifetime after warming ends.
     const due = candidate.lastRequest + idleDispatchDelayMs(ttlMs);
-    if (due > now()) {
+    if (candidate.workspace !== "done" && due > now()) {
       schedule(candidate, due - now());
       scheduleForecast(candidate, due);
       return;
@@ -832,7 +835,7 @@ export async function registerIdle(
       } else if (expires - now() < 3000) {
         emit({ stage: "workspace", reason: "workspace_short_window", sessionID });
       } else {
-        const attempt = workspaceAttempt(now(), expires);
+        const attempt = workspaceAttempt(now(), ttlMs);
         candidate.workspace = attempt;
         candidate.timer = setTimer(() => finishCandidate(candidate), attempt.deadline - now());
         emit({ stage: "workspace", reason: "workspace_started", sessionID });

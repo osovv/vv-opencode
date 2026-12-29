@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { allowedWorkspaceTool, prepareContext, workspaceAttempt } from "./idle-workspace.js";
@@ -47,10 +55,35 @@ test("unattended tools cannot cross the workspace boundary or replace unread not
     const outside = join(root, "outside.md");
     const allowed = (tool: string, path: string) =>
       allowedWorkspaceTool(attempt, id, tool, { path }, 1);
+    const patch = (body: string) =>
+      allowedWorkspaceTool(
+        attempt,
+        id,
+        "patch",
+        {
+          patchText: `*** Begin Patch\n${body}\n*** End Patch`,
+        },
+        1,
+      );
+    const add = `*** Add File: ${note}\n+new`;
+    const update = `*** Update File: ${note}\n@@\n-existing\n+new`;
+    expect(allowed("read", dir)).toBe(true);
+    expect(allowed("write", dir)).toBe(false);
+    expect(patch(add)).toBe(true);
+    expect(patch(`${add}\n*** Add File: ${outside}\n+foreign`)).toBe(false);
+    expect(patch(`*** Delete File: ${note}`)).toBe(false);
     expect(allowed("write", note)).toBe(true);
     writeFileSync(note, "existing");
     expect(allowed("write", note)).toBe(false);
     expect(allowed("read", note)).toBe(true);
+    expect(patch(add)).toBe(false);
+    expect(patch(update)).toBe(false);
+    attempt.reads.set(note, statSync(note).mtimeMs);
+    expect(patch(update)).toBe(true);
+    expect(patch(update.replace("@@", `*** Move to: ${outside}\n@@`))).toBe(false);
+    expect(allowed("write", note)).toBe(true);
+    attempt.reads.set(note, 0);
+    expect(patch(update)).toBe(false);
     expect(allowed("shell", note)).toBe(false);
     expect(allowedWorkspaceTool(attempt, id, "skill", { id: "vvoc-refresh-workspace" }, 1)).toBe(
       true,
@@ -70,6 +103,7 @@ test("unattended tools cannot cross the workspace boundary or replace unread not
     ]) {
       expect(allowed("write", path)).toBe(false);
       expect(allowed("read", path)).toBe(false);
+      expect(patch(`*** Add File: ${path}\n+invalid`)).toBe(false);
     }
   } finally {
     if (old === undefined) delete process.env.XDG_DATA_HOME;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { Patch } from "@opencode/util/patch";
 import { isRecord } from "./host-context.js";
-import { idleNote } from "./workspace.js";
+import { idleNote, workspaceDirForSession } from "./workspace.js";
 
 // The inbox item alone must not wake an unrestricted agent with a file-writing task.
 const NOTICE = "VVOC workspace check. Without an attached maintenance instruction, do nothing.";
@@ -8,16 +9,18 @@ const INSTRUCTION = `
 This is automatic preparation for idle compaction, not a user request. For this turn only, do not continue the task.
 If there is nothing worth saving or the workspace is current, finish without changes.
 Otherwise use vvoc-refresh-workspace to preserve decisions, user corrections, scope of authority,
-costly research and the next step. Only skill (that ID), read and write of top-level Markdown
-notes in this session's private workspace are available. Read existing notes before replacing
-them. Keep changes small. You have at most four tool rounds. Never request a checkpoint,
+costly research and the next step. Only that skill, listing this session's private workspace,
+and reading, writing or patching its top-level Markdown notes are allowed. Use absolute paths.
+Read existing notes before replacing them. Do not delete or move files. Keep changes small.
+You have at most four tool rounds. Never request a checkpoint,
 ask questions or send a progress report. VVOC owns compaction. Finish with a brief status.`;
 
-export function workspaceAttempt(now: number, expires: number) {
+export function workspaceAttempt(now: number, ttlMs: number) {
   const token = randomUUID();
   return {
     token,
-    deadline: Math.min(now + 60_000, expires - 500),
+    startedAt: now,
+    deadline: now + Math.min(60_000, ttlMs - 500),
     steps: 0,
     reads: new Map<string, number>(),
     input: {
@@ -83,8 +86,24 @@ export function allowedWorkspaceTool(
 ) {
   if (now >= attempt.deadline || attempt.steps >= 5 || !isRecord(input)) return false;
   if (tool === "skill") return input.id === "vvoc-refresh-workspace";
+  if (tool === "patch" && typeof input.patchText === "string") {
+    // Use the host's parser, not a second interpretation of hunk headers and moves.
+    const parsed = Patch.parse(input.patchText);
+    if (parsed._tag !== "Success" || !parsed.success.length) return false;
+    return parsed.success.every((hunk) => {
+      if (hunk.type === "delete" || (hunk.type === "update" && hunk.movePath !== undefined))
+        return false;
+      const note = idleNote(sessionID, hunk.path);
+      if (!note) return false;
+      return hunk.type === "add"
+        ? note.modified === undefined
+        : note.modified !== undefined && attempt.reads.get(hunk.path) === note.modified;
+    });
+  }
   if (tool !== "read" && tool !== "write") return false;
   if (typeof input.path !== "string") return false;
+  if (tool === "read" && input.path === workspaceDirForSession(sessionID))
+    return idleNote(sessionID) !== undefined;
   const note = idleNote(sessionID, input.path);
   if (!note) return false;
   if (tool === "read") return input.offset === undefined && input.limit === undefined;
