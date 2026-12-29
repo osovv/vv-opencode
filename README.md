@@ -22,7 +22,7 @@ I built VVOC for my own daily work. I want to try a new model, change providers 
 
 Global setup makes `vv-controller` the default agent. Unless you override the defaults, it enables Code Mode agents, hides model identity and disables built-in image generation, video generation, automation and classification. Guardian can approve low-risk actions automatically.
 
-**Check provider access before you start.** VVOC does not filter secrets from messages, files or command output. Guardian, idle assessments and requested history analysis can send excerpts to another provider without a separate prompt. Cache warming and idle assessments can incur charges while you're away.
+**Check provider access before you start.** VVOC does not filter secrets from messages, files or command output. Guardian, idle assessments and requested history analysis can send excerpts to another provider without a separate prompt. Cache warming, idle assessments, workspace preparation and summaries can incur charges while you're away.
 
 For a new global installation of the release candidate, use [Bun](https://bun.sh/) and stable OpenCode `>=2.5.1 <3.0.0`. Compare `opencode --version` with the [verified hosts](src/hosts.json).
 
@@ -40,5 +40,11 @@ Review warnings and confirm your provider supports the selected models before st
 For project-only setup, use `vvoc install --scope project` instead of `vvoc install`. Run `vvoc status --scope effective` to locate the active files. Keep the `$schema` URL in `vvoc.json` for editor help and suggested values. Use `vvoc --help` to find commands and `vvoc role set --help` to see how to change an assignment.
 
 Pin `decisionModel` to a trusted `provider/model` or set it to `false` to disable native decisions. This does not disable Guardian's default `fast` route or cache warming. For manual approvals, disable the Guardian plugin before starting a new session. To stop warming, set `warming: false` in `opencode.json`.
+
+### Idle compaction and workspace notes
+
+Before an eligible idle summary, VVOC gives the session agent one turn to save work that would be expensive to reconstruct. It skips this turn if `state.md` was just updated, the private workspace is unavailable or less than three seconds remain in the estimated cache window. The agent can leave notes alone or use `vvoc-refresh-workspace` to update top-level Markdown notes in its own workspace. Existing permissions still apply. The synthetic turn may appear in session history. New user activity cancels the pending checkpoint, not a file operation already underway.
+
+**Preparation can cost more than the summary saves.** VVOC allows up to five model steps, requests at most 2,048 output tokens per step and stops admitting preparation work after one minute or shortly before the preparation turn's estimated cache expiry, whichever comes first. It rechecks cache reads before requesting the summary. These limits do not cap the bill. To disable both preparation and idle summaries, set `plugins.context-management.idleCompaction` to `false` in `vvoc.json`.
 
 [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)

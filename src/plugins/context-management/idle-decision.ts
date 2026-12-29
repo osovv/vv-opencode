@@ -15,6 +15,13 @@ const DEFAULT_KEEP_TOKENS = 15_000;
 
 /** Bounded, user-content-free reason and lifecycle code. */
 export type IdleReason =
+  | "workspace_started"
+  | "workspace_finished"
+  | "workspace_cancelled"
+  | "workspace_failed"
+  | "workspace_recent"
+  | "workspace_unavailable"
+  | "workspace_short_window"
   | "idle_disabled"
   | "config_unavailable"
   | "resume_probability_invalid"

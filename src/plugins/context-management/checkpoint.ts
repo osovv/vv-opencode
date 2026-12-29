@@ -1,5 +1,6 @@
 import type { Plugin } from "@opencode/plugin";
 import { Message } from "@opencode/ai";
+import { replayWorkspaceNotice } from "./idle-workspace.js";
 
 /** Bounded static guidance appended to the host summary request transcript. */
 export const CHECKPOINT_GUIDANCE = [
@@ -30,6 +31,7 @@ export async function registerCheckpoint(
       // path; do not replace it or add guidance to a request that will be skipped.
       if (event.result !== undefined) return;
       if (!(await enabled(String(event.sessionID)))) return;
+      replayWorkspaceNotice(event.messages);
       // The host appends its own summary template AFTER this hook. The last
       // user request may precede a very large tool history; never edit it.
       if (!event.messages.some((m) => m.role === "user" && Array.isArray(m.content))) return;

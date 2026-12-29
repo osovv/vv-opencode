@@ -60,6 +60,7 @@ export function workspaceInstructionValue(directory: string): string {
     `<session_workspace>`,
     `This session's private workspace is ${directory}.`,
     "For long tasks, maintain state.md with ordinary file tools when it helps you resume. If state.md exists, consult it when resuming. Keep a concise snapshot of the goal, decisions, open work and next actions. Replace stale entries as these change rather than appending a running log.",
+    "Save costly research results and unresolved questions that exist only in the conversation as you go. Link to them from state.md.",
     "Use vvoc-refresh-workspace when asked to refresh or organize this workspace, or before requesting compaction if your working notes are missing or stale.",
     "Within existing permissions, reorganize your own notes in this workspace as needed. Preserve unresolved decisions and link to detailed evidence. Prefer a location the user specifies; that alone does not authorize rewriting user material.",
     "In state.md, distinguish verified progress and agreed decisions from assumptions and proposals. Note where material constraints come from and what any delegated authority covers.",
@@ -104,18 +105,32 @@ function ensurePrivateWorkspaceDirectory(directory: string): boolean {
   if (hasUnsafeSymlinkComponent(dataHome, directory)) return false;
   try {
     mkdirSync(directory, { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });
-    if (hasUnsafeSymlinkComponent(dataHome, directory)) return false;
-    const stat = lstatSync(directory);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
-    if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) return false;
-    try {
-      const state = lstatSync(join(directory, "state.md"));
-      return state.isFile() && state.nlink === 1;
-    } catch (error) {
-      return isMissing(error);
-    }
+    return inspectNote(directory) !== undefined;
   } catch {
     return false;
+  }
+}
+
+/** Recheck the existing workspace before each unattended operation. Never create a missing root. */
+export function idleNote(sessionID: string, path?: string) {
+  const directory = workspaceDirForSession(sessionID);
+  if (directory) return inspectNote(directory, path);
+}
+
+function inspectNote(directory: string, file = join(directory, "state.md")) {
+  if (hasUnsafeSymlinkComponent(resolve(getDataHome()), directory)) return;
+  if (!/^[\w-][\w.-]*\.md$/u.test(relative(directory, file)) || file !== resolve(file)) return;
+  try {
+    const root = lstatSync(directory);
+    if (!root.isDirectory() || (process.platform !== "win32" && (root.mode & 0o077) !== 0)) return;
+  } catch {
+    return;
+  }
+  try {
+    const stat = lstatSync(file);
+    if (stat.isFile() && stat.nlink === 1) return { modified: stat.mtimeMs };
+  } catch (error) {
+    if (isMissing(error)) return { modified: undefined };
   }
 }
 

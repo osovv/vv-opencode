@@ -23,6 +23,14 @@ import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import { DEFAULT_WARM_PROMPT } from "./warming.js";
+import { idleNote } from "./workspace.js";
+import {
+  allowedWorkspaceTool,
+  prepareContext,
+  replayWorkspaceNotice,
+  workspaceAttempt,
+  type WorkspaceAttempt,
+} from "./idle-workspace.js";
 import { assessDisposition, conversationTail, type Disposition } from "./disposition.js";
 import {
   evaluateIdleCompaction,
@@ -49,7 +57,7 @@ const IDLE_IDLE_CONFIRM_TOLERANCE_MS = 60_000;
 
 /** Bounded admission, completion, failure or skip observation. */
 export interface IdleOutcome {
-  readonly stage: "skipped" | "admission" | "completed" | "failed";
+  readonly stage: "skipped" | "admission" | "completed" | "failed" | "workspace";
   readonly reason: IdleReason;
   /** Host session identifier only; never message text, note text or a path. */
   readonly sessionID: string;
@@ -79,7 +87,9 @@ interface IdleCandidate {
   readonly decisionModel?: string | false;
   readonly sessionID: string;
   readonly model: ModelSelection;
-  readonly scheduledAt: number;
+  scheduledAt: number;
+  readonly workSince: number;
+  workspace?: WorkspaceAttempt | "done";
   warmingUntil: number;
   readonly horizon: number;
   readonly route: string;
@@ -124,7 +134,10 @@ export async function registerIdle(
     completed: new Set(),
   };
   const controller = new AbortController();
-  const sent = new Map<string, number>();
+  const sent = new Map<string, { at: number; since: number }>();
+  // Keep the tool fence through a concurrent cancellation until the next context or idle.
+  const guarded = new Map<string, WorkspaceAttempt>();
+  let canPrepare = typeof ctx.session.synthetic === "function";
   const suppressed = new Map<string, IdleCandidate>();
   const registrations: Array<{ dispose: () => Promise<void> | void }> = [];
 
@@ -142,6 +155,8 @@ export async function registerIdle(
   const cancelCandidate = (sessionID: string): void => {
     const candidate = state.candidates.get(sessionID);
     if (candidate === undefined) return;
+    if (typeof candidate.workspace === "object")
+      emit({ stage: "workspace", reason: "workspace_cancelled", sessionID });
     candidate.controller.abort();
     if (candidate.forecastTimer !== undefined) clearTimer(candidate.forecastTimer);
     if (candidate.timer !== undefined) clearTimer(candidate.timer);
@@ -200,8 +215,13 @@ export async function registerIdle(
       });
     },
     onCompactionStarted: cancelCandidate,
+    onDeleted: (id) => {
+      guarded.delete(id);
+      clearPeriod(id);
+    },
     onActivity: clearPeriod,
     onExecutionStarted: (sessionID) => {
+      if (typeof state.candidates.get(sessionID)?.workspace === "object") return;
       if (!state.admitted.has(sessionID)) clearSuppression(sessionID);
       cancelCandidate(sessionID);
       state.completed.delete(sessionID);
@@ -224,6 +244,47 @@ export async function registerIdle(
   }
   registrations.push(idleRegistration);
 
+  try {
+    registrations.push(
+      await ctx.permission.hook("evaluate", (event) => {
+        if (guarded.has(event.sessionID) && event.effect === "ask") event.effect = "deny";
+      }),
+    );
+    registrations.push(
+      await ctx.tool.hook("execute.before", (event) => {
+        const attempt = guarded.get(event.sessionID);
+        if (!attempt) return;
+        if (
+          state.candidates.get(event.sessionID)?.workspace !== attempt ||
+          event.codemode ||
+          event.info?.name !== event.tool ||
+          !allowedWorkspaceTool(attempt, event.sessionID, event.tool, event.input, now())
+        ) {
+          throw new Error(
+            "Idle preparation only permits the refresh skill and private Markdown notes.",
+          );
+        }
+      }),
+    );
+    registrations.push(
+      await ctx.tool.hook("execute.after", (event) => {
+        const attempt = guarded.get(event.sessionID);
+        if (
+          attempt &&
+          event.tool === "read" &&
+          event.status === "completed" &&
+          isRecord(event.input) &&
+          typeof event.input.path === "string"
+        ) {
+          const note = idleNote(event.sessionID, event.input.path);
+          if (note?.modified !== undefined) attempt.reads.set(event.input.path, note.modified);
+        }
+      }),
+    );
+  } catch {
+    canPrepare = false;
+  }
+
   for (const hookName of ["prompt", "context", "generate"] as const) {
     try {
       const registration = await ctx.session.hook(hookName, async (event) => {
@@ -232,7 +293,27 @@ export async function registerIdle(
         if (sessionID === undefined) return;
         const agent =
           hookName === "context" && isRecord(event) ? readString(event.agent) : undefined;
+        if (hookName === "context" && "messages" in event) {
+          const current = state.candidates.get(sessionID);
+          const workspace = current?.workspace;
+          const attempt = typeof workspace === "object" ? workspace : undefined;
+          if (prepareContext(event, attempt, now()) && attempt && current) {
+            const policy = await readLivePolicy();
+            if (
+              !isCurrent(current) ||
+              !policy.ok ||
+              idlePolicyKey(policy.policy) !== current.policyKey
+            ) {
+              finishCandidate(current);
+              throw new Error("VVOC idle workspace preparation cancelled");
+            }
+            guarded.set(sessionID, attempt);
+            return;
+          }
+          guarded.delete(sessionID);
+        }
         if (hookName === "generate" && "messages" in event) {
+          replayWorkspaceNotice(event.messages);
           const current = state.candidates.get(sessionID);
           const ping = suppressed.get(sessionID) ?? current;
           const tail = event.messages.at(-1);
@@ -288,11 +369,16 @@ export async function registerIdle(
             return;
           }
         }
+        const previous = sent.get(sessionID);
         handleActivity(sessionID, agent);
-        if (hookName === "context" && agent && !isControlAgent(agent)) sent.set(sessionID, now());
+        if (hookName === "context" && agent && !isControlAgent(agent)) {
+          const at = now();
+          sent.set(sessionID, { at, since: previous?.at ?? at });
+        }
       });
       registrations.push(registration);
     } catch {
+      canPrepare = false;
       // Cancellation hooks are best-effort; dispatch rechecks current state.
     }
   }
@@ -301,10 +387,25 @@ export async function registerIdle(
     if (state.disposed) return;
     const sessionID = isRecord(event) ? readString(event.sessionID) : undefined;
     if (sessionID === undefined) return;
+    guarded.delete(sessionID);
     const background = isRecord(event) && Array.isArray(event.background) ? event.background : [];
     if (background.length > 0) {
       cancelCandidate(sessionID);
       emit({ stage: "skipped", reason: "background_work", sessionID });
+      return;
+    }
+    const preparing = state.candidates.get(sessionID);
+    if (preparing && typeof preparing.workspace === "object") {
+      if (!preparing.workspace.steps) return;
+      // The service turn itself sent a new prefix. Bound its age by the start
+      // of preparation; dispatch still requires cache reads on the latest step.
+      preparing.lastRequest = preparing.workspace.startedAt;
+      preparing.workspace = "done";
+      clearTimer(preparing.timer);
+      preparing.scheduledAt = now();
+      emit({ stage: "workspace", reason: "workspace_finished", sessionID });
+      // The hook runs just before the host records idle and releases execution.
+      schedule(preparing, 200);
       return;
     }
     if (
@@ -316,8 +417,9 @@ export async function registerIdle(
       return;
     }
 
-    const start = sent.get(sessionID);
-    if (start === undefined) return;
+    const activity = sent.get(sessionID);
+    if (!activity) return;
+    const start = activity.at;
     const policy = await readLivePolicy();
     if (!policy.ok) return;
 
@@ -350,7 +452,8 @@ export async function registerIdle(
       emit({ stage: "skipped", reason: "host_config_unavailable", sessionID });
       return;
     }
-    if (state.disposed || state.candidates.has(sessionID) || sent.get(sessionID) !== start) return;
+    if (state.disposed || state.candidates.has(sessionID) || sent.get(sessionID) !== activity)
+      return;
     const timing = planIdleSchedule({
       modelInfo,
       documentWarming: config.warming,
@@ -376,6 +479,7 @@ export async function registerIdle(
       timing: timing.timingKey,
       model: session.model,
       scheduledAt: now(),
+      workSince: activity.since,
       lastRequest: start,
       warmingUntil: timing.warmingUntil,
       warmPrompt: timing.warmPrompt,
@@ -667,7 +771,7 @@ export async function registerIdle(
     }
     // A confirmed ping can leave most of another lifetime after warming ends.
     const due = candidate.lastRequest + idleDispatchDelayMs(ttlMs);
-    if (due > now()) {
+    if (candidate.workspace !== "done" && due > now()) {
       schedule(candidate, due - now());
       scheduleForecast(candidate, due);
       return;
@@ -716,6 +820,33 @@ export async function registerIdle(
       return;
     }
 
+    if (candidate.workspace === undefined && policyKey === candidate.policyKey) {
+      const sessionID = candidate.sessionID;
+      const note = canPrepare && idleNote(sessionID);
+      if (!note) {
+        emit({ stage: "workspace", reason: "workspace_unavailable", sessionID });
+      } else if (note.modified !== undefined && note.modified >= candidate.workSince) {
+        emit({ stage: "workspace", reason: "workspace_recent", sessionID });
+      } else if (expires - now() < 3000) {
+        emit({ stage: "workspace", reason: "workspace_short_window", sessionID });
+      } else {
+        const attempt = workspaceAttempt(now(), ttlMs);
+        candidate.workspace = attempt;
+        candidate.timer = setTimer(() => finishCandidate(candidate), attempt.deadline - now());
+        emit({ stage: "workspace", reason: "workspace_started", sessionID });
+        try {
+          await ctx.session.synthetic({ sessionID, ...attempt.input });
+        } catch {
+          if (!isCurrent(candidate) || candidate.workspace !== attempt || attempt.steps) return;
+          clearTimer(candidate.timer);
+          candidate.workspace = "done";
+          emit({ stage: "workspace", reason: "workspace_failed", sessionID });
+          schedule(candidate, 0);
+        }
+        return;
+      }
+    }
+
     state.admitted.add(candidate.sessionID);
     try {
       await ctx.session.compact({ sessionID: candidate.sessionID, delivery: "queue" });
@@ -748,6 +879,7 @@ export async function registerIdle(
     for (const id of state.candidates.keys()) cancelCandidate(id);
     for (const id of suppressed.keys()) clearSuppression(id);
     sent.clear();
+    guarded.clear();
     state.admitted.clear();
     state.completed.clear();
     await disposeAll(registrations.map((r) => () => r.dispose())).catch(() => undefined);
@@ -825,6 +957,7 @@ async function readActivity(client: NativeClient, sessionID: string): Promise<Ac
 }
 
 interface EventDependencies {
+  onDeleted(sessionID: string): void;
   onPeriodEnded(sessionID: string, reason: "compaction_completed" | "compaction_failed"): void;
   onCompactionStarted(sessionID: string): void;
   onActivity(sessionID: string): void;
@@ -861,6 +994,8 @@ function observeEvent(
   if (type === undefined || sessionID === undefined) return;
   switch (type) {
     case "session.deleted":
+      dependencies.onDeleted(sessionID);
+      return;
     case "session.model.selected":
     case "session.metadata.updated":
       dependencies.onActivity(sessionID);
@@ -907,7 +1042,20 @@ function observeEvent(
     case "session.inbox.enqueued": {
       const item = isRecord(data?.item) ? data.item : undefined;
       const itemType = readString(item?.type);
-      if (itemType === "compaction" || itemType === "move") return;
+      if (itemType === "move") {
+        dependencies.onActivity(sessionID);
+        return;
+      }
+      const payload = isRecord(item?.payload) ? item.payload : undefined;
+      const metadata = isRecord(payload?.metadata) ? payload.metadata : undefined;
+      const attempt = state.candidates.get(sessionID)?.workspace;
+      if (
+        itemType === "synthetic" &&
+        typeof attempt === "object" &&
+        metadata?.vvocIdleWorkspace === attempt.token
+      )
+        return;
+      if (itemType === "compaction") return;
       dependencies.onActivity(sessionID);
       return;
     }
