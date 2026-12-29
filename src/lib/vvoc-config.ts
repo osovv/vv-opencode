@@ -543,6 +543,12 @@ export const VVOC_CONFIG_SCHEMA = {
                   description:
                     "Allow idle summaries and their decision requests. Disabling this does not stop warming or OpenCode's own compaction.",
                 },
+                prepareWorkspaceBeforeIdleCompaction: {
+                  type: "boolean",
+                  default: false,
+                  description:
+                    "Allow a bounded, paid workspace maintenance turn before VVOC idle summaries. The agent may update private Markdown notes while you are away.",
+                },
                 compactSkillDiscovery: {
                   type: "boolean",
                   default: DEFAULT_COMPACT_SKILL_DISCOVERY,

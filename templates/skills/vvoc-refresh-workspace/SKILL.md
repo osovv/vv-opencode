@@ -16,6 +16,8 @@ List the workspace. Read `state.md` if present and inspect relevant supporting f
 
 ## Preserve useful work with progressive disclosure
 
+If the notes already support the next turn and nothing valuable would be lost, leave them alone. For a small change, update just the affected facts. Do not reorganize a workspace merely because a refresh was requested.
+
 Before shortening the notes, save research findings, sources and experiment results worth reusing, including those still only in the conversation. Link to existing evidence instead of copying it. Keep a small task in one file. As material grows, organize it by what you'll need to look up:
 
 - **Start in `state.md`.** Keep the conclusion you need now and a short link explaining when to open the supporting note.

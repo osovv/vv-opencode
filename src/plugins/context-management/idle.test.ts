@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { workspaceDirForSession } from "./workspace.js";
 import type { Plugin } from "@opencode/plugin";
 import { type VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
@@ -13,6 +17,7 @@ type HookCallback = (event: unknown) => Promise<void> | void;
 function liveConfig(
   options: {
     readonly idleCompaction?: boolean;
+    readonly prepareWorkspaceBeforeIdleCompaction?: boolean;
     readonly decisionModel?: string | false;
     readonly resumeProbability?: number;
     readonly enabled?: boolean;
@@ -24,6 +29,7 @@ function liveConfig(
       "context-management": {
         enabled: options.enabled ?? true,
         idleCompaction: options.idleCompaction ?? true,
+        prepareWorkspaceBeforeIdleCompaction: options.prepareWorkspaceBeforeIdleCompaction,
         ...(options.resumeProbability === undefined
           ? {}
           : { resumeProbability: options.resumeProbability }),
@@ -437,6 +443,161 @@ async function scheduleAndRun(harness: Harness): Promise<void> {
   await harness.idle();
   await harness.runNextTimer();
 }
+
+describe("optional idle workspace turn", () => {
+  for (const mode of [
+    "normal",
+    "recent",
+    "cancel",
+    "failure",
+    "deadline",
+    "move",
+    "disable",
+    "policy",
+    "short",
+    "off",
+  ] as const) {
+    test(mode, async () => {
+      const old = process.env.XDG_DATA_HOME;
+      const root = mkdtempSync(join(tmpdir(), "vvoc-prepare-"));
+      process.env.XDG_DATA_HOME = root;
+      const h = createHarness({
+        config: liveConfig({
+          resumeProbability: 1,
+          prepareWorkspaceBeforeIdleCompaction: mode !== "off",
+        }),
+        models: [modelInfo({ ttl: mode === "short" ? "8s" : "5m" })],
+      });
+      const calls: Array<{ text: string; metadata: Record<string, string> }> = [];
+      const domain = {
+        hook(name: string, cb: HookCallback) {
+          h.hooks.set(name, cb);
+          return {
+            dispose() {
+              h.hooks.delete(name);
+            },
+          };
+        },
+      };
+      Object.assign(h.ctx, { permission: domain, tool: domain });
+      Object.assign(h.ctx.session, {
+        synthetic(input: (typeof calls)[number]) {
+          calls.push(input);
+          if (mode === "failure") throw Error("offline");
+        },
+      });
+      try {
+        const directory = workspaceDirForSession(SESSION_ID)!;
+        mkdirSync(directory, { recursive: true, mode: 0o700 });
+        if (mode === "recent") writeFileSync(join(directory, "state.md"), "ready");
+        await h.setup();
+        await scheduleAndRun(h);
+        if (mode === "recent" || mode === "off" || mode === "short") {
+          expect(calls).toHaveLength(0);
+          expect(h.calls.compact).toHaveLength(1);
+          return;
+        }
+        expect(calls).toHaveLength(1);
+        expect(h.calls.compact).toHaveLength(0);
+        if (mode === "failure") {
+          await h.runNextTimer();
+          expect(h.calls.compact).toHaveLength(1);
+          return;
+        }
+        const input = calls[0]!;
+        h.events.push({
+          type: "session.inbox.enqueued",
+          data: { sessionID: SESSION_ID, item: { type: "synthetic", payload: input } },
+        });
+        h.events.push({ type: "session.execution.started", data: { sessionID: SESSION_ID } });
+        await h.flushEvents();
+        const context = () => ({
+          sessionID: SESSION_ID,
+          agent: "build",
+          messages: [
+            {
+              role: "user",
+              metadata: input.metadata,
+              content: [{ type: "text", text: input.text }],
+            },
+          ],
+          tools: { shell: {}, write: {}, skill: {}, read: {}, context_management: {} },
+          options: { maxTokens: 32000 },
+        });
+        const event = context();
+        await h.hooks.get("context")!(event);
+        expect(Object.keys(event.tools)).toEqual(Object.keys(context().tools));
+        expect(() =>
+          h.hooks.get("execute.before")!({
+            sessionID: SESSION_ID,
+            tool: "shell",
+            info: { name: "shell" },
+            input: { command: "false" },
+          }),
+        ).toThrow("private Markdown");
+        expect(event.options.maxTokens).toBe(2048);
+        const permission = { sessionID: SESSION_ID, effect: "ask" };
+        await h.hooks.get("evaluate")!(permission);
+        expect(permission.effect).toBe("deny");
+        if (mode === "move") {
+          h.events.push({
+            type: "session.inbox.enqueued",
+            data: { sessionID: SESSION_ID, item: { type: "move" } },
+          });
+          await h.flushEvents();
+          expect(h.clock.pending()).toBe(0);
+          return;
+        }
+        if (mode === "disable") {
+          h.state.config = liveConfig({ idleCompaction: false });
+          await expect(Promise.resolve(h.hooks.get("context")!(context()))).rejects.toThrow(
+            "cancelled",
+          );
+          expect(h.clock.pending()).toBe(0);
+          return;
+        }
+        if (mode === "deadline") {
+          await h.runNextTimer();
+          await expect(Promise.resolve(h.hooks.get("context")!(context()))).rejects.toThrow(
+            "no longer active",
+          );
+          expect(h.calls.compact).toHaveLength(0);
+          return;
+        }
+        if (mode === "cancel") {
+          await h.hooks.get("prompt")!({ sessionID: SESSION_ID });
+          const write = () =>
+            h.hooks.get("execute.before")!({
+              sessionID: SESSION_ID,
+              tool: "write",
+              info: { name: "write" },
+              input: { path: join(directory, "state.md") },
+            });
+          expect(write).toThrow("private Markdown");
+          await h.hooks.get("context")!({
+            ...context(),
+            messages: [{ role: "user", content: [{ type: "text", text: "new task" }] }],
+          });
+          expect(write).not.toThrow();
+          expect(h.clock.pending()).toBe(0);
+          expect(h.calls.compact).toHaveLength(0);
+          return;
+        }
+        if (mode === "policy") h.state.config = liveConfig({ idleCompaction: false });
+        await h.idle();
+        h.state.session.time.idle = h.clock.now();
+        await h.runNextTimer();
+        expect(calls).toHaveLength(1);
+        expect(h.calls.compact).toHaveLength(mode === "policy" ? 0 : 1);
+      } finally {
+        await h.cleanup();
+        if (old === undefined) delete process.env.XDG_DATA_HOME;
+        else process.env.XDG_DATA_HOME = old;
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
+});
 
 async function decisionHarness(signals: Record<string, number>, managed = false) {
   const h = createHarness({

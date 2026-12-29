@@ -37,6 +37,7 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
   const entry = {
     enabled: false,
     idleCompaction: true,
+    prepareWorkspaceBeforeIdleCompaction: true,
     resumeProbability: 0.6,
     cacheTtl: { openai: "30m", "openai/gpt-6.3-astra-fast": "12h", deepseek: false },
   } as const;
@@ -46,6 +47,7 @@ test("context defaults remain implicit and sparse cache settings round-trip", ()
   ).toEqual(entry);
   for (const invalid of [
     { idleCompaction: "true" },
+    { prepareWorkspaceBeforeIdleCompaction: "true" },
     ...["", "0m", "25h", "2ms", "auto", true, 10, null].map((value) => ({
       cacheTtl: { openai: value },
     })),

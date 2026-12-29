@@ -41,4 +41,22 @@ For project-only setup, use `vvoc install --scope project` instead of `vvoc inst
 
 Pin `decisionModel` to a trusted `provider/model` or set it to `false` to disable native decisions. This does not disable Guardian's default `fast` route or cache warming. For manual approvals, disable the Guardian plugin before starting a new session. To stop warming, set `warming: false` in `opencode.json`.
 
+### Prepare notes before idle compaction (opt-in)
+
+To let the session agent save work that would be expensive to reconstruct, set this in `vvoc.json`:
+
+```json
+{
+  "plugins": {
+    "context-management": {
+      "prepareWorkspaceBeforeIdleCompaction": true
+    }
+  }
+}
+```
+
+Only VVOC's idle compaction uses this setting. Once a summary qualifies, VVOC skips preparation if `state.md` was just updated, the private workspace is unavailable or less than three seconds remain in the estimated cache window. Otherwise OpenCode queues one synthetic turn in the same session. The agent can leave notes alone or use `vvoc-refresh-workspace` and read/write top-level Markdown notes in its own workspace. Existing permissions still apply. The maintenance turn may appear in session history. New user activity cancels the pending checkpoint, not a file operation already underway.
+
+**This can cost more than the summary saves.** VVOC allows up to five model steps, requests at most 2,048 output tokens per step and stops admitting preparation work after one minute or shortly before estimated cache expiry, whichever comes first. This limits new work, not the bill: input tokens, provider retries and requests already in flight still count. Disable the option to return to ordinary idle summaries, or set `idleCompaction: false` to disable both.
+
 [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/osovv/vv-opencode/releases) · [MIT License](LICENSE)

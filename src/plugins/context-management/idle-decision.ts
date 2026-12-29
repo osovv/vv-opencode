@@ -15,6 +15,13 @@ const DEFAULT_KEEP_TOKENS = 15_000;
 
 /** Bounded, user-content-free reason and lifecycle code. */
 export type IdleReason =
+  | "workspace_started"
+  | "workspace_finished"
+  | "workspace_cancelled"
+  | "workspace_failed"
+  | "workspace_recent"
+  | "workspace_unavailable"
+  | "workspace_short_window"
   | "idle_disabled"
   | "config_unavailable"
   | "resume_probability_invalid"
@@ -52,6 +59,7 @@ export type IdleReason =
 
 /** The live policy; expiry is an estimate, not guaranteed eviction. */
 export interface IdlePolicy {
+  readonly prepareWorkspace?: true;
   readonly decisionModel?: string | false;
   readonly resumeProbability: number;
   readonly overrides?: CacheOverrides;
@@ -142,6 +150,7 @@ export function readIdlePolicy(config: VvocConfig | unknown): IdlePolicyRead {
     ok: true,
     policy: {
       resumeProbability: rawProbability,
+      ...(entry.prepareWorkspaceBeforeIdleCompaction === true ? { prepareWorkspace: true } : {}),
       ...(isRecord(config) &&
       (typeof config.decisionModel === "string" || config.decisionModel === false)
         ? { decisionModel: config.decisionModel }

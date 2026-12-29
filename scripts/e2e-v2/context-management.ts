@@ -272,6 +272,52 @@ export async function runContextParity(
         detail: `idle checkpoint absent: ${outcomes?.slice(-4).join(", ") ?? "no outcome"}`,
       };
     }
+    stage = "idle preparation";
+    host.stop();
+    await owned.stopAll();
+    const outside = join(input.scratchDir, "context-test-project", "outside.md");
+    await writeFile(outside, "UNCHANGED");
+    host = await bootAggregateHost({
+      ...input, owned, label: "context-test", cacheProbe: "quiet", checkpointFixture: fixture, discovery: "native",
+      vvocOverrides(config) {
+        config.plugins["context-management"] = {
+          cacheTtl: { "loopback/seam-smart": "40s" }, resumeProbability: 1,
+          prepareWorkspaceBeforeIdleCompaction: true,
+        };
+      },
+      toolPlanActivationText: "This is automatic preparation",
+      toolPlan: [
+        { tool: "skill", args: { id: "vvoc-refresh-workspace" } },
+        { tool: "shell", args: { command: "echo INVALID > outside.md" } },
+        { tool: "write", args: { path: outside, content: "INVALID" } },
+        { tool: "write", argsFromRequest: () => ({ path: note, content: "PREPARED" }) },
+      ],
+    });
+    const prepared = await open("Preparation probe");
+    note = join(base, prepared, "state.md");
+    await turn(prepared, "PREPARE_PROBE");
+    const finished = await pollFor(
+      () => rows(prepared),
+      (ms) => ms.some((m) => m.type === "compaction" && m.status === "completed"),
+      48000, 200,
+    );
+    if (!finished || finished.filter((m) => m.type === "synthetic").length !== 1)
+      throw Error("missing prepared checkpoint");
+    if ((await readFile(outside, "utf8")) !== "UNCHANGED" || (await readFile(note, "utf8")).trim() !== "PREPARED")
+      throw Error("workspace boundary");
+    const turns = (await frames()).filter(frame => has(frame, "PREPARE_PROBE"));
+    const maintenance = turns.filter(frame => has(frame, "This is automatic preparation") && !has(frame, "Context checkpoint guidance"));
+    if (maintenance.length !== 5 || !has(maintenance[1]!, "Reconcile the notes") ||
+        maintenance.some(frame => (frame as Frame & { max_completion_tokens?: number }).max_completion_tokens !== 2048) ||
+        !has(maintenance[4]!, "Idle preparation only permits")) throw Error("maintenance tools");
+    const summary = turns.find(frame => has(frame, "Context checkpoint guidance"));
+    if (!summary) throw Error("missing prepared summary request");
+    let prefix = turns[0]!;
+    for (const frame of [...maintenance, summary]) {
+      requirePrefix(prefix, frame);
+      prefix = frame;
+    }
+    await probe(prepared, "ORDINARY_AFTER_PREPARE");
     stage = "disabled";
     host.stop();
     await owned.stopAll();
@@ -425,7 +471,7 @@ export async function runContextParity(
       id,
       ok: true,
       detail:
-        "workspace and checkpoint guidance before tools and on resume, fork, move, restart, absent when disabled; stable prefix, warm, denied read, failed/repeated summary, model switch, idle and allowed/denied agent checkpoint",
+        "workspace and checkpoint guidance before tools and on resume, fork, move, restart, absent when disabled; stable prefix, warm, denied read, failed/repeated summary, model switch, idle, bounded workspace preparation and allowed/denied agent checkpoint",
     };
   } catch (error) {
     const code =
