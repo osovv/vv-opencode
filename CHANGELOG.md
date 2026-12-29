@@ -1,3 +1,12 @@
+## 3.0.0-rc.12 (2026-12-29)
+
+### Summary
+
+This release adds an optional pre-compaction workspace checkpoint that lets the session agent save valuable context to private workspace notes before an idle summary, while restricting it to the current workspace and bounding its time and model steps; this helps preserve important work across compaction, though it may add cost and can be disabled with the idleCompaction setting. It also makes vvoc upgrade resilient to hung subprocesses by enforcing a one-minute deadline, killing the stuck process, and reporting a timeout instead of leaving the CLI running indefinitely.
+
+* feat(context): prepare workspace notes before idle compaction (#152) ([12fa5d5](https://github.com/osovv/vv-opencode/commit/12fa5d5)), closes [#152](https://github.com/osovv/vv-opencode/issues/152)
+* fix(upgrade): bound subprocess waits with a deadline (#151) ([164b7dc](https://github.com/osovv/vv-opencode/commit/164b7dc)), closes [#151](https://github.com/osovv/vv-opencode/issues/151)
+
 ## 3.0.0-rc.11 (2026-12-23)
 
 ### Summary
