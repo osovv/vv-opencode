@@ -1,3 +1,11 @@
+## 3.0.0-rc.13 (2026-12-30)
+
+### Summary
+
+This release adds verified support for OpenCode 2.7.0 while preserving the existing automation behavior on OpenCode 2.5.1, updating the host dependencies accordingly. Page reading with web_fetch is now clearly separated from Code Mode HTTP requests, with separate permissions for the VVOC tool and native HTTP even though OpenCode 2.7 no longer ships the standalone webfetch tool; stock VVOC subagent profiles now deny independent session creation, prompting, and interruption, and workers, reviewers, and reflectors deny API writes while Guardian denies all opencode_api calls, with prior known profiles refreshed without replacing user overrides. The documentation also clarifies that these rules do not sandbox shell commands, that automatic warming and idle compaction run only on verified host versions with a doctor warning elsewhere, and that Code Mode llm() usage is not included in the cache-hit-rate analytics.
+
+* feat(host): verify OpenCode 2.7.0 and preserve 2.5.1 automation (#153) ([087ec07](https://github.com/osovv/vv-opencode/commit/087ec07)), closes [#153](https://github.com/osovv/vv-opencode/issues/153)
+
 ## 3.0.0-rc.12 (2026-12-29)
 
 ### Summary
