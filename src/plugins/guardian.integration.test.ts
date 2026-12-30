@@ -258,6 +258,22 @@ describe("Guardian native permission evaluate", () => {
     expect(call.prompt).toContain("m9");
   });
 
+  test("reviews the actual Code Mode API route and request preview, not just fetch", async () => {
+    const harness = createHarness(policy(50));
+    harness.setVerdict(verdict("high", 95));
+    const event = makeEvent({
+      action: "opencode_api",
+      resources: ["POST /api/session/s2/prompt"],
+      metadata: { input: { method: "POST", body: "synthetic-preview" } },
+    });
+    await createGuardianEvaluateHandler(harness.deps)(event);
+    expect(event.effect).toBe("ask");
+    const prompt = harness.inferCalls[0]!.prompt;
+    expect(prompt).toContain("opencode_api");
+    expect(prompt).toContain("POST /api/session/s2/prompt");
+    expect(prompt).toContain("synthetic-preview");
+  });
+
   test("applies each session's own captured threshold (policy switch old/new)", async () => {
     const harness = createHarness(policy(20, "old-family"));
     harness.setVerdict(verdict("low", 30));

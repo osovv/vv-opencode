@@ -428,6 +428,33 @@ test("preserves a referenced implementer without transferring its overrides", as
   );
 });
 
+test.each(["vv-worker", "vv-reviewer", "vv-reflector", "guardian"])(
+  "sync upgrades only the exact stock RC.12 permissions for %s",
+  async (name) => {
+    await installManagedAgentPrompts(paths, { force: false });
+    const path = join(paths.managedAgentsDirPath, `${name}.md`);
+    const fresh = await readFile(path, "utf8");
+    const previous = fresh.replace(
+      name === "guardian"
+        ? /  - action: "subagent"[\s\S]*?\n---/
+        : /  - action: "opencode_session_create"[\s\S]*?\n---/,
+      "---",
+    );
+    expect(previous).not.toContain("opencode_api");
+    const custom = previous.replace('effect: "deny"', 'effect: "ask"');
+    await writeFile(path, custom);
+    await syncManagedAgentPrompts(paths, { force: true });
+    expect(await readFile(path, "utf8")).toBe(custom);
+    await writeFile(path, previous);
+    for (const action of ["updated", "kept"]) {
+      expect(await syncManagedAgentPrompts(paths, { force: false })).toContainEqual(
+        expect.objectContaining({ action, path }),
+      );
+      expect(await readFile(path, "utf8")).toBe(fresh);
+    }
+  },
+);
+
 test("inline worker permissions and reviewer system stay effective after repeat setup", async () => {
   await installManagedAgentPrompts(paths, { force: true });
   const config = JSON.stringify({

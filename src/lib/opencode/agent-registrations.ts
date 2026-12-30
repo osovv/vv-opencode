@@ -211,6 +211,30 @@ function renderNativeAgentFrontmatterInner(
   return lines.join("\n");
 }
 
+// RC.12 stock profiles predate the independent session and API rules. Match
+// the whole rendered header, not just the permissions we intend to replace.
+function hasPreviousPermissions(
+  inner: string,
+  name: ManagedAgentPromptName,
+  omitKeys?: ReadonlySet<string>,
+): boolean {
+  if (name === "vv-controller") return false;
+  const actions = {
+    guardian: ["edit", "shell", "webfetch"],
+    "vv-worker": ["subagent"],
+    "vv-reviewer": ["edit", "subagent"],
+    "vv-reflector": ["edit", "subagent"],
+  }[name];
+  const previous = {
+    ...getManagedNativeAgentFrontmatter(name),
+    permissions: actions.map((action) => ({ action, resource: "*", effect: "deny" as const })),
+  };
+  return (
+    inner === renderNativeAgentFrontmatterInner(previous) ||
+    (omitKeys !== undefined && inner === renderNativeAgentFrontmatterInner(previous, omitKeys))
+  );
+}
+
 function isCanonicalManagedFrontmatter(
   text: string,
   agentName: ManagedAgentPromptName,
@@ -222,6 +246,7 @@ function isCanonicalManagedFrontmatter(
   return (
     inner === renderNativeAgentFrontmatterInner(defaults) ||
     (omitKeys !== undefined && inner === renderNativeAgentFrontmatterInner(defaults, omitKeys)) ||
+    hasPreviousPermissions(inner, agentName, omitKeys) ||
     // Stock through 3.0.0-rc.5. Never infer ownership of other descriptions.
     (agentName === "vv-controller" &&
       inner ===
@@ -508,8 +533,12 @@ async function syncManagedPrompt(
     return skipAgent(agentPath, "linked or customized agent");
   }
   const currentText = current?.toString();
+  const header = currentText && extractFrontmatterBlock(currentText);
   const nextText = renderNativeAgentMarkdown(agentName, body, {
-    preservedFrontmatter: currentText && extractFrontmatterBlock(currentText),
+    preservedFrontmatter:
+      header && hasPreviousPermissions(header, agentName, inlineOverride?.managedKeys)
+        ? undefined
+        : header,
     omitKeys: inlineOverride?.managedKeys,
   });
   if (currentText === nextText) {

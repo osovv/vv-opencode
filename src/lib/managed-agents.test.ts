@@ -43,14 +43,29 @@ describe("managed agent prompts", () => {
   });
 
   test("native definitions and bundled working profiles enforce the same permissions", async () => {
-    const denyDelegation = { action: "subagent", resource: "*", effect: "deny" } as const;
-    const denyEdit = { action: "edit", resource: "*", effect: "deny" } as const;
-    for (const name of ["vv-worker", "vv-reviewer"] as const) {
+    for (const name of ["vv-worker", "vv-reviewer", "vv-reflector", "guardian"] as const) {
       const metadata = getManagedNativeAgentFrontmatter(name);
       expect(metadata.mode).toBe("subagent");
-      expect(metadata.permissions).toEqual(
-        name === "vv-reviewer" ? [denyEdit, denyDelegation] : [denyDelegation],
-      );
+      const denies = (action: string, resource = "*") =>
+        metadata.permissions?.some(
+          (p) => p.action === action && p.resource === resource && p.effect === "deny",
+        );
+      expect(denies("edit")).toBe(name !== "vv-worker");
+      for (const action of [
+        "subagent",
+        "opencode_session_create",
+        "opencode_session_prompt",
+        "opencode_session_interrupt",
+      ]) {
+        expect(denies(action)).toBe(true);
+      }
+      if (name === "guardian") {
+        expect(denies("opencode_api")).toBe(true);
+      } else {
+        for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+          expect(denies("opencode_api", `${method} *`)).toBe(true);
+        }
+      }
       const template = await loadManagedAgentPromptTemplate(name);
       const frontmatter = template.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
       expect(Bun.YAML.parse(frontmatter ?? "")).toEqual(metadata);

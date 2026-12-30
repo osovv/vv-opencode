@@ -73,6 +73,18 @@ const DENY_ALL = (action: string): ManagedAgentPermissionRule => ({
   effect: "deny",
 });
 
+// Independent sessions and opencode:// writes are not covered by "subagent".
+const NO_DELEGATION = [
+  DENY_ALL("subagent"),
+  DENY_ALL("opencode_session_create"),
+  DENY_ALL("opencode_session_prompt"),
+  DENY_ALL("opencode_session_interrupt"),
+];
+const NO_API_WRITES = ["POST", "PUT", "PATCH", "DELETE"].map((method) => ({
+  ...DENY_ALL("opencode_api"),
+  resource: `${method} *`,
+}));
+
 export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
   {
     name: "vv-worker",
@@ -80,7 +92,7 @@ export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
       "Carries out and verifies a bounded engineering task, including when the solution is open.",
     promptFileName: "vv-worker.md",
     mode: "subagent",
-    permissions: [DENY_ALL("subagent")],
+    permissions: [...NO_DELEGATION, ...NO_API_WRITES],
   },
   {
     name: "vv-reviewer",
@@ -88,7 +100,7 @@ export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
       "Independently reviews changes or rechecks fixes for defects, unmet requirements and evidence gaps.",
     promptFileName: "vv-reviewer.md",
     mode: "subagent",
-    permissions: [DENY_ALL("edit"), DENY_ALL("subagent")],
+    permissions: [DENY_ALL("edit"), ...NO_DELEGATION, ...NO_API_WRITES],
   },
   {
     name: "vv-reflector",
@@ -96,7 +108,7 @@ export const MANAGED_SUBAGENTS: readonly ManagedSubagentDefinition[] = [
       "Reflects on a session and its subagent tree to propose environment improvements, lessons, and runbooks.",
     promptFileName: "vv-reflector.md",
     mode: "subagent",
-    permissions: [DENY_ALL("edit"), DENY_ALL("subagent")],
+    permissions: [DENY_ALL("edit"), ...NO_DELEGATION, ...NO_API_WRITES],
   },
 ];
 
@@ -146,7 +158,13 @@ const GUARDIAN_NATIVE_FRONTMATTER: ManagedNativeAgentFrontmatter = {
   mode: "subagent",
   hidden: true,
   steps: 2,
-  permissions: [DENY_ALL("edit"), DENY_ALL("shell"), DENY_ALL("webfetch")],
+  permissions: [
+    DENY_ALL("edit"),
+    DENY_ALL("shell"),
+    DENY_ALL("webfetch"),
+    ...NO_DELEGATION,
+    DENY_ALL("opencode_api"),
+  ],
 };
 
 const MANAGED_NATIVE_AGENT_FRONTMATTER: Record<

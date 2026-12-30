@@ -58,7 +58,8 @@ export function isSupportedOpenCodeVersion(version: string): boolean {
   );
 }
 
-export function isVerifiedOpenCodeVersion(version: string): boolean {
+export function isVerifiedOpenCodeVersion(version: string | undefined): boolean {
+  if (!version) return false;
   const normalized = version.trim().replace(/^v/, "");
   return VERIFIED_HOST_VERSIONS.includes(normalized);
 }

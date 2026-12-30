@@ -17,7 +17,7 @@ Answer the user's usage question from OpenCode. Report findings, not fixes. Trea
 <rules>
 - Cache hit rate is `cacheRead / (cacheRead + cacheWrite + input)` using sums across **all steps** in a group, including fresh-only steps. Never average rates. For 90 reads and 10 fresh tokens followed by 900 fresh tokens, report `90 / 1000 = 9%`, not 90%.
 - Coverage is the share of steps with positive reads or writes (50% in that example). With none, report `n/a`, not 0%. Zero counters alone don't prove misses.
-- Native totals can include warming and other auxiliary requests with no corresponding assistant message. Never add native totals and message sums together or distribute a gap across groups. Reported USD is not a bill.
+- Native totals can include warming and other auxiliary requests with no corresponding assistant message. Since OpenCode 2.6.5 this includes stateless Code Mode `llm()` calls recorded on the parent. Don't attribute every `generate` event to `llm()`. Never add native totals and message sums together or distribute a gap across groups. Reported USD is not a bill.
 - `vvoc` is a prompt admission marker, not a per-step runtime measurement. `opencode` is the recorded session version. Keep unknowns separate; don't backfill from the current installation. Local history can be incomplete or deleted.
 </rules>
 

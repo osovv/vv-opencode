@@ -474,13 +474,15 @@ describe("built-plugin smoke ownership", () => {
 describe("parity inventory", () => {
   test("fresh discovery requires worker restrictions and excludes retired profiles", () => {
     const deny = (action: string) => ({ action, resource: "*", effect: "deny" });
-    const worker = { name: "vv-worker", mode: "subagent", permissions: [deny("subagent")] };
-    const reviewer = { name: "vv-reviewer", mode: "subagent", permissions: [deny("subagent"), deny("edit")] };
+    const restricted = ["subagent", "opencode_session_create", "opencode_session_prompt", "opencode_session_interrupt"].map(deny);
+    const rules = [...restricted, { ...deny("opencode_api"), resource: "POST *" }];
+    const worker = { name: "vv-worker", mode: "subagent", permissions: rules };
+    const reviewer = { name: "vv-reviewer", mode: "subagent", permissions: [...rules, deny("edit")] };
     const agents = [
       { name: "general" },
-      { name: "guardian", hidden: true },
+      { name: "guardian", mode: "subagent", hidden: true, permissions: [...restricted, deny("opencode_api")] },
       { name: "vv-controller", system: "You are vv-controller" },
-      { name: "vv-reflector", system: "session-graph.py" },
+      { name: "vv-reflector", mode: "subagent", permissions: rules, system: "session-graph.py" },
       worker,
       reviewer,
     ];

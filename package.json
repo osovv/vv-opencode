@@ -112,12 +112,12 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.2.0",
-    "@opencode/ai": "2.5.1",
-    "@opencode/client": "2.5.1",
-    "@opencode/plugin": "2.5.1",
-    "@opencode/protocol": "2.5.1",
-    "@opencode/schema": "2.5.1",
-    "@opencode/util": "2.5.1",
+    "@opencode/ai": "2.7.0",
+    "@opencode/client": "2.7.0",
+    "@opencode/plugin": "2.7.0",
+    "@opencode/protocol": "2.7.0",
+    "@opencode/schema": "2.7.0",
+    "@opencode/util": "2.7.0",
     "ajv": "^8.17.1",
     "citty": "0.2.2",
     "effect": "4.1.0",
@@ -145,8 +145,8 @@
     "tsrs": "7.1.0-rc.4"
   },
   "peerDependencies": {
-    "@opentui/core": ">=0.5.12",
-    "@opentui/solid": ">=0.5.12",
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
     "solid-js": ">=1.9.0"
   },
   "engines": {

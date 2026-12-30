@@ -54,7 +54,7 @@ import {
 } from "./plugin-registration.js";
 import {
   openCodeHostSupport,
-  VERIFIED_HOST_VERSION,
+  isVerifiedOpenCodeVersion,
   VERIFIED_HOST_VERSIONS,
   type OpenCodeHostSupport,
 } from "../host-compat.js";
@@ -347,9 +347,9 @@ export async function inspectInstallation(
     problems.push(
       `OpenCode ${runtime.version ?? "unknown"} is not supported; vvoc requires ${runtime.supportedRange}`,
     );
-  } else if (runtime.versionSupported && runtime.version !== VERIFIED_HOST_VERSION) {
+  } else if (runtime.versionSupported && !isVerifiedOpenCodeVersion(runtime.version)) {
     warnings.push(
-      `VVOC automatic warming and idle compaction are inactive on this host; they require OpenCode ${VERIFIED_HOST_VERSION}. Explicit OpenCode schedules are independent.`,
+      `VVOC automatic warming and idle compaction are inactive on this host; verified OpenCode versions: ${VERIFIED_HOST_VERSIONS.join(", ")}. Explicit OpenCode schedules are independent.`,
     );
   }
 

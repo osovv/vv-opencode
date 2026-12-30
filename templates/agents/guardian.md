@@ -13,6 +13,21 @@ permissions:
   - action: "webfetch"
     resource: "*"
     effect: "deny"
+  - action: "subagent"
+    resource: "*"
+    effect: "deny"
+  - action: "opencode_session_create"
+    resource: "*"
+    effect: "deny"
+  - action: "opencode_session_prompt"
+    resource: "*"
+    effect: "deny"
+  - action: "opencode_session_interrupt"
+    resource: "*"
+    effect: "deny"
+  - action: "opencode_api"
+    resource: "*"
+    effect: "deny"
 ---
 
 You are performing a risk assessment of a coding-agent tool call.

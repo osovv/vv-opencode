@@ -1008,20 +1008,24 @@ describe("managed skill files", () => {
         new URL("../../templates/skills/vvoc-usage-analytics/SKILL.md", import.meta.url),
         "utf8",
       );
-      const prior = shipped
+      const rc12 = shipped.replace(/ Since OpenCode 2\.6\.5 .*? to `llm\(\)`\./, "");
+      expect(rc12).not.toBe(shipped);
+      const prior = rc12
         .replace("Use for compactions, token", "Use for token")
         .replace("`analytics cache-hit-rate` reads", "`analytics` reads")
         .replace(/\n### Compactions\n[\s\S]*?<\/artifact>/, "</artifact>");
-      expect(prior).not.toBe(shipped);
+      expect(prior).not.toBe(rc12);
       await mkdir(dir, { recursive: true });
       await writeFile(file, prior + "User notes\n");
       await syncManagedSkillFiles(paths, { force: false });
       expect(await readFile(file, "utf8")).toBe(prior + "User notes\n");
-      await writeFile(file, prior);
-      for (const action of ["updated", "kept"] as const) {
-        const results = await syncManagedSkillFiles(paths, { force: false });
-        expect(results.find((r) => r.path === file)?.action).toBe(action);
-        expect(await readFile(file, "utf8")).toBe(shipped);
+      for (const previous of [prior, rc12]) {
+        await writeFile(file, previous);
+        for (const action of ["updated", "kept"] as const) {
+          const results = await syncManagedSkillFiles(paths, { force: false });
+          expect(results.find((r) => r.path === file)?.action).toBe(action);
+          expect(await readFile(file, "utf8")).toBe(shipped);
+        }
       }
     } finally {
       await rm(cwd, { force: true, recursive: true });

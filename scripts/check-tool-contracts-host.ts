@@ -3630,12 +3630,12 @@ export function fingerprintDrift(
 
 /** Exact native runtime pins the package manifest must declare. */
 export const NATIVE_PINNED_DEPENDENCIES: Readonly<Record<string, string>> = {
-  "@opencode/plugin": "2.5.1",
-  "@opencode/client": "2.5.1",
-  "@opencode/schema": "2.5.1",
-  "@opencode/util": "2.5.1",
-  "@opencode/ai": "2.5.1",
-  "@opencode/protocol": "2.5.1",
+  "@opencode/plugin": "2.7.0",
+  "@opencode/client": "2.7.0",
+  "@opencode/schema": "2.7.0",
+  "@opencode/util": "2.7.0",
+  "@opencode/ai": "2.7.0",
+  "@opencode/protocol": "2.7.0",
   effect: "4.1.0",
   zod: "4.1.8",
 };
