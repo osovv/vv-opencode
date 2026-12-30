@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { registerWarming, DEFAULT_WARM_PROMPT } from "./warming.js";
 
-async function harness() {
+async function harness(version = "2.5.1") {
   const hooks = new Map<string, (e: unknown) => Promise<void>>();
   let transform: ((editor: unknown) => void) | undefined;
   const state = {
@@ -35,7 +35,7 @@ async function harness() {
     return row.settings.cache.warming;
   };
   const ctx = {
-    app: { version: "2.5.1" },
+    app: { version },
     location: { directory },
     model: {
       transform: async (f: typeof transform) => {
@@ -92,6 +92,14 @@ async function harness() {
     });
   return { state, run, prompt, ping, close, hooks };
 }
+
+test("warming remains opt-in by verified host, not by supported range", async () => {
+  for (const version of ["2.5.1", "2.7.0", "2.6.7"]) {
+    const h = await harness(version);
+    expect(h.hooks.has("prompt")).toBe(version !== "2.6.7");
+    await h.close();
+  }
+});
 
 test("one location overlay keeps proxy routes and skips manual values and failures", async () => {
   const h = await harness();

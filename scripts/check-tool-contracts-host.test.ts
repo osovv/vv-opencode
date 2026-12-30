@@ -1576,7 +1576,7 @@ describe("fingerprint drift and manifest gates", () => {
       const expectations = readPinnedExpectations(base);
       expect(expectations.ok).toBe(true);
       if (!expectations.ok) return;
-      expect(expectations.pins["@opencode/plugin"]).toBe("2.5.1");
+      expect(expectations.pins["@opencode/plugin"]).toBe("2.7.0");
       expect(expectations.pins["effect"]).toBe("4.1.0");
       expect(checkPinnedManifests(base, expectations).ok).toBe(true);
 

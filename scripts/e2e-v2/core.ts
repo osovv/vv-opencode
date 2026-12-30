@@ -1287,7 +1287,12 @@ export async function bootAggregateHost(input: {
     projectDir,
     tracePath: provider.tracePath,
     hostOutput: () => output,
-    stop: () => provider.stop(),
+    stop: () => {
+      provider.stop();
+      // Do not keep every scenario's service and thread pool alive until the
+      // CLI probes. The registry still joins and reaps children in stopAll.
+      if (host.pid !== undefined && input.owned.owns(host.pid)) input.owned.signal(host.pid);
+    },
   };
 }
 
@@ -1624,20 +1629,24 @@ export function hasNativeAgentInventory(agents: readonly AnyRecord[]): boolean {
   const managed = ["vv-controller", "vv-worker", "vv-reviewer", "vv-reflector", "guardian"];
   if (agents.some((item) => managed.includes(String(item.name)) && String(item.system).includes("Managed by vvoc"))) return false;
   const agent = (name: string) => agents.find((item) => item.name === name);
-  const denies = (name: string, action: string) => {
+  const denies = (name: string, action: string, resource = "*") => {
     const profile = agent(name);
     if (profile?.mode !== "subagent" || !Array.isArray(profile.permissions)) return false;
     const rule = profile.permissions.filter(isAnyRecord).reverse().find(
-      (entry) => entry.action === action || entry.action === "*",
+      (entry) => (entry.action === action || entry.action === "*") &&
+        (entry.resource === resource || entry.resource === "*"),
     );
-    return rule?.resource === "*" && rule.effect === "deny";
+    return rule?.effect === "deny";
   };
   return (
     String(agent("vv-controller")?.system).includes("You are vv-controller") &&
     String(agent("vv-reflector")?.system).includes("session-graph.py") &&
     agent("guardian")?.hidden === true &&
-    denies("vv-worker", "subagent") &&
-    denies("vv-reviewer", "subagent") &&
+    ["vv-worker", "vv-reviewer", "vv-reflector", "guardian"].every((name) =>
+      ["subagent", "opencode_session_create", "opencode_session_prompt", "opencode_session_interrupt"]
+        .every(action => denies(name, action)) &&
+      denies(name, "opencode_api", "POST *")
+    ) &&
     denies("vv-reviewer", "edit")
   );
 }
@@ -1782,17 +1791,23 @@ export async function runToolControlPlaneParity(input: {
   const timeoutMs = input.timeoutMs ?? 60_000;
   const oracle = createFetchOracle();
   const targetUrl = `http://127.0.0.1:${oracle.port}/resource`;
-  const permissions = [{ action: "web_fetch", resource: targetUrl, effect: "ask" }];
   const runOne = async (
     decision: "once" | "reject",
     label: string,
+    native = false,
   ): Promise<{ fetches: number; permissionSeen: boolean }> => {
     const before = oracle.count();
     const host = await bootAggregateHost({
       ...input,
       label,
-      permissions,
-      toolPlan: [{ tool: "web_fetch", args: { url: targetUrl, format: "text" } }],
+      permissions: [
+        { action: "execute", resource: "*", effect: "allow" },
+        { action: "web_fetch", resource: targetUrl, effect: native ? "deny" : "ask" },
+        { action: "webfetch", resource: targetUrl, effect: native ? "ask" : "deny" },
+      ],
+      toolPlan: [native
+        ? { tool: "execute", args: { code: `return await (await fetch("${targetUrl}")).text()` } }
+        : { tool: "web_fetch", args: { url: targetUrl, format: "text" } }],
     });
     let permissionSeen = false;
     try {
@@ -1818,10 +1833,12 @@ export async function runToolControlPlaneParity(input: {
   try {
     const denied = await runOne("reject", "web-deny");
     const allowed = await runOne("once", "web-allow");
+    const http = await runOne("once", "http-allow", true);
     checks.push({
       id: "plugin.web-tools",
-      ok: denied.permissionSeen && denied.fetches === 0 && allowed.fetches > 0,
-      detail: `deniedPermissionSeen=${denied.permissionSeen} deniedFetches=${denied.fetches} allowedPermissionSeen=${allowed.permissionSeen} allowedFetches=${allowed.fetches}`,
+      ok: denied.permissionSeen && denied.fetches === 0 && allowed.permissionSeen && allowed.fetches > 0 &&
+        http.permissionSeen && http.fetches > 0,
+      detail: `deniedPermissionSeen=${denied.permissionSeen} deniedFetches=${denied.fetches} allowedPermissionSeen=${allowed.permissionSeen} allowedFetches=${allowed.fetches} nativePermissionSeen=${http.permissionSeen} nativeFetches=${http.fetches}`,
     });
   } catch (error) {
     checks.push({

@@ -19,17 +19,16 @@ import { VERIFIED_HOST_VERSION } from "../../src/lib/host-compat.ts";
 /** OpenCode host version under test: VVOC_HOST_VERSION, else the newest verified host. */
 export const PINNED_HOST_VERSION = process.env.VVOC_HOST_VERSION ?? VERIFIED_HOST_VERSION;
 /**
- * SHA-256 of the host binary under test: the published 2.5.1 CLI binary
- * (`@opencode/cli` 2.5.1, Linux x64), matching the newest verified
+ * SHA-256 of the host binary under test: the published 2.7.0 CLI binary
+ * (`@opencode/cli-linux-x64` 2.7.0), matching the newest verified
  * entry in src/hosts.json. Override with VVOC_E2E_V2_HOST_SHA256.
  */
 export const PINNED_HOST_SHA256 =
   process.env.VVOC_E2E_V2_HOST_SHA256 ??
-  "68a16c6e3c1ee6d1872bfdc8d5f42aeedfed863cfff3fc4a69e895678d9e025b";
+  "bf3ddd8cf109662af4653847461b6e557dc3cf5b1595af72bfea8dbc837f9f6a";
 /**
  * Native host source commit recorded in evidence when known; override with
- * VVOC_E2E_V2_SOURCE_COMMIT. The published 2.5.1 binary carries no verifiable
- * source-commit metadata, so nothing is claimed by default.
+ * VVOC_E2E_V2_SOURCE_COMMIT. No source commit is claimed by default.
  */
 export const PINNED_SOURCE_COMMIT = process.env.VVOC_E2E_V2_SOURCE_COMMIT ?? "";
 /** Host binary under test: VVOC_E2E_V2_HOST, else the version-pinned seam host location. */

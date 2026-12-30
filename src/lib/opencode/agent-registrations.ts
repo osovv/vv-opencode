@@ -132,8 +132,7 @@ const MANAGED_AGENT_FRONTMATTER_KEYS = new Set([
 /**
  * Renders a native discovered agent markdown file. Native frontmatter keys the
  * user defined inline are omitted so the inline registration stays effective,
- * and an existing managed file's frontmatter is preserved verbatim as
- * user-owned while only the verified managed body is refreshed.
+ * and existing headers are preserved unless a stock migration applies.
  */
 function renderNativeAgentMarkdown(
   agentName: ManagedAgentPromptName,
@@ -143,13 +142,11 @@ function renderNativeAgentMarkdown(
     omitKeys?: ReadonlySet<string> | undefined;
   } = {},
 ): string {
+  const { preservedFrontmatter: header, omitKeys } = options;
   const inner =
-    options.preservedFrontmatter !== undefined
-      ? stripFrontmatterKeys(options.preservedFrontmatter, options.omitKeys)
-      : renderNativeAgentFrontmatterInner(
-          getManagedNativeAgentFrontmatter(agentName),
-          options.omitKeys,
-        );
+    header !== undefined && stockHeader(header, agentName, omitKeys) !== "upgrade"
+      ? stripFrontmatterKeys(header, omitKeys)
+      : renderNativeAgentFrontmatterInner(getManagedNativeAgentFrontmatter(agentName), omitKeys);
   return `---\n${AGENT_MARKER}\n${inner}\n---\n${body}`;
 }
 
@@ -211,22 +208,40 @@ function renderNativeAgentFrontmatterInner(
   return lines.join("\n");
 }
 
-function isCanonicalManagedFrontmatter(
-  text: string,
-  agentName: ManagedAgentPromptName,
+// Match the entire header, either as installed or with inline keys omitted.
+function stockHeader(
+  inner: string | undefined,
+  name: ManagedAgentPromptName,
   omitKeys?: ReadonlySet<string>,
-): boolean {
-  const inner = extractFrontmatterBlock(text);
-  if (inner === undefined) return false;
-  const defaults = getManagedNativeAgentFrontmatter(agentName);
-  return (
-    inner === renderNativeAgentFrontmatterInner(defaults) ||
-    (omitKeys !== undefined && inner === renderNativeAgentFrontmatterInner(defaults, omitKeys)) ||
-    // Stock through 3.0.0-rc.5. Never infer ownership of other descriptions.
-    (agentName === "vv-controller" &&
-      inner ===
-        'description: "Default vvoc workflow controller for routing, implementation, review, and verification."\nmode: primary')
-  );
+): "stock" | "upgrade" | undefined {
+  if (inner === undefined) return undefined;
+  const matches = (header: ManagedNativeAgentFrontmatter) =>
+    inner === renderNativeAgentFrontmatterInner(header) ||
+    (omitKeys !== undefined &&
+      omitKeys.size > 0 &&
+      inner === renderNativeAgentFrontmatterInner(header, omitKeys));
+  const defaults = getManagedNativeAgentFrontmatter(name);
+  if (matches(defaults)) return "stock";
+  if (name === "vv-controller") {
+    // Stock through RC.5, but not subject to the permissions migration.
+    return inner ===
+      'description: "Default vvoc workflow controller for routing, implementation, review, and verification."\nmode: primary'
+      ? "stock"
+      : undefined;
+  }
+
+  // RC.12 predates independent session and API rules.
+  const actions = {
+    guardian: ["edit", "shell", "webfetch"],
+    "vv-worker": ["subagent"],
+    "vv-reviewer": ["edit", "subagent"],
+    "vv-reflector": ["edit", "subagent"],
+  }[name];
+  const rc12 = {
+    ...defaults,
+    permissions: actions.map((action) => ({ action, resource: "*", effect: "deny" as const })),
+  };
+  return matches(rc12) ? "upgrade" : undefined;
 }
 
 function quoteYaml(value: string): string {
@@ -320,7 +335,7 @@ async function resolveInlineSystemActions(
       actions.set(agentName, data === undefined ? "skip" : "conflict");
       continue;
     }
-    if (isCanonicalManagedFrontmatter(data.toString(), agentName, override.managedKeys)) {
+    if (stockHeader(extractFrontmatterBlock(data.toString()), agentName, override.managedKeys)) {
       actions.set(agentName, data);
       continue;
     }
@@ -479,7 +494,7 @@ async function upgradeWorkingProfile(
     current &&
     !unchanged &&
     (!knownPrompt(name, current, body) ||
-      !isCanonicalManagedFrontmatter(current.toString(), name, override?.managedKeys))
+      !stockHeader(extractFrontmatterBlock(current.toString()), name, override?.managedKeys))
   ) {
     return [skipAgent(path, "customized agent")];
   }

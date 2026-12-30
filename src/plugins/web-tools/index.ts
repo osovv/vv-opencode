@@ -1,6 +1,6 @@
 /**
- * VVOC owns both tools because OpenCode 2.5.1 passes only the query to a
- * registered search provider and its built-in fetch rejects non-text bodies.
+ * VVOC owns search parameters and page extraction. Code Mode fetch() is a
+ * separate HTTP API; never redirect its requests to a reading provider.
  * Before adopting native search, verify that the provider selected for each
  * session family receives count and freshness. For native fetch, verify that
  * PDFs and images reach the model.
@@ -24,7 +24,7 @@ import {
 } from "./search-service.js";
 import { webFetchContract, webSearchContract } from "./schemas.js";
 
-/** Genuine native builtin web tool names (confirmed in pinned core/src/tool/plugin). */
+/** Standalone tools only. OpenCode 2.7 removed webfetch but 2.5.1 still offers it. */
 export const NATIVE_WEB_TOOL_IDS = ["websearch", "webfetch"] as const;
 /** Owned tool names replacing the builtins when the captured policy enables web-tools. */
 export const OWNED_WEB_TOOL_IDS = ["web_search", "web_fetch"] as const;

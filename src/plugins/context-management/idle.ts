@@ -18,7 +18,7 @@ import {
 import { disposeAll } from "../../runtime/dispose.js";
 import type { FamilySettingsView } from "../../runtime/session-settings.js";
 import type { Plugin } from "@opencode/plugin";
-import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
+import { isVerifiedOpenCodeVersion } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import type { VvocConfig } from "../../lib/vvoc-config.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
@@ -120,7 +120,7 @@ export async function registerIdle(
   runtime: NativeSnapshotRuntime,
   options: IdleOptions = {},
 ): Promise<() => Promise<void>> {
-  if (ctx.app?.version !== VERIFIED_HOST_VERSION) return async () => {};
+  if (!isVerifiedOpenCodeVersion(ctx.app?.version)) return async () => {};
   const now = options.now ?? (() => Date.now());
   const setTimer = options.setTimer ?? defaultSetTimer;
   const clearTimer = options.clearTimer ?? defaultClearTimer;

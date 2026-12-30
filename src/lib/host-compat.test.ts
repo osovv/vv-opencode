@@ -53,7 +53,9 @@ describe("supported host window", () => {
 
 describe("verified host list", () => {
   test("ships a non-empty sorted evidence list", () => {
-    expect(VERIFIED_HOST_VERSION).toBe("2.5.1");
+    expect(VERIFIED_HOST_VERSION).toBe("2.7.0");
+    expect(isVerifiedOpenCodeVersion("2.5.1")).toBe(true);
+    expect(isVerifiedOpenCodeVersion(undefined)).toBe(false);
     expect(isVerifiedOpenCodeVersion("2.2.5")).toBe(false);
     expect(VERIFIED_HOST_VERSIONS.length).toBeGreaterThan(0);
     expect(VERIFIED_HOST_VERSIONS).toEqual([...VERIFIED_HOST_VERSIONS].sort(compareDesc));

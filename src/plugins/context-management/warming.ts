@@ -1,5 +1,5 @@
 import type { Plugin } from "@opencode/plugin";
-import { VERIFIED_HOST_VERSION } from "../../lib/host-compat.js";
+import { isVerifiedOpenCodeVersion } from "../../lib/host-compat.js";
 import { loadEffectiveVvocConfig } from "../../lib/config-layers.js";
 import type { NativeSnapshotRuntime } from "../../runtime/context.js";
 import {
@@ -19,7 +19,7 @@ export async function registerWarming(
     (await loadEffectiveVvocConfig({ cwd })).config.plugins["context-management"],
   managed = new Set<string>(),
 ) {
-  if (ctx.app?.version !== VERIFIED_HOST_VERSION || !ctx.model?.transform || !ctx.model.reload)
+  if (!isVerifiedOpenCodeVersion(ctx.app?.version) || !ctx.model?.transform || !ctx.model.reload)
     return async () => {};
   const directory = ctx.location.directory;
   const registrations: Array<{ dispose(): Promise<void> }> = [];

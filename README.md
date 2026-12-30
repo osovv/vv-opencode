@@ -41,7 +41,17 @@ For project-only setup, use `vvoc install --scope project` instead of `vvoc inst
 
 Pin `decisionModel` to a trusted `provider/model` or set it to `false` to disable native decisions. This does not disable Guardian's default `fast` route or cache warming. For manual approvals, disable the Guardian plugin before starting a new session. To stop warming, set `warming: false` in `opencode.json`.
 
+### Reading pages and making HTTP requests
+
+Use `web_fetch` to read public pages and documentation through the configured VVOC provider. Use Code Mode `fetch()` for local services, APIs, raw responses and scripted processing. VVOC never redirects these HTTP requests to a reading provider. The permissions are separate: `web_fetch` for the VVOC tool and `webfetch` for native HTTP, even on OpenCode 2.7 where the standalone `webfetch` tool is gone.
+
+OpenCode 2.7 uses `opencode_api` for `opencode://` requests. Stock VVOC subagents deny independent session creation, prompting and interruption. Workers, reviewers and reflectors also deny API writes; Guardian denies all `opencode_api` calls. These rules do not sandbox shell commands. If you manage agent permissions yourself, compare your rules with the [stock profiles](templates/agents).
+
+Since OpenCode 2.6.5, Code Mode `llm()` charges usage to its parent without creating a message. `vvoc analytics cache-hit-rate` counts assistant and compaction messages, not these calls. Use native totals for overall usage; don't add the two figures.
+
 ### Idle compaction and workspace notes
+
+VVOC enables automatic warming and idle compaction only on [verified host versions](src/hosts.json). On other supported versions, `vvoc doctor` warns that these features are inactive. OpenCode's own schedules are independent.
 
 Before an eligible idle summary, VVOC gives the session agent one turn to save work that would be expensive to reconstruct. It skips this turn if `state.md` was just updated, the private workspace is unavailable or less than three seconds remain in the estimated cache window. The agent can leave notes alone or use `vvoc-refresh-workspace` to update top-level Markdown notes in its own workspace. Existing permissions still apply. The synthetic turn may appear in session history. New user activity cancels the pending checkpoint, not a file operation already underway.
 

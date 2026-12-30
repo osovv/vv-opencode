@@ -210,6 +210,17 @@ describe("WebToolsPlugin registration", () => {
 });
 
 describe("WebToolsPlugin per-family visibility", () => {
+  test("without standalone webfetch, page reading coexists with unmodified Code Mode HTTP", async () => {
+    const harness = await createHarness(createDefaultVvocConfig());
+    const execute = { description: "Use fetch for HTTP requests.", input: {} };
+    const { tools } = await harness.runContext({ execute, websearch: {} });
+    expect(tools?.execute).toBe(execute);
+    expect(tools?.webfetch).toBeUndefined();
+    expect(tools?.web_fetch).toMatchObject({
+      description: expect.stringContaining("Code Mode fetch()"),
+    });
+  });
+
   test("disabled hooks preserve only this request's native tools across sessions", async () => {
     const harness = await createHarness(disabledConfig());
     const previous = { description: "other session", input: {} };

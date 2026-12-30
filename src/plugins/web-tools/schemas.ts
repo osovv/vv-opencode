@@ -274,7 +274,7 @@ export const webSearchContract = defineOwnedToolContract({
 export const webFetchContract = defineOwnedToolContract({
   toolId: WEB_FETCH_TOOL_ID,
   description:
-    "Fetch a known HTTP or HTTPS URL using the configured provider. Returns Markdown, text, raw HTML, or an image/PDF attachment.",
+    "Read a public web page, article or documentation at a known URL using the configured provider. Returns Markdown, text, HTML, or an image/PDF attachment. Prefer this for reading content. For APIs, local services, raw HTTP responses or scripted processing, use Code Mode fetch() instead.",
   registeredArgs: webFetchArgs,
   examples: webFetchExamples,
 });
