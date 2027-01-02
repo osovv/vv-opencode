@@ -1,3 +1,11 @@
+## 3.0.0-rc.14 (2027-01-02)
+
+### Summary
+
+This release clarifies session workspace guidance so users keep resumable work where it belongs: the session's private workspace is now explicitly described as the place for notes and evidence needed to resume tasks, while disposable files should go in the host's temporary directory. This reduces confusion between throwaway artifacts and durable working state, making it more likely that important context survives across sessions.
+
+* fix(context): distinguish disposable files from session workspace notes (#154) ([a38fd27](https://github.com/osovv/vv-opencode/commit/a38fd27)), closes [#154](https://github.com/osovv/vv-opencode/issues/154)
+
 ## 3.0.0-rc.13 (2026-12-30)
 
 ### Summary
