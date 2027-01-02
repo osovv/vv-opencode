@@ -59,6 +59,7 @@ export function workspaceInstructionValue(directory: string): string {
   return [
     `<session_workspace>`,
     `This session's private workspace is ${directory}.`,
+    "Use the host's temporary directory for disposable files. Keep session notes and evidence needed to resume work in this workspace.",
     "For long tasks, maintain state.md with ordinary file tools when it helps you resume. If state.md exists, consult it when resuming. Keep a concise snapshot of the goal, decisions, open work and next actions. Replace stale entries as these change rather than appending a running log.",
     "Save costly research results and unresolved questions that exist only in the conversation as you go. Link to them from state.md.",
     "Use vvoc-refresh-workspace when asked to refresh or organize this workspace, or before requesting compaction if your working notes are missing or stale.",

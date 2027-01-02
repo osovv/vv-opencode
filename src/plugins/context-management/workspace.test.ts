@@ -187,6 +187,10 @@ describe("session identifiers and private paths", () => {
 
     expect(first).toBe(second);
     expect(first).toContain(directory);
+    expect(first).toContain("host's temporary directory for disposable files");
+    expect(first).toContain(
+      "Keep session notes and evidence needed to resume work in this workspace",
+    );
     expect(first).toContain("If state.md exists");
     expect(first).toContain("Replace stale entries");
     expect(first).toContain("Use vvoc-refresh-workspace");
