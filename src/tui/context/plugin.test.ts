@@ -220,9 +220,7 @@ describe("context TUI plugin", () => {
         dispose();
       };
     });
-    // The /context app slot, the indicator prompt.footer.status slot, the
-    // branding sidebar.footer replacement, and the banner composer slot.
-    expect(slots.length).toBeGreaterThanOrEqual(4);
+    expect(slots.some((slot) => slot.append === "prompt.footer.status")).toBe(false);
     expect(slots.some((slot) => slot.replace === "sidebar.footer")).toBe(true);
     expect(slots.some((slot) => slot.append === "session.composer.top")).toBe(true);
     // Mounting the app slot registers the keymap command layer.
@@ -331,6 +329,7 @@ describe("context TUI plugin", () => {
     });
     slots.find((slot) => slot.append === "app")?.render?.();
     const command = layer?.commands?.[0];
+    expect(handlers.has("session.usage.updated")).toBe(false);
     const emit = (type: string, event: unknown): void => {
       for (const handler of handlers.get(type) ?? []) handler(event);
     };
@@ -363,7 +362,7 @@ describe("context TUI plugin", () => {
     expect(inspectCalls).toBe(afterStep);
 
     cleanup();
-    expect(slotDisposers).toBeGreaterThanOrEqual(4);
+    expect(slotDisposers).toBe(slots.length);
   });
 
   test("does not open a dialog when the tab changed during collection", async () => {

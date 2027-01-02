@@ -47,6 +47,10 @@ Use `web_fetch` to read public pages and documentation through the configured VV
 
 OpenCode 2.7 uses `opencode_api` for `opencode://` requests. Stock VVOC subagents deny independent session creation, prompting and interruption. Workers, reviewers and reflectors also deny API writes; Guardian denies all `opencode_api` calls. These rules do not sandbox shell commands. If you manage agent permissions yourself, compare your rules with the [stock profiles](templates/agents).
 
+### Cache usage
+
+OpenCode 2.7 displays the cache percentage in the prompt footer. VVOC no longer adds a second percentage or provides a fallback on older hosts. `plugins.analytics` controls the VVOC version marker on prompts, not the footer or history reports.
+
 Since OpenCode 2.6.5, Code Mode `llm()` charges usage to its parent without creating a message. `vvoc analytics cache-hit-rate` counts assistant and compaction messages, not these calls. Use native totals for overall usage; don't add the two figures.
 
 ### Idle compaction and workspace notes

@@ -585,7 +585,7 @@ export const VVOC_CONFIG_SCHEMA = {
           ],
         },
         analytics: toggle(
-          "Show the cache indicator and mark prompts with the VVOC version. Disabling this does not disable history reports.",
+          "Mark prompts with the VVOC version. Disabling this does not disable history reports.",
         ),
         "peak-hours": {
           description:

@@ -1,7 +1,6 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { createEffect, createSignal } from "solid-js";
 import { contextInspectionRpc } from "./runtime/context-inspection-contract.js";
-import { registerAnalyticsIndicator } from "./tui/analytics/indicator.js";
 import { registerBrandingFooter } from "./tui/branding/footer.js";
 import { collectContextAnalysis, createTuiCollectionDependencies } from "./tui/context/collect.js";
 import { activeSessionID, registerContextTuiPlugin } from "./tui/context/plugin.js";
@@ -91,7 +90,6 @@ export const vvocContextTuiPlugin = Plugin.define({
         }),
       );
       cleanups.push(registerSettingsTuiCommand(ctx));
-      cleanups.push(registerAnalyticsIndicator(ctx, policy, ctx.options));
       cleanups.push(registerBrandingFooter(ctx));
       cleanups.push(registerPeakHoursBanner(ctx, policy));
 

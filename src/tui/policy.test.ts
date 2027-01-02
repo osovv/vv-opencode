@@ -4,7 +4,6 @@ import {
   createPolicyController,
   createRpcPolicyFetch,
   isResolvedPolicy,
-  policyAnalyticsEnabled,
   policyContextEnabled,
   policyContextSuppressed,
   policyPeakHours,
@@ -163,8 +162,7 @@ describe("policy predicates", () => {
     expect(policyContextEnabled(policy())).toBe(true);
   });
 
-  test("loading suppresses analytics/peak effects and a preview exposes peak hours", () => {
-    expect(policyAnalyticsEnabled({ status: "loading", scope: "family" })).toBe(false);
+  test("loading suppresses peak hours and a preview exposes them", () => {
     expect(policyPeakHours({ status: "loading", scope: "family" })).toBeUndefined();
     const preview: ContextInspectionPolicy = {
       status: "preview",
@@ -174,7 +172,6 @@ describe("policy predicates", () => {
       peakHours: { enabled: true, mode: "hard", graceActiveSessions: false, schedules: {} },
     };
     expect(policyContextEnabled(preview)).toBe(true);
-    expect(policyAnalyticsEnabled(preview)).toBe(false);
     expect(policyPeakHours(preview)?.mode).toBe("hard");
   });
 });
