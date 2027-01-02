@@ -405,7 +405,7 @@
           ]
         },
         "analytics": {
-          "description": "Show the cache indicator and mark prompts with the VVOC version. Disabling this does not disable history reports.",
+          "description": "Mark prompts with the VVOC version. Disabling this does not disable history reports.",
           "default": true,
           "anyOf": [
             {

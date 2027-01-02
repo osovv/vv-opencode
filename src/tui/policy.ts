@@ -162,12 +162,6 @@ export function policyContextSuppressed(policy: ContextPolicySnapshot | undefine
   return policy.contextEnabled === false;
 }
 
-/** True only when an available or preview policy explicitly enables analytics. */
-export function policyAnalyticsEnabled(policy: ContextPolicySnapshot | undefined): boolean {
-  if (!isResolvedPolicy(policy) || policy.status === "unavailable") return false;
-  return policy.analyticsEnabled;
-}
-
 /** Allowlisted peak-hours config, or undefined when the policy is unavailable/loading. */
 export function policyPeakHours(
   policy: ContextPolicySnapshot | undefined,

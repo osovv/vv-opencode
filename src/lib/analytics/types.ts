@@ -71,6 +71,3 @@ export type GroupedMetrics = {
   output: number;
   reasoning: number;
 };
-
-/** Latest cumulative session usage, not a step delta. */
-export type IndicatorTokens = Pick<UsageTokens, "cacheRead" | "cacheWrite" | "input">;

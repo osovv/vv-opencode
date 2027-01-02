@@ -384,8 +384,7 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       fast: "deepseek/seam-smart",
       reviewer: "deepseek/seam-smart",
     };
-    // A covering peak window makes the real peak-hours banner observable, and
-    // the loopback provider reports cache usage for the cache indicator.
+    // A covering peak window makes the real peak-hours banner observable.
     vvocConfig.plugins["peak-hours"] = {
       enabled: true,
       mode: "soft",
@@ -465,11 +464,6 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       fail("peak-banner", `peak-hours banner not visible: ${screenExcerpt(view.screen)}`);
     } else {
       pass("peak-banner", "the peak-hours banner rendered for a scheduled provider");
-    }
-    if (!/cache \d+%/.test(surfaces)) {
-      fail("cache-indicator", `cache indicator not visible: ${screenExcerpt(view.screen)}`);
-    } else {
-      pass("cache-indicator", "the cache indicator rendered provider cache usage");
     }
     const version = await readPackageVersion(options.workspaceRoot);
     if (!surfaces.includes(`vvoc v${version}`)) {
@@ -608,9 +602,6 @@ export async function runTuiAcceptance(options: TuiOptions): Promise<TuiAcceptan
       scenarios,
     });
 
-    // Explicit-disabled negative control: the captured policy disables context,
-    // analytics, and peak-hours. The /context command must be suppressed and the
-    // indicator/banner must not appear even after a real turn.
     await runDisabledNegative({
       hostBinary,
       project,
@@ -781,9 +772,8 @@ async function readPackageVersion(workspaceRoot: string): Promise<string> {
 }
 
 /**
- * Explicit-disabled negative control: the captured policy disables context,
- * analytics, and peak-hours, so the /context command is suppressed and the
- * indicator/banner must not render even after a real turn.
+ * A policy disabling context and peak-hours must suppress /context and the
+ * banner even after a real turn.
  */
 async function runDisabledNegative(input: {
   readonly hostBinary: string;
@@ -814,7 +804,7 @@ async function runDisabledNegative(input: {
     fast: "deepseek/seam-smart",
     reviewer: "deepseek/seam-smart",
   };
-  config.plugins = { context: false, analytics: false, "peak-hours": false };
+  config.plugins = { context: false, "peak-hours": false };
   await writeFile(vvocPath, builtModule.renderVvocConfig(config as unknown as Record<string, unknown>));
   const sessionID = await seedSession({
     hostBinary: input.hostBinary,
@@ -849,11 +839,11 @@ async function runDisabledNegative(input: {
       return;
     }
     const text = view.screen.text();
-    if (text.includes("PEAK") || /cache \d+%/.test(text)) {
+    if (text.includes("PEAK")) {
       fail("disabled-effects", `disabled policy still rendered an effect: ${screenExcerpt(view.screen)}`);
       return;
     }
-    pass("disabled-effects", "disabled analytics/peak-hours rendered no indicator or banner");
+    pass("disabled-effects", "disabled peak-hours rendered no banner");
 
     terminal.write("/context");
     await new Promise((resolve) => setTimeout(resolve, 500));

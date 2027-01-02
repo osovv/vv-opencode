@@ -262,10 +262,10 @@
     },
     {
       "id": "tui.indicators-footer-banner",
-      "surface": "Cache indicator, branding footer, peak-hours banner",
+      "surface": "Branding footer and peak-hours banner",
       "phase": "tui",
       "status": "implemented-full",
-      "acceptance": "Indicators, footer, and banner derive from native TUI/client contracts in a real PTY.",
+      "acceptance": "The branding footer and peak-hours banner render in a real PTY. Disabling peak-hours hides the banner.",
       "command": "bun scripts/e2e-v2.ts --tui"
     },
     {
