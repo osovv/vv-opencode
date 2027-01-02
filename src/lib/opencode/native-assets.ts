@@ -18,8 +18,12 @@ const requiredReader = "vvoc-project-session-history/scripts/session-graph.py";
 // Keep published content hashes when changing a file. Never extend this list from a receipt.
 const history: Record<string, readonly string[]> = {
   "vvoc-project-session-history/SKILL.md": [
+    "79333c5ea0f0dda430e81d1c6a88aba3dc4a982758e8494e82b7a70d13839ecf", // RC.9
     "bf8b7496abf07eb3798102367df8e5e4c0434697a7e40616b9fad50919281f34",
     "f16fb289d9bf9b6cb5fb2ba8b973d1a5c5dd979c3068cea8d9a695780fde94d6",
+  ],
+  "vvoc-refresh-workspace/SKILL.md": [
+    "d2a0a56baf8d9ea27940d1f67c15f8c701743a82213e17bb67ed037aaf0e95ff", // RC.11
   ],
   [requiredReader]: ["9e363de2b972d29c3e8dd609bf846a49d322fc17ac699882b8139b0d386dbef1"],
   "vvoc-project-session-history/scripts/context_history.py": [

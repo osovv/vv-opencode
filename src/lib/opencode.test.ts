@@ -16,6 +16,7 @@ import {
   getManagedNativeAgentFrontmatter,
   loadManagedAgentPromptTemplate,
 } from "./managed-agents.js";
+import { loadManagedSkillTemplate } from "./managed-skills.js";
 import { stripMarkdownFrontmatter } from "./opencode/shared-utils.js";
 import {
   OPENCODE_SCHEMA_URL,
@@ -1031,6 +1032,45 @@ describe("managed skill files", () => {
       await rm(cwd, { force: true, recursive: true });
     }
   });
+
+  for (const [name, version, priorText] of [
+    [
+      "vvoc-project-session-history",
+      "rc.9",
+      (text: string) => text.replace("Excerpts without secret filtering", "Many masked excerpts"),
+    ],
+    [
+      "vvoc-refresh-workspace",
+      "rc.11",
+      (text: string) => text.replace(/^If the notes already support the next turn.*\n\n/m, ""),
+    ],
+  ] as const) {
+    test(`sync refreshes stock ${name} from ${version} but preserves edits`, async () => {
+      const cwd = await mkdtemp(join(tmpdir(), "vvoc-stock-skill-"));
+      try {
+        const paths = await resolvePaths({ scope: "project", cwd });
+        const dir = join(paths.managedSkillsDirPath, name);
+        const file = join(dir, "SKILL.md");
+        const shipped = await loadManagedSkillTemplate(name);
+        const prior = priorText(shipped);
+        expect(prior).not.toBe(shipped);
+        await mkdir(dir, { recursive: true });
+        await writeFile(file, prior + "\n");
+        const forced = await syncManagedSkillFiles(paths, { force: true });
+        expect(forced.find((r) => r.path === file)?.action).toBe("skipped");
+        expect(await readFile(file, "utf8")).toBe(prior + "\n");
+
+        await writeFile(file, prior);
+        for (const action of ["updated", "kept"] as const) {
+          const results = await syncManagedSkillFiles(paths, { force: false });
+          expect(results.find((r) => r.path === file)?.action).toBe(action);
+          expect(await readFile(file, "utf8")).toBe(shipped);
+        }
+      } finally {
+        await rm(cwd, { force: true, recursive: true });
+      }
+    });
+  }
 
   test("sync upgrades the exact previous history skill, not an edited copy", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "vvoc-history-refresh-"));
