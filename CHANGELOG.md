@@ -1,3 +1,11 @@
+## 3.0.0-rc.15 (2027-01-02)
+
+### Summary
+
+VVOC now leaves cache percentage display to OpenCode 2.7's native prompt footer instead of registering its own analytics indicator, so users no longer see a duplicate percentage or rely on VVOC's fallback on older hosts. The `plugins.analytics` setting now controls only the VVOC version marker on prompts, and documentation and schemas were updated to match.
+
+* fix(tui): leave the cache percentage to OpenCode (#155) ([8088fd9](https://github.com/osovv/vv-opencode/commit/8088fd9)), closes [#155](https://github.com/osovv/vv-opencode/issues/155)
+
 ## 3.0.0-rc.14 (2027-01-02)
 
 ### Summary
